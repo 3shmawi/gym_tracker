@@ -491,7 +491,7 @@ Pages headers and Git integration. Feature doc:
   `dashboard/package-lock.json` next to `pubspec.lock`, and the `dashboard` job
   runs `node scripts/audit.mjs` (`npm audit` at low and above). Vulnerable
   packages are fixed or upgraded (e.g. vitest 4.1.12, `minimatch` overridden
-  to 11.0.3), not ignored.
+  to 11.0.10, `cross-spawn` to 7.1.2), not ignored.
 - **Accepted advisories** (only when no fixed release exists). An advisory
   can be accepted for a short time in `dashboard/osv-scanner.toml`
   (`[[IgnoredVulns]]` with an `id`, a `reason` and an `ignoreUntil` date
