@@ -1,0 +1,124 @@
+# Notes
+
+Spec (approved 2026-12-02): [`../designs/notes.md`](../designs/notes.md).
+
+## Status
+| Step | What | State |
+|---|---|---|
+| PR 1 | Local notes: schema v2, the Notes screen, the home button, `/notes`, removal on delete account (behind `notes`) | this PR |
+| PR 2 | Per exercise: the workout's note button and sheet, the latest-note line on the workout card and home, the exercise screen's Notes card | not started |
+| PR 3 | Backend: `personal_notes`, `save_personal_notes`, `delete_my_backup`, pgTAP | not started |
+| PR 4 | Backup and restore of notes, Back up now, privacy and store texts, flag on in prod | not started |
+
+## What it does
+A member writes down what the plan can't hold, like sending themselves a
+WhatsApp message: how the day went, what they changed, or something about
+one exercise ("seat on 4"). Notes are written **offline first**: Send saves
+on the phone at once, with no network.
+
+## User flows
+1. **Home → note button** (top bar, next to Menu; only with the `notes`
+   flag). The Notes screen opens with the keyboard up (`/notes?compose=1`).
+2. **Write → Send.** The note appears at the bottom of the thread; the field
+   clears and stays ready for the next one. Empty text or more than 1000
+   characters (or 20 lines) can't be sent; past 900 a counter shows.
+3. **Link to an exercise** (link button): the exercises of the workout in
+   progress (or the next day) first, then the rest of the plan. The bubble
+   shows the exercise; tapping it opens `/progress/<id>`.
+4. **Long press a note:** Copy, Edit (the composer shows "Editing note" with
+   ×), Delete (asks first).
+5. The thread: newest at the bottom, a header per day (Today, Yesterday,
+   "Fri, Nov 27"), the time on each note. A note's text keeps its own
+   direction (an English note in the Arabic app reads left to right).
+
+States: loading; empty (what notes are for); error + Try again; **notes
+unavailable** when the phone's database didn't open this start (the
+workouts then use the old preferences): "They'll be back when you reopen
+the app" (no composer). Offline needs nothing: notes are local.
+
+## Architecture
+- `domain/`: `Note` (its `toString` never prints the text), `NoteRules`
+  (clean: control characters except new lines and the bidi override marks
+  removed; 1–1000 code points, ≤ 20 lines; ids `^[A-Za-z0-9_-]{1,64}$`),
+  `NotesRepository`, `WriteNote` (add / edit / delete, the 10,000 cap, new
+  UUID v4 ids from `core/ids/uuid.dart`).
+- `data/`: `SqliteNotesRepository` on the `notes` table of `azm.db` (schema
+  **version 2**; times in microseconds UTC). A database error becomes
+  `NotesStoreError(step)`, never sqflite's message (it quotes the SQL
+  arguments, i.e. the note). A row that breaks the rules goes to
+  `quarantine`. A deleted note is removed at once unless it was backed up
+  (then an empty `deleted = 1` row waits for the backup: PR 4).
+  `UnavailableNotesRepository` when there is no database
+  (`NotesFailure(unavailable)`).
+- **The upgrade 1 → 2** (`WorkoutDatabase._upgrade`): `CREATE … IF NOT
+  EXISTS`, inside sqflite's transaction. A failed upgrade throws
+  `DatabaseUpgradeException`: the file is **kept** (never set aside as
+  corrupt), this start uses the preferences (event
+  `local_db_migration_failed {reason: upgrade}`), the next start tries
+  again. An older build opening the file sets the version back to 1 and
+  leaves the table; the next upgrade finds it.
+- `presentation/`: `notesControllerProvider(exerciseId?)` (family: all
+  notes or one exercise's), `noteExercisesProvider`,
+  `noteExerciseNamesProvider`, `NotesPage` → `NotesView`.
+- `notesEnabledProvider` (`NotesFlag`, cached like the backup flag, no
+  flicker) shows the home button; the router's `_notesGate` sends `/notes`
+  home when the flag is off.
+- **Leaving the phone:** delete account with "also delete this phone's
+  workouts" clears the notes too. Sign-out's "Remove it from this phone" is
+  offered only when there are **no notes**, because they aren't backed up
+  until PR 4 (removing them would lose them).
+
+## Analytics events
+| Event | When | Properties |
+|---|---|---|
+| `notes_opened` | The Notes screen opened | `source`: `home` \| `link` |
+| `note_added` | A note was saved | `source`: `home` \| `link` (later `workout` \| `exercise`), `linked` (bool) |
+| `note_edited` | A note was changed | none |
+| `note_deleted` | A note was deleted | none |
+
+Never the text, the exercise or an id.
+
+## Feature flags
+`notes` (`Flags.notes`): off in prod until PR 4, on in staging. It hides the
+UI only; the table exists either way.
+
+## Tests
+- `test/core/ids/uuid_test.dart`
+- `test/features/notes/domain/note_rules_test.dart`: empty, spaces,
+  1000/1001, emoji, 21 lines, invisible and bidi characters, hostile text,
+  ids, no text in `toString`.
+- `test/features/notes/data/sqlite_notes_repository_test.dart`: order,
+  per exercise, refused text, edit, delete (backed up or not), the cap,
+  clear, quarantine, no text in database errors, unavailable.
+- `test/features/workout/data/local/workout_database_test.dart` → "schema
+  version 2": new install, upgrade keeps workouts, downgrade and back, a
+  failed upgrade keeps the file.
+- `test/features/notes/presentation/notes_view_test.dart` (+
+  `screensUiTests`: empty, thread, unavailable) and
+  `notes_controller_test.dart`.
+- `test/security/deep_link_test.dart` → `/notes`: flag off, hostile query
+  values, look-alike paths.
+- `test/features/gym/domain/gym_usecases_test.dart`: delete account clears
+  notes only with "erase".
+- Integration (demo): `integration_test/flows/notes_flow.dart`, run from
+  `app_test.dart` ("Notes: a quick note, a note on an exercise, an edit").
+
+## Decisions & edge cases
+See the spec, [`../designs/notes.md`](../designs/notes.md): owner decisions
+(offline first, backup for a new phone only, never visible to a gym, the
+home button), the review log, and the PR split.
+- Two phones on one account don't share notes live (as workouts today).
+- A database file found corrupt and set aside loses the notes that were not
+  backed up (workouts come back from the old preferences; notes have no such
+  copy).
+
+## Demo & post
+**Hook:** Your gym notebook, in your pocket.
+**Scenario:** home → note button → "Gym was full, did legs first." → link
+the bench press → "Seat on 4, grip a bit wider." → long press → edit.
+**Caption (English):** Write down what your plan can't hold: how you felt,
+what you changed, or a note on one exercise. It saves instantly, even with
+no signal in the gym.
+**Caption (Egyptian Arabic):** اكتب اللي الخطة مش شايلاه: حسّيت بإيه، غيّرت
+إيه، أو ملاحظة على تمرين معيّن. بتتحفظ على طول، حتى لو مفيش شبكة في الجيم.
+**Hashtags:** #flutter #buildinpublic #gym #fitness

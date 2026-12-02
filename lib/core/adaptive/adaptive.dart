@@ -73,4 +73,29 @@ abstract final class AdaptiveIcons {
 
   static IconData back(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.back : Icons.arrow_back;
+
+  /// Notes (the home button, the workout's note button).
+  static IconData note(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.square_pencil
+      : Icons.sticky_note_2_outlined;
+
+  /// Link a note to an exercise.
+  static IconData link(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.link : Icons.link;
+
+  /// Send a note. The arrow mirrors itself in RTL (it points to the end).
+  static IconData send(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.arrow_up_circle_fill : Icons.send;
+
+  static IconData copy(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.doc_on_doc : Icons.copy_outlined;
+
+  static IconData edit(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.pencil : Icons.edit_outlined;
+
+  static IconData delete(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.delete : Icons.delete_outline;
+
+  static IconData close(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.xmark : Icons.close;
 }

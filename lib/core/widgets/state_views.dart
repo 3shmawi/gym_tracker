@@ -164,6 +164,10 @@ extension AppFailureMessage on AppFailure {
     },
     LastOwnerFailure() => l10n.errorLastOwner,
     PlanChangedFailure() => l10n.errorPlanChanged,
+    NotesFailure(:final problem) => switch (problem) {
+      NotesProblem.unavailable => l10n.notesUnavailable,
+      NotesProblem.limitReached => l10n.notesLimitReached,
+    },
     ServerFailure() || UnknownFailure() => l10n.errorUnknown,
   };
 }

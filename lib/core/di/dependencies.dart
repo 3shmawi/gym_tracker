@@ -55,6 +55,8 @@ import 'package:gym_tracker/features/move/domain/repositories/move_local_reposit
 import 'package:gym_tracker/features/move/domain/repositories/move_sounds.dart';
 import 'package:gym_tracker/features/move/domain/repositories/move_voice.dart';
 import 'package:gym_tracker/features/move/domain/repositories/pose_source.dart';
+import 'package:gym_tracker/features/notes/data/sqlite_notes_repository.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_repository.dart';
 import 'package:gym_tracker/features/settings/data/repositories/shared_prefs_settings_repository.dart';
 import 'package:gym_tracker/features/settings/domain/repositories/settings_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/open_workout_repository.dart';
@@ -90,6 +92,9 @@ abstract final class Dependencies {
 
   /// Where restored workouts go (the phone's database; none without it).
   static RestoreSink restoreSink = const EmptyRestoreSink();
+
+  /// The notes on the phone; none this start when the database didn't open.
+  static NotesRepository notesRepository = const UnavailableNotesRepository();
 
   /// Move games: a new pose source (front camera + on-device model) per
   /// screen. Tests and the simulator demo replay recorded frames instead.
@@ -180,6 +185,9 @@ abstract final class Dependencies {
         ? const EmptyBackupQueue()
         : SqliteBackupQueue(db.database);
     restoreSink = db == null ? const EmptyRestoreSink() : db.sessions;
+    notesRepository = db == null
+        ? const UnavailableNotesRepository()
+        : SqliteNotesRepository(db.database);
     restAlarm = NotificationRestAlarm(LocalNotifications(), prefs);
     gymLogoStore = FileGymLogoStore(prefs, getApplicationSupportDirectory);
     gymLocalRepository = PrefsGymLocalRepository(prefs, logos: gymLogoStore);

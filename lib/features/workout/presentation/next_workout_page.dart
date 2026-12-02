@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/workspace_switcher.dart';
 import 'package:gym_tracker/features/move/presentation/move_providers.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_view.dart';
@@ -48,6 +49,9 @@ class NextWorkoutPage extends ConsumerWidget {
             ? null
             : () => unawaited(context.push<void>(AppRoutes.joinScan)),
         onOpenProgress: () => unawaited(context.push<void>(AppRoutes.progress)),
+        onOpenNotes: ref.watch(notesEnabledProvider)
+            ? () => unawaited(context.push<void>(AppRoutes.notesCompose))
+            : null,
         // Move games (behind `move_games`): a card and a menu row.
         onOpenMove: moveOn
             ? ({required fromCard}) => unawaited(

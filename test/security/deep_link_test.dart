@@ -27,6 +27,8 @@ import 'package:gym_tracker/features/move/domain/entities/round.dart';
 import 'package:gym_tracker/features/move/domain/repositories/pose_source.dart';
 import 'package:gym_tracker/features/move/presentation/move_check_page.dart';
 import 'package:gym_tracker/features/move/presentation/move_pages.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_page.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/settings/data/repositories/shared_prefs_settings_repository.dart';
 import 'package:gym_tracker/features/settings/presentation/settings_controller.dart';
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
@@ -47,6 +49,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/fake_rest_alarm.dart';
 import '../helpers/gym_app.dart';
 import '../helpers/gym_fakes.dart' show anonymousSession;
+import '../helpers/memory_notes.dart';
 import '../helpers/pump_app.dart' show l10nEn;
 
 /// Deep links are untrusted input: unknown or crafted paths must land on a
@@ -569,6 +572,70 @@ void main() {
     appRouter.go('/progress/flat_db_press/../../settings/x');
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  group('/notes', () {
+    tearDown(() => FeatureFlags.overrides.remove(Flags.notes));
+    const hostile = [
+      '/notes',
+      '/notes?compose=1',
+      '/notes?exercise=flat_db_press',
+      '/notes?exercise=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+      "/notes?exercise=x'%3B%20DROP%20TABLE%20notes%3B--",
+      '/notes?exercise=../../settings',
+      '/notes?compose=1&redirect=https://evil.example.com',
+    ];
+
+    testWidgets('flag off (the default): every /notes link opens home', (
+      tester,
+    ) async {
+      await pumpRouter(tester);
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NextWorkoutPage), findsOneWidget, reason: path);
+        expect(find.byType(NotesPage), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('flag on: crafted query values only ever show the thread', (
+      tester,
+    ) async {
+      FeatureFlags.overrides[Flags.notes] = true;
+      await pumpRouter(
+        tester,
+        extraOverrides: [
+          notesRepositoryProvider.overrideWithValue(MemoryNotesRepository()),
+        ],
+      );
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NotesPage), findsOneWidget, reason: path);
+      }
+      // A bad exercise id is dropped, not used.
+      expect(
+        NotesPage.fromQuery(const {'exercise': '../../settings'}).exerciseId,
+        isNull,
+      );
+      expect(
+        NotesPage.fromQuery(const {'exercise': 'flat_db_press'}).exerciseId,
+        'flat_db_press',
+      );
+    });
+
+    testWidgets('look-alike paths are not found', (tester) async {
+      FeatureFlags.overrides[Flags.notes] = true;
+      await pumpRouter(tester);
+      for (final path in ['/notes/x', '/notesx', '/notes/../settings/x']) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NotesPage), findsNothing, reason: path);
+      }
+    });
   });
 
   group('"Rest over" notification tapped after the app was killed', () {

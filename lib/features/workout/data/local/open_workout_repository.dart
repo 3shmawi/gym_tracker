@@ -51,6 +51,10 @@ Future<WorkoutStorage> openWorkoutRepository(
   } on DatabaseMoveException catch (error, stack) {
     onEvent('local_db_migration_failed', {'reason': error.reason});
     onError(error, stack);
+  } on DatabaseUpgradeException catch (error, stack) {
+    // The file is fine and kept; the upgrade runs again next start.
+    onEvent('local_db_migration_failed', {'reason': 'upgrade'});
+    onError(error, stack);
   } on Object catch (error, stack) {
     onEvent('local_db_migration_failed', {'reason': 'open'});
     onError(error, stack);

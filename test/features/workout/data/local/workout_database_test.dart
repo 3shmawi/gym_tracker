@@ -406,6 +406,142 @@ void main() {
     });
   });
 
+  group('schema version 2 (notes)', () {
+    Future<List<String>> tables(Database db) async => [
+      for (final r in await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      ))
+        r['name']! as String,
+    ];
+
+    Future<int> userVersion(String path) async {
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      final v = (await raw.rawQuery('PRAGMA user_version')).first.values.first;
+      await raw.close();
+      return v! as int;
+    }
+
+    /// Makes [path] look like a version 1 file: no notes table, version 1.
+    Future<void> backToVersion1(String path) async {
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      await raw.execute('DROP TABLE notes');
+      await raw.execute('PRAGMA user_version = 1');
+      await raw.close();
+    }
+
+    test('a new install has the notes table at version 2', () async {
+      final db = await open(await prefsWith({}), path: path);
+      expect(await tables(db.database), contains('notes'));
+      await db.close();
+      expect(await userVersion(path), 2);
+    });
+
+    test('a version 1 file is upgraded and keeps every workout', () async {
+      final prefs = await prefsWith({
+        LocalWorkoutRepository.historyKey: historyJson([
+          workout(1),
+          workout(2),
+        ]),
+      });
+      final first = await open(prefs, path: path);
+      ok(
+        await LocalWorkoutRepository.stores(
+          first.kv,
+          first.sessions,
+        ).saveSession(workout(3)),
+      );
+      await first.close();
+      await backToVersion1(path);
+      expect(await userVersion(path), 1);
+
+      final db = await open(prefs, path: path);
+      expect(db.report.repaired, isFalse);
+      expect(await tables(db.database), contains('notes'));
+      expect(
+        ok(
+          await LocalWorkoutRepository.stores(db.kv, db.sessions).loadHistory(),
+        ),
+        hasLength(3),
+      );
+      await db.close();
+      expect(await userVersion(path), 2);
+    });
+
+    test(
+      'an older build (version 1) then this one again: nothing breaks',
+      () async {
+        final prefs = await prefsWith({});
+        final db = await open(prefs, path: path);
+        await db.database.insert('notes', {
+          'id': 'n1',
+          'body': 'seat on 4',
+          'created_at': 1,
+          'updated_at': 1,
+        });
+        await db.close();
+        // The older build opens it at version 1 (no onDowngrade).
+        final old = await databaseFactoryFfi.openDatabase(
+          path,
+          options: OpenDatabaseOptions(version: 1),
+        );
+        await old.close();
+        expect(await userVersion(path), 1);
+
+        final again = await open(prefs, path: path);
+        expect(again.report.repaired, isFalse);
+        expect(await again.database.query('notes'), hasLength(1));
+        await again.close();
+        expect(await userVersion(path), 2);
+      },
+    );
+
+    test('a failed upgrade keeps the file (never set aside) and the preferences are used', () async {
+      final prefs = await prefsWith({
+        LocalWorkoutRepository.historyKey: historyJson([workout(1)]),
+      });
+      final first = await open(prefs, path: path);
+      ok(
+        await LocalWorkoutRepository.stores(
+          first.kv,
+          first.sessions,
+        ).saveSession(workout(2)),
+      );
+      await first.close();
+      await backToVersion1(path);
+      // Something already named "notes" that is not a table: the upgrade fails.
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      await raw.execute('CREATE VIEW notes AS SELECT 1 AS id');
+      await raw.close();
+
+      await expectLater(
+        open(prefs, path: path),
+        throwsA(isA<DatabaseUpgradeException>()),
+      );
+      expect(dir.listSync().any((f) => f.path.contains('.corrupt-')), isFalse);
+      expect(await userVersion(path), 1);
+
+      final events = <String>[];
+      final errors = <Object>[];
+      final storage = await openWorkoutRepository(
+        prefs,
+        onEvent: (name, data) => events.add('$name ${data['reason']}'),
+        onError: (e, s) => errors.add(e),
+        factory: databaseFactoryFfi,
+        path: path,
+      );
+      expect(storage.database, isNull);
+      expect(events, ['local_db_migration_failed upgrade']);
+      expect(errors.single, isA<DatabaseUpgradeException>());
+      // No note or SQL text in what is reported.
+      expect(errors.single.toString(), isNot(contains('notes(')));
+
+      // The workout saved in the database is still in the file.
+      final check = await databaseFactoryFfi.openDatabase(path);
+      expect(await check.query('sessions'), hasLength(2));
+      await check.close();
+    });
+  });
+
   group('the database', () {
     test('the content hash is the key: saving the same workout twice stores it once', () async {
       final db = await open(await prefsWith({}), path: path);

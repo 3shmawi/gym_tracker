@@ -17,6 +17,7 @@ import 'package:gym_tracker/features/gym/presentation/profile_view.dart';
 import 'package:gym_tracker/features/gym/presentation/solo_import_controller.dart';
 import 'package:gym_tracker/features/gym/presentation/solo_import_sheet.dart';
 import 'package:gym_tracker/features/gym/presentation/workspace_switcher.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// `/profile`: my account. Only for signed-in people (the router sends
@@ -50,11 +51,21 @@ class ProfilePage extends ConsumerWidget {
       onSignOut: () async {
         final backup = ref.read(backupStatusProvider);
         final backupOn = backup.state != BackupState.off;
+        // Notes aren't backed up yet (docs/designs/notes.md §8, PR 4):
+        // removing them would lose them, so "remove" waits for none.
+        final notes = await ref.read(notesRepositoryProvider).count();
+        if (!context.mounted) return;
+        final noNotes = switch (notes) {
+          Success(:final value) => value == 0,
+          // No notes store this start: nothing of them can be removed.
+          Failed(failure: NotesFailure()) => true,
+          Failed() => false,
+        };
         final answer = await askSignOut(
           context,
           backupOn: backupOn,
           // Only when everything is on the account: nothing is lost.
-          canRemove: backup.state == BackupState.upToDate,
+          canRemove: backup.state == BackupState.upToDate && noNotes,
         );
         if (answer == SignOutAnswer.stay) return;
         final result = await actions.signOut();

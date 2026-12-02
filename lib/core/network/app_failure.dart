@@ -142,6 +142,17 @@ final class PlanChangedFailure extends AppFailure {
   const new([super.cause]);
 }
 
+/// Notes can't be used: no notes store this start (the phone's database
+/// didn't open), or the phone holds the most notes it may
+/// (docs/designs/notes.md §2).
+enum NotesProblem { unavailable, limitReached }
+
+final class NotesFailure extends AppFailure {
+  const new(this.problem, [super.cause]);
+
+  final NotesProblem problem;
+}
+
 /// What went wrong with an email code (sign-in for backup). One of three
 /// things a person can act on; anything else is a normal failure.
 enum AuthCodeProblem {

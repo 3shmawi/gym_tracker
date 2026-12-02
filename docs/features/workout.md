@@ -716,6 +716,11 @@ SharedPreferences. Spec: `docs/designs/never_lose_history.md` §1.
   the preferences (reported to monitoring, tried again next start, no error
   screen). The file is not a database → it is renamed `azm.db.corrupt-<time>`,
   a new one is made and filled from the old keys.
+- **Schema version 2** (Dec 2026) adds the `notes` table
+  ([notes.md](notes.md)). An upgrade that fails is **not** treated as a
+  corrupt file: the file is kept, that start uses the preferences
+  (`local_db_migration_failed {reason: upgrade}`) and the next start tries
+  again.
 - **Speed** (CI numbers, 5,000 workouts): first read about 25 ms, saving a
   workout about 3 ms; moving 50,000 workouts about 2 s. Targets on a mid-range
   phone: save ≤ 50 ms, first read ≤ 300 ms.

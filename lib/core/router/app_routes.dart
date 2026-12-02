@@ -68,6 +68,13 @@ abstract final class AppRoutes {
         : '$path?day=${Uri.encodeQueryComponent(dayId)}';
   }
 
+  /// The notes thread (`notes` flag). [notesFor] is one exercise's;
+  /// [notesCompose] opens with the keyboard up (the home button).
+  static const notes = '/notes';
+  static const notesCompose = '$notes?compose=1';
+  static String notesFor(String exerciseId) =>
+      '$notes?exercise=${Uri.encodeComponent(exerciseId)}';
+
   /// One exercise's history. [exerciseId] is encoded, so any id is safe.
   static String exerciseHistory(String exerciseId) =>
       '$progress/${Uri.encodeComponent(exerciseId)}';

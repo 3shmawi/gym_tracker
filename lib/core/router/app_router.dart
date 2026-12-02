@@ -24,6 +24,7 @@ import 'package:gym_tracker/features/move/presentation/move_check_controller.dar
 import 'package:gym_tracker/features/move/presentation/move_check_page.dart';
 import 'package:gym_tracker/features/move/presentation/move_pages.dart';
 import 'package:gym_tracker/features/move/presentation/move_providers.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_page.dart';
 import 'package:gym_tracker/features/settings/presentation/settings_page.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_page.dart';
 import 'package:gym_tracker/features/workout/presentation/exercise_history_page.dart';
@@ -85,6 +86,10 @@ Future<String?> _homeGate(BuildContext context, GoRouterState state) async {
 /// the home screen.
 Future<String?> _moveGate(BuildContext context, GoRouterState state) async =>
     await FeatureFlags.isEnabled(Flags.moveGames) ? null : AppRoutes.home;
+
+/// Notes are behind the `notes` flag: off, every /notes link opens home.
+Future<String?> _notesGate(BuildContext context, GoRouterState state) async =>
+    await FeatureFlags.isEnabled(Flags.notes) ? null : AppRoutes.home;
 
 /// An exercise Move games know; anything else (a crafted link) goes to the
 /// hub.
@@ -198,6 +203,13 @@ final appRouter = GoRouter(
           ),
         ),
       ],
+    ),
+    GoRoute(
+      path: AppRoutes.notes,
+      name: 'notes',
+      redirect: _notesGate,
+      builder: (context, state) =>
+          NotesPage.fromQuery(state.uri.queryParameters),
     ),
     GoRoute(
       path: AppRoutes.plan,

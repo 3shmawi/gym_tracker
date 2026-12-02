@@ -12,6 +12,7 @@ import 'package:gym_tracker/features/backup/domain/repositories/backup_repositor
 import 'package:gym_tracker/features/backup/domain/usecases/run_backup.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/run_restore.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/restore_sink.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
@@ -126,11 +127,13 @@ class BackupSync {
     return true;
   }
 
-  /// After signing out with "Remove it from this phone": the workouts, level
-  /// and chosen day leave this phone (the plan stays) and backup is off. Only
-  /// offered when everything is on the account; a restore brings it back.
+  /// After signing out with "Remove it from this phone": the workouts, level,
+  /// chosen day and notes leave this phone (the plan stays) and backup is
+  /// off. Only offered when everything is on the account; a restore brings
+  /// it back.
   Future<void> removeTrainingFromPhone() async {
     await _ref.read(workoutRepositoryProvider).clearHistory();
+    await _ref.read(notesRepositoryProvider).clear();
     await _forget();
     await _ref.read(backupQueueProvider).resetAll();
     await _ref.read(backupSettingsProvider).setRestoreCursor(null);

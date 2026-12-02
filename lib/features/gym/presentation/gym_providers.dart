@@ -13,6 +13,7 @@ import 'package:gym_tracker/features/gym/domain/repositories/gym_repository.dart
 import 'package:gym_tracker/features/gym/domain/usecases/end_account.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/switch_workspace.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 
 /// Override in tests: `gymRepositoryProvider.overrideWithValue(fake)`.
@@ -148,6 +149,7 @@ class AccountActions {
       _ref.read(accountRepositoryProvider),
       _ref.read(gymLocalRepositoryProvider),
       _ref.read(workoutRepositoryProvider),
+      notes: _ref.read(notesRepositoryProvider),
     )(eraseLocalWorkouts: eraseLocalWorkouts);
     if (result is Success<void>) {
       unawaited(Analytics.capture('account_deleted'));
