@@ -105,6 +105,12 @@ void main() {
     expect(all.where((p) => p.started).length, 3);
   });
 
+  test('overview: the plan days of each exercise (for the day chips)', () {
+    final all = get.overview(_plan, history);
+    expect(all.firstWhere((p) => p.exercise.id == 'abs').dayNumbers, [1, 4]);
+    expect(all.every((p) => p.dayNumbers.isNotEmpty), isTrue);
+  });
+
   test('no history: nothing started', () {
     expect(get.overview(_plan, const []).every((p) => !p.started), isTrue);
   });

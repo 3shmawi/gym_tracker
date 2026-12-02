@@ -13,6 +13,7 @@ import 'package:gym_tracker/features/workout/presentation/active_workout_control
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_view.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/plan_template_sheet.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/train_again_sheet.dart';
 
 class NextWorkoutPage extends ConsumerWidget {
   const new({super.key});
@@ -57,7 +58,19 @@ class NextWorkoutPage extends ConsumerWidget {
             : null,
         onOpenExercise: (id) =>
             unawaited(context.push<void>(AppRoutes.exerciseHistory(id))),
-        onChooseDay: (day) => unawaited(controller.chooseDay(day)),
+        onChooseDay: (day) async {
+          var change = await controller.chooseDay(day);
+          // A workout in progress on another day with sets logged: ask
+          // before those sets go.
+          if (change.setsToLose > 0) {
+            if (!context.mounted) return;
+            if (!await confirmLeaveWorkout(context, sets: change.setsToLose)) {
+              return;
+            }
+            change = await controller.chooseDay(day, leaveWorkout: true);
+          }
+          if (change.left) ref.invalidate(activeWorkoutControllerProvider);
+        },
         onOpenPlan: () => unawaited(context.push<void>(AppRoutes.plan)),
         onBuildPlan: () => unawaited(context.push<void>(AppRoutes.plan)),
         onEditDay: (id) => unawaited(context.push<void>(AppRoutes.planDay(id))),

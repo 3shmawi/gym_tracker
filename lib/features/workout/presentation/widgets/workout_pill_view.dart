@@ -133,6 +133,12 @@ class WorkoutPillView extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onTap,
+              splashColor: over
+                  ? palette.onBrand.withValues(alpha: 0.16)
+                  : palette.brandTint,
+              highlightColor: over
+                  ? palette.onBrand.withValues(alpha: 0.08)
+                  : palette.fillSubtle,
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: AppDimens.pillHeight),
                 child: Padding(
@@ -322,8 +328,13 @@ class WorkoutPillTab extends StatelessWidget {
             end: atStart ? radius : Radius.zero,
           ),
         ),
+        // The tap's ink stays inside the rounded tab (it showed as a grey
+        // square past the corners).
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
+          splashColor: palette.brandTint,
+          highlightColor: palette.fillSubtle,
           child: SizedBox(
             width: AppDimens.minTouchTarget,
             height: AppDimens.pillHeight,

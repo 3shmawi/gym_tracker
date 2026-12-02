@@ -42,6 +42,11 @@ Status: slice 3 started (rest notification), plus levels.
    Closing the screen keeps the workout; Start resumes it.
 3. Skip a day → the same workout is shown with "waiting since <day>".
 4. **Change day** → pick which plan day is next (e.g. joining mid-plan).
+   While a workout is in progress, home shows that workout's day (the one
+   *Continue* opens). Picking another day leaves it: at once when nothing
+   was logged; with sets logged, a sheet asks first ("Leave the workout in
+   progress?" — those sets are not saved; *Keep training* changes nothing).
+   Then *Start* begins the picked day.
    The choice holds until a workout is finished, then the plan carries on
    from there.
 
@@ -334,11 +339,17 @@ copy or the queue).
   (`updated_by` ≠ the member's own membership) made the change, and only when
   the plan really changed on the screen (not while it waits).
 - **Saving goes to the server first** (`save_plan(membership, base_version,
-  body)`): online only; the copy on the phone changes after the server says
-  yes. If the captain saved in between (`plan_changed`), the member's change is
-  not saved, the captain's plan is loaded and the editor says so
-  (`errorPlanChanged`, *Retry* reloads). Offline: the usual "couldn't save"
-  with *Retry*.
+  body)`); the copy on the phone changes after the server says yes. If the
+  captain saved in between (`plan_changed`), the member's change is not saved,
+  the captain's plan is loaded and the editor says so (`errorPlanChanged`,
+  *Retry* reloads). **Offline** (network or timeout): the edit is kept on the
+  phone (`StoredGymPlan.unsynced`, `version` = the base it was made on) and the
+  editor shows no error. The next sync (`SyncGymPlan`: network back, app
+  resumed, app start) sends it first with that base. Refused — the captain
+  changed the plan meanwhile, the right was taken away, or the server won't
+  take it — the edit is dropped, the server's plan replaces it and the toast
+  says the captain updated the plan (decision §11/§12: the captain wins).
+  Event `gym_plan_offline_edit_synced` (`result`: `uploaded` | `dropped`).
 - **Rights** come from the membership (`PlanPermissions.of`): *edit targets*
   (sets, reps, rest, weight step), *edit plan* (days and exercises, implies
   targets), *build own plan* (make the first plan when the captain made
@@ -375,18 +386,29 @@ How each exercise moved since the member started (design: board 3.3b,
 - **Progress** (`/progress`, the chart button on the home bar): every plan
   exercise once, in plan order: first → latest heaviest weight, number of
   workouts, and the gain badge (↑ +7.5 / ↓ −2.5 / Same). Not done yet: says
-  so. Tap a row for its history.
+  so. Each exercise is its own glass card with its picture (built as it
+  scrolls in, so no glass card is taller than the screen). Day chips on top
+  (*All*, *Day 1*, *Day 2* …, only when the plan has more than one day) show
+  one plan day's exercises (`ExerciseProgress.dayNumbers`); Move games
+  exercises are under *All* only. Tap a card for its history.
 - **Exercise history** (`/progress/<exerciseId>`, also by tapping an
-  exercise on the home screen): the workout it belongs to as a chip
-  ("Chest & Back · Days 1, 4" — a day the plan repeats shows once, Arabic
-  uses "،" so the numbers read in order); "Since <first date>", first → latest, the
-  best set and the number of workouts; then every time, newest first
-  ("Today", "Tue, Oct 27"), its sets and the change from the time before.
+  exercise on the home screen): first a card about the exercise — its
+  picture (the gym's cover or the drawing), the other language's name, the
+  plan's target and rest, the workout it belongs to as a chip ("Chest &
+  Back · Days 1, 4" — a day the plan repeats shows once, Arabic uses "،" so
+  the numbers read in order) and **How to do this exercise** (the library's
+  screen: pictures, steps, video; hidden for a custom exercise). Then
+  "Since <first date>", first → latest, the best set and the number of
+  workouts; then every time, newest first ("Today", "Tue, Oct 27"), each in
+  its own small card with its sets and the change from the time before
+  (built as it scrolls in: one glass card as tall as the list used too much
+  memory, GYM_TRACKER-12).
 - Matched by exercise id, so an exercise on two plan days (or renamed)
   keeps one history. Sets with 0 reps are left out. Dates use Western
   digits in Arabic too.
 - Unknown ids (old or crafted links) show "This exercise isn't in your
-  plan"; never done: an empty state. History is capped at the last 200
+  plan"; never done: the exercise card and how-to, then a note that every
+  time will show here. History is capped at the last 200
   workouts (`LocalWorkoutRepository.maxHistory`).
 ## Levels
 Shown on the home screen in a card under today's exercises: the level
@@ -486,6 +508,7 @@ plugin README.
 |---|---|---|
 | `plan_created` | Member picks a ready plan | `source: template`, `template` (`full_body_3` / `upper_lower_4` / `split_5`), `days` |
 | `next_day_chosen` | Member picks the next day | `day` (1-based) |
+| `workout_left` | A workout in progress was left by picking another day | `sets` (logged sets dropped) |
 | `workout_started` | A new workout starts | `day` (1-based) |
 | `workout_finished` | Finish confirmed | `day`, `sets`, `planned_sets`, `minutes`, `records` |
 | `workout_exercise_picked` | An exercise is picked out of the planned order | `position` (1-based), `exercises` |
@@ -510,6 +533,7 @@ Every event also carries `app` (`gym_tracker`) and `environment`
 | `gym_plan_synced` | The gym's plan was replaced, or set aside for a workout in progress | `replaced`, `deferred` |
 | `gym_plan_updated_shown` | The "Your captain updated your plan" toast was shown | none |
 | `gym_sessions_uploaded` | Queued workouts were sent | `count`, `left` |
+| `gym_plan_offline_edit_synced` | A plan edit made offline was sent, or refused and dropped | `result` (`uploaded` / `dropped`) |
 
 No names, ids or values typed by the member are sent.
 
@@ -659,6 +683,9 @@ To add a destination, add one `HomeMenuEntry` (with its `detail`) in
 `NextWorkoutView._menuEntries`. Tests: `home_menu_sheet_test.dart` (with
 `screensUiTests` for the solo and gym menus), `next_workout_view_test.dart`,
 `gym_flows_test.dart`, the integration tests (`openHomeMenu`).
+The rows are the shared `AppMenuCard` / `AppMenuRow` (`core/ui`); the plan's
+⋯ sheet uses them too (2026-12): rename, superset (with its switch), move up
+/ down in one card, delete alone in a second card in the error colour.
 
 ## The phone's database
 Workouts, the plan, the draft, the chosen day and the best level live in a

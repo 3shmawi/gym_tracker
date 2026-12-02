@@ -6,6 +6,7 @@ import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
+import 'package:gym_tracker/core/ui/app_ui.dart';
 
 /// Logging controls from the Design System (docs/design.md → Components).
 /// Exported by `app_ui.dart`; screens never style these themselves.
@@ -1083,6 +1084,151 @@ class _CleanFormatter extends TextInputFormatter {
     return TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+}
+
+/// A card of [AppMenuRow]s, like Settings and the home menu: rows split by
+/// a hairline. Used by every sheet that lists options (home menu, the plan's
+/// ⋯ sheet), so they look the same.
+class AppMenuCard extends StatelessWidget {
+  const new({required this.rows, super.key});
+
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return AppCard(
+      padding: EdgeInsetsDirectional.symmetric(
+        horizontal: AppDimens.sm2,
+        vertical: AppDimens.xs,
+      ),
+      child: Column(
+        children: [
+          for (final (i, row) in rows.indexed)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: i < rows.length - 1
+                    ? Border(bottom: BorderSide(color: palette.fillSubtle))
+                    : null,
+              ),
+              child: row,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One option in an [AppMenuCard]: a tinted icon tile, the label, an
+/// optional detail line, and at the end a chevron (it opens something) or
+/// [trailing] (a switch). [danger] tints it in the error colour (delete);
+/// a null [onTap] greys it out. At least 56 high.
+class AppMenuRow extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.detail,
+    this.danger = false,
+    this.chevron = true,
+    this.trailing,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? detail;
+  final VoidCallback? onTap;
+  final bool danger;
+
+  /// The end chevron, for rows that open a screen or a sheet.
+  final bool chevron;
+
+  /// Shown at the end instead of the chevron (e.g. a switch).
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final scheme = Theme.of(context).colorScheme;
+    final enabled = onTap != null;
+    final tile = AppDimens.scaled(40);
+    final accent = !enabled
+        ? palette.textTertiary
+        : danger
+        ? palette.error
+        : scheme.primary;
+    final detail = this.detail;
+    final trailing = this.trailing;
+    return MergeSemantics(
+      child: Semantics(
+        button: trailing == null,
+        enabled: enabled,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: AppDimens.targetLog),
+            child: Padding(
+              padding: EdgeInsetsDirectional.symmetric(vertical: AppDimens.sm),
+              child: Row(
+                spacing: AppDimens.sm2,
+                children: [
+                  Container(
+                    width: tile,
+                    height: tile,
+                    decoration: BoxDecoration(
+                      color: enabled
+                          ? accent.withValues(alpha: 0.16)
+                          : palette.fillSubtle,
+                      borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+                    ),
+                    child: Icon(icon, size: AppDimens.iconMd, color: accent),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          label,
+                          style: AppTextStyles.body.copyWith(
+                            color: !enabled
+                                ? palette.textTertiary
+                                : danger
+                                ? palette.error
+                                : palette.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (detail != null)
+                          Text(
+                            detail,
+                            style: AppTextStyles.caption.copyWith(
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (trailing != null)
+                    trailing
+                  else if (chevron)
+                    // chevron_right mirrors itself in RTL: it points to the
+                    // end edge in both languages.
+                    Icon(
+                      Icons.chevron_right,
+                      size: AppDimens.iconMd,
+                      color: palette.textTertiary,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

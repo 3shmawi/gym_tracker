@@ -201,7 +201,8 @@ reviewers read only the spec and the code, so they catch what you assumed.
   retries network/timeout/server errors with backoff and reports unexpected
   ones to monitoring.
 - Screens render `LoadingView`, `EmptyView`, `ErrorView(failure, onRetry)`
-  from `lib/core/widgets/state_views.dart`; the offline banner is global.
+  from `lib/core/widgets/state_views.dart`; the offline banner is global
+  (a slim strip under the status bar that moves the screen down).
 - New failure kinds go in `app_failure.dart` + a message in both ARB files.
 
 **Data, errors, observability**

@@ -14,6 +14,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_session.dar
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/get_level.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/get_next_workout.dart';
+import 'package:meta/meta.dart';
 
 /// The workouts on this phone, whatever the workspace.
 final localWorkoutRepositoryProvider = Provider<WorkoutRepository>(
@@ -50,6 +51,22 @@ final nextWorkoutControllerProvider =
       retry: (_, _) => null,
     );
 
+/// What [NextWorkoutController.chooseDay] did.
+@immutable
+class DayChange {
+  const new({this.left = false}) : setsToLose = 0;
+  const new unchanged() : left = false, setsToLose = 0;
+  const new needsLeave(this.setsToLose) : left = false;
+
+  /// A workout in progress (with nothing logged, or confirmed) was left.
+  final bool left;
+
+  /// More than 0: nothing changed, because leaving the workout in progress
+  /// would drop this many logged sets. Ask, then call again with
+  /// `leaveWorkout: true`.
+  final int setsToLose;
+}
+
 /// The workout waiting for the member; null when they have no plan.
 /// Errors carry an `AppFailure`, for `ErrorView`.
 class NextWorkoutController extends AsyncNotifier<NextWorkout?> {
@@ -65,16 +82,22 @@ class NextWorkoutController extends AsyncNotifier<NextWorkout?> {
     final history = _unwrap(await _repo.loadHistory());
     final chosen = _unwrap(await _repo.loadChosenDay());
     final now = ref.read(clockProvider)();
+    final draft = switch (await _repo.loadDraft()) {
+      Success(:final value) => value,
+      Failed() => null,
+    };
+    // A workout in progress: home shows its day, the one Continue opens
+    // (not the next day of the plan, which may differ).
+    final inProgressDay = draft != null && plan.dayById(draft.dayId) != null
+        ? ChosenDay(draft.dayId)
+        : null;
     return _getNext(
       plan,
       history,
       now: now,
-      chosenDay: chosen,
+      chosenDay: inProgressDay ?? chosen,
       // Resuming a workout started today isn't "another workout".
-      workoutInProgress: switch (await _repo.loadDraft()) {
-        Success(:final value) => value != null,
-        Failed() => false,
-      },
+      workoutInProgress: draft != null,
       level: await _level(history, now),
     );
   }
@@ -124,15 +147,36 @@ class NextWorkoutController extends AsyncNotifier<NextWorkout?> {
   }
 
   /// Makes the day at [dayIndex] the next workout (until a workout is
-  /// finished).
-  Future<void> chooseDay(int dayIndex) async {
+  /// finished). A workout in progress on another day is left: at once when
+  /// nothing was logged yet; when sets were logged only with
+  /// [leaveWorkout] (the screen asks first), otherwise nothing changes and
+  /// [DayChange.setsToLose] says how many sets would go.
+  Future<DayChange> chooseDay(int dayIndex, {bool leaveWorkout = false}) async {
     final days = state.value?.days;
-    if (days == null || dayIndex < 0 || dayIndex >= days.length) return;
+    if (days == null || dayIndex < 0 || dayIndex >= days.length) {
+      return const DayChange.unchanged();
+    }
+    final dayId = days[dayIndex].id;
+    final draft = switch (await _repo.loadDraft()) {
+      Success(:final value) => value,
+      Failed() => null,
+    };
+    final leaving = draft != null && draft.dayId != dayId;
+    if (leaving && draft.sets.isNotEmpty && !leaveWorkout) {
+      return DayChange.needsLeave(draft.sets.length);
+    }
     state = await AsyncValue.guard(() async {
-      _unwrap(await _repo.saveChosenDay(ChosenDay(days[dayIndex].id)));
+      if (leaving) {
+        _unwrap(await _repo.saveDraft(null));
+        unawaited(
+          Analytics.capture('workout_left', {'sets': draft.sets.length}),
+        );
+      }
+      _unwrap(await _repo.saveChosenDay(ChosenDay(dayId)));
       unawaited(Analytics.capture('next_day_chosen', {'day': dayIndex + 1}));
       return await build();
     });
+    return DayChange(left: leaving);
   }
 
   /// Starts the shown workout (or resumes one in progress). Returns false

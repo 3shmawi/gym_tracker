@@ -99,10 +99,19 @@ class StoredGymPlan {
     required this.version,
     this.seenVersion = 0,
     this.pending,
+    this.unsynced = false,
   });
 
   final WorkoutPlan plan;
+
+  /// The server's version [plan] is based on. With [unsynced], the version
+  /// the member's offline edit was made on (its `base_version`).
   final int version;
+
+  /// [plan] holds the member's edit made offline, not yet on the server.
+  /// The next sync sends it; if the captain changed the plan meanwhile, the
+  /// edit is dropped and the captain's plan is shown (decision §11, §12).
+  final bool unsynced;
 
   /// The highest version the member was told about (toast once per version).
   final int seenVersion;
@@ -116,11 +125,13 @@ class StoredGymPlan {
     int? version,
     int? seenVersion,
     GymPlan? Function()? pending,
+    bool? unsynced,
   }) => StoredGymPlan(
     plan: plan ?? this.plan,
     version: version ?? this.version,
     seenVersion: seenVersion ?? this.seenVersion,
     pending: pending == null ? this.pending : pending(),
+    unsynced: unsynced ?? this.unsynced,
   );
 }
 
@@ -132,6 +143,8 @@ class PlanSyncOutcome {
     this.deferred = false,
     this.toast = false,
     this.offline = false,
+    this.uploaded = false,
+    this.dropped = false,
   });
 
   /// The local plan was replaced by the server's.
@@ -145,4 +158,12 @@ class PlanSyncOutcome {
 
   /// The server could not be reached; the local copy is what there is.
   final bool offline;
+
+  /// The member's offline edit reached the server.
+  final bool uploaded;
+
+  /// The member's offline edit was refused (the captain changed the plan
+  /// meanwhile, or the right to change it was taken away): it is gone and
+  /// the server's plan is shown.
+  final bool dropped;
 }

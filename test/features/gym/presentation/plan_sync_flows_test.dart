@@ -256,6 +256,31 @@ void main() {
       expect(e, isNotNull);
     });
 
+    test('offline edit: no error, kept on the phone, sent when back', () async {
+      server.plan = gymPlan(updatedBy: 'm1');
+      final c = app(member(permissions: _everything));
+      final e = await editor(c);
+      server.failSave = const NetworkFailure();
+      final day = PlanTemplates.fiveDaySplit.days.first;
+      await e.renameDay(day.id, const LocalizedName(ar: 'س', en: 'Offline'));
+      final state = c.read(planEditorControllerProvider).requireValue;
+      expect(state.saveFailure, isNull);
+      expect(store.data['m1']!.unsynced, isTrue);
+      expect(store.data['m1']!.plan.days.first.name.en, 'Offline');
+
+      // Opening the plan again (still offline) shows the edit.
+      c.invalidate(planEditorControllerProvider);
+      final again = await c.read(planEditorControllerProvider.future);
+      expect(again.plan.days.first.name.en, 'Offline');
+
+      // Back online: the next sync sends it.
+      server.failSave = null;
+      await c.read(gymSyncProvider).syncPlan();
+      expect(server.plan!.version, 2);
+      expect(server.plan!.plan.days.first.name.en, 'Offline');
+      expect(store.data['m1']!.unsynced, isFalse);
+    });
+
     test('the server refusing (revoked there first) is an error', () async {
       server.plan = gymPlan(updatedBy: 'm1');
       final c = app(member(permissions: _everything));

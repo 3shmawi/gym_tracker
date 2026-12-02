@@ -253,6 +253,20 @@ void main() {
       expect((await store.load('m1') as Success<StoredGymPlan?>).value, isNull);
     });
 
+    test('an offline edit stays marked as not sent', () async {
+      final store = PrefsGymPlanStore(await prefs());
+      await store.save(
+        'm1',
+        StoredGymPlan(plan: renamedDay1(), version: 2, unsynced: true),
+      );
+      var back = (await store.load('m1') as Success<StoredGymPlan?>).value!;
+      expect(back.unsynced, isTrue);
+      expect(back.version, 2);
+      await store.save('m1', back.copyWith(unsynced: false, version: 3));
+      back = (await store.load('m1') as Success<StoredGymPlan?>).value!;
+      expect(back.unsynced, isFalse);
+    });
+
     test(
       'a corrupt or hostile plan copy is no copy; a bad id is refused',
       () async {

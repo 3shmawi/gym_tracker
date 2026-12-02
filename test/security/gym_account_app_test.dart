@@ -88,6 +88,8 @@ void main() {
       'gym_theme_applied',
       // Workouts came back after a recovery code: a range, never the count.
       'gym_history_restored',
+      // A plan edit made offline was sent later, or dropped (captain won).
+      'gym_plan_offline_edit_synced',
     });
     // `via`: scan | link | code. `reason`: a word. `to`: solo | gym. Never a
     // code, a name, an id or an email. Sync: booleans and counts only.
@@ -105,6 +107,8 @@ void main() {
       // `added_bucket`: 1_10 | 11_50 | 51_200 | 200_plus. `skipped`: a bool.
       'added_bucket',
       'skipped',
+      // `result`: uploaded | dropped.
+      'result',
     });
   });
 

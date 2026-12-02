@@ -30,6 +30,7 @@ class PrefsGymPlanStore implements GymPlanStore {
         plan: WorkoutPlan.fromJson(map['plan']! as Map<String, Object?>),
         version: map['version']! as int,
         seenVersion: (map['seen'] as int?) ?? 0,
+        unsynced: map['unsynced'] == true,
         pending: pending is Map<String, Object?>
             ? GymPlan(
                 membershipId: membershipId,
@@ -61,6 +62,7 @@ class PrefsGymPlanStore implements GymPlanStore {
             'plan': stored.plan.toJson(),
             'version': stored.version,
             'seen': stored.seenVersion,
+            if (stored.unsynced) 'unsynced': true,
             if (pending != null)
               'pending': {
                 'plan': pending.plan.toJson(),

@@ -44,7 +44,14 @@ class GetExerciseHistory {
     List<Exercise> extra = const [],
   }) => [
     for (final e in _exercises(plan, history, extra))
-      _progress(e, _entries(history, e.id)),
+      _progress(
+        e,
+        _entries(history, e.id),
+        dayNumbers: [
+          for (final (i, day) in plan.days.indexed)
+            if (day.exercises.any((x) => x.id == e.id)) i + 1,
+        ],
+      ),
   ];
 
   static List<Exercise> _exercises(
@@ -96,8 +103,9 @@ class GetExerciseHistory {
 
   static ExerciseProgress _progress(
     Exercise exercise,
-    List<HistoryEntry> oldestFirst,
-  ) {
+    List<HistoryEntry> oldestFirst, {
+    List<int> dayNumbers = const [],
+  }) {
     LoggedSet? best;
     for (final e in oldestFirst) {
       for (final s in e.sets) {
@@ -114,6 +122,7 @@ class GetExerciseHistory {
       latest: oldestFirst.lastOrNull,
       best: best,
       workouts: oldestFirst.length,
+      dayNumbers: dayNumbers,
     );
   }
 }
