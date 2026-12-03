@@ -96,6 +96,22 @@ abstract final class AdaptiveIcons {
   static IconData delete(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.delete : Icons.delete_outline;
 
+  /// Legal pages: a privacy policy, terms, a video service's terms and a
+  /// site on the web (the consent sheet).
+  static IconData privacy(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.lock_shield
+      : Icons.privacy_tip_outlined;
+
+  static IconData terms(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.doc_text : Icons.gavel_outlined;
+
+  static IconData video(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.play_rectangle
+      : Icons.smart_display_outlined;
+
+  static IconData web(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.globe : Icons.public;
+
   static IconData close(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.xmark : Icons.close;
 }

@@ -91,6 +91,8 @@ void main() {
       await pumpGate(tester, store);
       expect(find.text('home'), findsOneWidget);
       expect(find.byType(ConsentView), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('consent_agree')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('consent_agree')));
       await tester.pumpAndSettle();
       expect(find.byType(ConsentView), findsNothing);
@@ -141,6 +143,8 @@ void main() {
         'consent_youtube_terms',
         'consent_google_privacy',
       ]) {
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(Key(key)));
       }
       expect(opened, [
