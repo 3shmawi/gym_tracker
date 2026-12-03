@@ -23,12 +23,16 @@ ExerciseHistory _absHistory() =>
       ),
     ], 'abs')!;
 
-Widget view(AsyncValue<ExerciseHistory?> state, {VoidCallback? onRetry}) =>
-    ExerciseHistoryView(
-      state: state,
-      onRetry: onRetry ?? () {},
-      now: () => progressNow,
-    );
+Widget view(
+  AsyncValue<ExerciseHistory?> state, {
+  VoidCallback? onRetry,
+  VoidCallback? onHowTo,
+}) => ExerciseHistoryView(
+  state: state,
+  onRetry: onRetry ?? () {},
+  now: () => progressNow,
+  onHowTo: onHowTo,
+);
 
 Finder plain(String text) => find.byWidgetPredicate(
   (w) => w is Text && w.data?.replaceAll(RegExp('[\u2066\u2069]'), '') == text,
@@ -85,15 +89,45 @@ void main() {
       expect(find.text('Same'), findsNWidgets(2)); // summary + Oct 20
     });
 
-    testWidgets('never done: empty state', (tester) async {
+    testWidgets('never done: what it is, how to do it, history later', (
+      tester,
+    ) async {
       final h = const GetExerciseHistory()(
         PlanTemplates.fiveDaySplit,
         const [],
         'pec_deck',
       );
-      await tester.pumpApp(view(AsyncData(h)));
-      expect(find.byType(EmptyView), findsOneWidget);
+      var opened = 0;
+      await tester.pumpApp(view(AsyncData(h), onHowTo: () => opened++));
+      expect(find.byType(EmptyView), findsNothing);
       expect(find.text('Pec Deck'), findsOneWidget);
+      expect(find.byKey(const Key('exercise_about')), findsOneWidget);
+      expect(find.byKey(const Key('history_empty')), findsOneWidget);
+      final e = h!.exercise;
+      expect(find.textContaining('Rest ${e.restSeconds} s'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('exercise_how_to')));
+      expect(opened, 1);
+    });
+
+    testWidgets('no guide (custom exercise): no how-to button', (tester) async {
+      await tester.pumpApp(
+        view(AsyncData(exerciseHistory('wide_lat_pulldown'))),
+      );
+      expect(find.byKey(const Key('exercise_how_to')), findsNothing);
+    });
+
+    testWidgets('done before: the how-to stays on top of the history', (
+      tester,
+    ) async {
+      var opened = 0;
+      await tester.pumpApp(
+        view(
+          AsyncData(exerciseHistory('wide_lat_pulldown')),
+          onHowTo: () => opened++,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('exercise_how_to')));
+      expect(opened, 1);
     });
 
     testWidgets('not in the plan (old or crafted link): empty state', (
@@ -128,7 +162,7 @@ void main() {
 
   screensUiTests({
     'exercise_history': () =>
-        view(AsyncData(exerciseHistory('wide_lat_pulldown'))),
+        view(AsyncData(exerciseHistory('wide_lat_pulldown')), onHowTo: () {}),
     'exercise_history_never_done': () => view(
       AsyncData(
         const GetExerciseHistory()(
@@ -137,6 +171,7 @@ void main() {
           'pec_deck',
         ),
       ),
+      onHowTo: () {},
     ),
     'exercise_history_not_in_plan': () => view(const AsyncData(null)),
   });

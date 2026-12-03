@@ -99,104 +99,19 @@ class HomeMenuSheet extends StatelessWidget {
             ),
           ),
           for (final group in groups)
-            AppCard(
-              padding: EdgeInsetsDirectional.symmetric(
-                horizontal: AppDimens.sm2,
-                vertical: AppDimens.xs,
-              ),
-              child: Column(
-                children: [
-                  for (final (i, e) in group.indexed)
-                    _MenuRow(entry: e, divider: i < group.length - 1),
-                ],
-              ),
+            AppMenuCard(
+              rows: [
+                for (final e in group)
+                  AppMenuRow(
+                    key: e.key,
+                    icon: e.icon,
+                    label: e.label,
+                    detail: e.detail,
+                    onTap: e.onTap,
+                  ),
+              ],
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _MenuRow extends StatelessWidget {
-  const new({required this.entry, required this.divider});
-
-  final HomeMenuEntry entry;
-  final bool divider;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final scheme = Theme.of(context).colorScheme;
-    final tile = AppDimens.scaled(40);
-    final detail = entry.detail;
-    return Semantics(
-      button: true,
-      label: detail == null ? entry.label : '${entry.label}, $detail',
-      excludeSemantics: true,
-      child: InkWell(
-        key: entry.key,
-        borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-        onTap: entry.onTap,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: divider
-                ? Border(bottom: BorderSide(color: palette.fillSubtle))
-                : null,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: AppDimens.targetLog),
-            child: Padding(
-              padding: EdgeInsetsDirectional.symmetric(vertical: AppDimens.sm),
-              child: Row(
-                spacing: AppDimens.sm2,
-                children: [
-                  Container(
-                    width: tile,
-                    height: tile,
-                    decoration: BoxDecoration(
-                      color: palette.brandTint,
-                      borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-                    ),
-                    child: Icon(
-                      entry.icon,
-                      size: AppDimens.iconMd,
-                      color: scheme.primary,
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          entry.label,
-                          style: AppTextStyles.body.copyWith(
-                            color: palette.textPrimary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (detail != null)
-                          Text(
-                            detail,
-                            style: AppTextStyles.caption.copyWith(
-                              color: palette.textSecondary,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  // chevron_right mirrors itself in RTL: it points to the
-                  // end edge in both languages.
-                  Icon(
-                    Icons.chevron_right,
-                    size: AppDimens.iconMd,
-                    color: palette.textTertiary,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

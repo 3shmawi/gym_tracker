@@ -216,6 +216,95 @@ void main() {
     expect(during!.trainedToday, isFalse);
   });
 
+  group('workout in progress and changing the day', () {
+    Future<WorkoutDraft?> draft() async => switch (await repo.loadDraft()) {
+      Success(:final value) => value,
+      Failed() => fail('draft not read'),
+    };
+
+    Future<void> startOn(
+      ProviderContainer c,
+      int day, {
+      List<LoggedSet> sets = const [],
+    }) async {
+      ok(await repo.savePlan(PlanTemplates.fiveDaySplit));
+      ok(
+        await repo.saveDraft(
+          WorkoutDraft(
+            dayId: legacyDayId(day),
+            startedAt: DateTime(2026, 11, 5, 18),
+            sets: sets,
+          ),
+        ),
+      );
+      await c.read(nextWorkoutControllerProvider.future);
+    }
+
+    NextWorkoutController controllerOf(ProviderContainer c) =>
+        c.read(nextWorkoutControllerProvider.notifier);
+
+    test('home shows the day of the workout in progress', () async {
+      final c = container(repo);
+      await startOn(c, 3);
+      expect(c.read(nextWorkoutControllerProvider).value!.dayIndex, 3);
+    });
+
+    test('nothing logged: the new day replaces the workout', () async {
+      final c = container(repo);
+      await startOn(c, 3);
+      final controller = controllerOf(c);
+      final change = await controller.chooseDay(1);
+      expect(change.left, isTrue);
+      expect(change.setsToLose, 0);
+      expect(c.read(nextWorkoutControllerProvider).value!.dayIndex, 1);
+      expect(await draft(), isNull);
+
+      // Start opens the day that was chosen, not the old one.
+      expect(await controller.startWorkout(), isTrue);
+      expect((await draft())!.dayId, legacyDayId(1));
+    });
+
+    test(
+      'sets logged: asks first and keeps everything until confirmed',
+      () async {
+        final c = container(repo);
+        await startOn(
+          c,
+          3,
+          sets: const [
+            LoggedSet(exerciseId: 'a', weight: 20, reps: 10),
+            LoggedSet(exerciseId: 'a', weight: 20, reps: 8),
+          ],
+        );
+        final controller = controllerOf(c);
+        final ask = await controller.chooseDay(1);
+        expect(ask.setsToLose, 2);
+        expect(ask.left, isFalse);
+        expect((await draft())!.dayId, legacyDayId(3));
+        expect(c.read(nextWorkoutControllerProvider).value!.dayIndex, 3);
+
+        final left = await controller.chooseDay(1, leaveWorkout: true);
+        expect(left.left, isTrue);
+        expect(await draft(), isNull);
+        expect(c.read(nextWorkoutControllerProvider).value!.dayIndex, 1);
+      },
+    );
+
+    test('choosing the day already in progress keeps the workout', () async {
+      final c = container(repo);
+      await startOn(
+        c,
+        3,
+        sets: const [LoggedSet(exerciseId: 'a', weight: 20, reps: 10)],
+      );
+      final controller = controllerOf(c);
+      final change = await controller.chooseDay(3);
+      expect(change.left, isFalse);
+      expect(change.setsToLose, 0);
+      expect((await draft())!.sets, hasLength(1));
+    });
+  });
+
   group('level', () {
     /// Three workouts a week for [weeks] weeks, ending the week before the
     /// clock (5 Nov 2026).

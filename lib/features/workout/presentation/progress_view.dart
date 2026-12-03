@@ -6,6 +6,7 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
@@ -18,8 +19,13 @@ class ProgressView extends StatelessWidget {
     required this.state,
     required this.onRetry,
     required this.onOpen,
+    this.covers = const {},
     super.key,
   });
+
+  /// The gym's (or the member's) picture per exercise id; others show the
+  /// bundled drawing.
+  final Map<String, ImageProvider> covers;
 
   /// null value: no plan yet.
   final AsyncValue<List<ExerciseProgress>?> state;
@@ -40,25 +46,10 @@ class ProgressView extends StatelessWidget {
         ),
         AsyncData(value: final all?) when all.every((p) => !p.started) =>
           EmptyView(icon: Icons.show_chart, message: l10n.progressEmpty),
-        AsyncData(value: final all?) => ListView(
-          padding: EdgeInsets.all(AppDimens.md),
-          children: [
-            AppCard(
-              tall: true,
-              child: Column(
-                children: [
-                  for (final (i, p) in all.indexed) ...[
-                    if (i > 0)
-                      Divider(height: 1, color: context.palette.fillSubtle),
-                    _ProgressRow(
-                      progress: p,
-                      onTap: () => onOpen(p.exercise.id),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+        AsyncData(value: final all?) => _ProgressList(
+          all: all,
+          onOpen: onOpen,
+          covers: covers,
         ),
         AsyncError(:final error) => ErrorView(
           failure: error is AppFailure ? error : UnknownFailure(error),
@@ -70,11 +61,74 @@ class ProgressView extends StatelessWidget {
   }
 }
 
+/// The day chips (All, Day 1, Day 2 …) and one card per exercise, built as
+/// they scroll in. A plan day's chip shows only that day's exercises.
+class _ProgressList extends StatefulWidget {
+  const new({required this.all, required this.onOpen, required this.covers});
+
+  final List<ExerciseProgress> all;
+  final ValueChanged<String> onOpen;
+  final Map<String, ImageProvider> covers;
+
+  @override
+  State<_ProgressList> createState() => _ProgressListState();
+}
+
+class _ProgressListState extends State<_ProgressList> {
+  /// The plan day shown (1-based); null: every exercise.
+  int? _day;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final days = {for (final p in widget.all) ...p.dayNumbers}.toList()..sort();
+    final day = days.contains(_day) ? _day : null;
+    final shown = [
+      for (final p in widget.all)
+        if (day == null || p.dayNumbers.contains(day)) p,
+    ];
+    Widget chip(int? n) => Padding(
+      padding: EdgeInsetsDirectional.only(end: AppDimens.sm),
+      child: AppChoiceChip(
+        key: Key('progress_day_${n ?? 'all'}'),
+        label: n == null ? l10n.progressAllDays : l10n.todayDayN(n),
+        selected: n == day,
+        onTap: () => setState(() => _day = n),
+      ),
+    );
+    final header = <Widget>[
+      if (days.length > 1)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm2),
+          child: Row(children: [chip(null), for (final n in days) chip(n)]),
+        ),
+    ];
+    return ListView.builder(
+      padding: EdgeInsets.all(AppDimens.md),
+      itemCount: header.length + shown.length,
+      itemBuilder: (context, i) {
+        if (i < header.length) return header[i];
+        final p = shown[i - header.length];
+        return Padding(
+          padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm),
+          child: _ProgressRow(
+            progress: p,
+            cover: widget.covers[p.exercise.id],
+            onTap: () => widget.onOpen(p.exercise.id),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _ProgressRow extends StatelessWidget {
-  const new({required this.progress, required this.onTap});
+  const new({required this.progress, required this.onTap, this.cover});
 
   final ExerciseProgress progress;
   final VoidCallback onTap;
+  final ImageProvider? cover;
 
   @override
   Widget build(BuildContext context) {
@@ -97,43 +151,58 @@ class _ProgressRow extends StatelessWidget {
       child: Semantics(
         button: true,
         hint: l10n.progressOpenHint,
-        child: InkWell(
-          key: Key('progress_${p.exercise.id}'),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: AppDimens.minTouchTarget,
-            ),
-            child: Padding(
-              padding: EdgeInsetsDirectional.symmetric(vertical: AppDimens.sm2),
-              child: Row(
-                spacing: AppDimens.sm2,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
-                      children: [
-                        Text(
-                          p.exercise.name.of(lang),
-                          style: AppTextStyles.body.copyWith(
-                            fontWeight: FontWeight.w700,
-                            height: 1.3,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          detail,
-                          style: AppTextStyles.caption.copyWith(
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ],
+        child: AppCard(
+          padding: EdgeInsets.zero,
+          child: InkWell(
+            key: Key('progress_${p.exercise.id}'),
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppDimens.minTouchTarget,
+              ),
+              child: Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: AppDimens.sm2,
+                  vertical: AppDimens.sm2,
+                ),
+                child: Row(
+                  spacing: AppDimens.sm2,
+                  children: [
+                    ExcludeSemantics(
+                      child: ExerciseThumb(
+                        exerciseId: p.exercise.id,
+                        size: AppDimens.scaled(48),
+                        cover: cover,
+                      ),
                     ),
-                  ),
-                  if (badge != null) AppBadge(label: badge.$1, tone: badge.$2),
-                  Icon(Icons.chevron_right, color: palette.textSecondary),
-                ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 2,
+                        children: [
+                          Text(
+                            p.exercise.name.of(lang),
+                            style: AppTextStyles.body.copyWith(
+                              fontWeight: FontWeight.w700,
+                              height: 1.3,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            detail,
+                            style: AppTextStyles.caption.copyWith(
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (badge != null)
+                      AppBadge(label: badge.$1, tone: badge.$2),
+                    Icon(Icons.chevron_right, color: palette.textSecondary),
+                  ],
+                ),
               ),
             ),
           ),

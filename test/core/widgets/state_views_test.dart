@@ -122,9 +122,46 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(l10nEn.offlineBanner), findsNothing);
     });
+
+    testWidgets('sits at the top and moves the screen down, covering nothing', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        OfflineBanner(
+          onlineChanges: Stream.value(false),
+          child: const Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: Text('bottom button'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final banner = tester.getRect(find.byKey(const Key('offline_banner')));
+      final screen = tester.getSize(find.byType(MaterialApp));
+      expect(banner.top, 0);
+      expect(banner.bottom, lessThan(screen.height / 4));
+      // The bottom of the screen stays the screen's.
+      expect(
+        tester.getRect(find.text('bottom button')).bottom,
+        lessThanOrEqualTo(screen.height),
+      );
+      expect(
+        tester.getRect(find.text('bottom button')).top,
+        greaterThan(banner.bottom),
+      );
+    });
   });
 
   screensUiTests({
+    'offline_banner': () => OfflineBanner(
+      onlineChanges: Stream.value(false),
+      child: const AppScaffold(
+        title: 'Your plan',
+        body: EmptyView(message: 'Nothing'),
+      ),
+    ),
     'loading_view_screen': () => _still(const Scaffold(body: LoadingView())),
     'loading_view_card': () => _still(
       const Scaffold(

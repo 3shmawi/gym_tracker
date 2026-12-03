@@ -450,90 +450,83 @@ Future<PlanAction?> showPlanActionsSheet(
     final palette = sheet.palette;
     Widget row(PlanAction action, IconData icon, String label) {
       final enabled = actions[action] ?? false;
-      final danger = action == PlanAction.delete;
-      final color = !enabled
-          ? palette.textTertiary
-          : danger
-          ? palette.error
-          : palette.textPrimary;
-      return InkWell(
+      return AppMenuRow(
         key: Key('plan_action_${action.name}'),
+        icon: icon,
+        label: label,
+        danger: action == PlanAction.delete,
+        chevron: false,
         onTap: enabled ? () => Navigator.of(sheet).pop(action) : null,
-        borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-        child: Semantics(
-          button: true,
-          enabled: enabled,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: AppDimens.targetLog),
-            child: Row(
-              spacing: AppDimens.sm2,
-              children: [
-                Icon(
-                  icon,
-                  color: danger && enabled ? color : palette.textSecondary,
-                ),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: AppTextStyles.body.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       );
     }
 
-    return Padding(
+    final supersetOn = actions[PlanAction.superset] ?? false;
+    final main = [
+      if (actions.containsKey(PlanAction.rename))
+        row(PlanAction.rename, Icons.edit_outlined, l10n.planRename),
+      if (actions.containsKey(PlanAction.superset))
+        AppMenuRow(
+          key: const Key('plan_action_superset'),
+          icon: Icons.link,
+          label: l10n.planSuperset,
+          detail: supersetDetail,
+          onTap: supersetOn
+              ? () => Navigator.of(sheet).pop(PlanAction.superset)
+              : null,
+          trailing: ExcludeSemantics(
+            child: Switch.adaptive(
+              value: superset,
+              onChanged: supersetOn
+                  ? (_) => Navigator.of(sheet).pop(PlanAction.superset)
+                  : null,
+            ),
+          ),
+        ),
+      if (actions.containsKey(PlanAction.moveUp))
+        row(PlanAction.moveUp, Icons.arrow_upward, l10n.planMoveUp),
+      if (actions.containsKey(PlanAction.moveDown))
+        row(PlanAction.moveDown, Icons.arrow_downward, l10n.planMoveDown),
+    ];
+    return SingleChildScrollView(
       padding: EdgeInsetsDirectional.fromSTEB(
         AppDimens.md,
         0,
         AppDimens.md,
-        AppDimens.md,
+        AppDimens.lg,
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: AppTextStyles.title.copyWith(color: palette.textPrimary),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDimens.sm2,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: AppTextStyles.title.copyWith(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
+              Text(
+                subtitle,
+                style: AppTextStyles.caption.copyWith(
+                  color: palette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          if (main.isNotEmpty) AppMenuCard(rows: main),
+          // Delete on its own, away from the everyday actions.
+          if (actions.containsKey(PlanAction.delete))
+            AppMenuCard(
+              rows: [row(PlanAction.delete, Icons.delete_outline, deleteLabel)],
             ),
-            Text(
-              subtitle,
-              style: AppTextStyles.caption.copyWith(
-                color: palette.textSecondary,
-              ),
-            ),
-            SizedBox(height: AppDimens.sm),
-            if (actions.containsKey(PlanAction.rename))
-              row(PlanAction.rename, Icons.edit_outlined, l10n.planRename),
-            if (actions.containsKey(PlanAction.superset))
-              AppSwitchRow(
-                key: const Key('plan_action_superset'),
-                label: l10n.planSuperset,
-                detail: supersetDetail,
-                value: superset,
-                onChanged: actions[PlanAction.superset]!
-                    ? (_) => Navigator.of(sheet).pop(PlanAction.superset)
-                    : null,
-              ),
-            if (actions.containsKey(PlanAction.moveUp))
-              row(PlanAction.moveUp, Icons.arrow_upward, l10n.planMoveUp),
-            if (actions.containsKey(PlanAction.moveDown))
-              row(PlanAction.moveDown, Icons.arrow_downward, l10n.planMoveDown),
-            if (actions.containsKey(PlanAction.delete))
-              row(PlanAction.delete, Icons.delete_outline, deleteLabel),
-          ],
-        ),
+        ],
       ),
     );
   },

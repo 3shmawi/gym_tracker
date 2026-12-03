@@ -339,6 +339,14 @@ class GymSync {
         ..invalidate(planEditorControllerProvider)
         ..invalidate(progressOverviewProvider);
     }
+    if (outcome.uploaded || outcome.dropped) {
+      // A plan edit made offline: sent, or refused (the captain's plan won).
+      unawaited(
+        Analytics.capture('gym_plan_offline_edit_synced', {
+          'result': outcome.uploaded ? 'uploaded' : 'dropped',
+        }),
+      );
+    }
     if (outcome.replaced || outcome.deferred) {
       unawaited(
         Analytics.capture('gym_plan_synced', {

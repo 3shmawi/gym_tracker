@@ -50,6 +50,22 @@ void main() {
       expect(opened, 'wide_lat_pulldown');
     });
 
+    testWidgets('day chips show one plan day at a time', (tester) async {
+      await tester.pumpApp(view(AsyncData(progressOverview())));
+      expect(find.byKey(const Key('progress_day_all')), findsOneWidget);
+      // Wide Lat Pulldown is on day 1 only.
+      expect(find.text('Wide Lat Pulldown'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('progress_day_2')));
+      await tester.pumpAndSettle();
+      expect(find.text('Wide Lat Pulldown'), findsNothing);
+      await tester.tap(find.byKey(const Key('progress_day_1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Wide Lat Pulldown'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('progress_day_all')));
+      await tester.pumpAndSettle();
+      expect(find.text('Wide Lat Pulldown'), findsOneWidget);
+    });
+
     testWidgets('no workouts yet: empty state', (tester) async {
       await tester.pumpApp(view(AsyncData(progressOverview(const []))));
       expect(

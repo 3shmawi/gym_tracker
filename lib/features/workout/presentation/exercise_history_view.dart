@@ -6,6 +6,7 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_format.dart';
@@ -20,6 +21,8 @@ class ExerciseHistoryView extends StatelessWidget {
     required this.state,
     required this.onRetry,
     required this.now,
+    this.onHowTo,
+    this.cover,
     super.key,
   });
 
@@ -27,6 +30,13 @@ class ExerciseHistoryView extends StatelessWidget {
   final AsyncValue<ExerciseHistory?> state;
   final VoidCallback onRetry;
   final DateTime Function() now;
+
+  /// Opens the exercise's guide (pictures, steps, video); null when it is
+  /// not a library exercise (a custom one has no guide).
+  final VoidCallback? onHowTo;
+
+  /// The gym's picture of the exercise; null: the bundled drawing.
+  final ImageProvider? cover;
 
   @override
   Widget build(BuildContext context) {
@@ -39,11 +49,12 @@ class ExerciseHistoryView extends StatelessWidget {
           icon: Icons.search_off,
           message: l10n.progressNotInPlan,
         ),
-        AsyncData(value: final h?) when h.entries.isEmpty => EmptyView(
-          icon: Icons.show_chart,
-          message: l10n.progressNeverDone,
+        AsyncData(value: final h?) => _History(
+          history: h,
+          now: now(),
+          onHowTo: onHowTo,
+          cover: cover,
         ),
-        AsyncData(value: final h?) => _History(history: h, now: now()),
         AsyncError(:final error) => ErrorView(
           failure: error is AppFailure ? error : UnknownFailure(error),
           onRetry: onRetry,
@@ -54,119 +65,227 @@ class ExerciseHistoryView extends StatelessWidget {
   }
 }
 
-class _History extends StatelessWidget {
-  const new({required this.history, required this.now});
+/// The exercise itself: its picture, the other language's name, the plan's
+/// target and rest, the days it is on, and the way to its guide.
+class _AboutCard extends StatelessWidget {
+  const new({required this.history, this.onHowTo, this.cover});
 
   final ExerciseHistory history;
-  final DateTime now;
+  final VoidCallback? onHowTo;
+  final ImageProvider? cover;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = context.palette;
     final lang = Localizations.localeOf(context).languageCode;
-    final p = history.progress;
-    final gain = ProgressFormat.change(l10n, p.gain!);
-    final best = p.best!;
+    final e = history.exercise;
     final secondary = AppTextStyles.caption.copyWith(
       color: palette.textSecondary,
     );
-    return ListView(
-      padding: EdgeInsets.all(AppDimens.md),
-      children: [
-        Text(history.exercise.name.other(lang), style: secondary),
-        if (history.days.isNotEmpty) ...[
-          SizedBox(height: AppDimens.sm),
-          // The workout it belongs to: "Chest & Back · Days 1, 4".
-          Wrap(
-            spacing: AppDimens.sm,
-            runSpacing: AppDimens.xs,
+    final target = WorkoutFormat.ltr(
+      WorkoutFormat.target(e.targetSets, e.targetReps, e.repsTop),
+    );
+    final onHowTo = this.onHowTo;
+    return AppCard(
+      key: const Key('exercise_about'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDimens.sm2,
+        children: [
+          Row(
+            spacing: AppDimens.sm2,
             children: [
-              for (final MapEntry(key: name, value: numbers) in _byName(
-                history.days,
-              ).entries)
-                AppBadge(
-                  label: _dayLabel(l10n, name.of(lang), numbers),
-                  tone: AppTone.neutral,
+              ExcludeSemantics(
+                child: ExerciseThumb(
+                  exerciseId: e.id,
+                  size: AppDimens.scaled(64),
+                  cover: cover,
                 ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(e.name.other(lang), style: secondary),
+                    Text(
+                      [
+                        target,
+                        l10n.exerciseRestSeconds(e.restSeconds),
+                      ].join(' · '),
+                      style: AppTextStyles.body.copyWith(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
+          ),
+          if (history.days.isNotEmpty)
+            // The workout it belongs to: "Chest & Back · Days 1, 4".
+            Wrap(
+              spacing: AppDimens.sm,
+              runSpacing: AppDimens.xs,
+              children: [
+                for (final MapEntry(key: name, value: numbers) in _byName(
+                  history.days,
+                ).entries)
+                  AppBadge(
+                    label: _dayLabel(l10n, name.of(lang), numbers),
+                    tone: AppTone.neutral,
+                  ),
+              ],
+            ),
+          if (onHowTo != null)
+            AppSecondaryButton(
+              key: const Key('exercise_how_to'),
+              icon: Icons.menu_book_outlined,
+              label: l10n.exerciseHowToLink,
+              onPressed: onHowTo,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _History extends StatelessWidget {
+  const new({
+    required this.history,
+    required this.now,
+    this.onHowTo,
+    this.cover,
+  });
+
+  final ExerciseHistory history;
+  final DateTime now;
+  final VoidCallback? onHowTo;
+  final ImageProvider? cover;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final about = _AboutCard(history: history, onHowTo: onHowTo, cover: cover);
+    final secondary = AppTextStyles.caption.copyWith(
+      color: palette.textSecondary,
+    );
+    final p = history.progress;
+    if (history.entries.isEmpty) {
+      // Never done yet: what it is and how to do it, and where the history
+      // will be.
+      return ListView(
+        padding: EdgeInsets.all(AppDimens.md),
+        children: [
+          about,
+          SizedBox(height: AppDimens.md),
+          AppCard(
+            key: const Key('history_empty'),
+            child: Row(
+              spacing: AppDimens.sm2,
+              children: [
+                Icon(Icons.show_chart, color: palette.textSecondary),
+                Expanded(
+                  child: Text(
+                    l10n.progressNeverDone,
+                    style: AppTextStyles.body.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
-        SizedBox(height: AppDimens.sm2),
-        AppCard(
-          key: const Key('progress_summary'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppDimens.sm,
+      );
+    }
+    final gain = ProgressFormat.change(l10n, p.gain!);
+    final best = p.best!;
+    final summary = AppCard(
+      key: const Key('progress_summary'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppDimens.sm,
+        children: [
+          Text(
+            l10n.progressSince(ProgressFormat.date(l10n, p.first!.date, now)),
+            style: secondary,
+          ),
+          Row(
+            spacing: AppDimens.sm2,
             children: [
-              Text(
-                l10n.progressSince(
-                  ProgressFormat.date(l10n, p.first!.date, now),
+              Expanded(
+                child: Text(
+                  l10n.progressFromTo(
+                    ProgressFormat.kg(
+                      l10n,
+                      p.first!.topWeight,
+                      history.exercise.unit,
+                    ),
+                    ProgressFormat.kg(
+                      l10n,
+                      p.latest!.topWeight,
+                      history.exercise.unit,
+                    ),
+                  ),
+                  style: AppTextStyles.numM.copyWith(
+                    color: palette.textPrimary,
+                  ),
                 ),
-                style: secondary,
               ),
-              Row(
-                spacing: AppDimens.sm2,
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.progressFromTo(
-                        ProgressFormat.kg(
-                          l10n,
-                          p.first!.topWeight,
-                          history.exercise.unit,
-                        ),
-                        ProgressFormat.kg(
-                          l10n,
-                          p.latest!.topWeight,
-                          history.exercise.unit,
-                        ),
-                      ),
-                      style: AppTextStyles.numM.copyWith(
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                  ),
-                  AppBadge(label: gain.$1, tone: gain.$2),
-                ],
-              ),
-              Text(
-                [
-                  l10n.progressBest(
-                    WorkoutFormat.ltr(
-                      WorkoutFormat.set(
-                        best.weight,
-                        best.reps,
-                        history.exercise.unit,
-                      ),
-                    ),
-                  ),
-                  l10n.progressWorkouts(p.workouts),
-                ].join(' · '),
-                style: AppTextStyles.body.copyWith(color: palette.textPrimary),
-              ),
+              AppBadge(label: gain.$1, tone: gain.$2),
             ],
           ),
-        ),
-        SizedBox(height: AppDimens.md),
-        AppCard(
-          key: const Key('history_list'),
-          tall: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(l10n.progressHistory, style: secondary),
+          Text(
+            [
+              l10n.progressBest(
+                WorkoutFormat.ltr(
+                  WorkoutFormat.set(
+                    best.weight,
+                    best.reps,
+                    history.exercise.unit,
+                  ),
+                ),
               ),
-              for (final (i, e) in history.entries.indexed) ...[
-                if (i > 0) Divider(height: 1, color: palette.fillSubtle),
-                _EntryRow(entry: e, now: now, unit: history.exercise.unit),
-              ],
-            ],
+              l10n.progressWorkouts(p.workouts),
+            ].join(' · '),
+            style: AppTextStyles.body.copyWith(color: palette.textPrimary),
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+    final entries = history.entries;
+    // One small card per workout, built as it scrolls in: a single glass card
+    // as tall as the whole list used too much memory (GYM_TRACKER-12).
+    final header = <Widget>[
+      about,
+      SizedBox(height: AppDimens.md),
+      summary,
+      SizedBox(height: AppDimens.md),
+      AppSectionLabel(l10n.progressHistory),
+      SizedBox(height: AppDimens.sm),
+    ];
+    return ListView.builder(
+      key: const Key('history_list'),
+      padding: EdgeInsets.all(AppDimens.md),
+      itemCount: header.length + entries.length,
+      itemBuilder: (context, i) {
+        if (i < header.length) return header[i];
+        final e = entries[i - header.length];
+        return Padding(
+          padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm),
+          child: AppCard(
+            padding: EdgeInsetsDirectional.symmetric(
+              horizontal: AppDimens.md,
+              vertical: AppDimens.xs,
+            ),
+            child: _EntryRow(entry: e, now: now, unit: history.exercise.unit),
+          ),
+        );
+      },
     );
   }
 }

@@ -29,9 +29,14 @@ class ExerciseProgress {
     this.latest,
     this.best,
     this.workouts = 0,
+    this.dayNumbers = const [],
   });
 
   final Exercise exercise;
+
+  /// The plan days it is on (1-based, plan order); empty for one that is
+  /// only in the history (a Move games exercise).
+  final List<int> dayNumbers;
 
   /// The first and latest time it was done; null when never done.
   final HistoryEntry? first;

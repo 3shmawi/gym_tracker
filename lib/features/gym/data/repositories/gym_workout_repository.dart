@@ -15,7 +15,8 @@ import 'package:gym_tracker/features/workout/domain/repositories/workout_reposit
 
 /// The workout repository while the active workspace is a gym
 /// (docs/decisions/gym_accounts.md §10): the plan comes from the gym (a copy
-/// on the phone, refreshed by `SyncGymPlan`), saving it goes to the server,
+/// on the phone, refreshed by `SyncGymPlan`), saving it goes to the server
+/// (offline: kept on the phone and sent by the next sync),
 /// and every finished workout is also queued for upload. History, the chosen
 /// day, the workout in progress and the level stay in [inner]: they are the
 /// person's, in any workspace.
@@ -57,7 +58,8 @@ class GymWorkoutRepository implements WorkoutRepository {
     if (!PlanPermissions.of(membership).canSave) {
       return const Failed(UnauthorizedFailure());
     }
-    final base = (await _stored())?.version ?? 0;
+    final stored = await _stored();
+    final base = stored?.version ?? 0;
     final saved = await remote.save(_id, base, plan);
     switch (saved) {
       case Success(:final value):
@@ -67,6 +69,20 @@ class GymWorkoutRepository implements WorkoutRepository {
             plan: plan,
             version: value.version,
             seenVersion: value.version,
+          ),
+        );
+      case Failed(failure: NetworkFailure() || TimeoutFailure()):
+        // Offline: kept on the phone, sent by the next sync (GymSync runs
+        // when the network returns). The base stays the version the edit
+        // was made on, so a captain's change meanwhile still wins.
+        return await store.save(
+          _id,
+          StoredGymPlan(
+            plan: plan,
+            version: base,
+            seenVersion: stored?.seenVersion ?? 0,
+            pending: stored?.pending,
+            unsynced: true,
           ),
         );
       case Failed(:final failure):

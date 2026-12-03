@@ -184,6 +184,79 @@ void main() {
     },
   );
 
+  group('a plan edit made offline', () {
+    StoredGymPlan offlineEdit({int base = 1}) => StoredGymPlan(
+      plan: renamedDay1(),
+      version: base,
+      seenVersion: base,
+      unsynced: true,
+    );
+
+    test('is sent first, on the version it was made on', () async {
+      server.plan = gymPlan(updatedBy: 'm1');
+      store.data['m1'] = offlineEdit();
+      final o = outcome(await sync()('m1'));
+      expect(o.uploaded, isTrue);
+      expect(o.replaced, isFalse);
+      expect(o.toast, isFalse);
+      expect(server.plan!.version, 2);
+      expect(server.plan!.plan.days.first.name.en, 'Renamed');
+      final stored = store.data['m1']!;
+      expect(stored.unsynced, isFalse);
+      expect(stored.version, 2);
+      expect(stored.plan.days.first.name.en, 'Renamed');
+    });
+
+    test('still offline: kept, and sent next time', () async {
+      server
+        ..plan = gymPlan(updatedBy: 'm1')
+        ..failSave = const NetworkFailure();
+      store.data['m1'] = offlineEdit();
+      expect(outcome(await sync()('m1')).offline, isTrue);
+      expect(store.data['m1']!.unsynced, isTrue);
+      expect(server.fetches, 0);
+
+      server.failSave = null;
+      expect(outcome(await sync()('m1')).uploaded, isTrue);
+      expect(store.data['m1']!.unsynced, isFalse);
+    });
+
+    test('the captain changed the plan meanwhile: the captain wins', () async {
+      server.plan = gymPlan(version: 2, updatedBy: 'captain');
+      store.data['m1'] = offlineEdit();
+      final o = outcome(await sync()('m1'));
+      expect(o.dropped, isTrue);
+      expect(o.replaced, isTrue);
+      expect(o.toast, isTrue);
+      final stored = store.data['m1']!;
+      expect(stored.unsynced, isFalse);
+      expect(stored.version, 2);
+      expect(stored.plan.days.first.name.en, isNot('Renamed'));
+    });
+
+    test('refused (right taken away): the server plan replaces it', () async {
+      server
+        ..plan = gymPlan(updatedBy: 'captain')
+        ..failSave = const UnauthorizedFailure();
+      store.data['m1'] = offlineEdit();
+      final o = outcome(await sync()('m1'));
+      expect(o.dropped, isTrue);
+      expect(o.replaced, isTrue);
+      expect(store.data['m1']!.plan.days.first.name.en, isNot('Renamed'));
+      expect(store.data['m1']!.unsynced, isFalse);
+    });
+
+    test('refused, then offline: not sent again', () async {
+      server
+        ..plan = gymPlan(version: 2, updatedBy: 'captain')
+        ..failFetch = const NetworkFailure();
+      store.data['m1'] = offlineEdit();
+      expect(outcome(await sync()('m1')).offline, isTrue);
+      expect(store.data['m1']!.unsynced, isFalse);
+      expect(server.saves, 1);
+    });
+  });
+
   test('offline keeps the local copy and says so', () async {
     store.data['m1'] = const StoredGymPlan(
       plan: PlanTemplates.fiveDaySplit,

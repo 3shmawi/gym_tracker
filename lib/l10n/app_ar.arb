@@ -25,7 +25,7 @@
   "notFoundTitle": "الصفحة غير موجودة",
   "notFoundGoHome": "الرجوع للرئيسية",
   "retry": "حاول مرة أخرى",
-  "offlineBanner": "أنت غير متصل بالإنترنت. قد لا يكون بعض المحتوى محدثاً.",
+  "offlineBanner": "مفيش إنترنت. تعديلاتك محفوظة على موبايلك.",
   "errorNetwork": "لا يوجد اتصال بالإنترنت. تحقق من الاتصال وحاول مرة أخرى.",
   "errorTimeout": "العملية تستغرق وقتاً طويلاً. حاول مرة أخرى.",
   "errorUnauthorized": "ليس لديك صلاحية لهذا. سجّل الدخول مرة أخرى.",
@@ -693,5 +693,11 @@
   "moveZoomWider": "بعّد الكاميرا: تشوف جسمك أكتر",
   "moveZoomCloser": "قرّب الكاميرا",
   "moveZoomLevel": "{level}×",
-  "moveZoomLabel": "زووم الكاميرا {level}"
+  "moveZoomLabel": "زووم الكاميرا {level}",
+  "todayLeaveTitle": "تسيب التمرين اللي شغّال؟",
+  "todayLeaveBody": "{count, plural, =1{المجموعة اللي سجّلتها مش هتتحفظ.} =2{المجموعتين اللي سجّلتهم مش هيتحفظوا.} few{الـ {count} مجموعات اللي سجّلتهم مش هيتحفظوا.} other{الـ {count} مجموعة اللي سجّلتهم مش هيتحفظوا.}} اليوم اللي هتختاره هيبدأ من الأول.",
+  "todayLeaveConfirm": "سيبه وغيّر اليوم",
+  "todayLeaveKeep": "كمّل تمرينك",
+  "exerciseRestSeconds": "راحة {seconds} ث",
+  "progressAllDays": "الكل"
 }
