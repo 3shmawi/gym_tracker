@@ -9,7 +9,7 @@ enum BackupState {
   /// Everything is on the account.
   upToDate,
 
-  /// Some workouts wait for the network (or the next try).
+  /// Some workouts or notes wait for the network (or the next try).
   waiting,
 
   /// The server refused something it will keep refusing; see
@@ -28,6 +28,8 @@ class BackupStatus {
     this.problems = 0,
     this.lastSyncedAt,
     this.planConflict = false,
+    this.notesPending = 0,
+    this.notesProblems = 0,
   });
 
   static const off = BackupStatus(state: BackupState.off);
@@ -39,6 +41,10 @@ class BackupStatus {
 
   /// Workouts the server refused (they stay on the phone).
   final int problems;
+
+  /// Notes not on the account yet, and notes it refused (kept on the phone).
+  final int notesPending;
+  final int notesProblems;
   final DateTime? lastSyncedAt;
 
   /// The plan on the account was changed on another phone: this phone's plan
@@ -52,9 +58,18 @@ class BackupStatus {
       other.pending == pending &&
       other.problems == problems &&
       other.lastSyncedAt == lastSyncedAt &&
-      other.planConflict == planConflict;
+      other.planConflict == planConflict &&
+      other.notesPending == notesPending &&
+      other.notesProblems == notesProblems;
 
   @override
-  int get hashCode =>
-      Object.hash(state, pending, problems, lastSyncedAt, planConflict);
+  int get hashCode => Object.hash(
+    state,
+    pending,
+    problems,
+    lastSyncedAt,
+    planConflict,
+    notesPending,
+    notesProblems,
+  );
 }

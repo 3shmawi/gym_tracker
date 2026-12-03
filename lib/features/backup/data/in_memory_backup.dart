@@ -2,6 +2,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/backup/domain/entities/restore.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/level.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
@@ -43,6 +44,15 @@ class UnconfiguredBackupRemote implements BackupRemote {
 
   @override
   Future<Result<RemoteState?>> fetchState() async => _no;
+
+  @override
+  Future<Result<NotesSaved>> saveNotes(List<NoteUpload> notes) async => _no;
+
+  @override
+  Future<Result<NotesPage>> fetchNotes({
+    RestoreCursor? after,
+    int limit = 200,
+  }) async => _no;
 }
 
 /// No database: nothing can be restored into.
@@ -143,6 +153,13 @@ class InMemoryBackupSettings implements BackupSettings {
 
   @override
   Future<void> setRestoreCursor(String? value) async => restoreCursor = value;
+
+  @override
+  String? notesRestoreCursor;
+
+  @override
+  Future<void> setNotesRestoreCursor(String? value) async =>
+      notesRestoreCursor = value;
 
   @override
   Future<void> setKeptPlan(String? json, DateTime at) async {

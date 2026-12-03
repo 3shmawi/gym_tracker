@@ -3,6 +3,7 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/fingerprints.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 
 /// One backup run: the waiting workouts, then the plan, then the level and
@@ -16,19 +17,27 @@ import 'package:gym_tracker/features/workout/domain/repositories/workout_reposit
 ///   does not hold back the others;
 /// * the plan saved first wins: when the account's plan is newer, this
 ///   phone's is not uploaded (the restore step asks which to keep);
-/// * the best level only goes up on the server; the chosen day is last write.
+/// * the best level only goes up on the server; the chosen day is last write;
+/// * notes: the phone's version replaces the account's (backup is one
+///   phone's copy); a note the server refuses is kept with a reason.
 class RunBackup {
   const new({
     required this.remote,
     required this.queue,
     required this.settings,
     required this.workouts,
+    this.notes = const EmptyNotesQueue(),
     this.chunk = 50,
+    this.notesChunk = 100,
     this.now = DateTime.now,
   });
 
   final BackupRemote remote;
   final BackupQueue queue;
+
+  /// The notes waiting on this phone (docs/designs/notes.md §4).
+  final NotesQueue notes;
+  final int notesChunk;
   final BackupSettings settings;
   final WorkoutRepository workouts;
   final int chunk;
@@ -110,17 +119,44 @@ class RunBackup {
       }
     }
 
+    // 4. Notes, oldest change first, a hundred at a time.
+    while (true) {
+      final batch = await notes.pending(notesChunk);
+      if (batch.isEmpty) break;
+      final saved = await remote.saveNotes(batch);
+      switch (saved) {
+        case Failed(:final failure):
+          return await _stopped(failure);
+        case Success(:final value):
+          for (final u in batch) {
+            final why = value.refused[u.id];
+            if (value.stored.contains(u.id) || value.deleted.contains(u.id)) {
+              await notes.markSynced(u.id, u.updatedAt);
+            } else {
+              // Refused, or not answered at all: never sent in a loop.
+              await notes.markProblem(u.id, why ?? 'refused');
+            }
+          }
+      }
+    }
+
     final pending = await queue.pendingCount();
     final problems = await queue.problemCount();
-    if (pending == 0) await settings.setLastSyncedAt(now());
+    final notesPending = await notes.pendingCount();
+    final notesProblems = await notes.problemCount();
+    if (pending == 0 && notesPending == 0) {
+      await settings.setLastSyncedAt(now());
+    }
     return BackupStatus(
-      state: pending > 0
+      state: pending > 0 || notesPending > 0
           ? BackupState.waiting
-          : problems > 0
+          : problems > 0 || notesProblems > 0
           ? BackupState.failed
           : BackupState.upToDate,
       pending: pending,
       problems: problems,
+      notesPending: notesPending,
+      notesProblems: notesProblems,
       lastSyncedAt: settings.lastSyncedAt,
       planConflict: settings.planConflict,
     );
@@ -134,6 +170,8 @@ class RunBackup {
           : BackupState.waiting,
       pending: pending,
       problems: await queue.problemCount(),
+      notesPending: await notes.pendingCount(),
+      notesProblems: await notes.problemCount(),
       lastSyncedAt: settings.lastSyncedAt,
       planConflict: settings.planConflict,
     );

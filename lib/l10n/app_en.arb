@@ -804,8 +804,8 @@
   "deleteItemProfile": "Your profile, name and membership in every gym",
   "deleteItemWorkouts": "All the workouts saved to your account",
   "deleteItemPlans": "Plans you made yourself",
-  "deleteEraseLocal": "Also delete this phone's workouts",
-  "deleteEraseLocalDetail": "The Solo workouts stored here",
+  "deleteEraseLocal": "Also delete this phone's workouts and notes",
+  "deleteEraseLocalDetail": "The Solo workouts and the notes stored here",
   "deleteWarning": "Deleting is immediate and can't be undone. Your captain won't see your data afterwards. You can join again with a new code.",
   "deleteOwnerPrompt": "To confirm, type the name of your gym: {gym}",
   "@deleteOwnerPrompt": {
@@ -1634,5 +1634,11 @@
   "notesAdd": "Add a note",
   "notesCardTitle": "Your notes",
   "notesNoneForExercise": "No notes on this exercise yet. Write what helps you next time: the seat, the grip, how it felt.",
-  "levelDetailsHint": "Shows your level and what the next one needs"
+  "levelDetailsHint": "Shows your level and what the next one needs",
+  "backupNotesWaiting": "{count, plural, =1{1 note is waiting for the internet} other{{count} notes are waiting for the internet}}",
+  "@backupNotesWaiting": {"placeholders": {"count": {"type": "int"}}},
+  "backupNotesFailed": "{count, plural, =1{1 note could not be backed up} other{{count} notes could not be backed up}}",
+  "@backupNotesFailed": {"placeholders": {"count": {"type": "int"}}},
+  "backupNow": "Back up now",
+  "deleteItemNotes": "Your backed-up notes"
 }

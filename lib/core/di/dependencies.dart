@@ -15,6 +15,7 @@ import 'package:gym_tracker/features/backup/data/prefs_backup_settings.dart';
 import 'package:gym_tracker/features/backup/data/sqlite_backup_queue.dart';
 import 'package:gym_tracker/features/backup/data/supabase_backup_remote.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
+import 'package:gym_tracker/features/backup/domain/usecases/restore_notes.dart';
 import 'package:gym_tracker/features/gym/data/datasources/secret_store.dart';
 import 'package:gym_tracker/features/gym/data/datasources/secure_install_id_store.dart';
 import 'package:gym_tracker/features/gym/data/repositories/file_gym_logo_store.dart';
@@ -55,7 +56,9 @@ import 'package:gym_tracker/features/move/domain/repositories/move_local_reposit
 import 'package:gym_tracker/features/move/domain/repositories/move_sounds.dart';
 import 'package:gym_tracker/features/move/domain/repositories/move_voice.dart';
 import 'package:gym_tracker/features/move/domain/repositories/pose_source.dart';
+import 'package:gym_tracker/features/notes/data/sqlite_notes_queue.dart';
 import 'package:gym_tracker/features/notes/data/sqlite_notes_repository.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/notes/domain/repositories/notes_repository.dart';
 import 'package:gym_tracker/features/settings/data/repositories/shared_prefs_settings_repository.dart';
 import 'package:gym_tracker/features/settings/domain/repositories/settings_repository.dart';
@@ -95,6 +98,9 @@ abstract final class Dependencies {
 
   /// The notes on the phone; none this start when the database didn't open.
   static NotesRepository notesRepository = const UnavailableNotesRepository();
+
+  /// The notes waiting for the backup; none without the database.
+  static NotesQueue notesQueue = const EmptyNotesQueue();
 
   /// Move games: a new pose source (front camera + on-device model) per
   /// screen. Tests and the simulator demo replay recorded frames instead.
@@ -188,6 +194,15 @@ abstract final class Dependencies {
     notesRepository = db == null
         ? const UnavailableNotesRepository()
         : SqliteNotesRepository(db.database);
+    notesQueue = db == null
+        ? const EmptyNotesQueue()
+        : SqliteNotesQueue(db.database);
+    // A damaged file was set aside and rebuilt from the old preferences:
+    // the workouts came back, the notes did not. With backup on, the next
+    // run brings them back from the account (docs/designs/notes.md §2).
+    if (db != null && db.report.repaired && backupSettings.enabled) {
+      await backupSettings.setNotesRestoreCursor(RestoreNotes.fromStart);
+    }
     restAlarm = NotificationRestAlarm(LocalNotifications(), prefs);
     gymLogoStore = FileGymLogoStore(prefs, getApplicationSupportDirectory);
     gymLocalRepository = PrefsGymLocalRepository(prefs, logos: gymLogoStore);

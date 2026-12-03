@@ -3,6 +3,8 @@ import 'package:gym_tracker/features/backup/data/restore_rows.dart';
 import 'package:gym_tracker/features/backup/domain/entities/restore.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_session_uploader.dart';
+import 'package:gym_tracker/features/notes/domain/entities/note.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/level.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
@@ -21,8 +23,16 @@ class SupabaseBackupRemote implements BackupRemote {
     this.call,
     this.readSessions,
     this.readOne,
+    this.readNotes,
     this.now = DateTime.now,
   });
+
+  /// Tests pass this: a page of note rows after a cursor.
+  final Future<List<Map<String, Object?>>> Function(
+    RestoreCursor? after,
+    int limit,
+  )?
+  readNotes;
 
   final SupabaseClient _client;
   final int retries;
@@ -215,6 +225,114 @@ class SupabaseBackupRemote implements BackupRemote {
       );
     }
     final rows = await query.order('finished_at').order('id').limit(limit);
+    return [for (final r in rows) Map<String, Object?>.from(r)];
+  }
+
+  /// At most this many notes in one save (the server's limit).
+  static const maxNotes = 100;
+
+  @override
+  Future<Result<NotesSaved>> saveNotes(List<NoteUpload> notes) =>
+      guard(() async {
+        if (notes.isEmpty) return const NotesSaved();
+        if (notes.length > maxNotes) {
+          throw const FormatException('too many notes');
+        }
+        final answer = await (call ?? _rpc)('save_personal_notes', {
+          'p_notes': [
+            for (final u in notes)
+              if (u.note case final n?)
+                {
+                  'client_id': n.id,
+                  'body': n.body,
+                  'exercise_id': n.exerciseId,
+                  'day_id': n.dayId,
+                  'created_at': n.createdAt.toUtc().toIso8601String(),
+                  'updated_at': n.updatedAt.toUtc().toIso8601String(),
+                }
+              else
+                {'client_id': u.id, 'deleted': true},
+          ],
+        });
+        if (answer is! Map) throw const FormatException('no answer');
+        Set<String> ids(Object? list) => {
+          if (list is List)
+            for (final id in list)
+              if (id is String) id,
+        };
+        return NotesSaved(
+          stored: ids(answer['stored']),
+          deleted: ids(answer['deleted']),
+          refused: {
+            if (answer['refused'] case final List<Object?> refused)
+              for (final r in refused)
+                if (r case {
+                  'client_id': final String id,
+                  'reason': final String why,
+                })
+                  id: why,
+          },
+        );
+      }, retries: 0);
+
+  @override
+  Future<Result<NotesPage>> fetchNotes({
+    RestoreCursor? after,
+    int limit = maxPage,
+  }) => guard(() async {
+    final size = limit.clamp(1, maxPage);
+    // Only this person's rows (RLS allows no other, but say so anyway).
+    final person = _person ??= await (readPerson ?? _readPerson)();
+    if (person == null) return const NotesPage(notes: []);
+    final rows =
+        await (readNotes ?? (after, limit) => _readNotes(person, after, limit))(
+          after,
+          size + 1,
+        );
+    final more = rows.length > size;
+    final page = more ? rows.sublist(0, size) : rows;
+    final notes = <Note>[];
+    var skipped = 0;
+    for (final row in page) {
+      final note = RestoreRows.note(row);
+      if (note == null) {
+        skipped++;
+      } else {
+        notes.add(note);
+      }
+    }
+    RestoreCursor? next;
+    if (more) {
+      final last = page.last;
+      final at = last['created_at'];
+      final id = last['client_id'];
+      if (at is! String || id is! String || DateTime.tryParse(at) == null) {
+        throw const FormatException('page without a position');
+      }
+      next = RestoreCursor(at, id);
+    }
+    return NotesPage(notes: notes, skipped: skipped, next: next);
+  }, retries: retries);
+
+  Future<List<Map<String, Object?>>> _readNotes(
+    String person,
+    RestoreCursor? after,
+    int limit,
+  ) async {
+    var query = _client
+        .from('personal_notes')
+        .select('client_id, body, exercise_id, day_id, created_at, updated_at')
+        .eq('person_id', person);
+    if (after != null) {
+      query = query.or(
+        'created_at.gt.${after.finishedAt},'
+        'and(created_at.eq.${after.finishedAt},client_id.gt.${after.id})',
+      );
+    }
+    final rows = await query
+        .order('created_at')
+        .order('client_id')
+        .limit(limit);
     return [for (final r in rows) Map<String, Object?>.from(r)];
   }
 

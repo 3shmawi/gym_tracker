@@ -30,6 +30,52 @@ Widget card(
 final _when = DateTime.utc(2026, 11, 12, 10, 30);
 
 void main() {
+  group('notes in the card', () {
+    testWidgets('up to date: Back up now runs the backup', (tester) async {
+      var runs = 0;
+      await tester.pumpApp(
+        card(
+          BackupStatus(state: BackupState.upToDate, lastSyncedAt: _when),
+          onRetry: () => runs++,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('backup_now')));
+      expect(runs, 1);
+      expect(find.byKey(const Key('backup_retry')), findsNothing);
+    });
+
+    testWidgets('only notes waiting: the headline says notes', (tester) async {
+      await tester.pumpApp(
+        card(const BackupStatus(state: BackupState.waiting, notesPending: 2)),
+      );
+      expect(find.text(l10nEn.backupNotesWaiting(2)), findsOneWidget);
+      expect(find.text(l10nEn.backupStatusWaiting(0)), findsNothing);
+      expect(find.byKey(const Key('backup_retry')), findsOneWidget);
+      expect(find.byKey(const Key('backup_now')), findsNothing);
+    });
+
+    testWidgets('workouts and notes waiting: a line each', (tester) async {
+      await tester.pumpApp(
+        card(
+          const BackupStatus(
+            state: BackupState.waiting,
+            pending: 3,
+            notesPending: 2,
+          ),
+        ),
+      );
+      expect(find.text(l10nEn.backupStatusWaiting(3)), findsOneWidget);
+      expect(find.text(l10nEn.backupNotesWaiting(2)), findsOneWidget);
+    });
+
+    testWidgets('a refused note is said once', (tester) async {
+      await tester.pumpApp(
+        card(const BackupStatus(state: BackupState.failed, notesProblems: 1)),
+      );
+      expect(find.text(l10nEn.backupNotesFailed(1)), findsOneWidget);
+    });
+  });
+
   group(BackupCardView, () {
     testWidgets(
       'off: one row opens the sign-in, and says where the training is',
@@ -161,6 +207,15 @@ void main() {
   });
 
   screensUiTests({
+    'backup_card_notes_waiting': () => card(
+      BackupStatus(
+        state: BackupState.waiting,
+        pending: 3,
+        notesPending: 2,
+        notesProblems: 1,
+        lastSyncedAt: _when,
+      ),
+    ),
     'backup_card_swap_plan': () => card(
       BackupStatus(state: BackupState.upToDate, lastSyncedAt: _when),
       onSwapPlan: () {},
