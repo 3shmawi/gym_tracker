@@ -273,19 +273,21 @@ void main() {
     await tester.pumpAndSettle();
     await beat(tester);
 
-    // The level card sits under today's exercises.
-    await tester.scrollUntilVisible(
-      find.byType(LevelCard),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(AzmLevelFigure), findsOneWidget);
+    // The level sits in the top bar: its figure and "Your level · …".
+    final figure = find.byType(AzmLevelFigure);
+    expect(figure, findsOneWidget);
     expect(
-      tester.widget<AzmLevelFigure>(find.byType(AzmLevelFigure)).figure,
+      tester.widget<AzmLevelFigure>(figure).figure,
       LevelFigure.intermediate,
     );
     expect(find.text('Your level · Intermediate'), findsOneWidget);
+    await beat(tester);
+
+    // One tap: the details (weeks in a row, what the next level needs).
+    await tester.tap(find.byKey(const Key('home_level_title')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelCard), findsOneWidget);
+    expect(find.text('Your level · Intermediate'), findsNWidgets(2));
     await beat(tester, 2000);
   });
   testWidgets('rest notification: lock the phone during a rest', (
@@ -1012,6 +1014,14 @@ void main() {
     expect(find.byType(ExerciseGuideView), findsOneWidget);
     expect(find.text('Resume workout'), findsOneWidget);
 
+    // On a new screen the pill shows, then slides into its edge tab: that
+    // movement says it can be moved and tucked away. The tab brings it back.
+    await waitFor(tester, find.byKey(const Key('workout_pill_tab')));
+    await beat(tester);
+    await tester.tap(find.byKey(const Key('workout_pill_tab')));
+    await tester.pumpAndSettle();
+    await beat(tester);
+
     // The pill goes back to the same set.
     await tester.tap(find.byKey(const Key('workout_pill')));
     await tester.pumpAndSettle();
@@ -1086,5 +1096,23 @@ Future<void> unlockPhone(WidgetTester tester) async {
     AppLifecycleState.inactive,
     AppLifecycleState.resumed,
   ].forEach(tester.binding.handleAppLifecycleStateChanged);
+  await tester.pumpAndSettle();
+}
+
+/// Pumps in real time until [finder] shows (the pill's tuck is a timer,
+/// which an on-device test waits for for real); fails after [timeout].
+Future<void> waitFor(
+  WidgetTester tester,
+  Finder finder, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  final end = DateTime.now().add(timeout);
+  while (finder.evaluate().isEmpty) {
+    if (DateTime.now().isAfter(end)) {
+      fail('Not shown within $timeout: $finder');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await tester.pump();
+  }
   await tester.pumpAndSettle();
 }

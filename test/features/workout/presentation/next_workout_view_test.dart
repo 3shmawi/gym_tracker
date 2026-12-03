@@ -467,24 +467,33 @@ void main() {
     });
   });
 
-  group('level card', () {
-    /// The card is under the exercises: scroll to it.
+  group('level (in the bar, details in a sheet)', () {
+    /// The level is in the bar; a tap opens the details.
     Future<void> showLevel(
       WidgetTester tester,
       Widget screen, {
       Locale locale = const Locale('en'),
     }) async {
       await tester.pumpApp(screen, locale: locale);
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('level_card')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      expect(find.byKey(const Key('home_level_subtitle')), findsOneWidget);
+      expect(find.byKey(const Key('level_card')), findsNothing);
+      await tester.tap(find.byKey(const Key('home_level_title')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('level_card')), findsOneWidget);
     }
+
+    LevelFigure cardFigure(WidgetTester tester) => tester
+        .widget<AzmLevelFigure>(
+          find.descendant(
+            of: find.byKey(const Key('level_card')),
+            matching: find.byType(AzmLevelFigure),
+          ),
+        )
+        .figure;
 
     testWidgets('a new member: beginner, how a week counts', (tester) async {
       await showLevel(tester, view(AsyncData(day2())));
-      expect(find.text('Your level · Beginner'), findsOneWidget);
+      expect(find.text('Your level · Beginner'), findsNWidgets(2));
       expect(
         find.text(
           'No weeks in a row yet · 4 more weeks to Intermediate · '
@@ -492,15 +501,12 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        tester.widget<AzmLevelFigure>(find.byType(AzmLevelFigure)).figure,
-        LevelFigure.beginner,
-      );
+      expect(cardFigure(tester), LevelFigure.beginner);
     });
 
     testWidgets('intermediate: streak and weeks to pro', (tester) async {
       await showLevel(tester, view(AsyncData(withLevel(intermediate))));
-      expect(find.text('Your level · Intermediate'), findsOneWidget);
+      expect(find.text('Your level · Intermediate'), findsNWidgets(2));
       expect(
         find.text('6 weeks in a row · 6 more weeks to Pro'),
         findsOneWidget,
@@ -520,15 +526,22 @@ void main() {
 
     testWidgets('pro: top level and the pro figure', (tester) async {
       await showLevel(tester, view(AsyncData(withLevel(pro))));
-      expect(find.text('Your level · Pro'), findsOneWidget);
+      expect(find.text('Your level · Pro'), findsNWidgets(2));
       expect(
         find.text('14 weeks in a row · Top level. Keep it going.'),
         findsOneWidget,
       );
+      expect(cardFigure(tester), LevelFigure.pro);
+    });
+
+    testWidgets('the bar reads as one button: title and level', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpApp(view(AsyncData(day2())));
       expect(
-        tester.widget<AzmLevelFigure>(find.byType(AzmLevelFigure)).figure,
-        LevelFigure.pro,
+        find.bySemanticsLabel('Next workout, Your level · Beginner'),
+        findsOneWidget,
       );
+      handle.dispose();
     });
 
     testWidgets('the figure is one labelled image', (tester) async {
@@ -547,7 +560,7 @@ void main() {
         view(AsyncData(withLevel(proComeback))),
         locale: const Locale('ar'),
       );
-      expect(find.text('مستواك · متوسط'), findsOneWidget);
+      expect(find.text('مستواك · متوسط'), findsNWidgets(2));
       expect(
         find.text(
           'أسبوع واحد ورا بعض · فاضل 3 أسابيع على محترف · الرجوع أسرع بالنص.',

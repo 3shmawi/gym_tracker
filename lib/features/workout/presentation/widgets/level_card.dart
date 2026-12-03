@@ -77,3 +77,106 @@ class LevelCard extends StatelessWidget {
     );
   }
 }
+
+/// The home bar's title: the level figure, the screen's title and, under it,
+/// "Level · Beginner". The details (weeks in a row, what the next level
+/// needs) are one tap away in a sheet ([showLevelSheet]): the level is in
+/// view every time the app opens instead of at the bottom of the list.
+class LevelBarTitle extends StatelessWidget {
+  const new({required this.title, required this.progress, super.key});
+
+  final String title;
+  final LevelProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final level =
+        '${l10n.levelTitle} · ${LevelCard.nameOf(l10n, progress.level)}';
+    return Semantics(
+      button: true,
+      header: true,
+      label: '$title, $level',
+      hint: l10n.levelDetailsHint,
+      excludeSemantics: true,
+      child: InkWell(
+        key: const Key('home_level_title'),
+        borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+        onTap: () => showLevelSheet(context, progress),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: AppDimens.minTouchTarget,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: AppDimens.sm,
+            children: [
+              AzmLevelFigure(
+                figure: LevelCard.figureFor(progress.level),
+                width: AppDimens.scaled(28),
+                brightness: Theme.of(context).brightness,
+              ),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: AppTextStyles.title.copyWith(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ),
+                    Text(
+                      level,
+                      key: const Key('home_level_subtitle'),
+                      style: AppTextStyles.caption.copyWith(
+                        color: palette.textSecondary,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The level's details: the card that used to sit at the bottom of home.
+Future<void> showLevelSheet(BuildContext context, LevelProgress progress) =>
+    showAppSheet<void>(
+      context: context,
+      builder: (sheet) => SingleChildScrollView(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          AppDimens.md,
+          0,
+          AppDimens.md,
+          AppDimens.lg,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppDimens.sm2,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                sheet.l10n.levelTitle,
+                style: AppTextStyles.title.copyWith(
+                  color: sheet.palette.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            LevelCard(progress: progress),
+          ],
+        ),
+      ),
+    );

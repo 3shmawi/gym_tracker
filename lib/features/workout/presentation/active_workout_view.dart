@@ -803,6 +803,8 @@ class _CurrentExercise extends StatelessWidget {
                       icon: Icons.play_circle_outline,
                       label: l10n.workoutHowTo,
                       onPressed: onHowTo,
+                      // Side by side with Notes: one line each.
+                      compact: true,
                     ),
                   ),
                 if (onNotes != null)
@@ -812,6 +814,7 @@ class _CurrentExercise extends StatelessWidget {
                       icon: AdaptiveIcons.note(context),
                       label: l10n.notesTitle,
                       onPressed: onNotes,
+                      compact: true,
                     ),
                   ),
               ],
