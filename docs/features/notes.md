@@ -122,6 +122,9 @@ Backup is one phone's copy, for getting your data back on a new phone
   notes".
 - Rows from the account are checked like typed notes (`RestoreRows.note`):
   anything off is skipped and counted, never stored.
+- **Privacy policy** changed 2026-12-03 (notes in the backup):
+  `ConsentStore.current` is that date, so every member is asked to agree
+  again once on the next start.
 
 ## Rollout
 The `notes` flag (PostHog, id 394754) has been **on in staging and prod
