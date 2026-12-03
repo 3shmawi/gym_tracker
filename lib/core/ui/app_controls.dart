@@ -42,12 +42,17 @@ class AppSecondaryButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.compact = false,
     super.key,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+
+  /// 48 high with label-size text: two side by side in a card ("How to do
+  /// it", "Notes") keep their labels on one line.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => _PillButton(
@@ -57,6 +62,7 @@ class AppSecondaryButton extends StatelessWidget {
     fill: context.palette.fillSubtle,
     foreground: context.palette.textPrimary,
     haptic: HapticFeedback.selectionClick,
+    compact: compact,
   );
 }
 
@@ -69,7 +75,10 @@ class _PillButton extends StatelessWidget {
     required this.foreground,
     required this.haptic,
     this.outline,
+    this.compact = false,
   });
+
+  final bool compact;
 
   final String label;
   final IconData? icon;
@@ -89,7 +98,7 @@ class _PillButton extends StatelessWidget {
       enabled: enabled,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          minHeight: AppDimens.ctaHeight,
+          minHeight: compact ? AppDimens.minTouchTarget : AppDimens.ctaHeight,
           minWidth: double.infinity,
         ),
         child: Material(
@@ -111,26 +120,32 @@ class _PillButton extends StatelessWidget {
                 : null,
             child: Padding(
               padding: EdgeInsetsDirectional.symmetric(
-                horizontal: AppDimens.lg,
-                vertical: AppDimens.sm,
+                horizontal: compact ? AppDimens.sm2 : AppDimens.lg,
+                vertical: compact ? AppDimens.xs : AppDimens.sm,
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, color: foreground, size: AppDimens.iconMd),
-                    SizedBox(width: AppDimens.sm),
+                    Icon(
+                      icon,
+                      color: foreground,
+                      size: compact ? AppDimens.scaled(20) : AppDimens.iconMd,
+                    ),
+                    SizedBox(width: compact ? AppDimens.xs + 2 : AppDimens.sm),
                   ],
                   Flexible(
                     child: Text(
                       label,
                       textAlign: TextAlign.center,
-                      style: AppTextStyles.title.copyWith(
-                        color: enabled
-                            ? foreground
-                            : context.palette.textTertiary,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style:
+                          (compact ? AppTextStyles.body : AppTextStyles.title)
+                              .copyWith(
+                                color: enabled
+                                    ? foreground
+                                    : context.palette.textTertiary,
+                                fontWeight: FontWeight.w700,
+                              ),
                     ),
                   ),
                 ],

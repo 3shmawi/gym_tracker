@@ -160,8 +160,14 @@ class NextWorkoutView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final level = state.value?.level;
     return AppScaffold(
       title: l10n.todayTitle,
+      // The level in view every time home opens (owner, 2026-12-03); its
+      // details are a tap away.
+      titleWidget: level == null
+          ? null
+          : LevelBarTitle(title: l10n.todayTitle, progress: level),
       // One menu button instead of four icons: what a member needs is a
       // tap away and named, and a new destination is one more entry. Notes
       // are the exception (owner, 2026-12-02): writing one must be one tap.
@@ -173,7 +179,8 @@ class NextWorkoutView extends StatelessWidget {
             icon: AdaptiveIcons.note(context),
             onPressed: onOpenNotes!,
           ),
-          SizedBox(width: AppDimens.sm),
+          // The bar already spaces its actions: no extra gap (owner,
+          // 2026-12-03).
         ],
         AppIconButton(
           key: const Key('home_menu_button'),
@@ -456,8 +463,6 @@ class _Workout extends StatelessWidget {
                     ],
                   ),
                 ),
-              SizedBox(height: AppDimens.md),
-              LevelCard(progress: next.level),
               if (onOpenMove != null) ...[
                 SizedBox(height: AppDimens.md),
                 _MoveCard(onTap: onOpenMove!),

@@ -1633,5 +1633,6 @@
   "notesSeeAll": "See all notes",
   "notesAdd": "Add a note",
   "notesCardTitle": "Your notes",
-  "notesNoneForExercise": "No notes on this exercise yet. Write what helps you next time: the seat, the grip, how it felt."
+  "notesNoneForExercise": "No notes on this exercise yet. Write what helps you next time: the seat, the grip, how it felt.",
+  "levelDetailsHint": "Shows your level and what the next one needs"
 }
