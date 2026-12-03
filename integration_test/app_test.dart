@@ -84,6 +84,9 @@ void main() {
 
     // Once, before anything: the Terms and Privacy Policy.
     expect(find.byKey(const Key('consent_agree')), findsOneWidget);
+    // With large text the button is under the links: scroll to it.
+    await tester.ensureVisible(find.byKey(const Key('consent_agree')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('consent_agree')));
     await tester.pumpAndSettle();
     await beat(tester);
