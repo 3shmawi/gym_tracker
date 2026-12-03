@@ -544,6 +544,50 @@ void main() {
       handle.dispose();
     });
 
+    Future<Rect> barFigure(WidgetTester tester, double scale) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpApp(view(AsyncData(day2())));
+      return tester.getRect(
+        find.descendant(
+          of: find.byKey(const Key('home_level_title')),
+          matching: find.byType(AzmLevelFigure),
+        ),
+      );
+    }
+
+    testWidgets('the bar figure is as tall as the title and level', (
+      tester,
+    ) async {
+      final figure = await barFigure(tester, 1);
+      final title = tester.getRect(
+        find.descendant(
+          of: find.byKey(const Key('home_level_title')),
+          matching: find.text('Next workout'),
+        ),
+      );
+      final subtitle = tester.getRect(
+        find.byKey(const Key('home_level_subtitle')),
+      );
+      expect(figure.height, moreOrLessEquals(subtitle.bottom - title.top));
+      expect(figure.top, moreOrLessEquals(title.top));
+    });
+
+    testWidgets('the bar figure grows with large text, top-aligned', (
+      tester,
+    ) async {
+      final normal = (await barFigure(tester, 1)).height;
+      final large = await barFigure(tester, 1.3);
+      expect(large.height, moreOrLessEquals(normal * 1.3));
+      final title = tester.getRect(
+        find.descendant(
+          of: find.byKey(const Key('home_level_title')),
+          matching: find.text('Next workout'),
+        ),
+      );
+      expect(large.top, moreOrLessEquals(title.top));
+    });
+
     testWidgets('the figure is one labelled image', (tester) async {
       final handle = tester.ensureSemantics();
       await showLevel(tester, view(AsyncData(withLevel(pro))));

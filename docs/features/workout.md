@@ -427,7 +427,9 @@ How each exercise moved since the member started (design: board 3.3b,
 Shown in the home screen's top bar (since 2026-12-03, owner's choice; it
 was a card under today's exercises): the level figure (`AzmLevelFigure`)
 next to the title, with "Your level · Beginner" under it
-(`LevelBarTitle`). Tapping it opens a sheet with the full card
+(`LevelBarTitle`). The figure is exactly as tall as those two lines
+(it grows with the system text size) and lines up with the title's top.
+Tapping it opens a sheet with the full card
 (`showLevelSheet` → `LevelCard`): the weeks in a row and what the next
 level needs. The bar's two action icons (notes, menu) use the bar's own
 spacing, with no extra gap between them. Worked out by itself from the history

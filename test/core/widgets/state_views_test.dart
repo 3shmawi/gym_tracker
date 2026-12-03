@@ -123,6 +123,58 @@ void main() {
       expect(find.text(l10nEn.offlineBanner), findsNothing);
     });
 
+    testWidgets('going offline and back keeps the screen and its state', (
+      tester,
+    ) async {
+      final online = StreamController<bool>();
+      addTearDown(online.close);
+      await tester.pumpApp(
+        OfflineBanner(
+          onlineChanges: online.stream,
+          child: const Scaffold(body: _Counter()),
+        ),
+      );
+      await tester.tap(find.text('count 0'));
+      await tester.pump();
+      online.add(false);
+      await tester.pumpAndSettle();
+      expect(find.text('count 1'), findsOneWidget);
+      online.add(true);
+      await tester.pumpAndSettle();
+      expect(find.text('count 1'), findsOneWidget);
+    });
+
+    testWidgets('the strip sits on the page background, not a white bar', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        OfflineBanner(
+          onlineChanges: Stream.value(false),
+          child: const Scaffold(body: Text('content')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final strip = tester.widget<Material>(
+        find.byKey(const Key('offline_banner')),
+      );
+      expect(strip.type, MaterialType.transparency);
+      // Lite in tests, as AppScaffold: the screen's plain surface colour.
+      final surface = Theme.of(
+        tester.element(find.byKey(const Key('offline_banner'))),
+      ).colorScheme.surface;
+      final background = find.byWidgetPredicate(
+        (w) => w is ColoredBox && w.color == surface,
+      );
+      expect(
+        tester
+            .getRect(background.first)
+            .contains(
+              tester.getCenter(find.byKey(const Key('offline_banner'))),
+            ),
+        isTrue,
+      );
+    });
+
     testWidgets('sits at the top and moves the screen down, covering nothing', (
       tester,
     ) async {
@@ -192,4 +244,22 @@ void main() {
     'empty_view': () =>
         const Scaffold(body: EmptyView(message: 'Nothing here yet')),
   });
+}
+
+/// A screen with state of its own: a tap counter.
+class _Counter extends StatefulWidget {
+  const new();
+
+  @override
+  State<_Counter> createState() => _CounterState();
+}
+
+class _CounterState extends State<_Counter> {
+  var _count = 0;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: () => setState(() => _count++),
+    child: Text('count $_count'),
+  );
 }

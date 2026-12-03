@@ -145,7 +145,13 @@ from `app_ui.dart`) is static, transparent, never mirrored, one image to
 screen readers with the design's description, and draws its white lines dark
 on light backgrounds (`brightness:`). `test/core/ui/azm_level_reference_test.dart`
 compares it with Chromium renders of the .dc.html (`scripts/level_reference.js`).
-The home screen's `LevelCard` shows it at `AppDimens.levelFigure` (48).
+The level sheet's `LevelCard` shows it at `AppDimens.levelFigure` (48); the
+home bar (`LevelBarTitle`) sizes it to the title + level lines next to it.
+
+**Offline strip** (`core/widgets/offline_banner.dart`): sits on the same
+background as the screens (the brand gradient, or the plain surface in lite
+mode), with no border or bar colour of its own; only the amber cloud icon
+and the text mark it.
 
 ## Screen checklist (each screen in the design → code)
 - Matches the design at 375×812, and still works on a small phone (320 wide),
