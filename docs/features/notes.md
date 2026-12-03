@@ -8,7 +8,7 @@ Spec (approved 2026-12-02): [`../designs/notes.md`](../designs/notes.md).
 | PR 1 | Local notes: schema v2, the Notes screen, the home button, `/notes`, removal on delete account (behind `notes`) | merged (#149) |
 | PR 2 | Per exercise: the workout's note button and sheet, the latest note on the workout card and home, the exercise screen's Notes card | merged (#150) |
 | PR 3 | Backend: `personal_notes`, `save_personal_notes`, `delete_my_backup`, pgTAP (migration 0026, see docs/security.md → Notes) | merged (#151), deployed |
-| PR 4 | Backup and restore of notes, Back up now, privacy and store texts | this PR; the flag goes on in prod once this version is live on both stores (Rollout below) |
+| PR 4 | Backup and restore of notes, Back up now, privacy and store texts | this PR (flag on in staging and prod, see Rollout) |
 
 ## What it does
 A member writes down what the plan can't hold, like sending themselves a
@@ -124,10 +124,12 @@ Backup is one phone's copy, for getting your data back on a new phone
   anything off is skipped and counted, never stored.
 
 ## Rollout
-The `notes` flag stays off in prod until the version with PR 4 is live on
-Google Play and the App Store (Announce update's check). Then turn it on
-in PostHog for everyone. Before that, an older version would show notes
-that can't be backed up yet.
+The `notes` flag (PostHog, id 394754) has been **on in staging and prod
+since 2026-12-03** (owner's decision, before the store release with PR 4).
+Until that release is installed, a member on the older version writes notes
+on the phone only; that version hides sign-out's "Remove it from this
+phone" while they have notes, so nothing is lost. Once they update, the
+next backup run sends every note.
 
 ## Analytics events
 | Event | When | Properties |
@@ -140,7 +142,7 @@ that can't be backed up yet.
 Never the text, the exercise or an id.
 
 ## Feature flags
-`notes` (`Flags.notes`): off in prod until PR 4, on in staging. It hides the
+`notes` (`Flags.notes`): on in staging and prod (Rollout). It hides the
 UI only; the table exists either way.
 
 ## Tests
