@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
@@ -7,11 +8,13 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
+import 'package:gym_tracker/features/notes/domain/entities/note.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_format.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
+import 'package:intl/intl.dart' show Bidi;
 
 /// One exercise: how far it moved since the first time, then every time it
 /// was done, newest first, with the change from the time before (design
@@ -23,8 +26,17 @@ class ExerciseHistoryView extends StatelessWidget {
     required this.now,
     this.onHowTo,
     this.cover,
+    this.notes,
+    this.onAddNote,
+    this.onSeeAllNotes,
     super.key,
   });
+
+  /// The exercise's newest notes (newest first, at most 3); null hides the
+  /// notes card (the `notes` flag is off).
+  final List<Note>? notes;
+  final VoidCallback? onAddNote;
+  final VoidCallback? onSeeAllNotes;
 
   /// null value: the exercise isn't in the plan.
   final AsyncValue<ExerciseHistory?> state;
@@ -54,6 +66,9 @@ class ExerciseHistoryView extends StatelessWidget {
           now: now(),
           onHowTo: onHowTo,
           cover: cover,
+          notes: notes,
+          onAddNote: onAddNote,
+          onSeeAllNotes: onSeeAllNotes,
         ),
         AsyncError(:final error) => ErrorView(
           failure: error is AppFailure ? error : UnknownFailure(error),
@@ -158,18 +173,37 @@ class _History extends StatelessWidget {
     required this.now,
     this.onHowTo,
     this.cover,
+    this.notes,
+    this.onAddNote,
+    this.onSeeAllNotes,
   });
 
   final ExerciseHistory history;
   final DateTime now;
   final VoidCallback? onHowTo;
   final ImageProvider? cover;
+  final List<Note>? notes;
+  final VoidCallback? onAddNote;
+  final VoidCallback? onSeeAllNotes;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = context.palette;
-    final about = _AboutCard(history: history, onHowTo: onHowTo, cover: cover);
+    final notes = this.notes;
+    // The exercise, then (with the notes flag) what the member wrote on it.
+    final top = <Widget>[
+      _AboutCard(history: history, onHowTo: onHowTo, cover: cover),
+      if (notes != null) ...[
+        SizedBox(height: AppDimens.md),
+        _NotesCard(
+          notes: notes,
+          now: now,
+          onAdd: onAddNote,
+          onSeeAll: onSeeAllNotes,
+        ),
+      ],
+    ];
     final secondary = AppTextStyles.caption.copyWith(
       color: palette.textSecondary,
     );
@@ -180,7 +214,7 @@ class _History extends StatelessWidget {
       return ListView(
         padding: EdgeInsets.all(AppDimens.md),
         children: [
-          about,
+          ...top,
           SizedBox(height: AppDimens.md),
           AppCard(
             key: const Key('history_empty'),
@@ -261,7 +295,7 @@ class _History extends StatelessWidget {
     // One small card per workout, built as it scrolls in: a single glass card
     // as tall as the whole list used too much memory (GYM_TRACKER-12).
     final header = <Widget>[
-      about,
+      ...top,
       SizedBox(height: AppDimens.md),
       summary,
       SizedBox(height: AppDimens.md),
@@ -354,6 +388,103 @@ class _EntryRow extends StatelessWidget {
             if (badge != null) AppBadge(label: badge.$1, tone: badge.$2),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// What the member wrote about this exercise: the newest notes, "Add a
+/// note" (the notes sheet) and "See all" (the exercise's thread).
+class _NotesCard extends StatelessWidget {
+  const new({
+    required this.notes,
+    required this.now,
+    this.onAdd,
+    this.onSeeAll,
+  });
+
+  /// Newest first.
+  final List<Note> notes;
+  final DateTime now;
+  final VoidCallback? onAdd;
+  final VoidCallback? onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    return AppCard(
+      key: const Key('exercise_notes_card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDimens.sm,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.notesCardTitle,
+                    style: AppTextStyles.body.copyWith(
+                      color: palette.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              if (notes.isNotEmpty && onSeeAll != null)
+                TextButton(
+                  key: const Key('exercise_notes_see_all'),
+                  onPressed: onSeeAll,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppDimens.minTouchTarget,
+                      AppDimens.minTouchTarget,
+                    ),
+                  ),
+                  child: Text(l10n.notesSeeAll),
+                ),
+            ],
+          ),
+          if (notes.isEmpty)
+            Text(
+              l10n.notesNoneForExercise,
+              style: AppTextStyles.body.copyWith(color: palette.textSecondary),
+            )
+          else
+            for (final n in notes)
+              MergeSemantics(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      n.body,
+                      textDirection: Bidi.detectRtlDirectionality(n.body)
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
+                      style: AppTextStyles.body.copyWith(
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      ProgressFormat.date(l10n, n.createdAt, now),
+                      style: AppTextStyles.caption.copyWith(
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          if (onAdd != null)
+            AppSecondaryButton(
+              key: const Key('exercise_notes_add'),
+              icon: AdaptiveIcons.note(context),
+              label: l10n.notesAdd,
+              onPressed: onAdd,
+            ),
+        ],
       ),
     );
   }

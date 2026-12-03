@@ -724,5 +724,11 @@
   "notesYesterday": "امبارح",
   "notesAbout": "عن {name}",
   "notesBubbleLabel": "ملاحظة الساعة {time}: {text}",
-  "notesBubbleHint": "دوس دوسة طويلة للاختيارات"
+  "notesBubbleHint": "دوس دوسة طويلة للاختيارات",
+  "notesLatestLabel": "آخر ملاحظة كتبتها: {text}",
+  "notesForExercise": "ملاحظات {name}",
+  "notesSeeAll": "كل الملاحظات",
+  "notesAdd": "أضف ملاحظة",
+  "notesCardTitle": "ملاحظاتك",
+  "notesNoneForExercise": "مفيش ملاحظات على التمرين ده لسه. اكتب اللي يفيدك المرة الجاية: الكرسي، المسكة، حسّيت بإيه."
 }

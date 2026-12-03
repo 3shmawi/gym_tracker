@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/notes/domain/entities/note.dart';
 import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
@@ -27,12 +28,35 @@ Widget view(
   AsyncValue<ExerciseHistory?> state, {
   VoidCallback? onRetry,
   VoidCallback? onHowTo,
+  List<Note>? notes,
+  VoidCallback? onAddNote,
+  VoidCallback? onSeeAllNotes,
 }) => ExerciseHistoryView(
   state: state,
   onRetry: onRetry ?? () {},
   now: () => progressNow,
   onHowTo: onHowTo,
+  notes: notes,
+  onAddNote: onAddNote,
+  onSeeAllNotes: onSeeAllNotes,
 );
+
+List<Note> _notes() => [
+  Note(
+    id: 'n2',
+    body: 'Last set too heavy: drop 2.5 next time.',
+    exerciseId: 'wide_lat_pulldown',
+    createdAt: progressNow,
+    updatedAt: progressNow,
+  ),
+  Note(
+    id: 'n1',
+    body: 'Seat on 4, grip a bit wider.',
+    exerciseId: 'wide_lat_pulldown',
+    createdAt: progressNow.subtract(const Duration(days: 7)),
+    updatedAt: progressNow.subtract(const Duration(days: 7)),
+  ),
+];
 
 Finder plain(String text) => find.byWidgetPredicate(
   (w) => w is Text && w.data?.replaceAll(RegExp('[\u2066\u2069]'), '') == text,
@@ -128,6 +152,51 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('exercise_how_to')));
       expect(opened, 1);
+    });
+
+    testWidgets('notes flag off: no notes card', (tester) async {
+      await tester.pumpApp(
+        view(AsyncData(exerciseHistory('wide_lat_pulldown'))),
+      );
+      expect(find.byKey(const Key('exercise_notes_card')), findsNothing);
+    });
+
+    testWidgets('notes card: newest first, add and see all', (tester) async {
+      var added = 0;
+      var all = 0;
+      await tester.pumpApp(
+        view(
+          AsyncData(exerciseHistory('wide_lat_pulldown')),
+          notes: _notes(),
+          onAddNote: () => added++,
+          onSeeAllNotes: () => all++,
+        ),
+      );
+      final newest = tester.getRect(
+        find.text('Last set too heavy: drop 2.5 next time.'),
+      );
+      final older = tester.getRect(find.text('Seat on 4, grip a bit wider.'));
+      expect(newest.top, lessThan(older.top));
+      await tester.tap(find.byKey(const Key('exercise_notes_add')));
+      await tester.tap(find.byKey(const Key('exercise_notes_see_all')));
+      expect((added, all), (1, 1));
+    });
+
+    testWidgets('no notes yet: says what helps, can add one', (tester) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(exerciseHistory('wide_lat_pulldown')),
+          notes: const [],
+          onAddNote: () {},
+          onSeeAllNotes: () {},
+        ),
+      );
+      expect(
+        find.textContaining('No notes on this exercise yet'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('exercise_notes_see_all')), findsNothing);
+      expect(find.byKey(const Key('exercise_notes_add')), findsOneWidget);
     });
 
     testWidgets('not in the plan (old or crafted link): empty state', (

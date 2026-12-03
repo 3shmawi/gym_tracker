@@ -101,6 +101,8 @@ class NotesController extends AsyncNotifier<List<Note>> {
   }
 
   void _put(List<Note> notes) {
+    // The one-line hints elsewhere read the newest note per exercise.
+    ref.invalidate(latestNotesProvider);
     // A filtered thread keeps only its exercise's notes after an unlink.
     final id = exerciseId;
     state = AsyncData([
@@ -109,6 +111,19 @@ class NotesController extends AsyncNotifier<List<Note>> {
     ]);
   }
 }
+
+/// Each exercise's newest note, by id, for the one-line hints. Empty when
+/// notes are off or unavailable: a hint is never an error.
+final FutureProvider<Map<String, Note>> latestNotesProvider =
+    FutureProvider.autoDispose<Map<String, Note>>((ref) async {
+      if (!ref.watch(notesEnabledProvider)) return const {};
+      return switch (await ref
+          .watch(notesRepositoryProvider)
+          .latestByExercise()) {
+        Success(:final value) => value,
+        Failed() => const {},
+      };
+    });
 
 /// The exercises a note can be linked to, in the order the member most
 /// likely wants: the day of the workout in progress (or the next day) in

@@ -7,7 +7,9 @@ import '../helpers/demo.dart';
 /// Notes (docs/designs/notes.md): home → the note button → the keyboard is
 /// up → "Gym was full, did legs first." → send → link the bench press →
 /// "Seat on 4, grip a bit wider." → send (the bubble shows the exercise) →
-/// long press the first note → edit → save → back home.
+/// long press the first note → edit → save → back home: the bench press
+/// shows its note → start the workout → the note is on the card → Notes on
+/// it → "Drop 2.5 next time." → the card shows the new note.
 /// Starts on the home screen with the 5-day plan and the `notes` flag on.
 Future<void> notesFlow(WidgetTester tester) async {
   Future<void> tap(Finder finder, [int pause = 900]) async {
@@ -53,8 +55,25 @@ Future<void> notesFlow(WidgetTester tester) async {
     findsOneWidget,
   );
 
-  // Back home: the notes stay on the phone.
+  // Back home: the notes stay on the phone, and the bench press shows its
+  // note under it.
   await tester.pageBack();
   await tester.pumpAndSettle();
-  await beat(tester);
+  await beat(tester, 1500);
+  expect(find.byKey(const Key('home_note_line_flat_db_press')), findsOneWidget);
+
+  // In the workout, the note is read at the moment it matters.
+  await tap(find.byKey(const Key('home_start_button')), 1500);
+  expect(find.byKey(const Key('note_line_flat_db_press')), findsOneWidget);
+  expect(find.text('Seat on 4, grip a bit wider.'), findsOneWidget);
+
+  // A new note on this exercise, without leaving the workout.
+  await tap(find.byKey(const Key('note_current_flat_db_press')), 1200);
+  await type('Drop 2.5 next time.');
+  await tap(find.byKey(const Key('note_send')), 1500);
+  // Close the sheet: the card shows the newest note.
+  await tester.tapAt(const Offset(20, 80));
+  await tester.pumpAndSettle();
+  await beat(tester, 1500);
+  expect(find.text('Drop 2.5 next time.'), findsOneWidget);
 }

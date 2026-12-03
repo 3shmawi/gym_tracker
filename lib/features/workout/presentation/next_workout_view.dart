@@ -40,8 +40,12 @@ class NextWorkoutView extends StatelessWidget {
     this.onOpenMove,
     this.onOpenNotes,
     this.covers = const {},
+    this.latestNotes = const {},
     super.key,
   });
+
+  /// Each exercise's newest note (by id), one line under it.
+  final Map<String, String> latestNotes;
 
   /// The notes thread, ready to write (null: the `notes` flag is off).
   final VoidCallback? onOpenNotes;
@@ -193,6 +197,7 @@ class NextWorkoutView extends StatelessWidget {
               ? null
               : () => onOpenMove!(fromCard: true),
           covers: covers,
+          latestNotes: latestNotes,
         ),
         AsyncData() => EmptyView(
           icon: Icons.fitness_center,
@@ -244,12 +249,14 @@ class _Workout extends StatelessWidget {
     this.onEditDay,
     this.onOpenMove,
     this.covers = const {},
+    this.latestNotes = const {},
   });
 
   final NextWorkout next;
 
   /// The Move card (null: flag off, or a workout in progress).
   final VoidCallback? onOpenMove;
+  final Map<String, String> latestNotes;
   final Map<String, ImageProvider> covers;
   final ValueChanged<String>? onEditDay;
   final ValueChanged<String>? onOpenExercise;
@@ -440,6 +447,7 @@ class _Workout extends StatelessWidget {
                           number: i + 1,
                           preview: preview,
                           cover: covers[preview.exercise.id],
+                          note: latestNotes[preview.exercise.id],
                           onTap: onOpenExercise == null
                               ? null
                               : () => onOpenExercise!(preview.exercise.id),

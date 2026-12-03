@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
@@ -10,6 +11,7 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
+import 'package:gym_tracker/features/notes/presentation/widgets/note_widgets.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
@@ -32,9 +34,13 @@ class ActiveWorkoutActions {
     required this.onClose,
     required this.onRetry,
     this.onHowTo,
+    this.onNotes,
   });
 
   final void Function(double weight, int reps) onLog;
+
+  /// An exercise's notes (its id); hidden while null (the `notes` flag).
+  final ValueChanged<String>? onNotes;
 
   /// Opens how to do an exercise (its id); the buttons are hidden while
   /// null.
@@ -63,12 +69,16 @@ class ActiveWorkoutView extends StatelessWidget {
     required this.now,
     this.onDockHeight,
     this.covers = const {},
+    this.latestNotes = const {},
     super.key,
   });
 
   /// The gym's picture of each exercise (by id); the others show their
   /// bundled drawing.
   final Map<String, ImageProvider> covers;
+
+  /// Each exercise's latest note (by id), shown under the one being done.
+  final Map<String, String> latestNotes;
 
   /// The dock's height (logging, rest or finish) whenever it changes, so
   /// the floating video stays above it (board 4.3).
@@ -113,6 +123,7 @@ class ActiveWorkoutView extends StatelessWidget {
           onFinish: () => _showFinish(context, w),
           onDockHeight: onDockHeight,
           covers: covers,
+          latestNotes: latestNotes,
         ),
         AsyncData() => EmptyView(
           icon: Icons.fitness_center,
@@ -149,8 +160,10 @@ class _Workout extends StatefulWidget {
     required this.onFinish,
     this.onDockHeight,
     this.covers = const {},
+    this.latestNotes = const {},
   });
 
+  final Map<String, String> latestNotes;
   final Map<String, ImageProvider> covers;
   final ValueChanged<double>? onDockHeight;
   final ActiveWorkout workout;
@@ -263,6 +276,10 @@ class _WorkoutState extends State<_Workout> {
                           onHowTo: actions.onHowTo == null
                               ? null
                               : () => actions.onHowTo!(preview.exercise.id),
+                          latestNote: widget.latestNotes[preview.exercise.id],
+                          onNotes: actions.onNotes == null
+                              ? null
+                              : () => actions.onNotes!(preview.exercise.id),
                         )
                       : _ExerciseLine(
                           key: Key('exercise_line_${preview.exercise.id}'),
@@ -494,6 +511,8 @@ class _ExerciseLine extends StatelessWidget {
     final howTo = onHowTo;
     if (howTo == null) return row;
     // Its own button, outside the row's merged label: "How to do <name>".
+    // (Notes are on the exercise being done: a second button here left
+    // no room for the name on a small phone with large text.)
     return Row(
       children: [
         Expanded(child: row),
@@ -570,6 +589,8 @@ class _CurrentExercise extends StatelessWidget {
     required this.isNow,
     required this.onEditSet,
     this.onHowTo,
+    this.onNotes,
+    this.latestNote,
     this.cover,
   });
 
@@ -581,6 +602,13 @@ class _CurrentExercise extends StatelessWidget {
 
   /// "How to do it"; hidden while null.
   final VoidCallback? onHowTo;
+
+  /// The exercise's notes; hidden while null.
+  final VoidCallback? onNotes;
+
+  /// The exercise's newest note, as one line (read at the moment it
+  /// matters: "Seat on 4").
+  final String? latestNote;
   final ImageProvider? cover;
 
   @override
@@ -659,6 +687,14 @@ class _CurrentExercise extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onNotes != null && !isNow)
+                AppIconButton(
+                  key: Key('note_${exercise.id}'),
+                  icon: AdaptiveIcons.note(context),
+                  tooltip: l10n.notesForExercise(exercise.name.of(lang)),
+                  onPressed: onNotes!,
+                  plain: true,
+                ),
               if (onHowTo != null && !isNow)
                 AppIconButton(
                   key: Key('how_to_${exercise.id}'),
@@ -700,6 +736,8 @@ class _CurrentExercise extends StatelessWidget {
                 color: palette.textSecondary,
               ),
             ),
+          if (latestNote != null)
+            NoteLine(key: Key('note_line_${exercise.id}'), text: latestNote!),
           Wrap(
             spacing: AppDimens.xs + 2,
             children: [
@@ -753,13 +791,30 @@ class _CurrentExercise extends StatelessWidget {
           ),
           // The full button on the exercise being done; its superset
           // partner keeps it small, so both cards stay in view.
-          if (onHowTo != null && isNow) ...[
+          if (isNow && (onHowTo != null || onNotes != null)) ...[
             SizedBox(height: AppDimens.xs),
-            AppSecondaryButton(
-              key: Key('how_to_current_${exercise.id}'),
-              icon: Icons.play_circle_outline,
-              label: l10n.workoutHowTo,
-              onPressed: onHowTo,
+            Row(
+              spacing: AppDimens.sm,
+              children: [
+                if (onHowTo != null)
+                  Expanded(
+                    child: AppSecondaryButton(
+                      key: Key('how_to_current_${exercise.id}'),
+                      icon: Icons.play_circle_outline,
+                      label: l10n.workoutHowTo,
+                      onPressed: onHowTo,
+                    ),
+                  ),
+                if (onNotes != null)
+                  Expanded(
+                    child: AppSecondaryButton(
+                      key: Key('note_current_${exercise.id}'),
+                      icon: AdaptiveIcons.note(context),
+                      label: l10n.notesTitle,
+                      onPressed: onNotes,
+                    ),
+                  ),
+              ],
             ),
           ],
         ],

@@ -406,6 +406,10 @@ How each exercise moved since the member started (design: board 3.3b,
 - Matched by exercise id, so an exercise on two plan days (or renamed)
   keeps one history. Sets with 0 reps are left out. Dates use Western
   digits in Arabic too.
+- With the `notes` flag: a "Your notes" card under the exercise card
+  (newest three, Add a note, See all notes), and the latest note under the
+  exercise on the home list and on the workout card, with a Notes button
+  next to "How to do it" ([notes.md](notes.md)).
 - Unknown ids (old or crafted links) show "This exercise isn't in your
   plan"; never done: the exercise card and how-to, then a note that every
   time will show here. History is capped at the last 200
