@@ -1,3 +1,5 @@
+import 'package:gym_tracker/features/notes/domain/entities/note.dart';
+import 'package:gym_tracker/features/notes/domain/usecases/note_rules.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
@@ -84,6 +86,43 @@ abstract final class RestoreRows {
       if (body is! Map<String, Object?>) return null;
       final plan = WorkoutPlan.fromJson(body);
       return validatePlan(plan) == null ? plan : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// A row of `personal_notes` as a note, or null when it breaks the
+  /// phone's rules (`NoteRules`): its text exactly as the phone would keep
+  /// it, valid ids, and times from 2020 with the edit not before the note.
+  static Note? note(Map<String, Object?> row) {
+    try {
+      final id = row['client_id'];
+      final body = row['body'];
+      final exerciseId = row['exercise_id'];
+      final dayId = row['day_id'];
+      if (id is! String || !_uuid.hasMatch(id)) return null;
+      if (body is! String ||
+          NoteRules.check(body) != null ||
+          NoteRules.clean(body) != body) {
+        return null;
+      }
+      if (exerciseId != null && !NoteRules.isId(exerciseId as String?)) {
+        return null;
+      }
+      if (dayId != null && !NoteRules.isId(dayId as String?)) return null;
+      final created = DateTime.parse(row['created_at']! as String).toUtc();
+      final updated = DateTime.parse(row['updated_at']! as String).toUtc();
+      if (created.isBefore(_earliest) || updated.isBefore(created)) {
+        return null;
+      }
+      return Note(
+        id: id,
+        body: body,
+        exerciseId: exerciseId as String?,
+        dayId: dayId as String?,
+        createdAt: created,
+        updatedAt: updated,
+      );
     } on Object {
       return null;
     }

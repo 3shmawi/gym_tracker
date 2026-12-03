@@ -4,7 +4,9 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/backup/domain/entities/restore.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/fingerprints.dart';
+import 'package:gym_tracker/features/backup/domain/usecases/restore_notes.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/restore_sessions.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/restore_sink.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
@@ -28,9 +30,13 @@ class RunRestore {
     required this.sink,
     required this.settings,
     required this.workouts,
+    this.notes = const EmptyNotesQueue(),
     this.pageSize = 200,
     this.now = DateTime.now,
   });
+
+  /// Where restored notes go (docs/designs/notes.md §4).
+  final NotesQueue notes;
 
   final BackupRemote remote;
   final RestoreSink sink;
@@ -107,8 +113,24 @@ class RunRestore {
         break;
     }
 
+    // 4. Notes (their own position, so a restore stopped here goes on).
+    final restoredNotes = await RestoreNotes(
+      remote: remote,
+      notes: notes,
+      settings: settings,
+      pageSize: pageSize,
+    )();
+    final int notesAdded;
+    switch (restoredNotes) {
+      case Failed(:final failure):
+        return Failed(failure);
+      case Success(:final value):
+        notesAdded = value;
+    }
+
     return Success(
       RestoreSummary(
+        notesAdded: notesAdded,
         sessionsAdded: added,
         skipped: skipped,
         plan: outcome,

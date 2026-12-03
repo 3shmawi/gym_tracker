@@ -16,6 +16,7 @@ works as before.
 | PR 5 | Offer after the 3rd/10th workout, turn off + erase, privacy texts | this PR |
 | PR 6 | Sign-out choices (keep/remove training on the phone), choose the kept plan again in Settings | this PR |
 | PR 7 | Re-send a gym workout of an ended membership as a solo row; integration demo of offer and erase | not started |
+| Notes | The member's notes are backed up and restored too, and Settings has **Back up now** (see [notes.md → Backup and restore](notes.md)) | Dec 2026 |
 
 ## Backend (migration 0022)
 All of it follows the spec's sections 2, 3 and 6. Clients call the functions;

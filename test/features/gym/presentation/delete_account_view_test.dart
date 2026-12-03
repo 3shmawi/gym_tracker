@@ -58,12 +58,11 @@ void main() {
       await tester.pumpApp(
         view(ownedGymName: 'Iron House', onDelete: () => deleted++),
       );
-      expect(find.text(l10nEn.deleteOwnerPrompt('Iron House')), findsOneWidget);
-
       await tester.scrollUntilVisible(
         find.byKey(const Key('delete_owner_name')),
         100,
       );
+      expect(find.text(l10nEn.deleteOwnerPrompt('Iron House')), findsOneWidget);
       final button = find.byKey(const Key('delete_confirm'));
       await tester.tap(button, warnIfMissed: false);
       expect(deleted, 0, reason: 'nothing typed yet');

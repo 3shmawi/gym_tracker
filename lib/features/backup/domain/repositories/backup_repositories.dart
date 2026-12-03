@@ -1,5 +1,6 @@
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/backup/domain/entities/restore.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/level.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
@@ -41,6 +42,15 @@ abstract interface class BackupRemote {
 
   /// The account's best level and chosen day, or null when it has none.
   Future<Result<RemoteState?>> fetchState();
+
+  /// Sends up to 100 notes (`save_personal_notes`): each stored (the phone's
+  /// version replaces the account's) or deleted. A refused one does not fail
+  /// the others.
+  Future<Result<NotesSaved>> saveNotes(List<NoteUpload> notes);
+
+  /// The next page of the account's notes after [after] (null = from the
+  /// start), oldest first. Notes the app cannot read are skipped and counted.
+  Future<Result<NotesPage>> fetchNotes({RestoreCursor? after, int limit = 200});
 }
 
 /// The workouts waiting on the phone. Only **solo** workouts: a gym workout
@@ -84,6 +94,11 @@ abstract interface class BackupSettings {
   /// Fingerprint of the level and chosen day last uploaded.
   String? get stateFingerprint;
   Future<void> setStateFingerprint(String fingerprint);
+
+  /// Where the download of the account's notes stopped (`RestoreCursor` text
+  /// over `created_at|client_id`; `done` once taken; null = not started).
+  String? get notesRestoreCursor;
+  Future<void> setNotesRestoreCursor(String? value);
 
   /// Where the download of the account's workouts stopped (`RestoreCursor`
   /// text; `done` once everything was taken; null = not started).

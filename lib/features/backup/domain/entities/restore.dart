@@ -118,7 +118,11 @@ class RestoreSummary {
     required this.plan,
     this.levelRaised = false,
     this.chosenDayTaken = false,
+    this.notesAdded = 0,
   });
+
+  /// Notes new to this phone.
+  final int notesAdded;
 
   /// Workouts new to this phone.
   final int sessionsAdded;

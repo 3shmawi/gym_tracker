@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/backup/domain/usecases/email_rules.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/run_restore.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:meta/meta.dart';
@@ -159,6 +160,7 @@ class BackupSignInController extends Notifier<BackupSignInState> {
 
   RunRestore _restore() => RunRestore(
     remote: ref.read(backupRemoteProvider),
+    notes: ref.read(notesQueueProvider),
     sink: ref.read(restoreSinkProvider),
     settings: ref.read(backupSettingsProvider),
     workouts: ref.read(localWorkoutRepositoryProvider),
@@ -221,6 +223,8 @@ class BackupSignInController extends Notifier<BackupSignInState> {
       case Failed(:final failure):
         state = state.copyWith(busy: false, problem: () => _problemOf(failure));
       case Success(:final value):
+        // Notes that came back show on home and in the workout.
+        if (value.notesAdded > 0) ref.invalidate(latestNotesProvider);
         final plan = value.plan;
         if (plan is PlanNeedsChoice) {
           state = state.copyWith(

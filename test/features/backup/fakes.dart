@@ -2,6 +2,8 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/backup/domain/entities/restore.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
+import 'package:gym_tracker/features/notes/domain/entities/note.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/level.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
@@ -34,6 +36,15 @@ class FakeServer {
   int? dropAtPage;
   int _pagesServed = 0;
 
+  /// Notes on the account (migration 0026): by id, the phone's version
+  /// replaces the stored one, a delete deletes.
+  final Map<String, Note> notes = {};
+
+  /// Note ids the server refuses (`invalid_note`).
+  final Set<String> refusedNotes = {};
+  int noteCalls = 0;
+  int noteFetches = 0;
+
   // The remote this phone talks to.
   // ignore: use_to_and_as_if_applicable, a phone's connection, not a conversion.
   BackupRemote phone() => _Remote(this);
@@ -58,6 +69,7 @@ class _Remote implements BackupRemote {
     server.sessions.clear();
     server.plan = null;
     server.planVersion = 0;
+    server.notes.clear();
     server.deleteCalls++;
     return const Success(null);
   }
@@ -154,6 +166,52 @@ class _Remote implements BackupRemote {
     return Success(
       nothing ? null : RemoteState(server.bestLevel, server.chosenDay),
     );
+  }
+
+  @override
+  Future<Result<NotesSaved>> saveNotes(List<NoteUpload> uploads) async {
+    server.noteCalls++;
+    final down = _down<NotesSaved>();
+    if (down != null) return down;
+    final stored = <String>{};
+    final deleted = <String>{};
+    final refused = <String, String>{};
+    for (final u in uploads) {
+      if (server.refusedNotes.contains(u.id)) {
+        refused[u.id] = 'invalid_note';
+      } else if (u.note case final n?) {
+        server.notes[u.id] = n;
+        stored.add(u.id);
+      } else {
+        server.notes.remove(u.id);
+        deleted.add(u.id);
+      }
+    }
+    server.notes.removeWhere((id, _) => deleted.contains(id));
+    return Success(
+      NotesSaved(stored: stored, deleted: deleted, refused: refused),
+    );
+  }
+
+  @override
+  Future<Result<NotesPage>> fetchNotes({
+    RestoreCursor? after,
+    int limit = 200,
+  }) async {
+    server.noteFetches++;
+    final down = _down<NotesPage>();
+    if (down != null) return down;
+    String key(Note n) => '${n.createdAt.toIso8601String()}|${n.id}';
+    final all = server.notes.values.toList()
+      ..sort((a, b) => key(a).compareTo(key(b)));
+    final from = after == null
+        ? all
+        : all.where((n) => key(n).compareTo(after.toString()) > 0).toList();
+    final page = from.take(limit).toList();
+    final next = from.length > limit
+        ? RestoreCursor(page.last.createdAt.toIso8601String(), page.last.id)
+        : null;
+    return Success(NotesPage(notes: page, next: next));
   }
 
   @override
