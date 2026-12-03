@@ -50,7 +50,7 @@ jobs:
     permissions:
       contents: write   # tags social/posted/* and social/last-post ("don't post twice")
       actions: read     # checks that the `social` environment requires approval
-    uses: 3shmawi/social-publisher/.github/workflows/publish.yml@227d24fedec2d3187036a8b0b75427acc76ee31c # v1.5.0
+    uses: 3shmawi/social-publisher/.github/workflows/publish.yml@1c9800504f0b54438a42823951ac65c54d7296fc # v1.6.0
     with:
       app_name: >-
         Azm

@@ -15,6 +15,7 @@ class PrefsBackupSettings implements BackupSettings {
   static const planConflictKey = 'backup.plan_conflict';
   static const stateFingerprintKey = 'backup.state_fingerprint';
   static const restoreCursorKey = 'backup.restore_cursor';
+  static const notesRestoreCursorKey = 'backup.notes_restore_cursor';
   static const keptPlanKey = 'backup.kept_plan';
   static const keptPlanAtKey = 'backup.kept_plan_at';
   static const offerKey = 'backup.offer_dismissals';
@@ -76,6 +77,18 @@ class PrefsBackupSettings implements BackupSettings {
       await _prefs.remove(restoreCursorKey);
     } else {
       await _prefs.setString(restoreCursorKey, value);
+    }
+  }
+
+  @override
+  String? get notesRestoreCursor => _prefs.getString(notesRestoreCursorKey);
+
+  @override
+  Future<void> setNotesRestoreCursor(String? value) async {
+    if (value == null) {
+      await _prefs.remove(notesRestoreCursorKey);
+    } else {
+      await _prefs.setString(notesRestoreCursorKey, value);
     }
   }
 

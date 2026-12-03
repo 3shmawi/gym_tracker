@@ -7,8 +7,8 @@ Spec (approved 2026-12-02): [`../designs/notes.md`](../designs/notes.md).
 |---|---|---|
 | PR 1 | Local notes: schema v2, the Notes screen, the home button, `/notes`, removal on delete account (behind `notes`) | merged (#149) |
 | PR 2 | Per exercise: the workout's note button and sheet, the latest note on the workout card and home, the exercise screen's Notes card | merged (#150) |
-| PR 3 | Backend: `personal_notes`, `save_personal_notes`, `delete_my_backup`, pgTAP (migration 0026, see docs/security.md → Notes) | this PR |
-| PR 4 | Backup and restore of notes, Back up now, privacy and store texts, flag on in prod | not started |
+| PR 3 | Backend: `personal_notes`, `save_personal_notes`, `delete_my_backup`, pgTAP (migration 0026, see docs/security.md → Notes) | merged (#151), deployed |
+| PR 4 | Backup and restore of notes, Back up now, privacy and store texts | this PR (flag on in staging and prod, see Rollout) |
 
 ## What it does
 A member writes down what the plan can't hold, like sending themselves a
@@ -87,6 +87,53 @@ the app" (no composer). Offline needs nothing: notes are local.
   offered only when there are **no notes**, because they aren't backed up
   until PR 4 (removing them would lose them).
 
+## Backup and restore (PR 4)
+Backup is one phone's copy, for getting your data back on a new phone
+(owner decision); two phones on one account don't share notes live.
+- **Sending** (`RunBackup` step 4, after workouts, plan and state): the
+  `notes` rows with `synced_at` empty and no `sync_problem`
+  (`SqliteNotesQueue`), oldest change first, 100 per
+  `save_personal_notes` call. Stored or deleted → `markSynced(id,
+  updatedAt)`, which matches the version that was sent, so an edit made
+  while it uploads stays queued; a confirmed delete removes the row.
+  Refused (or not answered) → `sync_problem`: kept on the phone, never sent
+  in a loop, sent again only after an edit. A network failure stops the run
+  (the usual back-off).
+- **Status**: `BackupStatus.notesPending` / `notesProblems`. "Up to date"
+  needs workouts **and** notes sent, so sign-out's "Remove it from this
+  phone" is offered only then (and it deletes the notes and both restore
+  positions). The Settings card says "2 notes are waiting for the internet"
+  / "1 note could not be backed up", on their own line when workouts wait
+  too.
+- **Back up now** (Settings → Backup, when up to date): runs the backup at
+  once, e.g. before changing phones. Backup can be turned on at any time;
+  every note on the phone then goes up.
+- **Restore** (`RestoreNotes`, the last step of `RunRestore`): 200 a page,
+  ordered by `(created_at, client_id)`, the position saved in
+  `BackupSettings.notesRestoreCursor` after every page; notes arrive marked
+  as backed up and never overwrite one on the phone. A restore stopped
+  there goes on from `_resumeRestore`. A phone set up before this version
+  has nothing to fetch (its notes go up normally).
+- **A damaged database** set aside and rebuilt: with backup on, the notes
+  restore position is set to `start`, so the next run brings them back.
+- **Erase backup** (`delete_my_backup`) → every note waits again; deleted
+  rows are dropped. **Delete account** with "erase": the notes on the phone
+  go too (the account's go by cascade). Its list says "Your backed-up
+  notes".
+- Rows from the account are checked like typed notes (`RestoreRows.note`):
+  anything off is skipped and counted, never stored.
+- **Privacy policy** changed 2026-12-03 (notes in the backup):
+  `ConsentStore.current` is that date, so every member is asked to agree
+  again once on the next start.
+
+## Rollout
+The `notes` flag (PostHog, id 394754) has been **on in staging and prod
+since 2026-12-03** (owner's decision, before the store release with PR 4).
+Until that release is installed, a member on the older version writes notes
+on the phone only; that version hides sign-out's "Remove it from this
+phone" while they have notes, so nothing is lost. Once they update, the
+next backup run sends every note.
+
 ## Analytics events
 | Event | When | Properties |
 |---|---|---|
@@ -98,7 +145,7 @@ the app" (no composer). Offline needs nothing: notes are local.
 Never the text, the exercise or an id.
 
 ## Feature flags
-`notes` (`Flags.notes`): off in prod until PR 4, on in staging. It hides the
+`notes` (`Flags.notes`): on in staging and prod (Rollout). It hides the
 UI only; the table exists either way.
 
 ## Tests

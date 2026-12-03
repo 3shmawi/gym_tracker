@@ -19,11 +19,11 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-11-13 (Move games: the camera and
-    // Google ML Kit); it must equal ConsentStore.current, so a change asks
-    // members to agree again. The terms: 2026-11-13 (training safely).
+    // The privacy policy last changed 2026-12-03 (notes in the backup); it
+    // must equal ConsentStore.current, so a change asks members to agree
+    // again. The terms: 2026-11-13 (training safely).
     for (final (name, date) in [
-      ('privacy.html', '2026-11-13'),
+      ('privacy.html', '2026-12-03'),
       ('terms.html', '2026-11-13'),
     ]) {
       expect(RegExp(date).allMatches(page(name)).length, 2, reason: name);

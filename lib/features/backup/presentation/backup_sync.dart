@@ -9,9 +9,12 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/domain/entities/restore.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
+import 'package:gym_tracker/features/backup/domain/usecases/restore_notes.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/run_backup.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/run_restore.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/restore_sink.dart';
@@ -23,6 +26,11 @@ final backupRemoteProvider = Provider<BackupRemote>(
 );
 final backupQueueProvider = Provider<BackupQueue>(
   (ref) => Dependencies.backupQueue,
+);
+
+/// The notes waiting for the backup (docs/designs/notes.md §4).
+final notesQueueProvider = Provider<NotesQueue>(
+  (ref) => Dependencies.notesQueue,
 );
 final backupSettingsProvider = Provider<BackupSettings>(
   (ref) => Dependencies.backupSettings,
@@ -123,6 +131,7 @@ class BackupSync {
     if (result is Failed<void>) return false;
     unawaited(Analytics.capture('backup_erased'));
     await _ref.read(backupQueueProvider).resetAll();
+    await _ref.read(notesQueueProvider).resetAll();
     await _forget();
     return true;
   }
@@ -137,6 +146,8 @@ class BackupSync {
     await _forget();
     await _ref.read(backupQueueProvider).resetAll();
     await _ref.read(backupSettingsProvider).setRestoreCursor(null);
+    await _ref.read(notesQueueProvider).resetAll();
+    await _ref.read(backupSettingsProvider).setNotesRestoreCursor(null);
     if (_ref.mounted) _ref.invalidate(nextWorkoutControllerProvider);
   }
 
@@ -210,9 +221,26 @@ class BackupSync {
   /// changed): the person is asked the next time they sign in.
   Future<void> _resumeRestore(BackupSettings settings) async {
     final cursor = settings.restoreCursor;
-    if (cursor == null || cursor == RestoreCursor.done) return;
+    if (cursor == null || cursor == RestoreCursor.done) {
+      // The workouts are all here; notes may still be coming (a restore
+      // stopped at its last step, or a database rebuilt from a damaged
+      // file asked for them again).
+      final notes = settings.notesRestoreCursor;
+      if (notes != null && notes != RestoreCursor.done) {
+        final added = await RestoreNotes(
+          remote: _ref.read(backupRemoteProvider),
+          notes: _ref.read(notesQueueProvider),
+          settings: settings,
+        )();
+        if (_ref.mounted && added is Success<int> && added.value > 0) {
+          _ref.invalidate(latestNotesProvider);
+        }
+      }
+      return;
+    }
     final result = await RunRestore(
       remote: _ref.read(backupRemoteProvider),
+      notes: _ref.read(notesQueueProvider),
       sink: _ref.read(restoreSinkProvider),
       settings: settings,
       workouts: _ref.read(localWorkoutRepositoryProvider),
@@ -237,10 +265,13 @@ class BackupSync {
       await _resumeRestore(settings);
       if (!_ref.mounted) return;
       final queue = _ref.read(backupQueueProvider);
-      final before = await queue.pendingCount();
+      final before =
+          await queue.pendingCount() +
+          await _ref.read(notesQueueProvider).pendingCount();
       final status = await RunBackup(
         remote: _ref.read(backupRemoteProvider),
         queue: queue,
+        notes: _ref.read(notesQueueProvider),
         settings: settings,
         workouts: _ref.read(localWorkoutRepositoryProvider),
       )();
