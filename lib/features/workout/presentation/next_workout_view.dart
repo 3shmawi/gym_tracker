@@ -38,9 +38,13 @@ class NextWorkoutView extends StatelessWidget {
     this.onEditDay,
     this.onJoinGym,
     this.onOpenMove,
+    this.onOpenNotes,
     this.covers = const {},
     super.key,
   });
+
+  /// The notes thread, ready to write (null: the `notes` flag is off).
+  final VoidCallback? onOpenNotes;
 
   /// The gym's picture of each exercise (by id); the others show their
   /// bundled drawing.
@@ -155,8 +159,18 @@ class NextWorkoutView extends StatelessWidget {
     return AppScaffold(
       title: l10n.todayTitle,
       // One menu button instead of four icons: what a member needs is a
-      // tap away and named, and a new destination is one more entry.
+      // tap away and named, and a new destination is one more entry. Notes
+      // are the exception (owner, 2026-12-02): writing one must be one tap.
       actions: [
+        if (onOpenNotes != null) ...[
+          AppIconButton(
+            key: const Key('home_notes_button'),
+            tooltip: l10n.notesHomeButton,
+            icon: AdaptiveIcons.note(context),
+            onPressed: onOpenNotes!,
+          ),
+          SizedBox(width: AppDimens.sm),
+        ],
         AppIconButton(
           key: const Key('home_menu_button'),
           tooltip: l10n.homeMenuTitle,

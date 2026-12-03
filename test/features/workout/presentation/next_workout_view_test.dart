@@ -86,6 +86,7 @@ Widget view(
   ValueChanged<String>? onEditDay,
   VoidCallback? onOpenWorkspace,
   void Function({required bool fromCard})? onOpenMove,
+  VoidCallback? onOpenNotes,
   bool inProgress = false,
   DateTime? restEndsAt,
   DateTime Function()? now,
@@ -104,6 +105,7 @@ Widget view(
   onEditDay: onEditDay ?? (_) {},
   onOpenWorkspace: onOpenWorkspace,
   onOpenMove: onOpenMove,
+  onOpenNotes: onOpenNotes,
 );
 
 /// The waiting day has no exercises yet (a day just added in the editor).
@@ -143,6 +145,23 @@ Finder textPlain(String text) => find.byWidgetPredicate(
 );
 
 void main() {
+  group('notes button (notes flag)', () {
+    testWidgets('on: one tap from home opens the notes', (tester) async {
+      var opened = 0;
+      await tester.pumpApp(
+        view(AsyncData(day2()), onOpenNotes: () => opened++),
+      );
+      await tester.tap(find.byKey(const Key('home_notes_button')));
+      expect(opened, 1);
+      expect(find.byTooltip('Notes'), findsOneWidget);
+    });
+
+    testWidgets('off: no button', (tester) async {
+      await tester.pumpApp(view(AsyncData(day2())));
+      expect(find.byKey(const Key('home_notes_button')), findsNothing);
+    });
+  });
+
   group('plan editor entry points', () {
     testWidgets('the plan button on the bar opens the editor', (tester) async {
       var opened = 0;
@@ -598,6 +617,8 @@ void main() {
   });
 
   screensUiTests({
+    'next_workout_with_notes_button': () =>
+        view(AsyncData(day2()), onStart: () {}, onOpenNotes: () {}),
     'next_workout_move_card': () => view(
       AsyncData(withLevel(intermediate)),
       onStart: () {},

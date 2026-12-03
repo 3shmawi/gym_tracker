@@ -102,4 +102,9 @@ abstract final class Flags {
   /// welcome). Off: no logo is downloaded and the tiles show the gym's
   /// letters (docs/designs/gym_logo.md §7).
   static const gymLogos = 'gym_logos';
+
+  /// Notes: the home button and the Notes screen (later the workout's note
+  /// button and the exercise lines). Off: none of it shows and `/notes`
+  /// links open the home screen (docs/designs/notes.md §7).
+  static const notes = 'notes';
 }

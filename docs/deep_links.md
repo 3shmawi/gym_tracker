@@ -9,6 +9,7 @@ also a deep link.
 | `/workout` | The workout in progress; with none, an empty state with a way home |
 | `/progress` | Progress: every exercise, first → latest weight |
 | `/progress/<exerciseId>` | One exercise's history (unknown ids: "not in your plan") |
+| `/notes[?exercise=<id>][&compose=1]` | Notes, behind the `notes` flag (off: home). `exercise`: one exercise's thread (an id not matching `^[A-Za-z0-9_-]{1,64}$` is dropped: the whole thread); `compose=1` only opens the keyboard |
 | `/plan` | Plan editor: the days in order (no plan: "Build your plan", an empty plan) |
 | `/plan/<dayId>` | One plan day's exercises (unknown ids: "This day isn't in your plan") |
 | `/plan/<dayId>/<exerciseId>` | An exercise's names and targets (unknown ids: "not in your plan") |

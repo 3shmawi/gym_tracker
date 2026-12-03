@@ -45,10 +45,27 @@ class DatabaseMoveException implements Exception {
   String toString() => 'DatabaseMoveException($reason): $message';
 }
 
-/// The phone's database for the workout repository (schema version 1):
+/// The schema upgrade failed (not a damaged file): the file is kept as it is
+/// and this start uses the preferences; the upgrade runs again next start.
+/// Carries no data, only which step failed.
+class DatabaseUpgradeException implements Exception {
+  const new(this.from, this.to, this.cause);
+
+  final int from;
+  final int to;
+
+  /// The error's type only (sqflite's messages can hold SQL arguments).
+  final String cause;
+
+  @override
+  String toString() => 'DatabaseUpgradeException($from → $to: $cause)';
+}
+
+/// The phone's database for the workout repository (schema version 2):
 /// `sessions` (one row per finished workout, keyed by its content hash),
-/// `kv` (plan, draft, chosen day, level and markers) and `quarantine` (what
-/// could not be read). Design: docs/designs/never_lose_history.md §1.
+/// `kv` (plan, draft, chosen day, level and markers), `quarantine` (what
+/// could not be read) and `notes` (version 2, docs/designs/notes.md §2).
+/// Design: docs/designs/never_lose_history.md §1.
 class WorkoutDatabase {
   new _(this.database, this.kv, this.sessions, this.report);
 
@@ -57,7 +74,7 @@ class WorkoutDatabase {
   final SqliteSessionStore sessions;
   final DatabaseOpenReport report;
 
-  static const version = 1;
+  static const version = 2;
   static const fileName = 'azm.db';
 
   /// Marker of the move from preferences, and the fingerprints of what was
@@ -92,7 +109,10 @@ class WorkoutDatabase {
       db = await _open(factory, path);
     } on DatabaseException {
       // A file that cannot be opened (corrupt): put it aside, start a new
-      // one; the move below fills it from the old keys.
+      // one; the move below fills it from the old keys. A failed *upgrade*
+      // is a DatabaseUpgradeException and never gets here: that file is
+      // fine and must not be set aside (it holds workouts and notes the
+      // preferences don't have).
       if (path == inMemoryDatabasePath) rethrow;
       await _setAside(factory, path, now());
       repaired = true;
@@ -124,7 +144,14 @@ class WorkoutDatabase {
   static Future<Database> _open(DatabaseFactory factory, String path) async {
     final db = await factory.openDatabase(
       path,
-      options: OpenDatabaseOptions(version: version, onCreate: _create),
+      options: OpenDatabaseOptions(
+        version: version,
+        onCreate: _create,
+        onUpgrade: _upgrade,
+        // An older build opening this file sets the version back without
+        // touching the tables (sqflite's default with no onDowngrade); the
+        // next upgrade finds the notes table in place (IF NOT EXISTS).
+      ),
     );
     // Opening a damaged file can succeed; reading it is what fails.
     try {
@@ -134,6 +161,40 @@ class WorkoutDatabase {
       rethrow;
     }
     return db;
+  }
+
+  /// Runs inside sqflite's transaction, before the new version is stored:
+  /// every statement on [db] and awaited. Any error becomes a
+  /// [DatabaseUpgradeException] so [open] keeps the file.
+  static Future<void> _upgrade(Database db, int from, int to) async {
+    try {
+      if (from < 2) await createNotesTable(db);
+    } on Object catch (error) {
+      throw DatabaseUpgradeException(from, to, error.runtimeType.toString());
+    }
+  }
+
+  /// The notes table (schema version 2), safe to run again.
+  static Future<void> createNotesTable(DatabaseExecutor db) async {
+    await db.execute('''
+CREATE TABLE IF NOT EXISTS notes(
+  id TEXT PRIMARY KEY,
+  body TEXT NOT NULL,
+  exercise_id TEXT,
+  day_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  synced_at INTEGER,
+  sync_problem TEXT
+)''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS notes_by_exercise '
+      'ON notes(exercise_id, created_at)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS notes_by_time ON notes(created_at)',
+    );
   }
 
   static Future<void> _create(Database db, int version) async {
@@ -159,6 +220,7 @@ CREATE TABLE quarantine(
   raw TEXT NOT NULL,
   at INTEGER NOT NULL
 )''');
+    await createNotesTable(db);
   }
 
   static Future<void> _setAside(

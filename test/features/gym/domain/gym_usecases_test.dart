@@ -10,6 +10,7 @@ import 'package:gym_tracker/features/gym/domain/usecases/end_account.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/redeem_invite.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/switch_workspace.dart';
+import 'package:gym_tracker/features/notes/domain/repositories/notes_repository.dart';
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -227,6 +228,18 @@ void main() {
       },
     );
 
+    test('delete clears this phone\'s notes only with "erase"', () async {
+      final notes = _ClearCounter();
+      await DeleteAccount(account, local, workouts, notes: notes)(
+        eraseLocalWorkouts: false,
+      );
+      expect(notes.clears, 0);
+      await DeleteAccount(account, local, workouts, notes: notes)(
+        eraseLocalWorkouts: true,
+      );
+      expect(notes.clears, 1);
+    });
+
     test(
       'delete with "also erase workouts" clears history, keeps the plan',
       () async {
@@ -288,4 +301,18 @@ void main() {
       isNot(const Gym(id: 'g', name: 'x')),
     );
   });
+}
+
+/// Counts `clear` calls; nothing else is used here.
+class _ClearCounter implements NotesRepository {
+  int clears = 0;
+
+  @override
+  Future<Result<void>> clear() async {
+    clears++;
+    return const Success(null);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
