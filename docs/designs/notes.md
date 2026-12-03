@@ -345,7 +345,8 @@ New icons in `AdaptiveIcons`: `note` (SF `note.text` / Material
      only, no staff, cap, lock, duplicates, hostile bodies, delete;
    - the account-deletion cascade proved in
      `supabase/tests/account_deletion.test.sql` (the Deno handler never
-     touches the database), and the cascade comment in 0011 updated;
+     touches the database); the cascade is described in 0026's header
+     instead of editing the deployed 0011;
    - `docs/security.md`.
 4. **Backup + restore of notes**:
    - queue, `RunBackup` step, `RestoreNotes` (reusing the `RestoreSessions`

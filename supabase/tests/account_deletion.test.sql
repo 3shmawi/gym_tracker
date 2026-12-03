@@ -39,7 +39,7 @@ insert into public.memberships (id, gym_id, person_id, display_name, role, statu
 insert into public.memberships (id, gym_id, display_name, role, status) values
   ('e0000000-0000-4000-8000-000000000007', 'd0000000-0000-4000-8000-00000000000a', 'Pending Trainee', 'trainee', 'pending');
 
-select plan(22);
+select plan(24);
 
 
 -- gym B: owner = captain B promoted? Use a fresh single-owner gym C with one other member.
@@ -104,6 +104,9 @@ insert into public.workout_sessions (client_id, person_id, day_id, finished_at, 
 insert into public.workout_sessions (client_id, person_id, gym_id, membership_id, day_id, finished_at, sets) values
   ('mine-gym', 'c0000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-00000000000a', 'e0000000-0000-4000-8000-000000000003', 'd1', now(), '[]');
 insert into public.personal_plans (person_id, body) values ('c0000000-0000-4000-8000-000000000003', '{"days":[]}'), ('c0000000-0000-4000-8000-000000000004', '{"days":[]}');
+insert into public.personal_notes (person_id, client_id, body, created_at, updated_at) values
+  ('c0000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000003', 'my knee hurt', now(), now()),
+  ('c0000000-0000-4000-8000-000000000004', 'f0000000-0000-4000-8000-000000000004', 'seat on 4', now(), now());
 insert into public.plans (membership_id, body, updated_by) values ('e0000000-0000-4000-8000-000000000003', '{"days":[]}', 'e0000000-0000-4000-8000-000000000002');
 insert into public.invites (gym_id, membership_id, kind, code_hmac, expires_at, created_by)
   values ('d0000000-0000-4000-8000-00000000000a', 'e0000000-0000-4000-8000-000000000007', 'join', private.hash_invite_code('ABCDEF'), now() + interval '1 day', 'c0000000-0000-4000-8000-000000000002');
@@ -114,9 +117,11 @@ select is((select count(*)::int from public.people where id = 'c0000000-0000-400
 select is((select count(*)::int from public.memberships where person_id = 'c0000000-0000-4000-8000-000000000003'), 0, 'their memberships are gone');
 select is((select count(*)::int from public.workout_sessions where person_id = 'c0000000-0000-4000-8000-000000000003'), 0, 'their sessions are gone (solo and gym)');
 select is((select count(*)::int from public.personal_plans where person_id = 'c0000000-0000-4000-8000-000000000003'), 0, 'their personal plan is gone');
+select is((select count(*)::int from public.personal_notes where person_id = 'c0000000-0000-4000-8000-000000000003'), 0, 'their notes are gone (0026)');
 select is((select count(*)::int from public.plans where membership_id = 'e0000000-0000-4000-8000-000000000003'), 0, 'their gym plan is gone');
 select is((select count(*)::int from public.workout_sessions where person_id = 'c0000000-0000-4000-8000-000000000004'), 1, 'another trainee''s session stays');
 select is((select count(*)::int from public.personal_plans where person_id = 'c0000000-0000-4000-8000-000000000004'), 1, 'another trainee''s personal plan stays');
+select is((select count(*)::int from public.personal_notes where person_id = 'c0000000-0000-4000-8000-000000000004'), 1, 'another person''s notes stay');
 select is((select count(*)::int from public.memberships where gym_id = 'd0000000-0000-4000-8000-00000000000a'), 4, 'the gym and its other members stay');
 
 -- deleting a captain keeps the audit rows, without the person ---------------------------------------------------------------
