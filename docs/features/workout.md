@@ -67,7 +67,10 @@ Status: slice 3 started (rest notification), plus levels.
   bundled drawing (`ExerciseImages`), else a dumbbell. Widget:
   `ExerciseThumb` / `NumberedExerciseThumb`
   (`features/library/presentation/widgets/exercise_thumb.dart`).
-- **How to do it.** The current exercise has a **How to do it** button;
+- **How to do it.** The current exercise has a **How to do it** button
+  (with **Notes** beside it; both are compact buttons, `AppSecondaryButton(
+  compact: true)`: 48 high, body-size label, smaller icon and padding, so
+  "طريقة الأداء" stays on one line next to "ملاحظات" since 2026-12-03);
   every other line (and a superset partner) has a ▶ icon button ("How to do
   <name>"), outside the line's own tap (which picks the exercise). Both open
   the library's exercise screen (`/library/<id>`: pictures, steps, video);
@@ -104,7 +107,13 @@ Status: slice 3 started (rest notification), plus levels.
   (the how-to page opened from it) it goes back to it instead of opening a
   second one. Drag it to any corner (`workoutPillCornerProvider`, default
   bottom end); drag it past a side to tuck it there as a tab; one tap brings
-  it back. It stacks above the video mini player when both are in the same
+  it back. **Auto-tuck** (owner, 2026-12-03: members didn't know it could
+  be moved or tucked): on every newly opened screen the pill shows expanded,
+  then after 2.5 s (`WorkoutPillHostState.tuckAfter`) slides into its edge
+  tab (350 ms slide + fade; just switches with Reduce Motion). Once per
+  screen: after the tab brings it back it stays. Not while a rest counts
+  down or just ended (that is what the member is waiting for), nor while
+  being dragged. It stacks above the video mini player when both are in the same
   corner. Screen readers: one
   button with the whole state ("Resume workout: Flat Dumbbell Press, 2 of 7
   exercises done"), and a "Tuck the workout button at the edge" action.
@@ -415,9 +424,13 @@ How each exercise moved since the member started (design: board 3.3b,
   time will show here. History is capped at the last 200
   workouts (`LocalWorkoutRepository.maxHistory`).
 ## Levels
-Shown on the home screen in a card under today's exercises: the level
-figure (`AzmLevelFigure`), "Your level · Beginner", the weeks in a row and
-what the next level needs. Worked out by itself from the history
+Shown in the home screen's top bar (since 2026-12-03, owner's choice; it
+was a card under today's exercises): the level figure (`AzmLevelFigure`)
+next to the title, with "Your level · Beginner" under it
+(`LevelBarTitle`). Tapping it opens a sheet with the full card
+(`showLevelSheet` → `LevelCard`): the weeks in a row and what the next
+level needs. The bar's two action icons (notes, menu) use the bar's own
+spacing, with no extra gap between them. Worked out by itself from the history
 (`GetLevel`); the member never picks it.
 - A **week** runs Saturday → Friday and is **active** with 3+ finished
   workouts.
@@ -651,8 +664,8 @@ workout mid-rest → nothing rings.
 **Caption (English):** Lock your phone between sets. Azm tells you when the rest is over, and which set is next.
 **Caption (Egyptian Arabic):** اقفل موبايلك بين المجموعات، وعزم هيقولك لما الراحة تخلص والمجموعة الجاية إيه.
 
-**Levels (third test):** a month of training → the home screen shows the
-intermediate figure.
+**Levels (third test):** a month of training → the home screen's bar shows the
+intermediate figure → tap it: the level details.
 **Caption (English):** Train 3 times a week and your level climbs. Take a break and it drops, but coming back is twice as fast.
 **Caption (Egyptian Arabic):** اتمرّن 3 مرات في الأسبوع ومستواك يطلع. لو وقفت بينزل، بس الرجوع أسرع بالنص.
 
@@ -666,8 +679,9 @@ back home: the new day is waiting → Start: "Set 1 of 4".
 
 **Workout pill (last test):** the 5-day plan with a picture on every
 exercise → Settings: the pill waits in the corner → one tap starts day 1 →
-**How to do it** on the current exercise → the pill on the how-to page goes
-back to the same set → log it.
+**How to do it** on the current exercise → on the how-to page the pill shows,
+then slides into its edge tab → tap the tab → the pill goes back to the same
+set → log it.
 **Hook:** Start or resume your workout from any screen.
 **Caption (English):** Every exercise now has its picture, and how to do it is one tap away. The little workout button follows you everywhere: start, resume, or watch your rest from any screen.
 **Caption (Egyptian Arabic):** كل تمرين بقى ليه صورته، وطريقة الأداء على بعد دوسة. وزرار التمرين الصغير معاك في كل حتة: تبدأ أو تكمّل أو تشوف الراحة من أي صفحة.

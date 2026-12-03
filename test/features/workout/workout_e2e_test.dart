@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,7 @@ import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_view.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
+import 'package:gym_tracker/features/workout/presentation/workout_pill_host.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +21,7 @@ void main() {
   late SharedPreferences prefs;
   var now = DateTime(2026, 11, 2, 18);
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(WidgetTester tester, {bool withPill = false}) async {
     tester.view
       ..physicalSize = const Size(1125, 2436)
       ..devicePixelRatio = 3;
@@ -38,6 +41,10 @@ void main() {
               theme: AppTheme.light,
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
+              builder: withPill
+                  ? (context, child) =>
+                        WorkoutPillHost(child: child ?? const SizedBox.shrink())
+                  : null,
             ),
           ),
         ),
@@ -119,6 +126,62 @@ void main() {
     expect(find.byType(ActiveWorkoutView), findsNothing);
     expect(find.text('Day 4 of 5'), findsOneWidget);
     expect(find.textContaining('waiting since'), findsNothing);
+  });
+
+  testWidgets('the pill shows expanded on a new screen, then tucks to its '
+      'edge; the tab brings it back', (tester) async {
+    await pumpApp(tester, withPill: true);
+    await tester.tap(find.byKey(const Key('use_template_button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    final pill = find.byKey(const Key('workout_pill'));
+    final tab = find.byKey(const Key('workout_pill_tab'));
+    expect(pill, findsNothing, reason: 'home has its own button');
+
+    unawaited(appRouter.push<void>(AppRoutes.library));
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+    expect(tab, findsNothing);
+
+    // Still expanded just before the tuck, tucked after it.
+    await tester.pump(
+      WorkoutPillHostState.tuckAfter - const Duration(milliseconds: 100),
+    );
+    expect(pill, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(tab, findsOneWidget);
+
+    // The tab expands it, and it stays: the tuck is once per screen.
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+    await tester.pump(WorkoutPillHostState.tuckAfter * 2);
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+
+    // Another screen: expanded again, then tucked again.
+    unawaited(appRouter.push<void>(AppRoutes.libraryExercise('flat_db_press')));
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+    await tester.pump(WorkoutPillHostState.tuckAfter);
+    await tester.pumpAndSettle();
+    expect(tab, findsOneWidget);
+
+    // Back home (no pill), then out again: starts expanded.
+    appRouter.go(AppRoutes.home);
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(tab, findsNothing);
+    unawaited(appRouter.push<void>(AppRoutes.library));
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+    await tester.pump(WorkoutPillHostState.tuckAfter);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('next time, the squat suggestion comes from this workout', (

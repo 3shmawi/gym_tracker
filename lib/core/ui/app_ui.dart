@@ -125,6 +125,7 @@ class AppScaffold extends StatelessWidget {
   const new({
     required this.body,
     this.title,
+    this.titleWidget,
     this.leading,
     this.actions = const [],
     this.background,
@@ -133,6 +134,11 @@ class AppScaffold extends StatelessWidget {
   });
 
   final String? title;
+
+  /// Instead of [title], for a bar that shows more than a name (home: the
+  /// level figure, the title and the level). It lays itself out in the
+  /// title slot; [title] is ignored when this is set.
+  final Widget? titleWidget;
 
   /// The button at the bar's start edge. Defaults to a back button when the
   /// page can pop; pass one (e.g. close) to replace it.
@@ -169,7 +175,11 @@ class AppScaffold extends StatelessWidget {
                 onPressed: () => Navigator.of(context).maybePop(),
               )
             : null);
-    final hasBar = title != null || actions.isNotEmpty || start != null;
+    final hasBar =
+        title != null ||
+        titleWidget != null ||
+        actions.isNotEmpty ||
+        start != null;
     if (AppUi.isLite(context)) {
       return _lite(context, start: start, hasBar: hasBar);
     }
@@ -189,9 +199,15 @@ class AppScaffold extends StatelessWidget {
               // start button; the actions sit at the end edge.
               centerTitle: false,
               leading: start,
-              title: title == null
-                  ? null
-                  : Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title:
+                  titleWidget ??
+                  (title == null
+                      ? null
+                      : Text(
+                          title!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        )),
               actions: actions.isEmpty ? null : actions,
             )
           : null,
@@ -242,17 +258,19 @@ extension on AppScaffold {
                         ?start,
                         SizedBox(width: AppDimens.sm),
                         Expanded(
-                          child: title == null
-                              ? const SizedBox.shrink()
-                              : Semantics(
-                                  header: true,
-                                  child: Text(
-                                    title!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleLarge,
-                                  ),
-                                ),
+                          child:
+                              titleWidget ??
+                              (title == null
+                                  ? const SizedBox.shrink()
+                                  : Semantics(
+                                      header: true,
+                                      child: Text(
+                                        title!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleLarge,
+                                      ),
+                                    )),
                         ),
                         ...actions,
                       ],

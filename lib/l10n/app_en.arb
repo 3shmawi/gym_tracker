@@ -1634,6 +1634,7 @@
   "notesAdd": "Add a note",
   "notesCardTitle": "Your notes",
   "notesNoneForExercise": "No notes on this exercise yet. Write what helps you next time: the seat, the grip, how it felt.",
+  "levelDetailsHint": "Shows your level and what the next one needs",
   "backupNotesWaiting": "{count, plural, =1{1 note is waiting for the internet} other{{count} notes are waiting for the internet}}",
   "@backupNotesWaiting": {"placeholders": {"count": {"type": "int"}}},
   "backupNotesFailed": "{count, plural, =1{1 note could not be backed up} other{{count} notes could not be backed up}}",
