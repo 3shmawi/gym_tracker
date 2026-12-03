@@ -6,8 +6,8 @@ Spec (approved 2026-12-02): [`../designs/notes.md`](../designs/notes.md).
 | Step | What | State |
 |---|---|---|
 | PR 1 | Local notes: schema v2, the Notes screen, the home button, `/notes`, removal on delete account (behind `notes`) | merged (#149) |
-| PR 2 | Per exercise: the workout's note button and sheet, the latest note on the workout card and home, the exercise screen's Notes card | this PR |
-| PR 3 | Backend: `personal_notes`, `save_personal_notes`, `delete_my_backup`, pgTAP | not started |
+| PR 2 | Per exercise: the workout's note button and sheet, the latest note on the workout card and home, the exercise screen's Notes card | merged (#150) |
+| PR 3 | Backend: `personal_notes`, `save_personal_notes`, `delete_my_backup`, pgTAP (migration 0026, see docs/security.md → Notes) | this PR |
 | PR 4 | Backup and restore of notes, Back up now, privacy and store texts, flag on in prod | not started |
 
 ## What it does

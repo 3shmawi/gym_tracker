@@ -673,6 +673,32 @@ restore brought their trainees' workouts into the captain's history
 - **Tests:** `test/core/device/test_device_test.dart` and
   `test/core/network/app_failure_test.dart` ("isOutage").
 
+### Notes (migration 0026, 2026-12-03)
+Free text the member writes; it may hold health details ("knee hurt").
+- **On the phone** (`notes` table in `azm.db`): a database error becomes
+  `NotesStoreError(step)` before it reaches `guard`/Sentry, because sqflite's
+  message quotes the SQL arguments (the note). `Note.toString()` never prints
+  the text. Analytics carry no text, exercise or id
+  (`docs/features/notes.md`).
+- **On the server** (`personal_notes`, only with backup on, PR 4): RLS on,
+  `anon` and `authenticated` lose every grant except `select` for
+  `authenticated`, one policy (own rows, `private.current_person_id()`).
+  **No staff policy**: captains, owners and the dashboard never read notes;
+  pgTAP proves it for the captain of the member's own gym.
+- Writes only through `save_personal_notes(p_notes)` (security definer,
+  `search_path = ''`, not for `anon`): at most 100 items, no repeated ids,
+  per-person advisory lock 3, the same body rules as the phone
+  (`private.note_body_ok`: 1–1000 characters, ≤ 20 lines, no control
+  characters but the new line), ids and dates checked (from 2020 to a day
+  ahead, edited not before written). A refused item doesn't fail the others.
+  Cap: 10,000 notes per person.
+- `delete_my_backup()` also deletes the notes (`notes_deleted`); account
+  deletion removes them by cascade from `people`.
+- Tests: `supabase/tests/personal_notes_rls.test.sql` (anon, no person,
+  own rows only, the captain, hostile and broken items, 1000/1001
+  characters, 21 lines, control characters, injection-like text, the cap,
+  erase, cascade) and `account_deletion.test.sql`.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.
