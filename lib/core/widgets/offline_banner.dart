@@ -3,13 +3,16 @@ import 'package:gym_tracker/core/network/connectivity.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
+import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// While offline, a slim strip at the top of every screen, under the status
 /// bar: the screen moves down by its height, so it never covers a button
 /// (the bottom one covered Start, the sheets' buttons and the workout pill).
-/// It uses the screen's own surface and text colours, so it reads well in
-/// light and dark mode, with the amber "down" colour on the icon only.
+/// It sits on the same background as the screens (the brand gradient,
+/// owner's choice 2026-12-03: the white strip cut the screen in two), with
+/// the screen's text colour and the amber "down" colour on the icon only,
+/// so it reads well in light and dark mode.
 class OfflineBanner extends StatelessWidget {
   const new({required this.child, this.onlineChanges, super.key});
 
@@ -26,7 +29,7 @@ class OfflineBanner extends StatelessWidget {
       builder: (context, snapshot) {
         final offline = snapshot.data == false;
         final media = MediaQuery.of(context);
-        return Column(
+        final column = Column(
           children: [
             AnimatedSize(
               duration: const Duration(milliseconds: 200),
@@ -38,15 +41,32 @@ class OfflineBanner extends StatelessWidget {
             ),
             Expanded(
               // The strip already sits under the status bar: the screen
-              // below starts at its bottom edge.
-              child: offline
-                  ? MediaQuery.removePadding(
-                      context: context,
-                      removeTop: true,
-                      child: child,
-                    )
-                  : child,
+              // below starts at its bottom edge. Always wrapped, so the
+              // screen keeps its place (and state) when the strip comes
+              // and goes.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: offline,
+                child: child,
+              ),
             ),
+          ],
+        );
+        // The page background under the strip too; each screen paints its
+        // own over the area below it. The same tree online and offline (a
+        // changed parent would rebuild the whole app and its state).
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: !offline
+                  ? const SizedBox.shrink()
+                  // Like AppScaffold: the plain surface in lite mode
+                  // (Reduce Transparency), else the brand gradient.
+                  : AppUi.isLite(context)
+                  ? ColoredBox(color: Theme.of(context).colorScheme.surface)
+                  : const AppBackground(),
+            ),
+            column,
           ],
         );
       },
@@ -67,39 +87,34 @@ class _Strip extends StatelessWidget {
       container: true,
       child: Material(
         key: const Key('offline_banner'),
-        color: palette.surfaceSolid,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: palette.fillSubtle)),
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            AppDimens.md,
+            topInset + AppDimens.xs,
+            AppDimens.md,
+            AppDimens.xs + 2,
           ),
-          child: Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              AppDimens.md,
-              topInset + AppDimens.xs,
-              AppDimens.md,
-              AppDimens.xs + 2,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              spacing: AppDimens.sm,
-              children: [
-                Icon(
-                  Icons.cloud_off_outlined,
-                  color: palette.trendDown,
-                  size: AppDimens.scaled(18),
-                ),
-                Flexible(
-                  child: Text(
-                    context.l10n.offlineBanner,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.caption.copyWith(
-                      color: palette.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: AppDimens.sm,
+            children: [
+              Icon(
+                Icons.cloud_off_outlined,
+                color: palette.trendDown,
+                size: AppDimens.scaled(18),
+              ),
+              Flexible(
+                child: Text(
+                  context.l10n.offlineBanner,
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.caption.copyWith(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

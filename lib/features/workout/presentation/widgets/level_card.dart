@@ -88,12 +88,32 @@ class LevelBarTitle extends StatelessWidget {
   final String title;
   final LevelProgress progress;
 
+  static const _lineHeight = 1.2;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = context.palette;
     final level =
         '${l10n.levelTitle} · ${LevelCard.nameOf(l10n, progress.level)}';
+    final titleStyle = AppTextStyles.title.copyWith(
+      color: palette.textPrimary,
+      fontWeight: FontWeight.w700,
+      height: _lineHeight,
+    );
+    final subtitleStyle = AppTextStyles.caption.copyWith(
+      color: palette.textSecondary,
+      height: _lineHeight,
+    );
+    // The figure is as tall as the two lines next to it (also with large
+    // text): at a fixed 28 wide it looked smaller than the words.
+    final scaler = MediaQuery.textScalerOf(context);
+    final textHeight =
+        (scaler.scale(titleStyle.fontSize!) +
+            scaler.scale(subtitleStyle.fontSize!)) *
+        _lineHeight;
+    final figureWidth =
+        textHeight * textHeight / AzmLevelFigure.heightFor(textHeight);
     return Semantics(
       button: true,
       header: true,
@@ -108,38 +128,38 @@ class LevelBarTitle extends StatelessWidget {
           constraints: const BoxConstraints(
             minHeight: AppDimens.minTouchTarget,
           ),
-          child: Row(
+          // The figure and text centred in the touch area.
+          child: Column(
             mainAxisSize: MainAxisSize.min,
-            spacing: AppDimens.sm,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AzmLevelFigure(
-                figure: LevelCard.figureFor(progress.level),
-                width: AppDimens.scaled(28),
-                brightness: Theme.of(context).brightness,
-              ),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: AppTextStyles.title.copyWith(
-                        color: palette.textPrimary,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                // Level with the first line if a long title ever wraps.
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppDimens.sm,
+                children: [
+                  AzmLevelFigure(
+                    figure: LevelCard.figureFor(progress.level),
+                    width: figureWidth,
+                    brightness: Theme.of(context).brightness,
+                  ),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: titleStyle),
+                        Text(
+                          level,
+                          key: const Key('home_level_subtitle'),
+                          style: subtitleStyle,
+                        ),
+                      ],
                     ),
-                    Text(
-                      level,
-                      key: const Key('home_level_subtitle'),
-                      style: AppTextStyles.caption.copyWith(
-                        color: palette.textSecondary,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ],
           ),
