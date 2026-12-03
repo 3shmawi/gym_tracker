@@ -4,6 +4,7 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
+import 'package:gym_tracker/features/notes/presentation/widgets/note_widgets.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
@@ -18,8 +19,12 @@ class ExercisePreviewRow extends StatelessWidget {
     required this.preview,
     this.onTap,
     this.cover,
+    this.note,
     super.key,
   });
+
+  /// The exercise's newest note, as one line ("Seat on 4").
+  final String? note;
 
   /// The gym's picture of the exercise; null: the bundled drawing.
   final ImageProvider? cover;
@@ -89,6 +94,11 @@ class ExercisePreviewRow extends StatelessWidget {
                       color: palette.textSecondary,
                     ),
                   ),
+                  if (note != null)
+                    NoteLine(
+                      key: Key('home_note_line_${exercise.id}'),
+                      text: note!,
+                    ),
                   if (exercise.supersetWithNext)
                     Row(
                       spacing: AppDimens.xs,

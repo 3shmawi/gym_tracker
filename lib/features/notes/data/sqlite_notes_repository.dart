@@ -105,6 +105,29 @@ class SqliteNotesRepository implements NotesRepository {
   );
 
   @override
+  Future<Result<Map<String, Note>>> latestByExercise() => guard(
+    () => _step('latest', () async {
+      // SQLite returns the row holding max() for each group.
+      final rows = await _db.rawQuery(
+        'SELECT *, max(created_at) FROM notes '
+        'WHERE deleted = 0 AND exercise_id IS NOT NULL '
+        'GROUP BY exercise_id',
+      );
+      final latest = <String, Note>{};
+      for (final row in rows) {
+        try {
+          final note = fromRow(row);
+          latest[note.exerciseId!] = note;
+        } on Object {
+          // Unreadable: left for load() to set aside; no hint for it.
+        }
+      }
+      return latest;
+    }),
+    retries: 0,
+  );
+
+  @override
   Future<Result<int>> count() => guard(
     () => _step('count', () async {
       final rows = await _db.rawQuery('SELECT count(*) AS n FROM notes');
@@ -185,6 +208,9 @@ class UnavailableNotesRepository implements NotesRepository {
 
   @override
   Future<Result<List<Note>>> load({String? exerciseId}) async => _no;
+
+  @override
+  Future<Result<Map<String, Note>>> latestByExercise() async => _no;
 
   @override
   Future<Result<int>> count() async => _no;

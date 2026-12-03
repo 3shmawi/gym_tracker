@@ -112,6 +112,8 @@ class Calls {
   int close = 0;
   int retry = 0;
   final howTo = <String>[];
+  final notes = <String>[];
+  bool notesOn = false;
 
   ActiveWorkoutActions get actions => ActiveWorkoutActions(
     onLog: (w, r) => logs.add((w, r)),
@@ -124,6 +126,7 @@ class Calls {
     onClose: () => close++,
     onRetry: () => retry++,
     onHowTo: howTo.add,
+    onNotes: notesOn ? notes.add : null,
   );
 }
 
@@ -139,13 +142,66 @@ Widget view(
   AsyncValue<ActiveWorkout?> state, {
   Calls? calls,
   DateTime Function()? now,
+  Map<String, String> latestNotes = const {},
 }) => ActiveWorkoutView(
   state: state,
   actions: (calls ?? Calls()).actions,
   now: now ?? () => _now,
+  latestNotes: latestNotes,
 );
 
 void main() {
+  group('notes (notes flag)', () {
+    testWidgets('off: no note buttons and no note line', (tester) async {
+      await tester.pumpApp(view(AsyncData(logging())));
+      expect(
+        find.byKey(const Key('note_current_wide_lat_pulldown')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('note_line_wide_lat_pulldown')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('on: the exercise being done opens its notes', (tester) async {
+      final calls = Calls()..notesOn = true;
+      await tester.pumpApp(view(AsyncData(logging()), calls: calls));
+      // Above the log panel, which covers the bottom of the list.
+      const current = Key('note_current_wide_lat_pulldown');
+      await Scrollable.ensureVisible(
+        tester.element(find.byKey(current)),
+        alignment: 0.2,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(current));
+      expect(calls.notes, ['wide_lat_pulldown']);
+      // Not on the other lines: no room on a small phone with large text.
+      expect(
+        find.byKey(const Key('note_flat_db_press'), skipOffstage: false),
+        findsNothing,
+      );
+    });
+
+    testWidgets('the latest note shows under the exercise being done', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(logging()),
+          calls: Calls()..notesOn = true,
+          latestNotes: const {'wide_lat_pulldown': 'Seat on 4\ngrip wide'},
+        ),
+      );
+      expect(
+        find.byKey(const Key('note_line_wide_lat_pulldown')),
+        findsOneWidget,
+      );
+      // One line: the new line becomes a space.
+      expect(find.text('Seat on 4 grip wide'), findsOneWidget);
+    });
+  });
+
   group(ActiveWorkoutView, () {
     testWidgets('every exercise has a picture and a "how to" button', (
       tester,
@@ -359,6 +415,13 @@ void main() {
   });
 
   screensUiTests({
+    'active_workout_with_notes': () => view(
+      AsyncData(logging()),
+      calls: Calls()..notesOn = true,
+      latestNotes: const {
+        'wide_lat_pulldown': 'Seat on 4, grip a bit wider than shoulders.',
+      },
+    ),
     'active_workout_log': () => view(AsyncData(logging())),
     'active_workout_rest': () => view(AsyncData(resting())),
     'active_workout_superset': () => view(AsyncData(superset())),

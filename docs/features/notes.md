@@ -5,8 +5,8 @@ Spec (approved 2026-12-02): [`../designs/notes.md`](../designs/notes.md).
 ## Status
 | Step | What | State |
 |---|---|---|
-| PR 1 | Local notes: schema v2, the Notes screen, the home button, `/notes`, removal on delete account (behind `notes`) | this PR |
-| PR 2 | Per exercise: the workout's note button and sheet, the latest-note line on the workout card and home, the exercise screen's Notes card | not started |
+| PR 1 | Local notes: schema v2, the Notes screen, the home button, `/notes`, removal on delete account (behind `notes`) | merged (#149) |
+| PR 2 | Per exercise: the workout's note button and sheet, the latest note on the workout card and home, the exercise screen's Notes card | this PR |
 | PR 3 | Backend: `personal_notes`, `save_personal_notes`, `delete_my_backup`, pgTAP | not started |
 | PR 4 | Backup and restore of notes, Back up now, privacy and store texts, flag on in prod | not started |
 
@@ -30,6 +30,20 @@ on the phone at once, with no network.
 5. The thread: newest at the bottom, a header per day (Today, Yesterday,
    "Fri, Nov 27"), the time on each note. A note's text keeps its own
    direction (an English note in the Arabic app reads left to right).
+
+6. **During the workout** (the exercise being done, and its superset
+   partner): **Notes** next to "How to do it" opens a sheet with that
+   exercise's last 20 notes and a composer already linked to the exercise
+   and today's day; "See all notes" opens `/notes?exercise=<id>`. Not on the
+   other exercises' lines: a second button left no room for the name on a
+   small phone with large text (pick the exercise, then write).
+7. **The latest note is read when it matters:** under the exercise being
+   done ("Seat on 4") and under each exercise on the home list. The whole
+   note, wrapping (the app never cuts text off), new lines as spaces.
+8. **Exercise screen** (`/progress/<id>`): a "Your notes" card under the
+   exercise card with the newest three, **Add a note** (the same sheet) and
+   **See all notes**. Without notes: what to write ("the seat, the grip,
+   how it felt").
 
 States: loading; empty (what notes are for); error + Try again; **notes
 unavailable** when the phone's database didn't open this start (the
@@ -58,8 +72,13 @@ the app" (no composer). Offline needs nothing: notes are local.
   again. An older build opening the file sets the version back to 1 and
   leaves the table; the next upgrade finds it.
 - `presentation/`: `notesControllerProvider(exerciseId?)` (family: all
-  notes or one exercise's), `noteExercisesProvider`,
-  `noteExerciseNamesProvider`, `NotesPage` → `NotesView`.
+  notes or one exercise's; every write refreshes `latestNotesProvider`),
+  `latestNotesProvider` (each exercise's newest note,
+  `NotesRepository.latestByExercise`, one SQL `GROUP BY`; empty when the
+  flag is off or notes are unavailable: a hint is never an error),
+  `noteExercisesProvider`, `noteExerciseNamesProvider`, `NotesPage` →
+  `NotesView`, `showExerciseNotesSheet` → `ExerciseNotesSheet`, and the
+  shared `NoteBubble`, `NoteComposer`, `NoteLine` (`widgets/`).
 - `notesEnabledProvider` (`NotesFlag`, cached like the backup flag, no
   flicker) shows the home button; the router's `_notesGate` sends `/notes`
   home when the flag is off.
@@ -72,7 +91,7 @@ the app" (no composer). Offline needs nothing: notes are local.
 | Event | When | Properties |
 |---|---|---|
 | `notes_opened` | The Notes screen opened | `source`: `home` \| `link` |
-| `note_added` | A note was saved | `source`: `home` \| `link` (later `workout` \| `exercise`), `linked` (bool) |
+| `note_added` | A note was saved | `source`: `home` \| `link` \| `workout` \| `exercise`, `linked` (bool) |
 | `note_edited` | A note was changed | none |
 | `note_deleted` | A note was deleted | none |
 
@@ -100,8 +119,16 @@ UI only; the table exists either way.
   values, look-alike paths.
 - `test/features/gym/domain/gym_usecases_test.dart`: delete account clears
   notes only with "erase".
+- Part 2: `exercise_notes_sheet_test.dart` (+ `screensUiTests`), the
+  "notes (notes flag)" group of `active_workout_view_test.dart`
+  (+ `active_workout_with_notes`), the notes card in
+  `exercise_history_view_test.dart` (+ `exercise_history_with_notes`), the
+  home line in `next_workout_view_test.dart`, `latestByExercise` in the
+  repository test.
 - Integration (demo): `integration_test/flows/notes_flow.dart`, run from
-  `app_test.dart` ("Notes: a quick note, a note on an exercise, an edit").
+  `app_test.dart` ("Notes: a quick note, a note on an exercise, an edit"),
+  then home's note line, the workout card's note, a note from the
+  workout's sheet.
 
 ## Decisions & edge cases
 See the spec, [`../designs/notes.md`](../designs/notes.md): owner decisions

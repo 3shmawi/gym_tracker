@@ -7,9 +7,13 @@ import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/library/presentation/library_providers.dart';
+import 'package:gym_tracker/features/notes/presentation/exercise_notes_sheet.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/exercise_history_view.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_controller.dart';
+import 'package:gym_tracker/l10n/l10n.dart';
 
 class ExerciseHistoryPage extends ConsumerStatefulWidget {
   const new({required this.exerciseId, super.key});
@@ -34,8 +38,13 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage> {
   Widget build(BuildContext context) {
     final provider = exerciseHistoryProvider(widget.exerciseId);
     final id = widget.exerciseId;
+    final notesOn = ref.watch(notesEnabledProvider);
+    final notes = notesOn ? ref.watch(notesControllerProvider(id)).value : null;
+    final state = ref.watch(provider);
+    final lang = Localizations.localeOf(context).languageCode;
+    void seeAll() => unawaited(context.push<void>(AppRoutes.notesFor(id)));
     return ExerciseHistoryView(
-      state: ref.watch(provider),
+      state: state,
       onRetry: () => ref.invalidate(provider),
       now: ref.read(clockProvider),
       cover: ref.watch(exerciseCoversProvider)[id],
@@ -43,6 +52,22 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage> {
       onHowTo: ref.read(exerciseLibraryProvider).byId(id) == null
           ? null
           : () => unawaited(context.push<void>(AppRoutes.libraryExercise(id))),
+      // Newest first, the last three; the thread has the rest.
+      notes: notes?.reversed.take(3).toList(),
+      onSeeAllNotes: notesOn ? seeAll : null,
+      onAddNote: !notesOn
+          ? null
+          : () => unawaited(
+              showExerciseNotesSheet(
+                context,
+                exerciseId: id,
+                title: context.l10n.notesForExercise(
+                  state.value?.exercise.name.of(lang) ?? '',
+                ),
+                source: NoteSource.exercise,
+                onSeeAll: seeAll,
+              ),
+            ),
     );
   }
 }

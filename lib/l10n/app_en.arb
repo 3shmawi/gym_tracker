@@ -1625,5 +1625,13 @@
   "@notesAbout": {"description": "Screen reader text for a note's exercise chip.", "placeholders": {"name": {"type": "String"}}},
   "notesBubbleLabel": "Note at {time}: {text}",
   "@notesBubbleLabel": {"description": "Screen reader text of one note. The hint says long press for options.", "placeholders": {"time": {"type": "String"}, "text": {"type": "String"}}},
-  "notesBubbleHint": "Long press for options"
+  "notesBubbleHint": "Long press for options",
+  "notesLatestLabel": "Your last note: {text}",
+  "@notesLatestLabel": {"description": "Screen reader text of an exercise's latest note line.", "placeholders": {"text": {"type": "String"}}},
+  "notesForExercise": "Notes for {name}",
+  "@notesForExercise": {"description": "The workout's note button and the notes sheet title.", "placeholders": {"name": {"type": "String"}}},
+  "notesSeeAll": "See all notes",
+  "notesAdd": "Add a note",
+  "notesCardTitle": "Your notes",
+  "notesNoneForExercise": "No notes on this exercise yet. Write what helps you next time: the seat, the grip, how it felt."
 }

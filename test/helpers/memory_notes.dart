@@ -14,6 +14,18 @@ class MemoryNotesRepository implements NotesRepository {
   ]);
 
   @override
+  Future<Result<Map<String, Note>>> latestByExercise() async {
+    final latest = <String, Note>{};
+    for (final n in notes) {
+      final id = n.exerciseId;
+      if (id == null) continue;
+      final seen = latest[id];
+      if (seen == null || !n.createdAt.isBefore(seen.createdAt)) latest[id] = n;
+    }
+    return Success(latest);
+  }
+
+  @override
   Future<Result<int>> count() async => Success(notes.length);
 
   @override

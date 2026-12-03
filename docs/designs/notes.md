@@ -278,7 +278,9 @@ New icons in `AdaptiveIcons`: `note` (SF `note.text` / Material
 **Per exercise:**
 - **During the workout**: a **note** `AppIconButton` (key `note_<id>`, ≥ 48,
   label "Notes for <exercise>") next to "How to do it" on `_CurrentExercise`
-  and `_ExerciseLine`. It opens a sheet: the
+  (the exercise being done and its superset partner). Built in PR 2: not
+  on `_ExerciseLine` rows, where a second button left no room for the name
+  on a small phone with large text; pick the exercise, then write. It opens a sheet: the
   exercise's last 20 notes, newest first, plus "See all" (`/notes?exercise=
   <id>`), plus the composer, already linked to the exercise and the day.
   `_CurrentExercise` shows the **latest note** of the exercise as one line

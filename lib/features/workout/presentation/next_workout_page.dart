@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/workspace_switcher.dart';
 import 'package:gym_tracker/features/move/presentation/move_providers.dart';
+import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
@@ -33,6 +34,11 @@ class NextWorkoutPage extends ConsumerWidget {
       child: NextWorkoutView(
         state: next,
         covers: ref.watch(exerciseCoversProvider),
+        latestNotes: {
+          for (final MapEntry(:key, :value)
+              in (ref.watch(latestNotesProvider).value ?? const {}).entries)
+            key: value.body,
+        },
         onRetry: () => unawaited(controller.retry()),
         // Three ready plans to choose from (full body, upper/lower, 5 days).
         onUseTemplate: () async {

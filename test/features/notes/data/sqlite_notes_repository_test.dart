@@ -60,6 +60,19 @@ void main() {
     );
   });
 
+  test("each exercise's newest note, deleted ones left out", () async {
+    ok(await write.add('old', exerciseId: 'squat'));
+    final newest = ok(await write.add('newest', exerciseId: 'squat'));
+    ok(await write.add('bench', exerciseId: 'bench'));
+    final gone = ok(await write.add('gone', exerciseId: 'row'));
+    ok(await write.add('day note'));
+    ok(await write.delete(gone));
+    final latest = ok(await repo.latestByExercise());
+    expect(latest.keys.toSet(), {'squat', 'bench'});
+    expect(latest['squat'], newest);
+    expect(latest['bench']!.body, 'bench');
+  });
+
   test('invalid text or a bad link: refused or dropped', () async {
     expect(await write.add('   '), isA<Failed<Note>>());
     expect(await write.add('x' * 1001), isA<Failed<Note>>());

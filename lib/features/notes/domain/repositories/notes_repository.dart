@@ -7,6 +7,10 @@ abstract interface class NotesRepository {
   /// Every note (or only [exerciseId]'s), oldest first.
   Future<Result<List<Note>>> load({String? exerciseId});
 
+  /// Each exercise's newest note, by exercise id (the one-line hint on the
+  /// workout card and the home list).
+  Future<Result<Map<String, Note>>> latestByExercise();
+
   /// How many rows the phone holds (for the cap).
   Future<Result<int>> count();
 

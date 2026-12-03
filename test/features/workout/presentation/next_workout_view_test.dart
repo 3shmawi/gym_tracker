@@ -87,6 +87,7 @@ Widget view(
   VoidCallback? onOpenWorkspace,
   void Function({required bool fromCard})? onOpenMove,
   VoidCallback? onOpenNotes,
+  Map<String, String> latestNotes = const {},
   bool inProgress = false,
   DateTime? restEndsAt,
   DateTime Function()? now,
@@ -106,6 +107,7 @@ Widget view(
   onOpenWorkspace: onOpenWorkspace,
   onOpenMove: onOpenMove,
   onOpenNotes: onOpenNotes,
+  latestNotes: latestNotes,
 );
 
 /// The waiting day has no exercises yet (a day just added in the editor).
@@ -154,6 +156,15 @@ void main() {
       await tester.tap(find.byKey(const Key('home_notes_button')));
       expect(opened, 1);
       expect(find.byTooltip('Notes'), findsOneWidget);
+    });
+
+    testWidgets("an exercise's latest note shows under it", (tester) async {
+      final first = day2().exercises.first.exercise.id;
+      await tester.pumpApp(
+        view(AsyncData(day2()), latestNotes: {first: 'Seat on 4'}),
+      );
+      expect(find.byKey(Key('home_note_line_$first')), findsOneWidget);
+      expect(find.text('Seat on 4'), findsOneWidget);
     });
 
     testWidgets('off: no button', (tester) async {
@@ -617,8 +628,14 @@ void main() {
   });
 
   screensUiTests({
-    'next_workout_with_notes_button': () =>
-        view(AsyncData(day2()), onStart: () {}, onOpenNotes: () {}),
+    'next_workout_with_notes_button': () => view(
+      AsyncData(day2()),
+      onStart: () {},
+      onOpenNotes: () {},
+      latestNotes: {
+        day2().exercises.first.exercise.id: 'Seat on 4, grip a bit wider.',
+      },
+    ),
     'next_workout_move_card': () => view(
       AsyncData(withLevel(intermediate)),
       onStart: () {},
