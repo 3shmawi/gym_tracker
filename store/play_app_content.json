@@ -201,6 +201,18 @@
           "choice": true
         },
         {
+          "q": "Health and fitness → Health info",
+          "q_ar": "الصحة واللياقة البدنية ← المعلومات الصحية",
+          "a": "Collected · not shared · not ephemeral · optional · App functionality",
+          "choice": true
+        },
+        {
+          "q": "App activity → Other user-generated content",
+          "q_ar": "النشاط في التطبيق ← المحتوى الآخر الذي ينشئه المستخدم",
+          "a": "Collected · not shared · not ephemeral · optional · App functionality",
+          "choice": true
+        },
+        {
           "q": "App activity → App interactions",
           "q_ar": "النشاط في التطبيق ← التفاعلات مع التطبيق",
           "a": "Collected · not shared · not ephemeral · required · Analytics",
@@ -235,8 +247,9 @@
         "Account creation: an email with a one-time sign-in code (Supabase signInWithOtp/verifyOTP, no password) is \"Username and other authentication\"; joining a gym with its invite code (an account with no username) is \"Other\". No password, no OAuth (Google/Apple sign-in).",
         "Full reasoning: store/privacy_forms.md → Google Play: Data safety.",
         "Name, user IDs: gym members. Email and fitness info: gym members, and solo members who turn backup on.",
+        "Health info and Other user-generated content: the notes a member writes (free text, may mention how they felt or an injury), sent only when the member turns backup on, never seen by a gym. Google's definitions (Data safety help, read 2026-12-03): Other user-generated content names \"notes\" as an example; Health info covers symptoms.",
         "Before submitting: PostHog → Project settings → Discard client IP data, and Sentry → Security & Privacy → Prevent storing of IP addresses. If either stays off, also declare Location → Approximate location (Analytics).",
-        "Not collected: location, contacts, photos and videos (the camera image never leaves the phone), audio, files, messages, financial info, web history, installed apps."
+        "Not collected: location, contacts, photos and videos (the camera image never leaves the phone), audio, files, messages (notes are not messages: nobody else reads them), financial info, web history, installed apps."
       ]
     },
     {

@@ -27,6 +27,7 @@ Definitions used (read 2026-11-04):
 | Email | only if the member adds one | Supabase Auth | while the account exists | yes |
 | Manager email (captain dashboard, web) | an owner or captain signs in at `azmm-dash.pages.dev` | Supabase Auth (sign-in code email), Cloudflare (hosting) | while the account exists | yes |
 | Workouts, plan, best level, chosen day | logged **in a gym**, or the member **turns on backup** (otherwise they stay on the phone) | Supabase | while the account exists | yes |
+| Notes the member writes (free text; may mention how they felt or an injury) | only if the member **turns on backup** (otherwise they stay on the phone); **never** sent to or seen by a gym, also not in a gym workspace | Supabase (`personal_notes`) | while the account exists (erase backup or delete account removes them) | yes |
 | Failed join attempts with a **hashed** network address | a wrong code | Supabase | 30 days | no |
 | Bot check signals (Turnstile) | joining a gym | Cloudflare | Cloudflare's addendum | no |
 | Usage events + random analytics id (PostHog anonymous id; `identify` is never called) | always | PostHog | PostHog retention | no |
@@ -38,6 +39,19 @@ Definitions used (read 2026-11-04):
 | Body positions (landmarks) worked out from the camera | a Move game's camera round | **never leave the phone** (not stored, not in analytics, logs or crash reports) | — | — |
 | Reps of a Move round | the member taps *Save to my training* | the phone; then like any workout (a gym's upload, backup if on) | like any workout | like any workout |
 | Rest notification content | rest timer | **never leaves the phone** | — | — |
+
+## Notes (added 2026-12-03)
+Notes are free text the member writes for themselves. They leave the phone
+only when the member turns backup on, go to Supabase (`personal_notes`), and
+are never visible to a gym. Declared on both stores after reading the
+current definitions (2026-12-03):
+- Google Play Data safety: **Other user-generated content** ("for example,
+  user bios, notes, or open-ended responses") and **Health info** ("medical
+  records or symptoms": a note can say "my knee hurt"). Not "Other in-app
+  messages": nobody else reads a note.
+- Apple App Privacy: **Other User Content** ("generic free form text
+  fields") and **Health** ("any other user provided health or medical
+  data"), linked to the user, not used for tracking.
 
 ## Move games and Google ML Kit (added 2026-11-13)
 Move games count reps with the front camera and Google ML Kit pose detection
@@ -113,6 +127,8 @@ processing on our behalf).
 | Personal info → **Email address** | yes | no | no | optional | Account management |
 | Personal info → **User IDs** | yes | no | no | optional (gym members) | App functionality, Account management |
 | Health and fitness → **Fitness info** | yes | no | no | optional (gym members) | App functionality |
+| Health and fitness → **Health info** | yes | no | no | optional (notes, only with backup on) | App functionality |
+| App activity → **Other user-generated content** | yes | no | no | optional (notes, only with backup on) | App functionality |
 | App activity → **App interactions** | yes | no | no | required | Analytics |
 | App activity → **In-app search history** | yes | no | yes | optional | App functionality |
 | App info and performance → **Crash logs** | yes | no | no | required | Analytics |
@@ -157,6 +173,8 @@ Notes for the form:
 | Contact Info → **Email Address** | App Functionality |
 | Identifiers → **User ID** (account id, install id) | App Functionality |
 | Health & Fitness → **Fitness** (logged workouts) | App Functionality |
+| Health & Fitness → **Health** (notes may mention an injury or how the member felt; only with backup on) | App Functionality |
+| User Content → **Other User Content** (notes: free text, only with backup on) | App Functionality |
 
 **Data not linked to the user:**
 

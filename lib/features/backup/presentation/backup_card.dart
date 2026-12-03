@@ -72,13 +72,28 @@ class BackupCardView extends StatelessWidget {
         ],
       );
     }
+    // Workouts first; notes say so when only they are left (and in a line
+    // of their own when both wait).
     final headline = switch (status.state) {
       BackupState.upToDate => l10n.backupStatusUpToDate,
+      BackupState.waiting when status.pending == 0 => l10n.backupNotesWaiting(
+        status.notesPending,
+      ),
       BackupState.waiting => l10n.backupStatusWaiting(status.pending),
+      BackupState.failed when status.problems == 0 => l10n.backupNotesFailed(
+        status.notesProblems,
+      ),
       BackupState.failed => l10n.backupStatusFailed(status.problems),
       BackupState.signInAgain => l10n.backupStatusSignIn,
       BackupState.off => '',
     };
+    final notesLines = [
+      if (status.pending > 0 && status.notesPending > 0)
+        l10n.backupNotesWaiting(status.notesPending),
+      if (status.notesProblems > 0 &&
+          !(status.state == BackupState.failed && status.problems == 0))
+        l10n.backupNotesFailed(status.notesProblems),
+    ];
     final last = status.lastSyncedAt;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -112,6 +127,13 @@ class BackupCardView extends StatelessWidget {
                     color: palette.textSecondary,
                   ),
                 ),
+              for (final line in notesLines)
+                Text(
+                  line,
+                  style: AppTextStyles.caption.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
               if (status.planConflict)
                 Text(
                   l10n.backupStatusPlanConflict,
@@ -138,6 +160,14 @@ class BackupCardView extends StatelessWidget {
                 AppSecondaryButton(
                   key: const Key('backup_retry'),
                   label: l10n.backupRetry,
+                  onPressed: onRetry,
+                )
+              else if (status.state == BackupState.upToDate)
+                // Backup runs by itself; this is for "right now, before I
+                // change phones".
+                AppSecondaryButton(
+                  key: const Key('backup_now'),
+                  label: l10n.backupNow,
                   onPressed: onRetry,
                 ),
               if (onSwapPlan != null)
