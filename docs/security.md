@@ -670,8 +670,10 @@ restore brought their trainees' workouts into the captain's history
 - **Outages.** `Monitoring.captureException` and Sentry's `beforeSend`
   drop network, timeout and 502/503/504 errors (`isOutage`), so the errors
   that reach Sentry are real bugs.
-- **Tests:** `test/core/device/test_device_test.dart` and
-  `test/core/network/app_failure_test.dart` ("isOutage").
+- **Tests:** `test/core/device/test_device_test.dart`,
+  `test/core/network/app_failure_test.dart` ("isOutage"),
+  `test/core/network/outage_test.dart` and
+  `test/core/monitoring/before_send_test.dart` (`Monitoring.dropOutages`).
 
 ### Notes (migration 0026, 2026-12-03)
 Free text the member writes; it may hold health details ("knee hurt").

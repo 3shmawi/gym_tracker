@@ -144,8 +144,23 @@ jobs:
           ./scripts/mask_secrets.sh "$RUNNER_TEMP/play.json"
           rm -f "$RUNNER_TEMP/play.json"
 
+      # Testing tracks (internal, alpha, beta) go straight to testers, like
+      # TestFlight: status "completed", nothing to click in Play Console.
+      # PLAY_RELEASE_STATUS=draft (older setups) only holds back production.
+      - name: Play release status
+        id: status
+        env:
+          TRACK: ${{ vars.PLAY_TRACK || 'internal' }}
+          STATUS: ${{ vars.PLAY_RELEASE_STATUS }}
+        run: |
+          status=${STATUS:-completed}
+          if [ "$status" = draft ] && [ "$TRACK" != production ]; then status=completed; fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "Play: track $TRACK, status $status"
+
       - name: Upload to Google Play
         id: play
+        continue-on-error: true   # a draft app gets the draft upload below
         env:
           # Google's API libraries inside the action use two Node APIs that
           # Node now warns about (punycode, url.parse); harmless, not ours.
@@ -156,8 +171,36 @@ jobs:
           packageName: com.mohager.azm
           releaseFiles: build/app/outputs/bundle/prodRelease/app-prod-release.aab
           tracks: ${{ vars.PLAY_TRACK || 'internal' }}
-          status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          status: ${{ steps.status.outputs.status }}
           whatsNewDirectory: distribution/whatsnew
+
+      # Play only takes draft releases while the app has never been rolled
+      # out ("Only releases with status draft may be created on draft app").
+      # Upload it as a draft then; rolling that one out by hand ends it.
+      - name: Upload to Google Play (draft — app not rolled out yet)
+        id: play_draft
+        if: steps.play.outcome == 'failure' && steps.status.outputs.status != 'draft'
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0040 --disable-warning=DEP0169
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.mohager.azm
+          releaseFiles: build/app/outputs/bundle/prodRelease/app-prod-release.aab
+          tracks: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: draft
+          whatsNewDirectory: distribution/whatsnew
+
+      - name: Roll out the first Play release once
+        if: steps.play_draft.outcome == 'success'
+        run: |
+          msg="Google Play still treats this app as a draft (no release rolled out yet), so this build was uploaded as a draft. Roll it out once in Play Console (Test and release → Internal testing → Edit release → Save → Roll out). After that, every release goes to testers automatically, like TestFlight."
+          echo "::warning title=Google Play::$msg"
+          { echo "### Google Play"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if Google Play didn't take the build
+        if: steps.play.outcome == 'failure' && steps.play_draft.outcome != 'success'
+        run: exit 1
 
       # Google requires an app's very first AAB to be uploaded by hand, so the
       # first automatic upload fails ("Package not found"). Keep the signed AAB
@@ -173,7 +216,7 @@ jobs:
       - name: How to finish the first Play release
         if: failure() && steps.play.outcome == 'failure'
         run: |
-          msg="Upload to Google Play failed. First release of this app? Google needs the first AAB uploaded by hand: download the 'play-aab-for-manual-upload' artifact of this run and upload it in Play Console (Test and release → Internal testing). Every later release uploads automatically."
+          msg="Upload to Google Play failed. First release of this app? Google needs the first AAB uploaded by hand: download the 'play-aab-for-manual-upload' artifact of this run and upload it in Play Console (Test and release → Internal testing → Create release) and roll it out. Every later release goes to testers automatically."
           echo "::error title=Google Play::$msg"
           { echo "### Google Play"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
 

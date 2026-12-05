@@ -123,7 +123,7 @@ jobs:
           TITLE: ${{ needs.record.outputs.title }}
           DOC: ${{ needs.record.outputs.doc }}
         run: |
-          sudo apt-get install -y -qq ffmpeg >/dev/null
+          { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; } >/dev/null
           ./scripts/compose_demo.sh build/demo/raw.mp4 build/demo/demo.mp4 "$TITLE"
           ./scripts/demo_caption.sh "$DOC" > build/demo/caption.md
           cat build/demo/caption.md >> "$GITHUB_STEP_SUMMARY"

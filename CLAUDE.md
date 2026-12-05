@@ -156,6 +156,22 @@ reviewers read only the spec and the code, so they catch what you assumed.
 - Plugin not loaded (no `/egm:` commands)? Say so and continue without it;
   never copy its prompts into the repo.
 
+**Master + builder (`.claude/skills/master-builder/`)**
+For any change bigger than a few lines, the main session is the master: it
+reads the code and design, writes one exact build spec, and hands the typing
+to a builder subagent on a cheaper model (Sonnet, or Haiku for mechanical
+work). The master reviews the diff, re-runs the checks once and ships.
+Follow the skill's "Save usage" rules: one builder per change, narrow reads,
+narrow tests while iterating, full suite once, no polling, short replies.
+
+**Ship it yourself (`.claude/skills/ship/`)**
+A finished change is merged, not left as a PR. Without asking: push, open
+the PR, wait for every CI check, fix what fails (root cause, never by
+skipping or weakening a check) and push again, then squash-merge once all
+checks on the head commit are green. Stop and report only after 3 failed
+fix attempts on the same check, a decision only the owner can make, or a
+reviewer asking for changes.
+
 **UI**
 - The look comes from the design in `docs/design.md` (Claude Design System +
   Design artifacts). Read them before building a screen; don't invent
@@ -346,3 +362,4 @@ Send changes for review.
 - [ ] Big feature → spec reviewed with EGM, approved and saved in `docs/designs/`
 - [ ] Setup, CI or secrets changed → `docs/release.md` / `docs/security.md` updated; zizmor and `test/security/` green
 - [ ] Commit message follows Conventional Commits
+- [ ] PR merged with every check green (`.claude/skills/ship/`)

@@ -39,11 +39,15 @@ abstract final class Monitoring {
         // A phone with no network, or a server that is down for a moment,
         // is not a bug: those errors are dropped, also the ones Sentry
         // catches by itself (e.g. the session refresh while offline).
-        ..beforeSend = (event, hint) {
-          final Object? error = event.throwable;
-          return error != null && isOutage(error) ? null : event;
-        };
+        ..beforeSend = dropOutages;
     }, appRunner: () async => runApp(SentryWidget(child: await appBuilder())));
+  }
+
+  /// Sentry's `beforeSend`: drops events whose error is an outage.
+  @visibleForTesting
+  static SentryEvent? dropOutages(SentryEvent event, Hint hint) {
+    final Object? error = event.throwable;
+    return error != null && isOutage(error) ? null : event;
   }
 
   /// Reports an error you caught and handled. No network, a timeout, or a
