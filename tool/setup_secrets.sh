@@ -404,13 +404,12 @@ if [[ $TARGET == codemagic ]]; then
   exit 0
 fi
 
-# Play release behaviour (repository variables). Keep "draft" until Google
-# has reviewed the app once, then: gh variable set PLAY_RELEASE_STATUS --body completed
+# Play track (repository variable). Releases on testing tracks are
+# "completed" (testers get them at once, like TestFlight); release.yml
+# falls back to a draft only while the app has never been rolled out.
 if ! $DRY_RUN; then
   existing=$(gh variable list --repo "$REPO" 2>/dev/null || true)
   grep -q '^PLAY_TRACK' <<<"$existing" ||
     retry PLAY_TRACK gh variable set PLAY_TRACK --body internal --repo "$REPO" >/dev/null
-  grep -q '^PLAY_RELEASE_STATUS' <<<"$existing" ||
-    retry PLAY_RELEASE_STATUS gh variable set PLAY_RELEASE_STATUS --body draft --repo "$REPO" >/dev/null
-  echo "variables     PLAY_TRACK, PLAY_RELEASE_STATUS (unchanged if already set)"
+  echo "variables     PLAY_TRACK (unchanged if already set)"
 fi
