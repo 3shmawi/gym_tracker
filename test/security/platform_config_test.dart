@@ -245,6 +245,15 @@ void main() {
       expect(signed.length, configs.length);
     });
 
+    test('"Rest over" plays the chime: in the app bundle, same bytes', () {
+      final ios = File('ios/Runner/rest_over.wav').readAsBytesSync();
+      final asset = File('assets/audio/rest_over.wav').readAsBytesSync();
+      expect(ios, asset);
+      final pbxproj = File('ios/Runner.xcodeproj/project.pbxproj')
+          .readAsStringSync();
+      expect(pbxproj, contains('/* rest_over.wav in Resources */,'));
+    });
+
     test('"Rest over" is time-sensitive: the entitlement is on', () {
       // Without it iOS drops the time-sensitive level silently; with it the
       // App IDs need the capability (docs/release.md → One-time setup).

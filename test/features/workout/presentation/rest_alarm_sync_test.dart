@@ -44,6 +44,66 @@ void main() {
     expect(alarm.scheduled, isNull);
   });
 
+  group('iOS: scheduled as soon as the rest starts', () {
+    // iOS suspends the app right after it leaves the screen, before a
+    // schedule call made then could land (field test 2026-12-06).
+    late RestAlarmSync ios;
+    setUp(
+      () => ios = RestAlarmSync(
+        alarm,
+        chime,
+        now: () => now,
+        scheduleInFront: true,
+      ),
+    );
+
+    test('on screen, the notice is already waiting', () async {
+      ios
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice());
+      await ios.idle;
+      expect(alarm.scheduled, notice());
+    });
+
+    test('locking the phone sends nothing more', () async {
+      ios
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice());
+      await ios.idle;
+      final before = alarm.calls.length;
+      ios
+        ..lifecycle(AppLifecycleState.inactive)
+        ..lifecycle(AppLifecycleState.paused);
+      await ios.idle;
+      expect(alarm.calls.length, before);
+      expect(alarm.scheduled, notice());
+    });
+
+    test('+15 s moves it; skip removes it; the chime still rings', () async {
+      var clock = now;
+      final screen =
+          RestAlarmSync(alarm, chime, now: () => clock, scheduleInFront: true)
+            ..lifecycle(AppLifecycleState.resumed)
+            ..rest(notice())
+            ..rest(notice(seconds: 105));
+      await screen.idle;
+      expect(alarm.scheduled, notice(seconds: 105));
+      clock = now.add(const Duration(seconds: 105, milliseconds: 250));
+      screen.rest(null);
+      await screen.idle;
+      expect(alarm.scheduled, isNull);
+      expect(chime.rings, 1);
+    });
+
+    test('closed: nothing waits', () async {
+      ios
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice());
+      await ios.close();
+      expect(alarm.scheduled, isNull);
+    });
+  });
+
   group('the rest ends on screen', () {
     test('rings right away (field test 2026-11-03)', () async {
       var clock = now;

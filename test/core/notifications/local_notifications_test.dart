@@ -201,12 +201,21 @@ void main() {
       expect(methods(), isNot(contains('deleteNotificationChannel')));
     });
 
-    test('in the background: banner, list and sound', () async {
+    test('hidden and silent on screen; the chime as its sound', () async {
       await scheduleIn(LocalNotifications(), const Duration(seconds: 60));
       final call = calls.singleWhere((c) => c.method == 'zonedSchedule');
       final args = call.arguments as Map<Object?, Object?>;
       final details = args['platformSpecifics']! as Map<Object?, Object?>;
-      expect((details['presentSound'], details['presentBanner']), (true, true));
+      expect(
+        (
+          details['presentAlert'],
+          details['presentBanner'],
+          details['presentList'],
+          details['presentSound'],
+        ),
+        (false, false, false, false),
+      );
+      expect(details['sound'], 'rest_over.wav');
     });
 
     test('time-sensitive: it breaks through Focus', () async {
