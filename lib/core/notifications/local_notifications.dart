@@ -165,11 +165,15 @@ class LocalNotifications {
       // Vibration, sound and auto-cancel are on by default.
       vibrationPattern: Int64List.fromList(vibrationPattern),
     ),
+    // The present* flags only matter while the app is on screen (iOS asks
+    // the app then): hidden and silent, the in-app chime rings instead. The
+    // sound for a locked phone or another app is [iosSound], set below.
     iOS: DarwinNotificationDetails(
-      presentAlert: true,
-      presentBanner: true,
-      presentList: true,
-      presentSound: true,
+      presentAlert: false,
+      presentBanner: false,
+      presentList: false,
+      presentSound: false,
+      sound: iosSound,
       threadIdentifier: channelId,
       // Breaks through Focus and the notification summary: a rest is over
       // now, not later. Needs the Time Sensitive Notifications capability
@@ -177,6 +181,11 @@ class LocalNotifications {
       interruptionLevel: InterruptionLevel.timeSensitive,
     ),
   );
+
+  /// The chime in the iOS app bundle (`ios/Runner/rest_over.wav`, a copy of
+  /// `assets/audio/rest_over.wav` made by `scripts/move_sounds.py`): the
+  /// same sound on a locked phone as on screen.
+  static const iosSound = 'rest_over.wav';
 
   /// Wait, buzz, wait, buzz, wait, buzz (milliseconds).
   static const vibrationPattern = <int>[0, 400, 200, 400, 200, 600];

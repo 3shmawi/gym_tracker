@@ -229,6 +229,17 @@ Move games' plank rounds save to it.
   never on the workout screen itself, which rings on its own). The first
   update after a launch always cancels, so a notification
   left by a killed app never rings over the screen.
+  - **iOS schedules it when the rest starts (2026-12-06):** iOS suspends
+    the app right after it leaves the screen, before a schedule call made
+    then reached the system: field test, nothing rang with the phone locked.
+    So on iOS the notice waits from the rest's start (`RestAlarmSync.
+    scheduleInFront`) and is rescheduled or removed on every change, like
+    before; on screen it is hidden and silent (all `present*` flags off),
+    the chime rings instead. Its sound is the same chime,
+    `ios/Runner/rest_over.wav` in the app bundle (copied by
+    `scripts/move_sounds.py`, checked by `test/security/platform_config_test.dart`).
+    Android is unchanged: scheduled only in the background (its process
+    isn't suspended, and a scheduled notice would pop up over the app).
   - **Background notification (2026-12-05):** Android channel `rest_over`
     (a new id: channels can't change after creation; the old `rest_timer`
     is deleted once per app run before the first schedule), importance and
