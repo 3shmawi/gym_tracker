@@ -248,4 +248,74 @@ void main() {
       );
     }
   });
+
+  group('landing page and store links', () {
+    const iosLink = 'https://apps.apple.com/app/id6829371666';
+    const playLink =
+        'https://play.google.com/store/apps/details?id=com.mohager.azm';
+
+    test('index and join use the real store links', () {
+      for (final name in ['index.html', 'join.html']) {
+        final html = page(name);
+        expect(html, contains(iosLink), reason: name);
+        expect(html, contains(playLink), reason: name);
+      }
+      expect(page('index.html'), contains('app-id=6829371666'));
+    });
+
+    test('no placeholder app id anywhere in website/', () {
+      for (final entity in Directory('website').listSync(recursive: true)) {
+        if (entity is! File) continue;
+        final path = entity.path;
+        if (!RegExp(r'\.(html|js|css|json|txt)$').hasMatch(path) &&
+            !path.endsWith('_headers') &&
+            !path.endsWith('_redirects')) {
+          continue;
+        }
+        expect(
+          entity.readAsStringSync(),
+          isNot(contains('YOUR_APP_ID')),
+          reason: path,
+        );
+      }
+    });
+
+    test('every image has alt, width and height; files exist', () {
+      final html = page('index.html');
+      final images = RegExp('<img [^>]*>').allMatches(html).toList();
+      expect(images, isNotEmpty);
+      for (final m in images) {
+        final tag = m.group(0)!;
+        expect(tag, contains(RegExp(r'\salt="')), reason: tag);
+        expect(tag, contains(RegExp(r'\swidth="\d+"')), reason: tag);
+        expect(tag, contains(RegExp(r'\sheight="\d+"')), reason: tag);
+        final src = RegExp('src="([^"]+)"').firstMatch(tag)!.group(1)!;
+        expect(File('website/$src').existsSync(), isTrue, reason: src);
+      }
+    });
+
+    test('shots are small and the page has no inline script or style', () {
+      for (final f in Directory('website/assets/shots').listSync()) {
+        expect((f as File).lengthSync(), lessThan(120 * 1024), reason: f.path);
+      }
+      final html = page('index.html');
+      expect(RegExp(r'<script(?![^>]*\bsrc=)[^>]*>').hasMatch(html), isFalse);
+      expect(RegExp('<style[ >]').hasMatch(html), isFalse);
+      expect(RegExp(r'\sstyle\s*=').hasMatch(html), isFalse);
+      expect(RegExp(r'\son[a-z]+\s*=').hasMatch(html), isFalse);
+      expect(html, contains('https://azmm.pages.dev/assets/shots/og.jpg'));
+    });
+
+    test('every English text on the landing page has an Arabic twin', () {
+      final html = page('index.html');
+      expect(
+        RegExp('<span data-lang="en">').allMatches(html).length,
+        RegExp('<span data-lang="ar">').allMatches(html).length,
+      );
+      expect(
+        RegExp('<img data-lang="en"').allMatches(html).length,
+        RegExp('<img data-lang="ar"').allMatches(html).length,
+      );
+    });
+  });
 }

@@ -650,6 +650,23 @@ API token in this repo. Every PR gets a preview URL from Cloudflare.
 Pages redirects `/privacy.html` to `/privacy` (308), so store listings use
 the clean URLs (`/privacy`, `/terms`, `/delete-account`).
 
+### Landing page (`website/index.html`)
+Dark, bilingual (EN/AR, the `data-lang` switch in `assets/i18n.js`), styled by
+`assets/home.css`; `assets/home.js` only adds the reveal-on-scroll class (the
+page is fully readable without JS and without motion). Sections: hero (store
+buttons + phone), features (8 cards), how it works (3 steps), screenshots
+strip, "For gyms & coaches" (contact link = the footer email), private by
+design, final CTA. The copy comes from the store texts in `store/ios/` and
+`store/android/`: describe only what those texts describe (what is live in
+prod). The screenshots are the store ones (`store/ios/screenshots/<locale>/
+N_iphone69.png`) resized to 600 px wide WebP (each under 120 KB) in
+`website/assets/shots/` (`en-N.webp`, `ar-N.webp`, `og.jpg` for social
+previews); redo them when the store screenshots change. The store links must
+stay real: App Store `https://apps.apple.com/app/id6829371666`, Google Play
+`...id=com.mohager.azm` (also in `join.html` and the iOS row of
+`public.app_versions`, migration 0027); `test/security/store_pages_test.dart`
+fails on any `YOUR_APP_ID`. No inline script or style (the CSP forbids it).
+
 ## Captain dashboard (Cloudflare Pages)
 `dashboard/` (a Vite + Preact web app, [feature doc](features/dashboard.md))
 is deployed by Cloudflare Pages' own Git integration, like the website:

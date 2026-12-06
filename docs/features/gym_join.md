@@ -85,9 +85,8 @@ quiet chip (`.cta.off`) everywhere.
   `?c=` is never claimed.
 
 ## Not done here (see gym_account_app.md for what came after)
-- The store button for iOS still points to the placeholder app id
-  (`idYOUR_APP_ID`, same as the home page; both must change together, a test
-  keeps them equal).
+- (Done) The iOS store button now points to the real App Store listing
+  (`id6829371666`, same as the home page; a test keeps them equal).
 - The solo-data question (PR C).
 - Analytics: the screen name comes from the route names (`join`, `join_code`);
   the events are in `gym_account_app.md`.
