@@ -1,8 +1,8 @@
 # Design: exercises grouped in sections, gym sections and gym exercises
 
-Status: **phase 1 built** (dashboard, UI only, no backend). **Phase 2 is a
-draft**: it needs the owner's answers to Q2 and Q3 and an approved spec
-(`/egm:egm-review`) before any code.
+Status: **phase 1 built** (dashboard, UI only, no backend). **Phase 2
+decided** (Q1–Q3 answered 2026-12-06); its full spec is reviewed and
+approved before any code.
 
 ## Phase 1 (UI only, no backend) — group the Exercises page by muscle
 - The Exercises page shows one collapsible section per muscle group, in a
@@ -42,7 +42,7 @@ Data (migration, new tables, RLS + pgTAP):
 - `gym_exercise_placement (gym_id, exercise_id, section_id, hidden)` for
   library exercises moved or hidden.
 - Read: active members of the gym (the app shows the names); write: owner +
-  captains with the permission. Changes go to the activity log.
+  captains with the permission. Rows stamp `updated_by` (there is no activity-log table).
 - The app: a gym member's plan already carries exercise names for non-library
   ids, so trainees see gym exercises through their plan with no app release.
   A later app release can show the gym's sections in the app's exercise
@@ -51,8 +51,14 @@ Data (migration, new tables, RLS + pgTAP):
 ## Questions for the owner
 - **Q1** ✅ answered: sections have **sub-sections** where a muscle has
   several targets (e.g. Legs → Quads / Hamstrings / Calves).
-- **Q2** Should exercises already typed into plans (`ex-…`) become gym
-  exercises automatically (put in a section the captain picks), or stay as they
-  are?
-- **Q3** Should trainees who build their own plan in the app see the gym's
-  exercises and sections there? (Needs an app release.)
+- **Q2** ✅ answered: exercises typed into plans (`ex-…`) **stay as they are**
+  (same id, so plans, workout history and their pictures / video / steps are
+  untouched). `gym_exercise_placement` accepts `ex-…` ids as well as library
+  ids, so a captain can **move one into a section** ("Move to section"); the
+  rest stay in "Written by you". Nothing is converted automatically.
+- **Q3** ✅ answered: **yes, as a second step**. Phase 2 ships on the dashboard
+  first (trainees already see gym exercises through their plans). Then an app
+  release shows the gym's sections and exercises in the app's exercise picker
+  for members allowed to build their own plan, behind
+  `Flags.gymExerciseSections` (turn it on one gym at a time). It reads the
+  same tables members already read: no new access rules.

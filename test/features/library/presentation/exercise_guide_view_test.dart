@@ -4,6 +4,7 @@ import 'package:gym_tracker/core/media/media_cache.dart';
 import 'package:gym_tracker/features/library/data/exercise_catalog.dart';
 import 'package:gym_tracker/features/library/domain/entities/library_exercise.dart';
 import 'package:gym_tracker/features/library/presentation/exercise_guide_view.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
@@ -29,11 +30,17 @@ Widget view({
   bool movePair = false,
   bool offline = false,
   bool solo = false,
+  List<LocalizedName>? gymSteps,
+  bool custom = false,
   Calls? calls,
 }) {
   final c = calls ?? Calls();
   return ExerciseGuideView(
-    exercise: missing
+    customId: custom ? 'ex-walk1' : null,
+    customName: custom
+        ? const LocalizedName(ar: 'مشي سريع', en: 'Brisk Walk')
+        : null,
+    exercise: custom || missing
         ? null
         : withoutPicture
         ? noPicture
@@ -47,6 +54,7 @@ Widget view({
     offline: offline,
     onOpenCredits: () {},
     onChoosePictures: solo ? () => c.choose++ : null,
+    gymSteps: gymSteps,
   );
 }
 
@@ -58,6 +66,13 @@ ImageProvider broken(String name) => CachedMediaImage(
   Uri.parse('https://res.cloudinary.com/azm/$name.png'),
   fetch: (_) => Future.error(StateError('404')),
 );
+
+const gymSteps = [
+  LocalizedName(ar: 'ظبط الكرسي', en: 'Set the bench'),
+  LocalizedName(ar: 'ادفع لفوق', en: 'Press up'),
+  // Written in one language only: both fields hold it.
+  LocalizedName(ar: 'Slow on the way down', en: 'Slow on the way down'),
+];
 
 void main() {
   group('ExerciseGuideView', () {
@@ -96,6 +111,60 @@ void main() {
         find.bySemanticsLabel('Illustration of Flat Dumbbell Press'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('library steps carry no "From your gym" caption', (
+      tester,
+    ) async {
+      await tester.pumpApp(view());
+      expect(find.byKey(const Key('guide_steps_from_gym')), findsNothing);
+      expect(find.text('From your gym'), findsNothing);
+    });
+
+    testWidgets("the gym's steps replace the library's, with a caption", (
+      tester,
+    ) async {
+      await tester.pumpApp(view(gymSteps: gymSteps));
+      expect(find.text('From your gym'), findsOneWidget);
+      expect(find.text('Set the bench'), findsOneWidget);
+      expect(find.text('Press up'), findsOneWidget);
+      expect(find.text('Slow on the way down'), findsOneWidget);
+      for (final step in exercise('flat_db_press').steps) {
+        expect(find.text(step.en), findsNothing);
+      }
+    });
+
+    testWidgets('Arabic: the gym steps and caption in Arabic, one-language '
+        'step in both', (tester) async {
+      await tester.pumpApp(
+        view(gymSteps: gymSteps),
+        locale: const Locale('ar'),
+      );
+      expect(find.text('من الجيم بتاعك'), findsOneWidget);
+      expect(find.text('ظبط الكرسي'), findsOneWidget);
+      expect(find.text('Slow on the way down'), findsOneWidget);
+      expect(find.text('Set the bench'), findsNothing);
+    });
+
+    testWidgets('a plan-written exercise: name, gym steps, no chips or add', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(custom: true, gymSteps: gymSteps, dayName: 'Legs'),
+      );
+      expect(find.text('Brisk Walk'), findsOneWidget);
+      expect(find.text('From your gym'), findsOneWidget);
+      expect(find.text('Set the bench'), findsOneWidget);
+      expect(find.byKey(const Key('guide_add')), findsNothing);
+      expect(find.text('Illustration coming soon'), findsOneWidget);
+    });
+
+    testWidgets('a plan-written exercise with no steps: no steps section', (
+      tester,
+    ) async {
+      await tester.pumpApp(view(custom: true));
+      expect(find.text('Brisk Walk'), findsOneWidget);
+      expect(find.text('How to do it'), findsNothing);
     });
 
     testWidgets('an exercise with no picture shows the placeholder', (
@@ -187,6 +256,9 @@ void main() {
     'exercise_guide_added': () =>
         view(dayName: 'Chest & Back', alreadyInDay: true, canAdd: false),
     'exercise_guide_long_steps': () => view(id: 'machine_calf_raise'),
+    'exercise_guide_gym_steps': () => view(gymSteps: gymSteps),
+    'exercise_guide_custom_gym_steps': () =>
+        view(custom: true, gymSteps: gymSteps),
     'exercise_guide_no_picture': () => view(withoutPicture: true),
     'exercise_guide_gym_one_picture': () =>
         view(gymPictures: [picture('incline_machine_press')]),

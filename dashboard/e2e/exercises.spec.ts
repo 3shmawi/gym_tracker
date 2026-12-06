@@ -132,6 +132,119 @@ test.describe('one exercise: the main flow', () => {
   });
 });
 
+test.describe('one exercise: steps', () => {
+  const stepRow = (exercise: string, position: number, text_ar: string, text_en: string) => ({ gym_id: GYM_A.id, exercise_id: exercise, position, text_ar, text_en });
+
+  test('the app\'s steps first; write your own (both languages), save, reload, then go back to the app\'s', async ({ page }) => {
+    const mock = await open(page, { path: exercisePath('flat_db_press') });
+    await expect(page.getByRole('heading', { level: 2, name: en('steps.title') })).toBeVisible();
+    await expect(page.getByText(en('steps.appCaption'))).toBeVisible();
+    await expect(page.locator('.step-card')).toHaveCount(3);
+
+    await page.getByRole('button', { name: en('steps.editOwn') }).click();
+    // Prefilled with the app's three; change them to two.
+    await expect(page.locator('li[data-step]')).toHaveCount(3);
+    await page.getByRole('button', { name: en('steps.remove', { n: 3 }) }).click();
+    await page.getByLabel(en('steps.enLabel', { n: 1 })).fill('Lie back on the bench');
+    await page.getByLabel(en('steps.arLabel', { n: 1 })).fill('استلقِ على البنش');
+    await page.getByLabel(en('steps.arLabel', { n: 2 })).fill('');
+    await page.getByLabel(en('steps.enLabel', { n: 2 })).fill('Press up');
+    await page.getByRole('button', { name: en('steps.add') }).click();
+    await page.getByLabel(en('steps.arLabel', { n: 3 })).fill('نزّل براحة');
+    await page.getByRole('button', { name: en('steps.earlier', { n: 3 }) }).click();
+    await expect(page.getByLabel(en('steps.arLabel', { n: 2 }))).toHaveValue('نزّل براحة');
+    await expect(page.getByText(en('steps.unsaved'))).toBeVisible();
+
+    await page.getByRole('button', { name: en('steps.save') }).click();
+    await expect(page.getByText(en('steps.saved'))).toBeVisible();
+    expect(mock.rpcs.at(-1)).toEqual({
+      name: 'set_gym_exercise_steps',
+      body: { p_gym_id: GYM_A.id, p_exercise_id: 'flat_db_press', p_steps: [{ ar: 'استلقِ على البنش', en: 'Lie back on the bench' }, { ar: 'نزّل براحة', en: '' }, { ar: '', en: 'Press up' }] },
+    });
+
+    await page.reload();
+    await expect(page.locator('.step-card')).toHaveCount(3);
+    await expect(page.getByText(en('steps.appCaption'))).toHaveCount(0);
+    await expect(page.locator('.step-card [lang="en"]').first()).toHaveText('Lie back on the bench');
+
+    // The list marks it.
+    await page.getByRole('link', { name: en('ex.back') }).click();
+    await expect(rows(page).filter({ hasText: 'Flat Dumbbell Press' })).toContainText(en('ex.stepsYours'));
+    await expect(rows(page).filter({ hasText: 'Leg Press' })).not.toContainText(en('ex.stepsYours'));
+
+    // Back to the app's steps, after a confirmation.
+    await rows(page).filter({ hasText: 'Flat Dumbbell Press' }).click();
+    await page.getByRole('button', { name: en('steps.useApp') }).click();
+    await page.getByRole('dialog').getByRole('button', { name: en('steps.useApp') }).click();
+    await expect(page.getByText(en('steps.removed'))).toBeVisible();
+    expect(mock.rpcs.at(-1)?.body.p_steps).toEqual([]);
+    expect(mock.steps).toEqual([]);
+    await expect(page.getByText(en('steps.appCaption'))).toBeVisible();
+  });
+
+  test('an exercise written into a plan starts with "No steps yet"', async ({ page }) => {
+    const mock = await open(page, {
+      path: exercisePath('ex-lq3k9a'),
+      steps: [],
+      plans: {
+        [M.ahmed]: {
+          body: { days: [{ id: 'day-1', name: { ar: 'يوم', en: 'Day' }, exercises: [{ id: 'ex-lq3k9a', name: { ar: 'تيست', en: 'Testt' }, sets: 3, reps: 12, rest: 90, step: 2.5, superset: false, unit: 'kg' }] }] },
+          version: 1,
+          updated_by: M.captain,
+          updated_at: '2026-11-09T10:00:00Z',
+        },
+      },
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Testt' })).toBeVisible();
+    await expect(page.getByText(en('steps.none'))).toBeVisible();
+    await page.getByRole('button', { name: en('steps.edit') }).click();
+    await page.getByRole('button', { name: en('steps.add') }).click();
+    await page.getByLabel(en('steps.enLabel', { n: 1 })).fill('Only English');
+    await page.getByRole('button', { name: en('steps.save') }).click();
+    await expect(page.getByText(en('steps.saved'))).toBeVisible();
+    expect(mock.steps).toEqual([stepRow('ex-lq3k9a', 1, '', 'Only English')]);
+  });
+
+  test('Save is blocked with the reason: empty step, too long, 8 steps at most', async ({ page }) => {
+    const mock = await open(page, { path: exercisePath('abs'), steps: [stepRow('abs', 1, '', 'One')] });
+    await page.getByRole('button', { name: en('steps.edit') }).click();
+    await page.getByRole('button', { name: en('steps.add') }).click();
+    await expect(page.getByRole('alert').filter({ hasText: en('steps.emptyStep') })).toBeVisible();
+    await expect(page.getByRole('button', { name: en('steps.save') })).toBeDisabled();
+    await page.getByLabel(en('steps.enLabel', { n: 2 })).fill('x'.repeat(300));
+    await expect(page.getByRole('button', { name: en('steps.save') })).toBeEnabled();
+    // Pasting more than 300 is cut by the box itself.
+    await expect(page.getByLabel(en('steps.enLabel', { n: 2 }))).toHaveAttribute('maxlength', '300');
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: en('steps.add') }).click();
+    await expect(page.locator('li[data-step]')).toHaveCount(8);
+    await expect(page.getByRole('button', { name: en('steps.add') })).toBeDisabled();
+    await expect(page.getByText(en('steps.max', { max: 8 }))).toBeVisible();
+    expect(mock.rpcs.filter((r) => r.name === 'set_gym_exercise_steps')).toHaveLength(0);
+  });
+
+  test('a refused save keeps the draft and shows the fixed message', async ({ page }) => {
+    const mock = await open(page, { path: exercisePath('abs'), saveSteps: 'forbidden' });
+    await page.getByRole('button', { name: en('steps.editOwn') }).click();
+    await page.getByLabel(en('steps.enLabel', { n: 1 })).fill('Changed text');
+    await page.getByRole('button', { name: en('steps.save') }).click();
+    await expect(page.getByRole('alert').filter({ hasText: en('media.errForbidden') })).toBeVisible();
+    await expect(page.getByLabel(en('steps.enLabel', { n: 1 }))).toHaveValue('Changed text');
+    expect(mock.steps).toEqual([]);
+  });
+
+  test('leaving with unsaved steps asks first', async ({ page }) => {
+    await open(page, { path: exercisePath('abs') });
+    await page.getByRole('button', { name: en('steps.editOwn') }).click();
+    await page.getByLabel(en('steps.enLabel', { n: 1 })).fill('Changed text');
+    page.once('dialog', (dialog) => {
+      expect(dialog.message()).toBe(en('ex.leave'));
+      void dialog.dismiss();
+    });
+    await page.getByRole('link', { name: en('ex.back') }).click();
+    await expect(page).toHaveURL(exercisePath('abs'));
+  });
+});
+
 test.describe('exercise media states', () => {
   test('loading error with retry', async ({ page }) => {
     const mock = await open(page, { path: EXERCISES_PATH, mediaFails: true });

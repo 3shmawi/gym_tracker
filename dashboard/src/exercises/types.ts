@@ -1,6 +1,6 @@
 // Exercise media (D2): what the dashboard reads and writes for a gym.
 // Tables: exercise_images (0013, public read), gym_exercise_images (0015),
-// gym_exercise_videos (0017). docs/features/dashboard.md → "D2 Exercise media".
+// gym_exercise_videos (0017), gym_exercise_steps (0029). docs/features/dashboard.md → "D2 Exercise media".
 
 export type Muscle = 'chest' | 'back' | 'shoulders' | 'arms' | 'legs' | 'core';
 
@@ -20,6 +20,14 @@ export interface LibraryExercise {
   readonly rest: number;
   /** Weight step, kg. */
   readonly step: number;
+  /** The app's built-in how-to steps (2-3), shown when the gym wrote none. */
+  readonly steps: readonly ExerciseStep[];
+}
+
+/** One how-to step, in both languages; '' = not written (at least one is). */
+export interface ExerciseStep {
+  readonly ar: string;
+  readonly en: string;
 }
 
 /** What the Exercises tab and page need of any exercise, the library's or one a captain wrote into a plan. */
@@ -56,4 +64,6 @@ export interface CatalogPicture {
 export interface GymMedia {
   readonly pictures: ReadonlyMap<string, readonly string[]>;
   readonly videos: ReadonlyMap<string, VideoRef>;
+  /** Exercise ids the gym wrote steps for (the steps are read on the exercise page). */
+  readonly steps: ReadonlySet<string>;
 }

@@ -95,6 +95,7 @@ export function ExercisesPage({ gym, media, cloudName }: { readonly gym: Managed
             <span class={`badge${video === 'yours' ? ' keep' : video === 'none' ? ' warn' : ''}`}>
               {video === 'yours' ? t('ex.videoYours') : video === 'library' ? t('ex.videoLibrary') : t('ex.videoNone')}
             </span>
+            {m.steps.has(e.id) ? <span class="badge keep">{t('ex.stepsYours')}</span> : null}
           </span>
           <span class="flip" aria-hidden="true"><Icon name="chevronRight" /></span>
         </a>

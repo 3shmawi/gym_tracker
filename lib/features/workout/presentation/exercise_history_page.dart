@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym_media.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/library/presentation/library_providers.dart';
 import 'package:gym_tracker/features/notes/presentation/exercise_notes_sheet.dart';
@@ -49,7 +50,11 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage> {
       now: ref.read(clockProvider),
       cover: ref.watch(exerciseCoversProvider)[id],
       // The library's exercise screen: pictures, steps and the video.
-      onHowTo: ref.read(exerciseLibraryProvider).byId(id) == null
+      onHowTo:
+          ref.read(exerciseLibraryProvider).byId(id) == null &&
+              !(GymMedia.isCustomId(id) &&
+                  (ref.watch(activeGymMediaProvider).value ?? GymMedia.empty)
+                      .hasGuideContent(id))
           ? null
           : () => unawaited(context.push<void>(AppRoutes.libraryExercise(id))),
       // Newest first, the last three; the thread has the rest.

@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_media_re
 import 'package:gym_tracker/features/gym/domain/entities/gym_media.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_media_repository.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/sync_gym_media.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -365,6 +366,161 @@ void main() {
       )(gymId);
       expect(r.changed, isTrue);
       expect((await store.load(gymId) as Success<GymMedia?>).value, isNull);
+    });
+  });
+
+  group('gym steps (0029)', () {
+    Map<String, Object?> video(String exercise, String id) => {
+      'exercise_id': exercise,
+      'video_id': id,
+      'start_seconds': null,
+      'end_seconds': null,
+    };
+
+    Map<String, Object?> step(
+      Object? exercise,
+      Object? position, {
+      Object? ar,
+      Object? en,
+    }) => {
+      'exercise_id': exercise,
+      'position': position,
+      'text_ar': ar,
+      'text_en': en,
+    };
+
+    test('a good row; text in one language shows in both', () {
+      final s = GymExerciseStep.tryParse(
+        step('flat_db_press', 1, ar: ' اسحب ', en: 'Pull'),
+      )!;
+      expect((s.name.ar, s.name.en), ('اسحب', 'Pull'));
+      final onlyEn = GymExerciseStep.tryParse(
+        step('ex-m3k9w2a1b', 8, en: 'Only English'),
+      )!;
+      expect(onlyEn.name.of('ar'), 'Only English');
+      expect(onlyEn.name.of('en'), 'Only English');
+      final onlyAr = GymExerciseStep.tryParse(
+        step('a', 2, ar: 'عربي', en: ''),
+      )!;
+      expect(onlyAr.name.of('en'), 'عربي');
+      expect(GymExerciseStep.tryParse(step('a', 1, en: 'x' * 300)), isNotNull);
+    });
+
+    test('rows outside the rules are dropped', () {
+      for (final bad in <Object?>[
+        step('a', 0, en: 'x'),
+        step('a', 9, en: 'x'),
+        step('a', '1', en: 'x'),
+        step('a', 1.5, en: 'x'),
+        step('A', 1, en: 'x'),
+        step("x'; drop table", 1, en: 'x'),
+        step(5, 1, en: 'x'),
+        step('a', 1, en: 'x' * 301),
+        step('a', 1, ar: 'ع' * 301),
+        step('a', 1),
+        step('a', 1, ar: '  ', en: ' '),
+        step('a', 1, en: 5),
+        step('a', 1, en: ['x']),
+        step('a', 1, en: 'bad\u0000text'),
+        step('a', 1, en: 'line\nbreak'),
+        step('a', 1, ar: 'tab\there', en: 'ok'),
+        'not a row',
+        null,
+      ]) {
+        expect(GymExerciseStep.tryParse(bad), isNull, reason: '$bad');
+      }
+    });
+
+    test('<script> is kept as plain text (never rendered as markup)', () {
+      final s = GymExerciseStep.tryParse(
+        step('a', 1, en: '<script>x</script>'),
+      );
+      expect(s!.name.en, '<script>x</script>');
+    });
+
+    GymExerciseStep st(String e, int p, String t) => GymExerciseStep(
+      exerciseId: e,
+      position: p,
+      name: LocalizedName(ar: t, en: t),
+    );
+
+    test('ordered by position, one per position, at most 8 per exercise', () {
+      final media = GymMedia.fromPictures(
+        const [],
+        steps: [
+          st('a', 3, 'c'),
+          st('a', 1, 'a'),
+          st('a', 1, 'dup'),
+          st('a', 2, 'b'),
+          st('b', 1, 'other'),
+        ],
+      );
+      expect(media.stepsFor('a')!.map((n) => n.en), ['a', 'b', 'c']);
+      expect(media.stepsFor('b'), hasLength(1));
+      expect(media.stepsFor('none'), isNull);
+      expect(media.isEmpty, isFalse);
+      final many = GymMedia.fromPictures(
+        const [],
+        steps: [for (var i = 1; i <= 8; i++) st('a', i, '$i')],
+      );
+      expect(many.stepsFor('a'), hasLength(8));
+    });
+
+    test('never more than 4000 steps in all', () {
+      final media = GymMedia.fromPictures(
+        const [],
+        steps: [
+          for (var e = 0; e < 600; e++)
+            for (var p = 1; p <= 8; p++) st('e$e', p, 't'),
+        ],
+      );
+      expect(media.allSteps, hasLength(GymMedia.maxStepRows));
+    });
+
+    test('equality and the phone copy include steps', () {
+      final a = GymMedia.fromPictures(const [], steps: [st('a', 1, 'x')]);
+      final b = GymMedia.fromPictures(const [], steps: [st('a', 1, 'y')]);
+      expect(a == b, isFalse);
+      expect(GymMedia.fromJson(a.toJson()), a);
+      expect(GymMedia.fromJson(a.toJson()).hashCode, a.hashCode);
+      expect(GymMedia.empty.stepsFor('a'), isNull);
+    });
+
+    test('the repository reads steps with the pictures and videos', () async {
+      final r = await SupabaseGymMediaRepository(
+        _Client(),
+        retries: 0,
+        readRows: (_) async => [row('a', 'exercises/ek-1', 1)],
+        readVideoRows: (_) async => const [],
+        readStepRows: (_) async => [
+          step('a', 2, en: 'two'),
+          step('a', 1, ar: 'واحد'),
+          step('a', 0, en: 'bad'),
+        ],
+      ).fetch(gymId);
+      final media = (r as Success<GymMedia>).value;
+      expect(media.stepsFor('a')!.map((n) => n.en), ['واحد', 'two']);
+      expect(media.picturesFor('a'), hasLength(1));
+    });
+
+    test('a failing steps read keeps pictures and videos', () async {
+      for (final error in <Object>[
+        const PostgrestException(message: 'x', code: 'PGRST205'),
+        const PostgrestException(message: 'x', code: '42501'),
+        StateError('boom'),
+      ]) {
+        final r = await SupabaseGymMediaRepository(
+          _Client(),
+          retries: 0,
+          readRows: (_) async => [row('a', 'exercises/ek-1', 1)],
+          readVideoRows: (_) async => [video('a', 'mCEIUZySRPY')],
+          readStepRows: (_) => Future.error(error),
+        ).fetch(gymId);
+        final media = (r as Success<GymMedia>).value;
+        expect(media.picturesFor('a'), hasLength(1));
+        expect(media.videoFor('a'), isNotNull);
+        expect(media.stepsFor('a'), isNull);
+      }
     });
   });
 }

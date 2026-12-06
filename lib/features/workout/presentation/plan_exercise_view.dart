@@ -60,8 +60,8 @@ class PlanExerciseView extends StatelessWidget {
   /// Called after the member confirmed.
   final VoidCallback onDelete;
 
-  /// Opens the library's steps for this exercise; null when it isn't in the
-  /// library (a custom exercise).
+  /// Opens the guide for this exercise; null when it isn't in the library
+  /// and the gym has no steps, pictures or video for it (a custom exercise).
   final VoidCallback? onOpenGuide;
 
   @override

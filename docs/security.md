@@ -288,6 +288,22 @@ trigger. `public.set_gym_exercise_images` is `security invoker` (RLS applies)
 and closed to `anon`. No secrets, no personal data beyond `people.id`.
 `supabase/tests/gym_exercise_images_rls.test.sql` proves each rule.
 
+### Gym-written exercise steps (migration 0029)
+Design `docs/designs/gym_exercise_steps.md`; patterns of 0015/0017 and 0028.
+`gym_exercise_steps` is readable by the gym's active members only and writable
+by its owner or a captain with `templates_exercises` (`private.can`); never by
+`anon`, an ended member or another gym. RLS is on, `anon` and `authenticated`
+lose the default grants, and `authenticated` gets select, delete and insert of
+five columns only (no update; `updated_by` cannot be forged). `exercise_id` is
+format-checked and never used for authorization. Limits live in the database:
+8 steps per exercise (position 1-8 in the primary key), 300 characters per
+text, trimmed, no control characters, one language at least, 4000 rows per gym
+(guard trigger, which stamps `updated_by`). `public.set_gym_exercise_steps` is
+`security invoker` (RLS applies), pins `search_path` and is closed to `anon`.
+The text is coaching content, not personal data, and is never logged; the
+dashboard shows it only as text. `supabase/tests/gym_exercise_steps_rls.test.sql`
+proves each rule.
+
 ### Gym-chosen pictures in the app
 `CLOUDINARY_CLOUD_NAME` is publishable (it is in every picture URL) and goes
 in `env/<flavor>.json` like the other public keys; empty turns the feature
@@ -739,7 +755,7 @@ Docs read 2026-12-06 (Supabase RLS and column privileges). Design:
 - **Re-pointed policies and RPCs:** memberships (select, insert owner only,
   update), invites, `can_read_plan`, `save_plan`, `apply_plan_template`,
   `can_read_member_sessions` (and so the progress views), `plan_templates`,
-  `gym_exercise_images`, `gym_exercise_videos`, `set_gym_exercise_images`.
+  `gym_exercise_images`, `gym_exercise_videos`, `set_gym_exercise_images`. (`gym_exercise_steps`, 0029, is built on `private.can` from the start.)
   New: `add_trainee` (needs `members_manage`; a scoped captain's new trainee
   joins their list) and `gym_custom_exercises` (needs `templates_exercises`;
   returns only ids matching `^ex-...` and the two names, at most 200).

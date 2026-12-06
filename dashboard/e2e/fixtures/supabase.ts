@@ -67,6 +67,14 @@ export interface FakeVideoRow {
   end_seconds: number | null;
 }
 
+export interface FakeStepRow {
+  gym_id: string;
+  exercise_id: string;
+  position: number;
+  text_ar: string;
+  text_en: string;
+}
+
 export interface FakeCatalogRow {
   public_id: string;
   exercise_key: string;
@@ -215,12 +223,16 @@ export interface MockOptions {
   /** The gyms' exercise pictures and videos (D2). Default: none. */
   pictures?: FakePictureRow[];
   videos?: FakeVideoRow[];
+  /** The gyms' own exercise steps (0029). Default: none. */
+  steps?: FakeStepRow[];
   /** Extra rows of the picture library, e.g. hostile ones. */
   catalogExtra?: Record<string, unknown>[];
   /** What set_gym_exercise_images answers. */
   savePictures?: 'ok' | 'forbidden' | 'too_many_pictures_in_gym';
   /** What writes to gym_exercise_videos answer. */
   saveVideo?: 'ok' | 'forbidden';
+  /** What set_gym_exercise_steps answers. */
+  saveSteps?: 'ok' | 'forbidden' | 'too_many_steps_in_gym';
   /** Make the media reads fail with 500. */
   mediaFails?: boolean;
   /** D3: members' plans by membership id. */
@@ -266,6 +278,8 @@ export interface Mock {
   /** D2: the live media tables, and every picture URL the page asked the CDN for. */
   readonly pictures: FakePictureRow[];
   readonly videos: FakeVideoRow[];
+  /** D2: the live gym_exercise_steps table (0029). */
+  readonly steps: FakeStepRow[];
   readonly cdn: string[];
   /** D3: the live plans table (membership id → row). */
   readonly plans: Record<string, FakePlan>;
@@ -322,6 +336,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     logoFile: options.logoFile ?? 'png',
     savePictures: options.savePictures ?? 'ok',
     saveVideo: options.saveVideo ?? 'ok',
+    saveSteps: options.saveSteps ?? 'ok',
     mediaFails: options.mediaFails ?? false,
     savePlan: options.savePlan ?? 'ok',
     plansFail: options.plansFail ?? false,
@@ -347,6 +362,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     codes: [],
     pictures: options.pictures ?? [],
     videos: options.videos ?? [],
+    steps: options.steps ?? [],
     cdn: [],
     plans: options.plans ?? {},
     templates: options.templates ?? [],
@@ -755,6 +771,30 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         if (r && r.gym_id === gymId && r.exercise_id === exerciseId) mock.pictures.splice(i, 1);
       }
       ids.forEach((id, i) => mock.pictures.push({ gym_id: gymId, exercise_id: exerciseId, public_id: id, position: i + 1 }));
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    if (path === '/rest/v1/gym_exercise_steps' && method === 'GET') {
+      if (behaviour.mediaFails) return json(route, 500, { code: 'XX000', message: 'boom' });
+      const gymId = wanted(url, 'gym_id');
+      const exerciseId = url.searchParams.has('exercise_id') ? wanted(url, 'exercise_id') : null;
+      const rows = mock.steps.filter((r) => r.gym_id === gymId && (exerciseId === null || r.exercise_id === exerciseId)).sort((a, b) => a.position - b.position);
+      // The badge read asks for exercise_id only; the page asks for the texts.
+      const select = url.searchParams.get('select') ?? '';
+      return json(route, 200, select === 'exercise_id' ? rows.map((r) => ({ exercise_id: r.exercise_id })) : rows.map((r) => ({ position: r.position, text_ar: r.text_ar, text_en: r.text_en })));
+    }
+    if (path === '/rest/v1/rpc/set_gym_exercise_steps') {
+      mock.rpcs.push({ name: 'set_gym_exercise_steps', body: record });
+      if (behaviour.saveSteps === 'forbidden' || !isManager(String(record.p_gym_id))) return error(route, 403, '42501', 'forbidden');
+      if (behaviour.saveSteps === 'too_many_steps_in_gym') return error(route, 400, '23514', 'too_many_steps_in_gym');
+      const list = record.p_steps as { ar?: string; en?: string }[];
+      if (!Array.isArray(list) || list.length > 8) return error(route, 400, '23514', 'too_many_steps');
+      const gymId = String(record.p_gym_id);
+      const exerciseId = String(record.p_exercise_id);
+      for (let i = mock.steps.length - 1; i >= 0; i--) {
+        const r = mock.steps[i];
+        if (r && r.gym_id === gymId && r.exercise_id === exerciseId) mock.steps.splice(i, 1);
+      }
+      list.forEach((st, i) => mock.steps.push({ gym_id: gymId, exercise_id: exerciseId, position: i + 1, text_ar: st.ar ?? '', text_en: st.en ?? '' }));
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
     }
     if (path === '/rest/v1/gym_exercise_videos') {

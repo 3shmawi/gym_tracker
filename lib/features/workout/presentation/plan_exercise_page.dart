@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym_media.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/library/presentation/library_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_exercise_view.dart';
@@ -42,7 +44,11 @@ class PlanExercisePage extends ConsumerWidget {
           unawaited(controller.setRange(dayId, exerciseId, top: top)),
       onSetSuperset: (on) =>
           unawaited(controller.setSuperset(dayId, exerciseId, withNext: on)),
-      onOpenGuide: ref.read(exerciseLibraryProvider).byId(exerciseId) == null
+      onOpenGuide:
+          ref.read(exerciseLibraryProvider).byId(exerciseId) == null &&
+              !(GymMedia.isCustomId(exerciseId) &&
+                  (ref.watch(activeGymMediaProvider).value ?? GymMedia.empty)
+                      .hasGuideContent(exerciseId))
           ? null
           : () => unawaited(
               context.push<void>(AppRoutes.libraryExercise(exerciseId)),

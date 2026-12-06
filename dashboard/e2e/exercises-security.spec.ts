@@ -60,6 +60,44 @@ test.describe('hostile data from the server', () => {
   });
 });
 
+test.describe('hostile steps', () => {
+  test('step text from the server is shown as text: no HTML, no hidden characters, bad rows dropped', async ({ page }) => {
+    const dialogs: string[] = [];
+    page.on('dialog', (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    await open(page, {
+      path: one('abs'),
+      steps: [
+        { gym_id: GYM_A.id, exercise_id: 'abs', position: 1, text_ar: '', text_en: `${PAYLOAD}<script>window.__pwned=1</script> Sit${RLO} up` },
+        { gym_id: GYM_A.id, exercise_id: 'abs', position: 2, text_ar: '', text_en: '' },
+        { gym_id: GYM_A.id, exercise_id: 'abs', position: 9, text_ar: '', text_en: 'position out of range' },
+        { gym_id: GYM_A.id, exercise_id: 'abs', position: 3, text_ar: '', text_en: 'y'.repeat(301) },
+      ],
+    });
+    await expect(page.locator('.step-card')).toHaveCount(1);
+    await expect(page.locator('.step-card')).toContainText(`${PAYLOAD}<script>window.__pwned=1</script> Sit up`);
+    await expect(page.locator('main [onerror], main .step-card script, main .step-card img')).toHaveCount(0);
+    expect(await page.locator('main').innerText()).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/);
+    expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
+    expect(dialogs).toEqual([]);
+  });
+
+  test('typed hostile text is saved as plain text, trimmed and cleaned', async ({ page }) => {
+    const mock = await open(page, { path: one('abs') });
+    await page.getByRole('button', { name: en('steps.editOwn') }).click();
+    await page.getByLabel(en('steps.arLabel', { n: 1 })).fill('');
+    await page.getByLabel(en('steps.enLabel', { n: 1 })).fill(`  ${PAYLOAD}'; drop table gym_exercise_steps; --${RLO}  `);
+    await page.getByRole('button', { name: en('steps.save') }).click();
+    await expect(page.getByText(en('steps.saved'))).toBeVisible();
+    const sent = mock.rpcs.at(-1)?.body.p_steps as { ar: string; en: string }[];
+    expect(sent[0]).toEqual({ ar: '', en: `${PAYLOAD}'; drop table gym_exercise_steps; --` });
+    await expect(page.locator('main [onerror]')).toHaveCount(0);
+    await expect(page.locator('.step-card').first()).toContainText(PAYLOAD);
+  });
+});
+
 test.describe('hostile links and words', () => {
   const links = [
     'javascript:alert(document.domain)',

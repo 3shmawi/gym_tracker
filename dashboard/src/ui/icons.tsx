@@ -7,6 +7,7 @@ const PATHS = {
   close: 'M6 6l12 12M18 6L6 18',
   members: 'M9 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5',
   chevronDown: 'M7 10l5 5 5-5',
+  chevronUp: 'M7 14l5-5 5 5',
   chevronRight: 'M9 18l6-6-6-6',
   alert: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v5M12 16h.01',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',

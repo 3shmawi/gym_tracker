@@ -41,6 +41,42 @@ when they are added to another day later.
 `plank` (بلانك, 2026-11-23) is logged in **seconds** (3 × 30 s); Move
 games' plank rounds save to it (docs/designs/plank_hold.md).
 
+## Gym steps
+
+The guide screen shows the steps the member's gym wrote for the exercise in
+place of the library's built-in ones, with a small "From your gym" caption.
+
+| Source | Shown when |
+|---|---|
+| `gym_exercise_steps` (migration 0029, `GymMedia.stepsFor`) | the gym wrote at least one step for the exercise |
+| Library steps (`LibraryExercise.steps`) | the gym has none: as before, no caption |
+
+- Rows: `exercise_id, position (1-8), text_ar, text_en`, each text at most
+  300 characters, trimmed, at least one not empty. `GymExerciseStep.tryParse`
+  drops any row outside the rules; at most 8 steps per exercise, a position
+  once, 4000 rows per gym (`GymMedia.maxStepRows`).
+- One-language rule: a step written in one language shows in both (the empty
+  side is filled with the other when the row is read, as plan names).
+- Steps come with the gym's pictures and videos (same cache copy, same
+  fetch). A failure of the steps read alone (table not live yet, network) gives
+  no steps: pictures and videos still load; the error goes to monitoring, never
+  the text.
+- Plan-written exercises (`ex-...` ids, not in the library): if the gym has
+  steps, pictures or a video for the id, `/library/<id>` shows a guide with the
+  name from the member's plan ("Exercise" if not found), the gym's pictures
+  (placeholder when none), video and steps; no muscle, equipment or add
+  button. Otherwise it is "not in the library" as before. The guide button on
+  the plan exercise screen and the history screen's how-to show under the same
+  rule (`GymMedia.hasGuideContent`).
+- Analytics: `library_exercise_viewed` gains `custom: true` for a plan-written
+  exercise (no id, no name).
+- Tests: `test/features/gym/data/gym_media_data_test.dart` (parse, hostile
+  rows, order, caps, repository incl. steps failure),
+  `test/features/library/presentation/exercise_guide_view_test.dart` (caption,
+  fallback, one-language, custom; `exercise_guide_gym_steps` and
+  `exercise_guide_custom_gym_steps` goldens), `library_flows_test.dart` (real
+  router, custom ids), `test/security/deep_link_test.dart` (`/library/ex-...`).
+
 ## Stable ids: why history stays matched
 History is matched to an exercise by id. The catalog is seeded with **every
 exercise of `PlanTemplates`, same id, names and targets**
@@ -86,7 +122,7 @@ locked or full day (toast).
 | Event | When | Properties |
 |---|---|---|
 | `library_opened` | The picker opens | none |
-| `library_exercise_viewed` | An exercise screen opens | `muscle` (`chest`/`back`/`shoulders`/`arms`/`legs`/`core`) |
+| `library_exercise_viewed` | An exercise screen opens | `muscle` (`chest`/`back`/`shoulders`/`arms`/`legs`/`core`), or `custom: true` for a plan-written exercise |
 | `library_custom_chosen` | "Write your own" from the picker | none |
 | `plan_exercise_added` | An exercise was added (existing event) | `days`, `source` (`library` / `custom`) |
 | `plan_change_refused` | The gym's rights refused it (existing event) | `kind` |
