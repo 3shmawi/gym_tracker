@@ -3,9 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Azm</title>
-  <meta name="description" content="Gym workout tracker: next session, last weight, quick logging">
-  <meta name="theme-color" content="#22C55E">
+  <title>Azm: Gym Log &amp; Plans</title>
+  <meta name="description" content="Your next workout is ready with last time's weights and what to lift today. Log every set in one tap, rest with a timer that rings, and watch your lifts go up. On iOS and Android, in Arabic and English.">
+  <meta name="theme-color" content="#07120C">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-itunes-app" content="app-id=6829371666">
+  <link rel="canonical" href="https://azmm.pages.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Azm">
+  <meta property="og:title" content="Azm: Gym Log &amp; Plans">
+  <meta property="og:description" content="Your next workout is ready with last time's weights and what to lift today. Log every set in one tap and watch your lifts go up.">
+  <meta property="og:url" content="https://azmm.pages.dev/">
+  <meta property="og:image" content="https://azmm.pages.dev/assets/shots/og.jpg">
+  <meta property="og:image:width" content="600">
+  <meta property="og:image:height" content="1304">
+  <meta property="og:image:alt" content="Azm next workout screen with last weights and today's suggested weight">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Azm: Gym Log &amp; Plans">
+  <meta name="twitter:description" content="Your next workout is ready with last time's weights and what to lift today. Log every set in one tap and watch your lifts go up.">
+  <meta name="twitter:image" content="https://azmm.pages.dev/assets/shots/og.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -13,45 +29,176 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/home.css">
   <script src="assets/i18n.js"></script>
+  <script src="assets/home.js"></script>
 </head>
-<body>
+<body class="home">
+<a class="skip" href="#main"><span data-lang="en">Skip to content</span><span data-lang="ar">تخطّى للمحتوى</span></a>
 <header class="site">
   <div class="wrap">
     <a class="brand" href="index.html"><img class="logo" src="assets/logo-96.png" alt="" width="34" height="34">Azm</a>
-    <nav class="links">
+    <nav class="links" aria-label="Main">
+      <a class="hide-sm" href="#features"><span data-lang="en">Features</span><span data-lang="ar">المميزات</span></a>
+      <a class="hide-sm" href="#gyms"><span data-lang="en">For gyms</span><span data-lang="ar">للجيمات</span></a>
       <a class="hide-sm" href="privacy.html"><span data-lang="en">Privacy</span><span data-lang="ar">الخصوصية</span></a>
-      <a class="hide-sm" href="delete-account.html"><span data-lang="en">Delete account</span><span data-lang="ar">حذف الحساب</span></a>
       <button class="lang" id="lang-toggle" type="button">العربية</button>
     </nav>
   </div>
 </header>
-<main class="wrap">
+<main id="main">
   <section class="hero">
-    <span class="badge"><span data-lang="en">Coming soon to iOS &amp; Android</span><span data-lang="ar">قريباً على iOS و Android</span></span>
-    <h1>Azm</h1>
-    <p>Gym workout tracker: next session, last weight, quick logging</p>
-    <div class="stores">
-      <a class="store" href="https://apps.apple.com/app/idYOUR_APP_ID"><span><small>Download on the</small>App Store</span></a>
-      <a class="store" href="https://play.google.com/store/apps/details?id=com.mohager.azm"><span><small>Get it on</small>Google Play</span></a>
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <span class="badge"><span data-lang="en">Now on iOS &amp; Android</span><span data-lang="ar">متاح دلوقتي على iOS و Android</span></span>
+        <h1><span data-lang="en">Your next workout, <em>ready</em></span><span data-lang="ar">تمرينك الجاي <em>جاهز</em></span></h1>
+        <p class="lead"><span data-lang="en">Your next workout is ready with last time's weights and what to lift today. Log every set in one tap, rest with a timer that rings, and watch your lifts go up.</span><span data-lang="ar">تمرينك الجاي جاهز بآخر وزن شِلته والوزن المناسب النهارده. سجّل كل مجموعة بضغطة، وارتاح بمؤقت بيرنّلك، وشوف أوزانك وهي بتطلع.</span></p>
+        <div class="stores">
+        <a class="store" href="https://apps.apple.com/app/id6829371666" rel="noopener"><svg class="glyph" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span class="store-text"><small><span data-lang="en">Download on the</span><span data-lang="ar">حمّله من</span></small><strong>App Store</strong></span></a>
+        <a class="store" href="https://play.google.com/store/apps/details?id=com.mohager.azm" rel="noopener"><svg class="glyph" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false"><path fill="#22C55E" d="M3.6 1.6 13.4 12 3.6 22.4a1.7 1.7 0 0 1-.6-1.3V2.9a1.7 1.7 0 0 1 .6-1.3z"/><path fill="#60A5FA" d="m16.7 8.6-3.3 3.4L3.6 1.6a1.6 1.6 0 0 1 1.8.1z"/><path fill="#F87171" d="m16.7 15.4-11.3 6.9a1.6 1.6 0 0 1-1.8.1l9.8-10.4z"/><path fill="#FBBF24" d="m20.6 10.4-3.9-1.8-3.3 3.4 3.3 3.4 3.9-2.2a1.7 1.7 0 0 0 0-2.8z"/></svg><span class="store-text"><small><span data-lang="en">Get it on</span><span data-lang="ar">حمّله من</span></small><strong>Google Play</strong></span></a>
+      </div>
+        <p class="note"><span data-lang="en">Free to download. Arabic and English, light and dark.</span><span data-lang="ar">حمّله مجاناً. عربي وإنجليزي، فاتح وغامق.</span></p>
+      </div>
+      <div class="hero-phone">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="float">
+          <img data-lang="en" src="assets/shots/en-1.webp" alt="Azm next workout screen: Chest and Back with last weights and today&#x27;s suggested weight" width="600" height="1304" fetchpriority="high"><img data-lang="ar" src="assets/shots/ar-1.webp" alt="شاشة التمرين الجاي في عزم: بنش وضهر بآخر الأوزان والوزن المقترح للنهارده" width="600" height="1304" fetchpriority="high">
+        </div>
+      </div>
     </div>
   </section>
-  <section class="features">
-    <div class="card"><div class="icon">⚡</div>
-      <h3><span data-lang="en">Fast &amp; simple</span><span data-lang="ar">سريع وبسيط</span></h3>
-      <p><span data-lang="en">Designed to get you what you need in seconds.</span><span data-lang="ar">مصمم عشان توصل للي محتاجه في ثواني.</span></p></div>
-    <div class="card"><div class="icon">🌍</div>
-      <h3><span data-lang="en">Arabic &amp; English</span><span data-lang="ar">عربي وإنجليزي</span></h3>
-      <p><span data-lang="en">Fully localized, with right-to-left support.</span><span data-lang="ar">دعم كامل للغتين مع الاتجاه من اليمين لليسار.</span></p></div>
-    <div class="card"><div class="icon">🔒</div>
-      <h3><span data-lang="en">Private by design</span><span data-lang="ar">خصوصيتك أولاً</span></h3>
-      <p><span data-lang="en">We collect only what the app needs. <a href="privacy.html">Read the policy</a>.</span><span data-lang="ar">بنجمع بس اللي التطبيق محتاجه. <a href="privacy.html">اقرأ السياسة</a>.</span></p></div>
+
+  <section id="features" class="section" aria-labelledby="features-h">
+    <div class="wrap">
+      <h2 id="features-h" class="reveal"><span data-lang="en">Everything you need at the gym</span><span data-lang="ar">كل اللي محتاجه في الجيم</span></h2>
+      <p class="sub reveal"><span data-lang="en">Azm remembers your training so you don't have to.</span><span data-lang="ar">عزم فاكر تمرينك عنك.</span></p>
+      <div class="grid">
+    <article class="card reveal">
+      <div class="icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M8 13l3 3 5-6"/></svg></div>
+      <h3><span data-lang="en">Your next workout, ready</span><span data-lang="ar">تمرينك الجاي جاهز</span></h3>
+      <p><span data-lang="en">The next day of your plan, with last time's sets and a weight for today: up, keep or down.</span><span data-lang="ar">اليوم الجاي من خطتك، ومعاه مجموعاتك آخر مرة ووزن مقترح للنهارده: زوّد أو ثبّت أو قلّل.</span></p>
+    </article>
+    <article class="card reveal">
+      <div class="icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 10.5a2 2 0 0 1 4 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-1.5-3a1.7 1.7 0 0 1 2.7-2L9 13"/></svg></div>
+      <h3><span data-lang="en">Log in one tap</span><span data-lang="ar">سجّل بضغطة واحدة</span></h3>
+      <p><span data-lang="en">Weight and reps are already filled in. A rest timer that rings even when the phone is locked, and supersets with no rest between.</span><span data-lang="ar">الوزن والعدّات جاهزين. مؤقت راحة بيرنّلك حتى والموبايل مقفول، وسوبر سيت من غير راحة بينهم.</span></p>
+    </article>
+    <article class="card reveal">
+      <div class="icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div>
+      <h3><span data-lang="en">Watch your lifts go up</span><span data-lang="ar">شوف أوزانك وهي بتطلع</span></h3>
+      <p><span data-lang="en">A summary when you finish, new records, progress for every exercise, and a level that grows from beginner to intermediate to pro.</span><span data-lang="ar">ملخص لما تخلّص، وأرقام جديدة، وتقدّمك في كل تمرين، ومستوى بيطلع من مبتدئ لمتوسط لمحترف.</span></p>
+    </article>
+    <article class="card reveal">
+      <div class="icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></div>
+      <h3><span data-lang="en">Plans that fit you</span><span data-lang="ar">خطة على مقاسك</span></h3>
+      <p><span data-lang="en">Start with a ready plan (full body, upper/lower or a 5-day split) or build your own: days, exercises, sets, reps and rest.</span><span data-lang="ar">ابدأ بخطة جاهزة (فول بادي، أعلى وأسفل، أو تقسيمة 5 أيام) أو اعمل خطتك: الأيام والتمارين والمجموعات والعدّات والراحة.</span></p>
+    </article>
+    <article class="card reveal">
+      <div class="icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 8h5"/></svg></div>
+      <h3><span data-lang="en">Learn the right form</span><span data-lang="ar">اتعلم الطريقة الصح</span></h3>
+      <p><span data-lang="en">An exercise library with a drawing and steps for each exercise, plus how-to videos, in Arabic and English.</span><span data-lang="ar">مكتبة تمارين، لكل تمرين رسمة وخطوات وفيديو للطريقة، بالعربي والإنجليزي.</span></p>
+    </article>
+    <article class="card reveal">
+      <div class="icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="4"/><path d="M9 6l1.5-2h3L15 6h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg></div>
+      <h3><span data-lang="en">Move games</span><span data-lang="ar">ألعاب الحركة</span></h3>
+      <p><span data-lang="en">Your front camera counts your push-ups and every good rep builds the Stack tower. It all happens on your phone: no recording, no photos.</span><span data-lang="ar">كاميرا الموبايل الأمامية بتعدّ الضغط، وكل عدّة صح بتبني دور في «البُرج». كله على الموبايل: مفيش تسجيل ولا صور.</span></p>
+    </article>
+    <article class="card reveal">
+      <div class="icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg></div>
+      <h3><span data-lang="en">Train with your gym</span><span data-lang="ar">اتمرن مع جيمك</span></h3>
+      <p><span data-lang="en">Join your gym with a code or QR. Your captain sets your plan and follows your progress, and the app takes your gym's colours and logo.</span><span data-lang="ar">انضم لجيمك بكود أو QR. الكابتن بيظبطلك خطتك ويتابع تقدّمك، والتطبيق بياخد ألوان جيمك واللوجو بتاعه.</span></p>
+    </article>
+    <article class="card reveal">
+      <div class="icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.3 9.2 4 4 0 0 0 7 19z"/><path d="M9 14l2 2 4-4"/></svg></div>
+      <h3><span data-lang="en">Works offline</span><span data-lang="ar">بيشتغل من غير نت</span></h3>
+      <p><span data-lang="en">Your whole history stays on your phone. Turn on backup to get everything back on a new phone.</span><span data-lang="ar">تاريخك كله محفوظ على الموبايل. شغّل النسخة الاحتياطية وكل حاجة ترجع على الموبايل الجديد.</span></p>
+    </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" class="section alt" aria-labelledby="how-h">
+    <div class="wrap">
+      <h2 id="how-h" class="reveal"><span data-lang="en">How it works</span><span data-lang="ar">بيشتغل إزاي</span></h2>
+      <ol class="steps3">
+      <li class="step reveal"><span class="num" aria-hidden="true">1</span><div><h3><span data-lang="en">Open Azm at the gym</span><span data-lang="ar">افتح عزم في الجيم</span></h3><p><span data-lang="en">Your next workout is waiting, with what you lifted last time and what to lift today.</span><span data-lang="ar">تمرينك الجاي مستنيك، ومعاه آخر وزن شِلته والوزن اللي تشيله النهارده.</span></p></div></li>
+      <li class="step reveal"><span class="num" aria-hidden="true">2</span><div><h3><span data-lang="en">Tap Log and keep training</span><span data-lang="ar">اضغط سجّل وكمّل</span></h3><p><span data-lang="en">Weight and reps are already filled in. Rest with a timer that rings when it's time.</span><span data-lang="ar">الوزن والعدّات جاهزين. ارتاح بمؤقت بيرنّلك لما الوقت يخلّص.</span></p></div></li>
+      <li class="step reveal"><span class="num" aria-hidden="true">3</span><div><h3><span data-lang="en">Watch your lifts go up</span><span data-lang="ar">شوف أوزانك وهي بتطلع</span></h3><p><span data-lang="en">Get a summary and new records every time you finish, and level up from beginner to pro.</span><span data-lang="ar">ملخص وأرقام جديدة كل ما تخلّص تمرين، ومستواك بيطلع من مبتدئ لمحترف.</span></p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="screens" class="section" aria-labelledby="screens-h">
+    <div class="wrap">
+      <h2 id="screens-h" class="reveal"><span data-lang="en">See it in action</span><span data-lang="ar">شوفه شغّال</span></h2>
+    </div>
+    <div class="gallery" tabindex="0" role="region" aria-labelledby="screens-h">
+      <figure class="shot">
+        <img data-lang="en" src="assets/shots/en-1.webp" alt="Next workout screen: Chest and Back with last weights and today&#x27;s suggested weight" width="600" height="1304" loading="lazy" decoding="async"><img data-lang="ar" src="assets/shots/ar-1.webp" alt="شاشة التمرين الجاي: بنش وضهر بآخر الأوزان والوزن المقترح للنهارده" width="600" height="1304" loading="lazy" decoding="async">
+        <figcaption><span data-lang="en">Your next workout</span><span data-lang="ar">تمرينك الجاي</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img data-lang="en" src="assets/shots/en-2.webp" alt="Logging a set in one tap with weight and reps already filled in" width="600" height="1304" loading="lazy" decoding="async"><img data-lang="ar" src="assets/shots/ar-2.webp" alt="تسجيل مجموعة بضغطة واحدة والوزن والعدّات جاهزين" width="600" height="1304" loading="lazy" decoding="async">
+        <figcaption><span data-lang="en">Log a set in one tap</span><span data-lang="ar">سجّل بضغطة</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img data-lang="en" src="assets/shots/en-4.webp" alt="Progress screen showing every lift going up" width="600" height="1304" loading="lazy" decoding="async"><img data-lang="ar" src="assets/shots/ar-4.webp" alt="شاشة التقدّم وفيها كل أوزانك وهي بتطلع" width="600" height="1304" loading="lazy" decoding="async">
+        <figcaption><span data-lang="en">Watch every lift go up</span><span data-lang="ar">شوف أوزانك بتطلع</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img data-lang="en" src="assets/shots/en-5.webp" alt="Move games: the front camera counts push-ups and builds the Stack tower" width="600" height="1304" loading="lazy" decoding="async"><img data-lang="ar" src="assets/shots/ar-5.webp" alt="ألعاب الحركة: الكاميرا بتعدّ الضغط وبتبني البُرج" width="600" height="1304" loading="lazy" decoding="async">
+        <figcaption><span data-lang="en">Your camera counts reps</span><span data-lang="ar">الكاميرا بتعدّ ضغطك</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img data-lang="en" src="assets/shots/en-7.webp" alt="Joining a gym with a code from your captain" width="600" height="1304" loading="lazy" decoding="async"><img data-lang="ar" src="assets/shots/ar-7.webp" alt="الانضمام لجيم بكود من الكابتن" width="600" height="1304" loading="lazy" decoding="async">
+        <figcaption><span data-lang="en">Join your gym with a code</span><span data-lang="ar">انضم لجيمك بكود</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="gyms" class="section alt" aria-labelledby="gyms-h">
+    <div class="wrap gyms">
+      <div class="gyms-copy reveal">
+        <span class="eyebrow"><span data-lang="en">For gyms &amp; coaches</span><span data-lang="ar">للجيمات والمدربين</span></span>
+        <h2 id="gyms-h"><span data-lang="en">Train your members with Azm</span><span data-lang="ar">درّب أعضاء جيمك بعزم</span></h2>
+        <p><span data-lang="en">Give your members a code or a QR. They join in the app by scanning it or typing the code, and the app takes your gym's colours and logo.</span><span data-lang="ar">اديّ أعضاءك كود أو QR. بينضموا من التطبيق لما يمسحوه أو يكتبوا الكود، والتطبيق بياخد ألوان جيمك واللوجو بتاعه.</span></p>
+        <ul class="ticks">
+          <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h3M21 17v4"/></svg></span><span><span data-lang="en">Members join with a QR code or a short code</span><span data-lang="ar">الأعضاء بينضموا بكود QR أو كود قصير</span></span></li>
+          <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span><span><span data-lang="en">The captain sets each member's plan</span><span data-lang="ar">الكابتن بيظبط خطة كل عضو</span></span></li>
+          <li><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span><span><span data-lang="en">Follow progress from the Azm web dashboard</span><span data-lang="ar">تابع التقدّم من لوحة تحكم عزم على الويب</span></span></li>
+        </ul>
+        <a class="button" href="mailto:mohager.dev@gmail.com"><span data-lang="en">Gym owner? Contact us</span><span data-lang="ar">صاحب جيم؟ تواصل معنا</span></a>
+      </div>
+      <div class="gyms-shot reveal">
+        <img data-lang="en" src="assets/shots/en-7.webp" alt="Joining a gym with a code from your captain" width="600" height="1304" loading="lazy" decoding="async"><img data-lang="ar" src="assets/shots/ar-7.webp" alt="الانضمام لجيم بكود من الكابتن" width="600" height="1304" loading="lazy" decoding="async">
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy" class="section" aria-labelledby="privacy-h">
+    <div class="wrap privacy">
+      <div class="icon big reveal"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+      <div class="reveal">
+        <h2 id="privacy-h"><span data-lang="en">Private by design</span><span data-lang="ar">خصوصيتك أولاً</span></h2>
+        <p><span data-lang="en">We only collect what the app needs, and the camera never leaves your phone: no recording, no photos.</span><span data-lang="ar">بناخد اللي التطبيق محتاجه بس، والكاميرا عمرها ما بتخرج من موبايلك: مفيش تسجيل ولا صور.</span> <a href="privacy.html"><span data-lang="en">Read the privacy policy</span><span data-lang="ar">اقرأ سياسة الخصوصية</span></a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section cta" aria-labelledby="cta-h">
+    <div class="wrap">
+      <h2 id="cta-h" class="reveal"><span data-lang="en">Open Azm at the gym and train</span><span data-lang="ar">افتح عزم في الجيم وابدأ تمرينك</span></h2>
+      <div class="reveal"><div class="stores">
+        <a class="store" href="https://apps.apple.com/app/id6829371666" rel="noopener"><svg class="glyph" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span class="store-text"><small><span data-lang="en">Download on the</span><span data-lang="ar">حمّله من</span></small><strong>App Store</strong></span></a>
+        <a class="store" href="https://play.google.com/store/apps/details?id=com.mohager.azm" rel="noopener"><svg class="glyph" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false"><path fill="#22C55E" d="M3.6 1.6 13.4 12 3.6 22.4a1.7 1.7 0 0 1-.6-1.3V2.9a1.7 1.7 0 0 1 .6-1.3z"/><path fill="#60A5FA" d="m16.7 8.6-3.3 3.4L3.6 1.6a1.6 1.6 0 0 1 1.8.1z"/><path fill="#F87171" d="m16.7 15.4-11.3 6.9a1.6 1.6 0 0 1-1.8.1l9.8-10.4z"/><path fill="#FBBF24" d="m20.6 10.4-3.9-1.8-3.3 3.4 3.3 3.4 3.9-2.2a1.7 1.7 0 0 0 0-2.8z"/></svg><span class="store-text"><small><span data-lang="en">Get it on</span><span data-lang="ar">حمّله من</span></small><strong>Google Play</strong></span></a>
+      </div></div>
+    </div>
   </section>
 </main>
 <footer class="site">
   <div class="wrap">
     <span>© 2026 Mohager</span>
-    <nav>
+    <nav aria-label="Footer">
       <a href="privacy.html"><span data-lang="en">Privacy policy</span><span data-lang="ar">سياسة الخصوصية</span></a>
       <a href="terms.html"><span data-lang="en">Terms</span><span data-lang="ar">الشروط</span></a>
       <a href="delete-account.html"><span data-lang="en">Delete account</span><span data-lang="ar">حذف الحساب</span></a>
