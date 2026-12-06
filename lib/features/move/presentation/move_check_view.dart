@@ -41,12 +41,13 @@ class MoveCheckView extends StatelessWidget {
     final starting = status.state == PoseSourceState.starting;
     return AppScaffold(
       title: l10n.moveCheckTitle,
+      padBottom: false,
       body: ListView(
         padding: EdgeInsetsDirectional.fromSTEB(
           AppDimens.md,
           AppDimens.sm,
           AppDimens.md,
-          AppDimens.lg,
+          AppDimens.lg + context.bottomInset,
         ),
         children: [
           Text(

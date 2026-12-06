@@ -390,6 +390,9 @@ buckets (`MoveAnalytics`). The pose check sends none.
 - Placement uses the detector's live `issues`, not its hints: a hint is
   given once in a while, so a check driven by hints turned green while
   the feet were still out of the picture.
+- The placement card takes its full height (up to 60% of the screen) and
+  the camera the rest, so every step can be read; the card clears the home
+  indicator.
 - With a screen reader on, *Count by hand* comes first on the hub; the
   big target is one button that says the count.
 - The camera is released when the app is **off screen** (`hidden` /

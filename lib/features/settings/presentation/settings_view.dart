@@ -73,6 +73,7 @@ class SettingsView extends StatelessWidget {
     };
     return AppScaffold(
       title: l10n.settingsTitle,
+      padBottom: false,
       // Grouped cards of compact rows, the value at the end (design board
       // 4: the familiar iOS settings layout, readable on glass).
       body: ListView(
@@ -80,7 +81,7 @@ class SettingsView extends StatelessWidget {
           AppDimens.md,
           0,
           AppDimens.md,
-          AppDimens.xl,
+          AppDimens.xl + context.bottomInset,
         ),
         children: [
           if (onOpenPlan != null) ...[

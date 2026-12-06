@@ -172,4 +172,46 @@ class WorkoutFlow {
     }
     return null;
   }
+
+  /// After a set of [index] is logged ([logged] includes it): inside a
+  /// superset, the exercise to do next, so the two alternate even when the
+  /// member picked one out of order, and the rest to start.
+  ///
+  /// partner: a group member that owes this round (fewer sets than [index]
+  /// and sets left), else, when [focused] (the picked exercise id) is in the
+  /// group, the first group member with sets left (keeps the member in the
+  /// superset), else null. rest: 0 when a partner owes the round; otherwise
+  /// the rest of the round's last exercise (the last group member planned
+  /// for this set number), or the exercise's own rest outside a superset.
+  ({int? next, int restSeconds}) afterLog(
+    WorkoutDay day,
+    List<LoggedSet> logged,
+    int index, {
+    String? focused,
+  }) {
+    final exercises = day.exercises;
+    final group = groups(day).firstWhere((g) => g.contains(index));
+    if (group.length == 1) {
+      return (next: null, restSeconds: exercises[index].restSeconds);
+    }
+    int done(int i) =>
+        logged.where((s) => s.exerciseId == exercises[i].id).length;
+    bool hasLeft(int i) => done(i) < exercises[i].targetSets;
+    final round = done(index);
+    for (final i in group) {
+      if (i != index && done(i) < round && hasLeft(i)) {
+        return (next: i, restSeconds: 0);
+      }
+    }
+    final lastInRound = group.lastWhere(
+      (i) => exercises[i].targetSets >= round,
+    );
+    final rest = exercises[lastInRound].restSeconds;
+    if (focused != null && group.any((i) => exercises[i].id == focused)) {
+      for (final i in group) {
+        if (hasLeft(i)) return (next: i, restSeconds: rest);
+      }
+    }
+    return (next: null, restSeconds: rest);
+  }
 }

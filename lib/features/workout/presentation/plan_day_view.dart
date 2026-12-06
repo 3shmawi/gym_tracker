@@ -67,6 +67,7 @@ class PlanDayView extends StatelessWidget {
     final permissions = editor?.permissions ?? PlanPermissions.solo;
     return AppScaffold(
       title: day?.name.of(lang) ?? l10n.planTitle,
+      padBottom: false,
       actions: [
         if (day != null &&
             !locked &&
@@ -337,7 +338,13 @@ class _Exercises extends StatelessWidget {
       children: [
         Expanded(
           child: ListView(
-            padding: EdgeInsets.all(AppDimens.md),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              AppDimens.md,
+              AppDimens.md,
+              AppDimens.md,
+              // The add-exercise dock clears the home indicator itself.
+              AppDimens.md + (restructure ? 0 : context.bottomInset),
+            ),
             children: [
               PlanSubtitle(
                 [
@@ -433,18 +440,21 @@ class _Exercises extends StatelessWidget {
           ),
         ),
         if (restructure)
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              AppDimens.md,
-              AppDimens.sm,
-              AppDimens.md,
-              AppDimens.md,
-            ),
-            child: AppSecondaryButton(
-              key: const Key('plan_add_exercise'),
-              label: l10n.planAddExercise,
-              icon: Icons.add,
-              onPressed: full ? null : onAdd,
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.md,
+                AppDimens.sm,
+                AppDimens.md,
+                AppDimens.md,
+              ),
+              child: AppSecondaryButton(
+                key: const Key('plan_add_exercise'),
+                label: l10n.planAddExercise,
+                icon: Icons.add,
+                onPressed: full ? null : onAdd,
+              ),
             ),
           ),
       ],

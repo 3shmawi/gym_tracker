@@ -1377,6 +1377,7 @@
   "backupEmailTaken": "This email already has an account.",
   "backupUseExisting": "Sign in to that account",
   "backupUseExistingWarning": "Your gym on this phone then needs a new code from your captain. Your training on this phone stays.",
+  "backupCodeMaybeSent": "Your connection is weak. If a code reached your email, enter it here. If not, send a new one.",
   "backupResend": "Send a new code",
   "backupResendIn": "Send a new code in {seconds} s",
   "backupChangeEmail": "Use another email",

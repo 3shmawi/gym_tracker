@@ -39,6 +39,7 @@ class ProgressView extends StatelessWidget {
     final l10n = context.l10n;
     return AppScaffold(
       title: l10n.progressTitle,
+      padBottom: false,
       body: switch (state) {
         AsyncData(value: null) => EmptyView(
           icon: Icons.show_chart,
@@ -105,7 +106,12 @@ class _ProgressListState extends State<_ProgressList> {
         ),
     ];
     return ListView.builder(
-      padding: EdgeInsets.all(AppDimens.md),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        AppDimens.md,
+        AppDimens.md,
+        AppDimens.md,
+        AppDimens.md + context.bottomInset,
+      ),
       itemCount: header.length + shown.length,
       itemBuilder: (context, i) {
         if (i < header.length) return header[i];
