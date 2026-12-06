@@ -84,7 +84,7 @@ void main() {
     }
   });
 
-  test('sign-in creates accounts (captains are invited by email), never reads a session from the URL', () {
+  test('sign-in creates accounts, never reads a session from the URL', () {
     final auth = read('dashboard/src/auth/auth.ts');
     // Design docs/designs/gym_staff_roles.md, PR 2: a new captain has no
     // account yet and must be able to sign in with the invited email. An
