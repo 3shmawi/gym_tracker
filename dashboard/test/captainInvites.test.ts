@@ -50,7 +50,7 @@ describe('CaptainInvitesRepository.invite', () => {
     ['a newline', 'a@b.com\nbcc:x@y.com'],
     ['too long', `${'a'.repeat(250)}@b.com`],
     ['a control character', 'a\u0001@b.com'],
-    ['a bidi override', 'a‮@b.com'],
+    ['a bidi override', 'a\u202e@b.com'],
   ])('refuses an email that is %s without asking the server', async (_label, email) => {
     const { repo: r, calls } = repo(undefined);
     expect(await r.invite(GYM, 'Karim', email, ALL_PERMISSIONS, true, [])).toEqual({ ok: false, failure: { kind: 'invalid_email' } });
@@ -61,7 +61,7 @@ describe('CaptainInvitesRepository.invite', () => {
     ['empty', ''],
     ['blank', '   '],
     ['41 characters', 'n'.repeat(41)],
-    ['only hidden characters', '​‮'],
+    ['only hidden characters', '\u200b\u202e'],
   ])('refuses a name that is %s', async (_label, name) => {
     const { repo: r, calls } = repo(undefined);
     expect(await r.invite(GYM, name, 'k@example.com', ALL_PERMISSIONS, true, [])).toEqual({ ok: false, failure: { kind: 'invalid' } });
@@ -206,7 +206,7 @@ describe('CaptainInvitesRepository.mine and answer', () => {
   });
 
   it('cleans names and drops rows that do not parse', async () => {
-    const data = [row(1, { gym_name: 'Power‮ Gym' }), row(2, { gym_id: 'x' }), row(3, { gym_name: '' }), row(4, { expires_at: 'x' }), row(5, { membership_id: 5 })];
+    const data = [row(1, { gym_name: 'Power\u202e Gym' }), row(2, { gym_id: 'x' }), row(3, { gym_name: '' }), row(4, { expires_at: 'x' }), row(5, { membership_id: 5 })];
     const result = await repo(() => ({ data, error: null })).repo.mine();
     expect(result.ok && result.value.map((i) => i.gymName)).toEqual(['Power Gym']);
   });
