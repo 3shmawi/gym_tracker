@@ -6,6 +6,8 @@
 // as its name, and the page shows the same numbers as a table. Time runs
 // left to right in both languages, like the app's charts.
 
+import { useEffect, useRef, useState } from 'preact/hooks';
+
 export interface Bar {
   readonly key: string;
   readonly value: number;
@@ -13,11 +15,34 @@ export interface Bar {
   readonly tip: string;
 }
 
-const W = 600;
+// The viewBox is as wide as the chart is drawn (measured), so the axis text is
+// 11px on a phone too; a fixed 600-wide viewBox scaled it down to ~5px at 375px.
+const WIDE = 600;
+const MIN_W = 240;
 const H = 200;
-const PAD = { top: 16, right: 12, bottom: 28, left: 28 };
+const PAD = { top: 16, right: 12, bottom: 28, left: 36 };
+
+function useChartWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(WIDE);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const w = Math.round(el.clientWidth);
+      if (w > 0) setWidth(Math.min(WIDE, Math.max(MIN_W, w)));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => { observer.disconnect(); };
+  }, []);
+  return { ref, W: width };
+}
 
 export function BarChart({ bars, threshold, thresholdLabel, label }: { readonly bars: readonly Bar[]; readonly threshold: number; readonly thresholdLabel: string; readonly label: string }) {
+  const { ref, W } = useChartWidth();
   const max = Math.max(threshold + 1, ...bars.map((b) => b.value));
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
@@ -26,7 +51,7 @@ export function BarChart({ bars, threshold, thresholdLabel, label }: { readonly 
   const y = (v: number) => PAD.top + innerH - (v / max) * innerH;
   const ticks = [0, Math.ceil(max / 2), max];
   return (
-    <div class="chart" dir="ltr">
+    <div class="chart" dir="ltr" ref={ref}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
         {ticks.map((v) => (
           <g key={v} aria-hidden="true">
@@ -65,6 +90,7 @@ export interface Point {
 }
 
 export function LineChart({ points, label, recordLabel }: { readonly points: readonly Point[]; readonly label: string; readonly recordLabel: string }) {
+  const { ref, W } = useChartWidth();
   const values = points.map((p) => p.value);
   const lo = Math.min(...values);
   const hi = Math.max(...values);
@@ -78,7 +104,7 @@ export function LineChart({ points, label, recordLabel }: { readonly points: rea
   const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const fmt = (v: number) => (Math.round(v * 10) / 10).toString();
   return (
-    <div class="chart" dir="ltr">
+    <div class="chart" dir="ltr" ref={ref}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
         {[min, (min + max) / 2, max].map((v) => (
           <g key={v} aria-hidden="true">

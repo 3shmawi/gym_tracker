@@ -132,7 +132,7 @@ new code for someone who lost their phone, and ends a membership.
 
 | Board | Screen | Code |
 |---|---|---|
-| 1.1 | Members: counts, tabs (All / Active / Waiting to join / Ended), search, role and status, "Can change" column; table on desktop, cards on a phone | `src/pages/MembersPage.tsx` |
+| 1.1 | Members: counts, tabs (All / Active / Waiting to join / Ended), search, role and status, "Can change" column; table on desktop, cards on a phone. "Needs you" chips (each filters the list): **trainees** without a plan (owners and captains are never counted, even without a plan; an owner who trains adds himself as a member), **active trainees who haven't trained in 7+ days** (last workout 7 or more days ago, or joined 7 or more days ago and never trained), expired codes. A "Last workout" 7+ days ago shows as a warning badge | `src/pages/MembersPage.tsx`, `needsTraining` in `src/progress/progress.ts` |
 | 1.2 | One member: name, role (owner only), permissions, status | `src/pages/MemberPage.tsx` |
 | 1.3 | Member states: read-only for a captain looking at a captain or owner, ended, loading, error | `MemberPage.tsx`, `src/ui/states.tsx` |
 | 1.4 | Add trainees (and, for owners, "Add a captain"): names, permissions, make codes, codes table, copy links | `src/pages/AddMembersPage.tsx` |
@@ -621,11 +621,15 @@ screens follow the Design System and D0–D4.
 
 | Shown | From (migration 0012, `security_invoker` views) |
 |---|---|
+| summary tiles: **last workout** (today / yesterday / N days ago, the date, and a warning badge "No workout for N days" from 7 days), **last 4 weeks** (workouts, and the change against the 4 weeks before, in words), **average workout length** (last 4 weeks, without workouts left open), **sets completed** (% of planned, last 4 weeks, "—" when planned is unknown), **new records** (last 30 days) | `member_session_stats`, `member_exercise_progress` (`recentStats`, `recentRecords`) |
 | workouts, a week on average (since the first workout), level and best level, streak, weeks to the next level (or back to the best: "comeback"), first and last workout | `member_progress_summary` (`level, best_level, streak_weeks, comeback, weeks_to_next, workouts_total, first_workout_at, last_workout_at`) |
-| last 12 weeks: bar chart of workouts per week with the "active (3)" line, and a table (week Sat–Fri, workouts, training days, sets done / planned, minutes, active) | `member_weekly_attendance` (`week_start ≥` 12 weeks ago); missing weeks are shown as 0 |
-| recent workouts (10): date, day name (from the member's plan), time, sets done / logged / planned, skipped exercises by name, "New records: n" | `member_session_stats`, records counted from `member_exercise_progress` |
-| weight progress: pick an exercise (gym cover tile from D2), line chart of the top weight per workout with records marked, and a table | `member_exercise_progress` (≤ 2000 rows) |
+| weeks: bar chart of workouts per week with the "active (3)" line (oldest to newest, left to right), and a table, newest week first (week Sat–Fri, workouts, training days, sets done / planned, minutes, active, and a note when workouts were left open) | **derived from the workouts**, not read from `member_weekly_attendance` (the dashboard no longer reads that view): `weeksFrom()` in `src/progress/progress.ts` |
+| recent workouts (the newest 10 of the same query): date, day name (from the member's plan), time ("Left open (not counted)" for one over 4 hours), sets done / logged / planned, skipped exercises by name, "New records: n" | `member_session_stats` (`finished_at ≥` the Saturday of the oldest of 12 weeks, newest first, ≤ 400 rows), records counted from `member_exercise_progress` |
+| weight progress: a table per exercise (first, latest and best top weight, change in kg and %, last date, records), then pick an exercise (gym cover tile from D2), line chart of the top weight per workout with records marked, and a table | `member_exercise_progress` (≤ 2000 rows); `exerciseSummary()` |
 | members list: "Last workout" column (cards on a phone) | `member_progress_summary` (`membership_id, workouts_total, last_workout_at`, `gym_id = eq.<gym>`) |
+
+- **Weeks start at the week the member joined** (`joined_at`, else the first workout), at most 12 weeks back, so there are no empty weeks before they joined. A week is **active** with 3 workouts or more (the server's rule). Training days are distinct Cairo dates.
+- **Left open:** a workout reaches the server only after the trainee taps **Finish** in the app and the phone is online (uploads run at app start, resume, network back, after finishing), so one still open on the phone isn't there yet (the panel says so). A workout left open for hours has a huge duration (779 or 1395 minutes seen): over `LEFT_OPEN_SECONDS` (4 h) it is kept and shown as "Left open (not counted)", and left out of minutes and the average; over 24 h the duration is unknown ("—").
 
 - **Weeks** are the gym week of the app and the server (`private.gym_week`):
   Saturday to Friday by the date in `Africa/Cairo`, numbered from Saturday 1
@@ -655,6 +659,18 @@ screens follow the Design System and D0–D4.
   chart has a text summary as its name, a tooltip per mark (bigger hit area),
   the same numbers in a table, and time running left to right in both
   languages. Records are a ring diamond, not colour only.
+
+### Phone layout (all screens)
+Under 720 px nothing scrolls sideways. Tables keep their real `<table>` markup;
+CSS stacks each row as a card and each cell shows its column name from
+`data-label` (texts from i18n; the header row stays for screen readers). The
+plan page shows one card per exercise (name on top, numbers in two columns,
+actions at the bottom, a sticky save bar). Page heads and toolbars stack with
+full-width buttons, tabs (`.seg`) scroll in one line (44 px targets), the
+member cards keep their "more" button inside the card, the background glow is a
+fixed layer (works on phones), and the charts measure their width so axis text
+is 11 px. `e2e/phone-layout.spec.ts` checks `scrollWidth <= innerWidth` on every
+screen in Arabic and English (and at 320 px for members, a member and the plan).
 
 ### Gym settings (`/g/<gym>/settings`, menu "Settings")
 `src/pages/SettingsPage.tsx`, `src/gyms/settings.ts`.

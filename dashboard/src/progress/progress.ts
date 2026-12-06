@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { failed, guard, unwrap, type Result } from '../core/result';
 import { isGymId } from '../gyms/gyms';
-import { gymWeek, startOfWeek, weekOfStart } from './weeks';
+import { cairoDate, daysBetween, gymWeek, startOfWeek } from './weeks';
 
 // A member's progress (D5), read from the four security_invoker views of
 // migration 0012 (docs/features/trainee_dashboard_data.md). They run as the
@@ -32,6 +32,8 @@ export interface Week {
   readonly plannedSets: number | null;
   /** null when no workout of the week has a start time (older app versions). */
   readonly minutes: number | null;
+  /** Workouts that stayed open on the phone for more than 4 hours (not counted in minutes). */
+  readonly leftOpen: number;
   readonly activeWeek: boolean;
 }
 
@@ -41,6 +43,8 @@ export interface Workout {
   readonly finishedAt: Date;
   /** null for workouts saved before the app sent a start time. */
   readonly durationSeconds: number | null;
+  /** The workout stayed open for more than 4 hours: its duration is kept but never counted. */
+  readonly leftOpen: boolean;
   readonly setsDone: number;
   readonly setsLogged: number;
   readonly plannedSets: number | null;
@@ -59,8 +63,12 @@ export interface ExercisePoint {
 export interface Progress {
   /** null: no row (not active, or not visible to this person). */
   readonly summary: Summary | null;
+  /** Oldest first. */
   readonly weeks: readonly Week[];
+  /** The newest workouts (10). */
   readonly workouts: readonly Workout[];
+  /** Every workout of the shown weeks (up to 400), newest first. */
+  readonly recent: readonly Workout[];
   readonly points: readonly ExercisePoint[];
 }
 
@@ -71,6 +79,11 @@ export interface LastWorkout {
 
 export const WEEKS_SHOWN = 12;
 export const WORKOUTS_SHOWN = 10;
+const MAX_WORKOUTS = 400;
+/** A workout longer than this was left open on the phone (the trainee tapped Finish hours later). */
+export const LEFT_OPEN_SECONDS = 4 * 3600;
+/** "Hasn't trained for a week": the members list's attention chip and the warning badges. */
+export const IDLE_DAYS = 7;
 const MAX_POINTS = 2000;
 const LEVELS: readonly Level[] = ['beginner', 'intermediate', 'pro'];
 const PLAN_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -103,15 +116,6 @@ export function toSummary(r: Record<string, unknown> | null): Summary | null {
   return { level: lv, bestLevel: best, streakWeeks: streak, comeback: r.comeback, weeksToNext: next, workoutsTotal: total, firstWorkoutAt: date(r.first_workout_at), lastWorkoutAt: date(r.last_workout_at) };
 }
 
-export function toWeek(r: Record<string, unknown>): Week | null {
-  const week = typeof r.week_start === 'string' ? weekOfStart(r.week_start) : null;
-  const workouts = nonNeg(r.workouts);
-  const days = nonNeg(r.training_days);
-  const done = nonNeg(r.sets_done);
-  if (week === null || workouts === null || days === null || done === null || typeof r.active_week !== 'boolean') return null;
-  return { week, workouts, trainingDays: days, setsDone: done, plannedSets: r.planned_sets === null ? null : nonNeg(r.planned_sets), minutes: r.minutes === null ? null : nonNeg(r.minutes), activeWeek: r.active_week };
-}
-
 export function toWorkout(r: Record<string, unknown>): Workout | null {
   const finishedAt = date(r.finished_at);
   const done = nonNeg(r.sets_done);
@@ -119,11 +123,13 @@ export function toWorkout(r: Record<string, unknown>): Workout | null {
   if (typeof r.session_id !== 'string' || !finishedAt || done === null || logged === null) return null;
   const skipped = Array.isArray(r.skipped_exercise_ids) ? (r.skipped_exercise_ids as unknown[]).filter((x): x is string => typeof x === 'string' && PLAN_ID.test(x)) : null;
   const duration = r.duration_seconds === null ? null : nonNeg(r.duration_seconds);
+  const known = duration !== null && duration <= 86_400 ? duration : null;
   return {
     id: r.session_id,
     dayId: typeof r.day_id === 'string' && PLAN_ID.test(r.day_id) ? r.day_id : null,
     finishedAt,
-    durationSeconds: duration !== null && duration <= 86_400 ? duration : null,
+    durationSeconds: known,
+    leftOpen: known !== null && known > LEFT_OPEN_SECONDS,
     setsDone: done,
     setsLogged: logged,
     plannedSets: r.planned_sets === null ? null : nonNeg(r.planned_sets),
@@ -146,15 +152,117 @@ const rows = <T>(list: unknown, map: (r: Record<string, unknown>) => T | null): 
   });
 
 /**
- * The last `count` weeks ending with this week, oldest first; weeks without
- * a workout are there with zeros (the view only has weeks with workouts).
+ * The weeks from `firstWeek` to this one, oldest first, built from the
+ * workouts themselves (the gym week of their Cairo date). Weeks without a
+ * workout are there with zeros. Minutes count only workouts of known length
+ * that were not left open; planned sets only the workouts that know theirs.
+ * An active week has 3 workouts or more, like the server.
  */
-export function fillWeeks(weeks: readonly Week[], now: Date, count = WEEKS_SHOWN): Week[] {
+export function weeksFrom(workouts: readonly Workout[], now: Date, firstWeek: number): Week[] {
   const last = gymWeek(now);
-  const byWeek = new Map(weeks.map((w) => [w.week, w]));
-  return Array.from({ length: count }, (_, i) => {
-    const week = last - count + 1 + i;
-    return byWeek.get(week) ?? { week, workouts: 0, trainingDays: 0, setsDone: 0, plannedSets: null, minutes: null, activeWeek: false };
+  const first = Math.min(firstWeek, last);
+  const byWeek = new Map<number, Workout[]>();
+  for (const w of workouts) {
+    const week = gymWeek(w.finishedAt);
+    byWeek.set(week, [...(byWeek.get(week) ?? []), w]);
+  }
+  return Array.from({ length: last - first + 1 }, (_, i) => {
+    const week = first + i;
+    const list = byWeek.get(week) ?? [];
+    const planned = list.filter((w) => w.plannedSets !== null);
+    const timed = list.filter((w) => w.durationSeconds !== null && !w.leftOpen);
+    return {
+      week,
+      workouts: list.length,
+      trainingDays: new Set(list.map((w) => cairoDate(w.finishedAt))).size,
+      setsDone: list.reduce((a, w) => a + w.setsDone, 0),
+      plannedSets: planned.length === 0 ? null : planned.reduce((a, w) => a + (w.plannedSets ?? 0), 0),
+      minutes: timed.length === 0 ? null : Math.round(timed.reduce((a, w) => a + (w.durationSeconds ?? 0), 0) / 60),
+      leftOpen: list.filter((w) => w.leftOpen).length,
+      activeWeek: list.length >= 3,
+    };
+  });
+}
+
+/**
+ * The first week shown: 12 weeks back at most, and never before the person
+ * joined (else their first workout), so there are no empty weeks before that.
+ */
+export function firstShownWeek(now: Date, joinedAt: Date | null, firstWorkoutAt: Date | null, earliestWorkout: Date | null = null): number {
+  const limit = gymWeek(now) - WEEKS_SHOWN + 1;
+  const start = joinedAt ?? firstWorkoutAt;
+  if (!start) return limit;
+  const startWeek = Math.min(gymWeek(start), earliestWorkout ? gymWeek(earliestWorkout) : Infinity);
+  return Math.max(limit, startWeek);
+}
+
+export interface RecentStats {
+  /** Workouts in the last 4 gym weeks (this week and the 3 before). */
+  readonly workouts: number;
+  /** Workouts in the 4 weeks before those. */
+  readonly before: number;
+  /** Average minutes of the last 4 weeks, without workouts left open; null when none is known. */
+  readonly avgMinutes: number | null;
+  /** Sets done as a percentage of the planned ones (workouts that know their plan); null when unknown. */
+  readonly setsPercent: number | null;
+}
+
+export function recentStats(workouts: readonly Workout[], now: Date): RecentStats {
+  const thisWeek = gymWeek(now);
+  const inLast = workouts.filter((w) => gymWeek(w.finishedAt) > thisWeek - 4 && gymWeek(w.finishedAt) <= thisWeek);
+  const inBefore = workouts.filter((w) => gymWeek(w.finishedAt) > thisWeek - 8 && gymWeek(w.finishedAt) <= thisWeek - 4);
+  const timed = inLast.filter((w) => w.durationSeconds !== null && !w.leftOpen);
+  const planned = inLast.filter((w) => w.plannedSets !== null && w.plannedSets > 0);
+  const plannedSum = planned.reduce((a, w) => a + (w.plannedSets ?? 0), 0);
+  return {
+    workouts: inLast.length,
+    before: inBefore.length,
+    avgMinutes: timed.length === 0 ? null : Math.round(timed.reduce((a, w) => a + (w.durationSeconds ?? 0), 0) / timed.length / 60),
+    setsPercent: plannedSum === 0 ? null : Math.round((planned.reduce((a, w) => a + w.setsDone, 0) / plannedSum) * 100),
+  };
+}
+
+/** New records in the last `days` days. */
+export function recentRecords(points: readonly ExercisePoint[], now: Date, days = 30): number {
+  const from = now.getTime() - days * 86_400_000;
+  return points.filter((p) => p.isRecord && p.finishedAt.getTime() >= from && p.finishedAt.getTime() <= now.getTime()).length;
+}
+
+/** Calendar days (Cairo) since the last workout; null when there is none. */
+export function daysSince(at: Date | null, now: Date): number | null {
+  return at ? Math.max(0, daysBetween(at, now)) : null;
+}
+
+export interface ExerciseRow {
+  readonly exerciseId: string;
+  readonly first: number;
+  readonly latest: number;
+  readonly best: number;
+  /** kg from the first to the latest point; null with a single point. */
+  readonly change: number | null;
+  /** The change as a percentage of the first weight; null with a single point or a first weight of 0. */
+  readonly changePercent: number | null;
+  readonly lastAt: Date;
+  readonly records: number;
+}
+
+/** One row per exercise, the most recently trained first. */
+export function exerciseSummary(points: readonly ExercisePoint[]): ExerciseRow[] {
+  return [...byExercise(points).entries()].map(([exerciseId, list]) => {
+    const first = list[0]?.topWeight ?? 0;
+    const latestPoint = list.at(-1);
+    const latest = latestPoint?.topWeight ?? 0;
+    const single = list.length < 2;
+    return {
+      exerciseId,
+      first,
+      latest,
+      best: Math.max(...list.map((p) => p.topWeight)),
+      change: single ? null : Math.round((latest - first) * 100) / 100,
+      changePercent: single || first === 0 ? null : Math.round(((latest - first) / first) * 1000) / 10,
+      lastAt: latestPoint?.finishedAt ?? new Date(0),
+      records: list.filter((p) => p.isRecord).length,
+    };
   });
 }
 
@@ -176,34 +284,33 @@ export function byExercise(points: readonly ExercisePoint[]): Map<string, Exerci
   return new Map([...out.entries()].sort((a, b) => (b[1].at(-1)?.finishedAt.getTime() ?? 0) - (a[1].at(-1)?.finishedAt.getTime() ?? 0)));
 }
 
-export { startOfWeek };
 
 export class ProgressRepository {
   constructor(private readonly supabase: SupabaseClient) {}
 
-  async load(membershipId: string, now: Date = new Date()): Promise<Result<Progress>> {
+  /**
+   * `joinedAt` is when the membership started: the weeks shown begin there
+   * (at most 12 back), so there are no empty weeks before the person joined.
+   */
+  async load(membershipId: string, now: Date = new Date(), joinedAt: Date | null = null): Promise<Result<Progress>> {
     if (!isGymId(membershipId)) return failed({ kind: 'not_found' });
-    const since = startOfWeek(gymWeek(now) - WEEKS_SHOWN + 1);
+    // The Saturday of the oldest of the 12 weeks, 3 hours early so Cairo's
+    // midnight (UTC+2 or +3) is always inside; weeksFrom buckets by Cairo date.
+    const since = new Date(new Date(`${startOfWeek(gymWeek(now) - WEEKS_SHOWN + 1)}T00:00:00Z`).getTime() - 3 * 3600_000).toISOString();
     return guard(async () => {
-      const [summary, weeks, workouts, points] = await Promise.all([
+      const [summary, sessions, points] = await Promise.all([
         this.supabase
           .from('member_progress_summary')
           .select('level, best_level, streak_weeks, comeback, weeks_to_next, workouts_total, first_workout_at, last_workout_at')
           .eq('membership_id', membershipId)
           .maybeSingle<Record<string, unknown>>(),
         this.supabase
-          .from('member_weekly_attendance')
-          .select('week_start, workouts, training_days, sets_done, planned_sets, minutes, active_week')
-          .eq('membership_id', membershipId)
-          .gte('week_start', since)
-          .order('week_start')
-          .limit(WEEKS_SHOWN + 2),
-        this.supabase
           .from('member_session_stats')
           .select('session_id, day_id, finished_at, duration_seconds, sets_done, sets_logged, planned_sets, skipped_exercise_ids')
           .eq('membership_id', membershipId)
+          .gte('finished_at', since)
           .order('finished_at', { ascending: false })
-          .limit(WORKOUTS_SHOWN),
+          .limit(MAX_WORKOUTS),
         this.supabase
           .from('member_exercise_progress')
           .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record')
@@ -211,10 +318,14 @@ export class ProgressRepository {
           .order('finished_at')
           .limit(MAX_POINTS),
       ]);
+      const parsed = rows(unwrap(sessions), toWorkout).sort((a, b) => b.finishedAt.getTime() - a.finishedAt.getTime());
+      const summ = toSummary(unwrap(summary));
+      const earliest = parsed.at(-1)?.finishedAt ?? null;
       return {
-        summary: toSummary(unwrap(summary)),
-        weeks: rows(unwrap(weeks), toWeek),
-        workouts: rows(unwrap(workouts), toWorkout),
+        summary: summ,
+        weeks: weeksFrom(parsed, now, firstShownWeek(now, joinedAt, summ?.firstWorkoutAt ?? null, earliest)),
+        workouts: parsed.slice(0, WORKOUTS_SHOWN),
+        recent: parsed,
         points: rows(unwrap(points), toPoint),
       };
     });
@@ -238,3 +349,16 @@ export class ProgressRepository {
 /** The day id of a Move games round (the app's `WorkoutSession.moveDayId`):
  *  a camera push-up round, not a plan day. */
 export const MOVE_DAY_ID = 'move';
+
+/**
+ * "Hasn't trained in 7+ days" (the members list): an active trainee whose last
+ * workout is 7 or more days ago, or who joined 7 or more days ago and never
+ * trained. Owners and captains are never in it.
+ */
+export function needsTraining(member: { readonly role: string; readonly status: string; readonly joinedAt: Date | null }, last: LastWorkout | undefined, now: Date): boolean {
+  if (member.role !== 'trainee' || member.status !== 'active') return false;
+  const since = daysSince(last?.lastWorkoutAt ?? null, now);
+  if (since !== null) return since >= IDLE_DAYS;
+  const joined = daysSince(member.joinedAt, now);
+  return joined !== null && joined >= IDLE_DAYS;
+}

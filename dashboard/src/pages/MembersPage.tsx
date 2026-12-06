@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { PlansRepository } from '../plans/plans';
-import type { LastWorkout, ProgressRepository } from '../progress/progress';
+import { daysSince, IDLE_DAYS, needsTraining, type LastWorkout, type ProgressRepository } from '../progress/progress';
 import { dateLabel } from '../progress/weeks';
 import { linkHandler, pathOf, type Route } from '../app/router';
 import { cleanName, initials } from '../core/text';
@@ -48,13 +48,15 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
       alive = false;
     };
   }, [plans, memberIds]);
-  const [onlyNoPlan, setOnlyNoPlan] = useState(false);
+  const [filter, setFilter] = useState<'noplan' | 'idle' | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const lastText = (m: Member) => {
     const l = last?.get(m.id);
     if (!l || m.status !== 'active') return t('prog.dash');
     return l.lastWorkoutAt ? dateLabel(lang, l.lastWorkoutAt) : t('members.lastNever');
   };
+  // A last workout a week ago or more is shown as a warning (text and badge, not colour only).
+  const lastStale = (m: Member, at: Date) => m.status === 'active' && (daysSince(last?.get(m.id)?.lastWorkoutAt ?? null, at) ?? 0) >= IDLE_DAYS;
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
   const now = useMemo(() => new Date(), [data]);
@@ -82,10 +84,13 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
   const waiting = all.filter((m) => m.status === 'pending' && m.invite.state === 'sent').length;
   const countOf = (k: Tab) => all.filter((m) => matches(m, k)).length;
   const needle = cleanName(query).toLocaleLowerCase();
-  const withoutPlan = (m: Member) => planned !== null && m.status === 'active' && canManage(gym.role, m.role) && !planned.has(m.id);
+  // Trainees only: the owner or a captain who trains adds himself as a member like anyone else.
+  const withoutPlan = (m: Member) => planned !== null && m.status === 'active' && m.role === 'trainee' && canManage(gym.role, m.role) && !planned.has(m.id);
+  const idle = (m: Member) => last !== null && needsTraining(m, last.get(m.id), now);
   const noPlanCount = all.filter(withoutPlan).length;
+  const idleCount = all.filter(idle).length;
   const expiredCount = all.filter((m) => m.status === 'pending' && m.invite.state === 'expired').length;
-  const rows = all.filter((m) => matches(m, tab) && (!onlyNoPlan || withoutPlan(m)) && (needle === '' || m.name.toLocaleLowerCase().includes(needle)));
+  const rows = all.filter((m) => matches(m, tab) && (filter === null || (filter === 'noplan' ? withoutPlan(m) : idle(m))) && (needle === '' || m.name.toLocaleLowerCase().includes(needle)));
   const tabLabel: Record<Tab, string> = {
     all: t('members.tabAll'),
     active: t('members.tabActive'),
@@ -140,20 +145,25 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
         </Link>
       </div>
 
-      {noPlanCount > 0 || expiredCount > 0 ? (
+      {noPlanCount > 0 || idleCount > 0 || expiredCount > 0 ? (
         <div class="attn" role="group" aria-label={t('members.attnTitle')}>
           <b>{t('members.attnTitle')}</b>
           {noPlanCount > 0 ? (
-            <button type="button" class="btn sm" aria-pressed={onlyNoPlan} onClick={() => { setOnlyNoPlan(!onlyNoPlan); setTab('all'); }}>
+            <button type="button" class="btn sm" aria-pressed={filter === 'noplan'} onClick={() => { setFilter(filter === 'noplan' ? null : 'noplan'); setTab('all'); }}>
               {noPlanCount === 1 ? t('members.attnNoPlanOne') : t('members.attnNoPlanMany', { count: noPlanCount })}
             </button>
           ) : null}
+          {idleCount > 0 ? (
+            <button type="button" class="btn sm" aria-pressed={filter === 'idle'} onClick={() => { setFilter(filter === 'idle' ? null : 'idle'); setTab('all'); }}>
+              {idleCount === 1 ? t('members.attnIdleOne') : t('members.attnIdleMany', { count: idleCount })}
+            </button>
+          ) : null}
           {expiredCount > 0 ? (
-            <button type="button" class="btn sm" onClick={() => { setOnlyNoPlan(false); setTab('pending'); }}>
+            <button type="button" class="btn sm" onClick={() => { setFilter(null); setTab('pending'); }}>
               {expiredCount === 1 ? t('members.attnExpiredOne') : t('members.attnExpiredMany', { count: expiredCount })}
             </button>
           ) : null}
-          {onlyNoPlan ? <button type="button" class="btn sm ghost" onClick={() => { setOnlyNoPlan(false); }}>{t('members.attnClear')}</button> : null}
+          {filter !== null ? <button type="button" class="btn sm ghost" onClick={() => { setFilter(null); }}>{t('members.attnClear')}</button> : null}
         </div>
       ) : null}
 
@@ -215,7 +225,7 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
                         </div>
                       </td>
                       <td><span class="cap">{permsText(t, m)}</span></td>
-                      {last ? <td><span class="cap">{lastText(m)}</span></td> : null}
+                      {last ? <td>{lastStale(m, now) ? <span class="badge warn">{lastText(m)}</span> : <span class="cap">{lastText(m)}</span>}</td> : null}
                       <td class="end">
                         <div class="acts-row">
                           {canManage(gym.role, m.role) && m.status === 'active' ? (
@@ -238,33 +248,35 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
             {rows.map((m) => {
               const status = statusOf(t, lang, m, now);
               const route: Route = { name: 'member', gymId: gym.id, memberId: m.id };
-              const sub = [roleLabel(t, m.role), m.status === 'pending' || m.status === 'ended' ? status.when : permsText(t, m), last && m.status === 'active' ? `${t('members.colLast')}: ${lastText(m)}` : null].filter(Boolean).join(' · ');
+              const stale = last !== null && lastStale(m, now);
+              const sub = [roleLabel(t, m.role), m.status === 'pending' || m.status === 'ended' ? status.when : permsText(t, m), last && m.status === 'active' && !stale ? `${t('members.colLast')}: ${lastText(m)}` : null].filter(Boolean).join(' · ');
               const quick = canManage(gym.role, m.role) && m.status === 'active';
               const base: Route = { name: 'member_plan', gymId: gym.id, memberId: m.id };
               const menuId = `mq-${m.id}`;
               return (
                 <li key={m.id} class="mcard-wrap">
-                  <Link route={route} class="panel mcard">
-                    <span class="av" aria-hidden="true">{initials(m.name)}</span>
-                    <span class="meta">
-                      <b class="plain">{m.name}</b>
-                      <span class="cap">{sub}</span>
-                    </span>
-                    <span class={`badge ${status.badge}`}>{status.label}</span>
-                  </Link>
-                  {quick ? (
-                    <>
+                  <div class="mcard-box">
+                    <Link route={route} class={quick ? 'panel mcard has-more' : 'panel mcard'}>
+                      <span class="av" aria-hidden="true">{initials(m.name)}</span>
+                      <span class="meta">
+                        <b class="plain">{m.name}</b>
+                        <span class="cap">{sub}</span>
+                        {stale ? <span class="badge warn">{`${t('members.colLast')}: ${lastText(m)}`}</span> : null}
+                      </span>
+                      <span class={`badge ${status.badge}`}>{status.label}</span>
+                    </Link>
+                    {quick ? (
                       <button type="button" class="ib mcard-more" aria-expanded={menuFor === m.id} aria-controls={menuId} aria-label={t('members.quickMore', { name: m.name })} onClick={() => { setMenuFor(menuFor === m.id ? null : m.id); }}>
                         <Icon name="more" />
                       </button>
-                      {menuFor === m.id ? (
-                        <div class="mcard-menu acts-row" id={menuId}>
-                          <Link route={base} class="btn sm" label={t('members.quickPlanName', { name: m.name })}>{t('members.quickPlan')}</Link>
-                          <Link route={{ ...base, open: 'replace' }} class="btn sm" label={t('members.quickTemplateName', { name: m.name })}>{t('members.quickTemplate')}</Link>
-                          <Link route={{ ...base, open: 'copy' }} class="btn sm" label={t('members.quickCopyName', { name: m.name })}>{t('members.quickCopy')}</Link>
-                        </div>
-                      ) : null}
-                    </>
+                    ) : null}
+                  </div>
+                  {quick && menuFor === m.id ? (
+                    <div class="mcard-menu acts-row" id={menuId}>
+                      <Link route={base} class="btn sm" label={t('members.quickPlanName', { name: m.name })}>{t('members.quickPlan')}</Link>
+                      <Link route={{ ...base, open: 'replace' }} class="btn sm" label={t('members.quickTemplateName', { name: m.name })}>{t('members.quickTemplate')}</Link>
+                      <Link route={{ ...base, open: 'copy' }} class="btn sm" label={t('members.quickCopyName', { name: m.name })}>{t('members.quickCopy')}</Link>
+                    </div>
                   ) : null}
                 </li>
               );

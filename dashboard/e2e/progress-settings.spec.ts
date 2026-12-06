@@ -21,6 +21,14 @@ test.describe('member progress', () => {
     await expect(panel).toBeVisible();
     await expect(panel.getByText('38', { exact: true })).toBeVisible();
     await expect(panel.getByText(en('prog.level.intermediate'), { exact: true })).toBeVisible();
+    // The summary tiles: last workout (yesterday), the last 4 weeks, average length, sets, records.
+    await expect(panel.getByText(en('prog.lastYesterday'), { exact: true })).toBeVisible();
+    await expect(panel.getByText(en('prog.fourTitle'), { exact: true })).toBeVisible();
+    await expect(panel.getByText(en('prog.avgNote'))).toBeVisible();
+    await expect(panel.getByText(en('prog.setsNote'))).toBeVisible();
+    await expect(panel.getByText(en('prog.recordsNote'))).toBeVisible();
+    await expect(panel.getByText(en('prog.idleBadge', { days: 1 }))).toHaveCount(0);
+    await expect(panel.getByText(en('prog.recentNote'))).toBeVisible();
     await expect(panel.getByText(en('prog.levelNote'))).toBeVisible();
     // The note's info icon is text-sized (it once filled the whole panel).
     const noteIcon = await panel.locator('p.cap svg').first().boundingBox();
@@ -28,8 +36,10 @@ test.describe('member progress', () => {
     expect(noteIcon?.height).toBeLessThanOrEqual(20);
     await expect(panel.getByRole('img', { name: /Workouts per week, last 12 weeks/ })).toBeVisible();
     await panel.getByText(en('prog.showTable')).first().click();
-    await expect(panel.getByRole('row').filter({ hasText: '72 / 80' })).toBeVisible();
-    await expect(panel.getByRole('row').filter({ hasText: '30 / —' })).toBeVisible();
+    // Weeks start at the week he joined (30 days ago): the newest week first, the left-open workout is noted and not in the minutes.
+    const weekRows = panel.getByRole('table').filter({ hasText: en('prog.colActive') }).first().getByRole('row');
+    expect(await weekRows.count()).toBeLessThanOrEqual(7);
+    await expect(panel.getByText(en('prog.weekLeftOpen', { count: 1 }))).toBeVisible();
     // Recent workouts: names from the plan, "—" for old ones, skipped by name.
     const recent = panel.getByRole('table').filter({ hasText: en('prog.colSetsFull') });
     await expect(recent.getByRole('row').nth(1)).toContainText('Chest & Back');
@@ -38,6 +48,13 @@ test.describe('member progress', () => {
     await expect(recent.getByRole('row').nth(2)).toContainText(en('prog.dayGone'));
     await expect(recent.getByRole('row').nth(2)).toContainText(en('prog.records', { count: 1 }));
     await expect(recent.getByRole('row').nth(2).getByRole('cell').nth(1)).toHaveText('—');
+    await expect(recent.getByRole('row').nth(3)).toContainText(en('prog.leftOpen'));
+    await expect(recent.getByRole('row').nth(3)).not.toContainText('1,380');
+    // Every exercise at a glance: first, latest, best, change, records.
+    const summary = panel.getByRole('table').filter({ hasText: en('prog.colFirst') });
+    const press = summary.getByRole('row').filter({ hasText: 'Flat Dumbbell Press' });
+    await expect(press).toContainText('20');
+    await expect(press).toContainText(en('prog.changeText', { kg: '+2.5', percent: '+12.5' }));
     // Weight progress with the record marked.
     await expect(panel.getByLabel(en('prog.exPick'))).toHaveValue('flat_db_press');
     await expect(panel.getByRole('img', { name: /Flat Dumbbell Press: top weight per workout\. From 20 kg to 22\.5 kg\. Records: 1\./ })).toBeVisible();

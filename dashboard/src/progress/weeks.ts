@@ -10,9 +10,19 @@ const CAIRO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year:
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** The calendar date in Cairo as days since 1 Jan 2000. */
-function cairoDay(at: Date): number {
+export function cairoDay(at: Date): number {
   const [y, m, d] = CAIRO.format(at).split('-').map(Number);
   return Math.round((Date.UTC(y ?? 2000, (m ?? 1) - 1, d ?? 1) - EPOCH) / DAY_MS);
+}
+
+/** The calendar date in Cairo as 'YYYY-MM-DD' (to count distinct training days). */
+export function cairoDate(at: Date): string {
+  return CAIRO.format(at);
+}
+
+/** Whole calendar days (Cairo dates) from `from` to `to`; 0 the same day, 1 the day after. */
+export function daysBetween(from: Date, to: Date): number {
+  return cairoDay(to) - cairoDay(from);
 }
 
 /** Week number of a moment (private.gym_week). */

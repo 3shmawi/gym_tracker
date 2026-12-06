@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { parsePath } from '../src/app/router';
-import { byExercise, fillWeeks, MOVE_DAY_ID, perWeek, ProgressRepository, toPoint, toSummary, toWeek, toWorkout, type Summary } from '../src/progress/progress';
-import { dateLabel, gymWeek, num, startOfWeek, weekLabel, weekOfStart } from '../src/progress/weeks';
+import { byExercise, daysSince, exerciseSummary, firstShownWeek, LEFT_OPEN_SECONDS, MOVE_DAY_ID, needsTraining, perWeek, ProgressRepository, recentRecords, recentStats, toPoint, toSummary, toWorkout, weeksFrom, type ExercisePoint, type Summary, type Workout } from '../src/progress/progress';
+import { cairoDate, dateLabel, gymWeek, num, startOfWeek, weekLabel, weekOfStart } from '../src/progress/weeks';
 
 const M = 'a0000000-0000-4000-8000-000000000001';
 const GYM = 'b0000000-0000-4000-8000-000000000001';
@@ -52,19 +52,16 @@ describe('view rows (nulls included)', () => {
     expect(toSummary(null)).toBeNull();
   });
 
-  it('member_weekly_attendance: planned sets and minutes may be null', () => {
-    const row = { week_start: '2026-11-07', workouts: 3, training_days: 3, sets_done: 54, planned_sets: 60, minutes: 150, active_week: true };
-    expect(toWeek(row)).toMatchObject({ workouts: 3, plannedSets: 60, minutes: 150, activeWeek: true });
-    expect(toWeek({ ...row, planned_sets: null, minutes: null })).toMatchObject({ plannedSets: null, minutes: null });
-    expect(toWeek({ ...row, week_start: '2026-11-08' })).toBeNull();
-    expect(toWeek({ ...row, workouts: 2.5 })).toBeNull();
-  });
-
   it('member_session_stats: old workouts have no duration; a removed day has no plan', () => {
     const row = { session_id: S1, day_id: 'day-1', finished_at: '2026-11-10T10:00:00Z', duration_seconds: 3120, sets_done: 18, sets_logged: 20, planned_sets: 21, skipped_exercise_ids: ['abs', '<script>', 'x y'] };
     expect(toWorkout(row)).toMatchObject({ durationSeconds: 3120, setsDone: 18, plannedSets: 21, skippedExerciseIds: ['abs'] });
     expect(toWorkout({ ...row, duration_seconds: null, planned_sets: null, skipped_exercise_ids: null, day_id: '../x' })).toMatchObject({ durationSeconds: null, plannedSets: null, skippedExerciseIds: null, dayId: null });
     expect(toWorkout({ ...row, duration_seconds: 999_999 })?.durationSeconds).toBeNull();
+    // Left open: more than 4 hours is kept but marked; more than 24 hours is unknown.
+    expect(toWorkout({ ...row, duration_seconds: LEFT_OPEN_SECONDS })).toMatchObject({ durationSeconds: LEFT_OPEN_SECONDS, leftOpen: false });
+    expect(toWorkout({ ...row, duration_seconds: LEFT_OPEN_SECONDS + 1 })).toMatchObject({ durationSeconds: LEFT_OPEN_SECONDS + 1, leftOpen: true });
+    expect(toWorkout({ ...row, duration_seconds: 779 * 60 })).toMatchObject({ leftOpen: true });
+    expect(toWorkout({ ...row, duration_seconds: 86_401 })).toMatchObject({ durationSeconds: null, leftOpen: false });
     expect(toWorkout({ ...row, finished_at: 'nope' })).toBeNull();
   });
 
@@ -81,13 +78,116 @@ describe('view rows (nulls included)', () => {
 
 describe('chart data', () => {
   const now = new Date('2026-11-11T10:00:00Z');
-  it('fills the last 12 weeks, zero where no workout, oldest first', () => {
+  const w = (finished: string, over: Partial<Workout> = {}): Workout => ({ id: finished, dayId: 'day-1', finishedAt: new Date(finished), durationSeconds: 3000, leftOpen: false, setsDone: 10, setsLogged: 10, plannedSets: 12, skippedExerciseIds: [], ...over });
+
+  it('derives the weeks from the workouts, zero where there is none, oldest first', () => {
     const thisWeek = gymWeek(now);
-    const weeks = fillWeeks([{ week: thisWeek - 1, workouts: 4, trainingDays: 4, setsDone: 60, plannedSets: null, minutes: null, activeWeek: true }], now);
-    expect(weeks).toHaveLength(12);
-    expect(weeks[0]?.week).toBe(thisWeek - 11);
-    expect(weeks.at(-1)).toMatchObject({ week: thisWeek, workouts: 0 });
-    expect(weeks.at(-2)?.workouts).toBe(4);
+    const weeks = weeksFrom([w('2026-11-10T10:00:00Z')], now, thisWeek - 2);
+    expect(weeks.map((x) => x.week)).toEqual([thisWeek - 2, thisWeek - 1, thisWeek]);
+    expect(weeks[0]).toMatchObject({ workouts: 0, trainingDays: 0, setsDone: 0, plannedSets: null, minutes: null, leftOpen: 0, activeWeek: false });
+    expect(weeks[2]).toMatchObject({ workouts: 1, trainingDays: 1, setsDone: 10, plannedSets: 12, minutes: 50 });
+  });
+
+  it('counts a workout in the week of its Cairo date (Friday 23:30 in Cairo vs Saturday 00:30)', () => {
+    // 2026-11-06 is a Friday; Cairo is UTC+2 in November.
+    const fri = w('2026-11-06T21:30:00Z'); // Cairo: Fri 23:30
+    const sat = w('2026-11-06T22:30:00Z'); // Cairo: Sat 00:30, the next week
+    const satLater = w('2026-11-07T08:00:00Z'); // Cairo: Sat 10:00, the same day as `sat`
+    expect(cairoDate(fri.finishedAt)).toBe('2026-11-06');
+    expect(cairoDate(sat.finishedAt)).toBe('2026-11-07');
+    const week = gymWeek(sat.finishedAt);
+    const weeks = weeksFrom([fri, sat, satLater], new Date('2026-11-09T10:00:00Z'), week - 1);
+    expect(weeks).toHaveLength(2);
+    expect(weeks[0]).toMatchObject({ week: week - 1, workouts: 1, trainingDays: 1 });
+    expect(weeks[1]).toMatchObject({ week, workouts: 2, trainingDays: 1 });
+  });
+
+  it('leaves workouts left open (more than 4 hours) out of the minutes, and tells how many', () => {
+    const list = [w('2026-11-10T10:00:00Z', { durationSeconds: 1800 }), w('2026-11-10T12:00:00Z', { durationSeconds: 779 * 60, leftOpen: true }), w('2026-11-11T08:00:00Z', { durationSeconds: LEFT_OPEN_SECONDS, leftOpen: false })];
+    const week = weeksFrom(list, now, gymWeek(now)).at(-1);
+    expect(week).toMatchObject({ workouts: 3, leftOpen: 1, minutes: Math.round((1800 + LEFT_OPEN_SECONDS) / 60), activeWeek: true });
+    // Only left-open ones: no minutes known.
+    expect(weeksFrom([w('2026-11-10T10:00:00Z', { durationSeconds: 1395 * 60, leftOpen: true })], now, gymWeek(now)).at(-1)).toMatchObject({ minutes: null, leftOpen: 1 });
+  });
+
+  it('planned sets: the sum of the known ones, null when none is known; 2 workouts are not an active week', () => {
+    const list = [w('2026-11-10T10:00:00Z', { plannedSets: null, setsDone: 5 }), w('2026-11-11T10:00:00Z', { plannedSets: 12 })];
+    expect(weeksFrom(list, now, gymWeek(now)).at(-1)).toMatchObject({ plannedSets: 12, setsDone: 15, activeWeek: false });
+    expect(weeksFrom([list[0] as Workout], now, gymWeek(now)).at(-1)?.plannedSets).toBeNull();
+    expect(weeksFrom([w('2026-11-10T10:00:00Z', { durationSeconds: null })], now, gymWeek(now)).at(-1)?.minutes).toBeNull();
+  });
+
+  it('the first week shown is the joining week, never before, and 12 weeks back at most', () => {
+    const thisWeek = gymWeek(now);
+    const joined = new Date(now.getTime() - 20 * 86_400_000);
+    expect(firstShownWeek(now, joined, null)).toBe(gymWeek(joined));
+    expect(thisWeek - firstShownWeek(now, joined, null)).toBeLessThan(5);
+    expect(firstShownWeek(now, new Date('2024-01-01T00:00:00Z'), null)).toBe(thisWeek - 11);
+    // No joined_at: the first workout. Neither: 12 weeks.
+    expect(firstShownWeek(now, null, joined)).toBe(gymWeek(joined));
+    expect(firstShownWeek(now, null, null)).toBe(thisWeek - 11);
+    // A workout from before the joining date still shows its week.
+    expect(firstShownWeek(now, joined, null, new Date(joined.getTime() - 14 * 86_400_000))).toBe(gymWeek(joined) - 2);
+    // Joined this week: one row.
+    expect(weeksFrom([], now, firstShownWeek(now, now, null))).toHaveLength(1);
+  });
+
+  it('the last 4 weeks against the 4 before, average length without left-open ones, sets percent', () => {
+    const thisWeek = gymWeek(now);
+    const at = (weeksAgo: number) => new Date(now.getTime() - weeksAgo * 7 * 86_400_000).toISOString();
+    const list = [
+      w(at(0)), w(at(1), { durationSeconds: 2400 }), w(at(2), { durationSeconds: 20 * 3600, leftOpen: true }), w(at(3), { plannedSets: null }),
+      w(at(4)), w(at(5)), w(at(9)),
+    ];
+    expect(gymWeek(new Date(at(4)))).toBe(thisWeek - 4);
+    const r = recentStats(list, now);
+    expect(r).toMatchObject({ workouts: 4, before: 2, avgMinutes: Math.round((3000 + 2400 + 3000) / 3 / 60) });
+    // 3 workouts know their plan: 30 done of 36 planned.
+    expect(r.setsPercent).toBe(83);
+    expect(recentStats([], now)).toEqual({ workouts: 0, before: 0, avgMinutes: null, setsPercent: null });
+    expect(recentStats([w(at(0), { plannedSets: null, durationSeconds: null })], now)).toMatchObject({ avgMinutes: null, setsPercent: null });
+  });
+
+  it('records of the last 30 days and days since the last workout (Cairo dates)', () => {
+    const p = (daysAgo: number, isRecord: boolean): ExercisePoint => ({ sessionId: 's', exerciseId: 'a', finishedAt: new Date(now.getTime() - daysAgo * 86_400_000), topWeight: 10, repsAtTop: 10, isRecord });
+    expect(recentRecords([p(1, true), p(29, true), p(31, true), p(2, false)], now)).toBe(2);
+    expect(daysSince(null, now)).toBeNull();
+    expect(daysSince(now, now)).toBe(0);
+    expect(daysSince(new Date('2026-11-10T21:30:00Z'), new Date('2026-11-11T10:00:00Z'))).toBe(1); // Cairo: 23:30 on the 10th
+    expect(daysSince(new Date('2026-11-10T22:30:00Z'), new Date('2026-11-11T10:00:00Z'))).toBe(0); // Cairo: 00:30 on the 11th
+  });
+
+  it('summarises each exercise: first, latest, best, change, last date, records', () => {
+    const p = (ex: string, day: number, weight: number, isRecord = false): ExercisePoint => ({ sessionId: `s${String(day)}${ex}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: weight, repsAtTop: 10, isRecord });
+    const rows = exerciseSummary([p('a', 1, 20), p('a', 8, 25, true), p('a', 15, 22.5), p('b', 20, 40), p('c', 3, 0), p('c', 4, 5)]);
+    expect(rows.map((r) => r.exerciseId)).toEqual(['b', 'a', 'c']);
+    expect(rows[1]).toMatchObject({ first: 20, latest: 22.5, best: 25, change: 2.5, changePercent: 12.5, records: 1 });
+    expect(rows[1]?.lastAt).toEqual(new Date(Date.UTC(2026, 10, 15)));
+    expect(rows[0]).toMatchObject({ change: null, changePercent: null, best: 40 });
+    // A first weight of 0 has no percentage; a drop is negative.
+    expect(rows[2]).toMatchObject({ change: 5, changePercent: null });
+    expect(exerciseSummary([p('x', 1, 30), p('x', 2, 27.5)])[0]).toMatchObject({ change: -2.5, changePercent: -8.3 });
+    expect(exerciseSummary([])).toEqual([]);
+  });
+
+  it('who needs training: active trainees a week or more since their last workout, or since joining', () => {
+    const day = 86_400_000;
+    const ago = (n: number) => new Date(now.getTime() - n * day);
+    const trainee = (joined: number | null, status = 'active', role = 'trainee') => ({ role, status, joinedAt: joined === null ? null : ago(joined) });
+    const last = (n: number | null) => ({ lastWorkoutAt: n === null ? null : ago(n), workoutsTotal: n === null ? 0 : 5 });
+    expect(needsTraining(trainee(60), last(7), now)).toBe(true);
+    expect(needsTraining(trainee(60), last(6), now)).toBe(false);
+    expect(needsTraining(trainee(60), last(1), now)).toBe(false);
+    // Never trained: only once they have been a member for a week.
+    expect(needsTraining(trainee(7), undefined, now)).toBe(true);
+    expect(needsTraining(trainee(7), last(null), now)).toBe(true);
+    expect(needsTraining(trainee(3), last(null), now)).toBe(false);
+    expect(needsTraining(trainee(null), last(null), now)).toBe(false);
+    // Not trainees, not active.
+    expect(needsTraining(trainee(60, 'active', 'owner'), last(30), now)).toBe(false);
+    expect(needsTraining(trainee(60, 'active', 'captain'), last(null), now)).toBe(false);
+    expect(needsTraining(trainee(60, 'pending'), last(30), now)).toBe(false);
+    expect(needsTraining(trainee(60, 'ended'), last(30), now)).toBe(false);
   });
 
   it('a week average since the first workout', () => {
@@ -126,16 +226,41 @@ function fake(answer: (c: Call) => unknown) {
 }
 
 describe('ProgressRepository', () => {
-  it('reads the four views for one membership with explicit columns', async () => {
+  it('reads three views for one membership with explicit columns; weeks come from the workouts', async () => {
     const { client, calls } = fake((c) => (c.table === 'member_progress_summary' ? null : []));
     const r = await new ProgressRepository(client).load(M, new Date('2026-11-11T10:00:00Z'));
-    expect(r).toEqual({ ok: true, value: { summary: null, weeks: [], workouts: [], points: [] } });
-    expect(calls.map((c) => c.table).sort()).toEqual(['member_exercise_progress', 'member_progress_summary', 'member_session_stats', 'member_weekly_attendance']);
+    expect(r).toMatchObject({ ok: true, value: { summary: null, workouts: [], recent: [], points: [] } });
+    // No joined_at and no workout: the full 12 weeks, zeros.
+    expect(r.ok && r.value.weeks).toHaveLength(12);
+    expect(calls.map((c) => c.table).sort()).toEqual(['member_exercise_progress', 'member_progress_summary', 'member_session_stats']);
     for (const c of calls) {
       expect(c.filters).toContainEqual(['eq', 'membership_id', M]);
       expect(c.columns).not.toContain('*');
     }
-    expect(calls.find((c) => c.table === 'member_weekly_attendance')?.filters).toContainEqual(['gte', 'week_start', startOfWeek(gymWeek(new Date('2026-11-11T10:00:00Z')) - 11)]);
+    // The workouts of the last 12 gym weeks: from (a little before) the Saturday of the oldest one.
+    const since = calls.find((c) => c.table === 'member_session_stats')?.filters.find((f) => f[1] === 'finished_at');
+    expect(since?.[0]).toBe('gte');
+    const from = new Date(String(since?.[2])).getTime();
+    const saturday = new Date(`${startOfWeek(gymWeek(new Date('2026-11-11T10:00:00Z')) - 11)}T00:00:00Z`).getTime();
+    expect(saturday - from).toBeLessThanOrEqual(3 * 3600_000);
+    expect(saturday - from).toBeGreaterThanOrEqual(0);
+    expect(calls.find((c) => c.table === 'member_session_stats')?.columns).toContain('skipped_exercise_ids');
+  });
+
+  it('weeks start at the joining week; the recent list is the first 10 of the same query', async () => {
+    const now = new Date('2026-11-11T10:00:00Z');
+    const rowsOf = Array.from({ length: 14 }, (_, i) => ({ session_id: `${S1.slice(0, -2)}${String(10 + i)}`, day_id: 'day-1', finished_at: new Date(now.getTime() - (i + 1) * 86_400_000).toISOString(), duration_seconds: i === 1 ? 23 * 3600 : 3000, sets_done: 10, sets_logged: 10, planned_sets: 12, skipped_exercise_ids: [] }));
+    const { client } = fake((c) => (c.table === 'member_session_stats' ? rowsOf : c.table === 'member_progress_summary' ? null : []));
+    const joined = new Date('2026-10-28T10:00:00Z');
+    const r = await new ProgressRepository(client).load(M, now, joined);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.weeks[0]?.week).toBe(gymWeek(joined));
+    expect(r.value.weeks.at(-1)?.week).toBe(gymWeek(now));
+    expect(r.value.workouts).toHaveLength(10);
+    expect(r.value.recent).toHaveLength(14);
+    expect(r.value.workouts[1]?.leftOpen).toBe(true);
+    expect(r.value.weeks.reduce((a, x) => a + x.workouts, 0)).toBe(14);
   });
 
   it('a crafted id never reaches the server', async () => {
