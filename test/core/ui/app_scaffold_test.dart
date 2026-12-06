@@ -135,6 +135,30 @@ void main() {
     });
   }
 
+  testWidgets('glass bar: a tappable title (InkWell) has its Material', (
+    tester,
+  ) async {
+    // The home bar's level title is an InkWell: GlassAppBar gives it no
+    // Material, and 13 iOS integration tests failed on "No Material widget
+    // found" (2026-12-06). Widget tests use the lite bar, which has one.
+    var taps = 0;
+    await _pumpGlass(
+      tester,
+      AppScaffold(
+        titleWidget: InkWell(
+          key: const Key('title'),
+          onTap: () => taps++,
+          child: const Text('Today'),
+        ),
+        body: const SizedBox.expand(),
+      ),
+      platform: TargetPlatform.iOS,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const Key('title')));
+    expect(taps, 1);
+  });
+
   testWidgets('glass bar: a page that can pop gets a back button', (
     tester,
   ) async {

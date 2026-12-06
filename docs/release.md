@@ -571,6 +571,16 @@ are pinned by hand — bump them here and in the kit together:
   it to `YES` and follow Apple's documentation steps. Apple notes that exempt
   encryption may still need the yearly U.S. self-classification report.
   `test/security/platform_config_test.dart` keeps the key in place.
+- **Time Sensitive Notifications (iOS, "Rest over"):** Apple Developer →
+  Certificates, Identifiers & Profiles → Identifiers → `com.mohager.azm`
+  and `com.mohager.azm.stg` → tick **Time Sensitive Notifications** → Save.
+  `ios/Runner/Runner.entitlements` asks for it; without the capability,
+  signing fails with "profile doesn't include the
+  com.apple.developer.usernotifications.time-sensitive entitlement".
+  Changing a capability makes the App ID's profiles invalid (Apple, "Enable
+  app capabilities", checked 2026-12-06); `fetch_signing_files.sh`
+  (`--create`) makes new ones on the next build. If a build still picks an
+  old profile, delete it under Profiles and run the build again.
 - Secrets: see the section for your CI below.
 
 ### GitHub Actions secrets

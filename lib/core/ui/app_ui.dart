@@ -199,15 +199,20 @@ class AppScaffold extends StatelessWidget {
               // start button; the actions sit at the end edge.
               centerTitle: false,
               leading: start,
-              title:
-                  titleWidget ??
-                  (title == null
-                      ? null
-                      : Text(
-                          title!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        )),
+              // A tappable title (the home level, an InkWell) needs a
+              // Material; GlassAppBar doesn't give it one.
+              title: titleWidget != null
+                  ? Material(
+                      type: MaterialType.transparency,
+                      child: titleWidget,
+                    )
+                  : (title == null
+                        ? null
+                        : Text(
+                            title!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          )),
               actions: actions.isEmpty ? null : actions,
             )
           : null,
