@@ -49,7 +49,12 @@ class LocalNotifications {
           ),
         ),
       );
-      if (ok ?? false) return true;
+      // iOS answers whether permission was granted, which is always false
+      // here: nothing is asked at start-up (the plugin answers NO when no
+      // permission is requested). Reading that as a failure stopped every
+      // call on iOS: no prompt, nothing scheduled, no Notifications row in
+      // Settings (field test 2026-12-06). On iOS, finishing is the success.
+      if (_ios || (ok ?? false)) return true;
     } on Object {
       _ready = null; // a later call tries again
       rethrow;

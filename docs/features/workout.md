@@ -229,6 +229,15 @@ Move games' plank rounds save to it.
   never on the workout screen itself, which rings on its own). The first
   update after a launch always cancels, so a notification
   left by a killed app never rings over the screen.
+  - **iOS start-up fix (2026-12-06):** the plugin's `initialize` answers
+    whether permission was granted, so with nothing asked at start-up it
+    answers `false` on iOS. `LocalNotifications` read that as a failure and
+    stopped every call: no prompt, nothing scheduled, and no Notifications
+    row in the app's iOS Settings. On iOS a finished `initialize` is now
+    success. No capability is needed for local notifications (Push
+    Notifications is for remote ones). A phone that already passed its first
+    rest gets the "off" sheet at its next workout; Turn on shows the iOS
+    prompt.
   - **iOS schedules it when the rest starts (2026-12-06):** iOS suspends
     the app right after it leaves the screen, before a schedule call made
     then reached the system: field test, nothing rang with the phone locked.

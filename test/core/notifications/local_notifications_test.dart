@@ -179,6 +179,27 @@ void main() {
       );
     });
 
+    test(
+      'initialize answering false (nothing asked) is not a failure',
+      () async {
+        // What iOS really answers when no permission is requested at start-up.
+        answers['initialize'] = false;
+        final n = LocalNotifications();
+        expect(await n.requestPermission(), isTrue);
+        expect(await scheduleIn(n, const Duration(seconds: 60)), isTrue);
+        expect(await n.notificationsEnabled(), isTrue);
+        expect(
+          methods(),
+          containsAll([
+            'requestPermissions',
+            'zonedSchedule',
+            'checkPermissions',
+          ]),
+        );
+        expect(methods().where((m) => m == 'initialize'), hasLength(1));
+      },
+    );
+
     test('initialisation asks nothing', () async {
       await LocalNotifications().cancel(1);
       final init = calls.first.arguments as Map<Object?, Object?>;
