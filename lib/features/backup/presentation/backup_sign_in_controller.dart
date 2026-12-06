@@ -187,6 +187,7 @@ class BackupSignInController extends Notifier<BackupSignInState> {
   /// otherwise bring the account's training back (or, when the account is
   /// new, just start backing up).
   Future<void> _afterSignIn({required bool sameAccount}) async {
+    _openGymWhenDone = !sameAccount;
     state = state.copyWith(busy: true, step: BackupStep.restoring, restored: 0);
     final workouts = ref.read(localWorkoutRepositoryProvider);
     final phoneHas =
@@ -255,10 +256,19 @@ class BackupSignInController extends Notifier<BackupSignInState> {
     }
   }
 
+  /// The sign-in brought another account onto this phone (not a gym trainee
+  /// adding an email to the account they already use here).
+  bool _openGymWhenDone = false;
+
   Future<void> _finish(int restored) async {
     // Backup starts, and its first run sends what only this phone has.
     await ref.read(backupSyncProvider).enable();
     if (!ref.mounted) return;
+    // A trainee on a new phone lands in their gym, not on their own.
+    if (_openGymWhenDone) {
+      await ref.read(openGymAfterSignInProvider)();
+      if (!ref.mounted) return;
+    }
     unawaited(Analytics.capture('restore_done'));
     state = state.copyWith(
       busy: false,

@@ -7,6 +7,7 @@ import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/end_account.dart';
+import 'package:gym_tracker/features/gym/domain/usecases/gym_after_sign_in.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/redeem_invite.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/switch_workspace.dart';
@@ -141,6 +142,60 @@ void main() {
         expect(snapshot.memberships, hasLength(1));
       },
     );
+  });
+
+  group('gymToOpenAfterSignIn', () {
+    GymSnapshot solo(List<Membership> m) => GymSnapshot(memberships: m);
+
+    test('one active trainee membership on a solo phone: open that gym', () {
+      expect(
+        gymToOpenAfterSignIn(solo([member(id: 'a')])),
+        const GymWorkspace('a'),
+      );
+    });
+
+    test('ended and staff memberships do not count', () {
+      expect(
+        gymToOpenAfterSignIn(
+          solo([
+            member(id: 'a'),
+            member(id: 'b', status: MembershipStatus.ended),
+            member(id: 'c', role: GymRole.captain),
+            member(id: 'd', role: GymRole.owner),
+          ]),
+        ),
+        const GymWorkspace('a'),
+      );
+    });
+
+    test('two gyms: the person picks, nothing opens', () {
+      expect(
+        gymToOpenAfterSignIn(solo([member(id: 'a'), member(id: 'b')])),
+        isNull,
+      );
+    });
+
+    test('no gym, or only a pending one: nothing opens', () {
+      expect(gymToOpenAfterSignIn(solo(const [])), isNull);
+      expect(
+        gymToOpenAfterSignIn(
+          solo([member(id: 'a', status: MembershipStatus.pending)]),
+        ),
+        isNull,
+      );
+    });
+
+    test('a phone already in a gym stays there', () {
+      expect(
+        gymToOpenAfterSignIn(
+          GymSnapshot(
+            workspace: const GymWorkspace('b'),
+            memberships: [member(id: 'a')],
+          ),
+        ),
+        isNull,
+      );
+    });
   });
 
   group('SwitchWorkspace', () {
