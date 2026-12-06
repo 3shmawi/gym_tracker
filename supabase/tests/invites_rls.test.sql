@@ -144,7 +144,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}';
 
 select is((select count(*)::int from public.invites where membership_id = 'e0000000-0000-4000-8000-000000000002'), 1, 'the owner also sees the captain''s invite');
-select lives_ok($$ select public.create_invite('e0000000-0000-4000-8000-000000000002', 'recover') $$, 'the owner can issue a recover code for a captain');
+select throws_ok($$ select public.create_invite('e0000000-0000-4000-8000-000000000002', 'recover') $$, '22023', 'invalid_membership', 'nobody issues a recover code for a captain row (0028, design 6)');
 reset role;
 reset request.jwt.claims;
 

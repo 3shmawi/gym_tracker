@@ -23,7 +23,9 @@ import { MemberPage } from '../pages/MemberPage';
 import { MembersPage } from '../pages/MembersPage';
 import { SignInPage } from '../pages/SignInPage';
 import { Shell, type ShellProps } from '../ui/Shell';
-import { ErrorView, ForbiddenView, LoadingView, NoGymView, NotFoundView, SessionEndedView } from '../ui/states';
+import { ErrorView, ForbiddenView, LoadingView, NoAccessView, NoGymView, NotFoundView, SessionEndedView } from '../ui/states';
+import { landingOf } from '../gyms/permissions';
+import { routeAllowed, landingRoute } from './access';
 import { navigate, useRoute } from './router';
 
 export interface AppServices {
@@ -131,12 +133,13 @@ export function App({ services }: { readonly services: AppServices }) {
   }, [services]);
 
   // A manager of exactly one gym goes straight to it (not during render).
-  const onlyGymId =
+  const onlyGym =
     session.state === 'signed_in' && gyms.state === 'ready' && gyms.gyms.length === 1 && (route.name === 'home' || route.name === 'sign_in')
-      ? gyms.gyms[0]?.id
+      ? gyms.gyms[0]
       : undefined;
+  const onlyGymId = onlyGym?.id;
   useEffect(() => {
-    if (onlyGymId) navigate({ name: 'members', gymId: onlyGymId }, true);
+    if (onlyGym) navigate(landingRoute(onlyGym), true);
   }, [onlyGymId]);
 
   const shellBase: Omit<ShellProps, 'children' | 'gym' | 'gyms' | 'nav'> = {
@@ -185,67 +188,16 @@ export function App({ services }: { readonly services: AppServices }) {
         if (onlyGymId) return <Shell {...shellBase}><LoadingView /></Shell>;
         return (
           <Shell {...shellBase} gyms={list}>
-            <GymPickerPage gyms={list} onPick={(gym) => { navigate({ name: 'members', gymId: gym.id }); }} />
+            <GymPickerPage gyms={list} onPick={(gym) => { navigate(landingRoute(gym)); }} />
           </Shell>
         );
       }
       case 'members':
       case 'member':
       case 'member_plan':
-      case 'add_members': {
-        const gym = list.find((g) => g.id === route.gymId);
-        if (!gym) {
-          return (
-            <Shell {...shellBase} gyms={list}>
-              <ForbiddenView onPickAnother={() => { navigate({ name: 'gyms' }); }} onSignOut={signOut} />
-            </Shell>
-          );
-        }
-        return (
-          <Shell {...shellBase} gyms={list} gym={gym} nav="members">
-            {route.name === 'members' && <MembersPage gym={gym} members={services.members} progress={services.progress} plans={services.plans} />}
-            {route.name === 'member' && (
-              <MemberPage gym={gym} memberId={route.memberId} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} />
-            )}
-            {route.name === 'member_plan' && (
-              <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} cloudName={services.cloudName} online={online} />
-            )}
-            {route.name === 'add_members' && (
-              <AddMembersPage gym={gym} role={route.role} userId={session.user.userId} members={services.members} loadLogo={services.loadLogo} />
-            )}
-          </Shell>
-        );
-      }
-      case 'settings': {
-        const gym = list.find((g) => g.id === route.gymId);
-        if (!gym) {
-          return (
-            <Shell {...shellBase} gyms={list}>
-              <ForbiddenView onPickAnother={() => { navigate({ name: 'gyms' }); }} onSignOut={signOut} />
-            </Shell>
-          );
-        }
-        return (
-          <Shell {...shellBase} gyms={list} gym={gym} nav="settings">
-            <SettingsPage key={gym.id} gym={gym} settings={services.gymSettings} loadLogo={services.loadLogo} online={online} onChanged={refreshGyms} />
-          </Shell>
-        );
-      }
-      case 'templates': {
-        const gym = list.find((g) => g.id === route.gymId);
-        if (!gym) {
-          return (
-            <Shell {...shellBase} gyms={list}>
-              <ForbiddenView onPickAnother={() => { navigate({ name: 'gyms' }); }} onSignOut={signOut} />
-            </Shell>
-          );
-        }
-        return (
-          <Shell {...shellBase} gyms={list} gym={gym} nav="templates">
-            <TemplatesPage gym={gym} templates={services.templates} online={online} />
-          </Shell>
-        );
-      }
+      case 'add_members':
+      case 'settings':
+      case 'templates':
       case 'exercises':
       case 'exercise': {
         const gym = list.find((g) => g.id === route.gymId);
@@ -256,15 +208,61 @@ export function App({ services }: { readonly services: AppServices }) {
             </Shell>
           );
         }
-        return (
-          <Shell {...shellBase} gyms={list} gym={gym} nav="exercises">
-            {route.name === 'exercises' ? (
-              <ExercisesPage gym={gym} media={services.media} cloudName={services.cloudName} />
-            ) : (
-              <ExercisePage key={route.exerciseId} gym={gym} exerciseId={route.exerciseId} media={services.media} cloudName={services.cloudName} online={online} />
-            )}
-          </Shell>
-        );
+        // Nothing allowed at all: say so (no menu to open); a page not allowed is "not found".
+        if (landingOf(gym) === 'none') {
+          return (
+            <Shell {...shellBase} gyms={list} gym={gym}>
+              <NoAccessView onSignOut={signOut} />
+            </Shell>
+          );
+        }
+        if (!routeAllowed(route, gym)) {
+          return (
+            <Shell {...shellBase} gyms={list} gym={gym} nav="none">
+              <NotFoundView onHome={() => { navigate(landingRoute(gym)); }} />
+            </Shell>
+          );
+        }
+        switch (route.name) {
+          case 'settings':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="settings">
+                <SettingsPage key={gym.id} gym={gym} settings={services.gymSettings} loadLogo={services.loadLogo} online={online} onChanged={refreshGyms} />
+              </Shell>
+            );
+          case 'templates':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="templates">
+                <TemplatesPage gym={gym} templates={services.templates} online={online} />
+              </Shell>
+            );
+          case 'exercises':
+          case 'exercise':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="exercises">
+                {route.name === 'exercises' ? (
+                  <ExercisesPage gym={gym} media={services.media} cloudName={services.cloudName} />
+                ) : (
+                  <ExercisePage key={route.exerciseId} gym={gym} exerciseId={route.exerciseId} media={services.media} cloudName={services.cloudName} online={online} />
+                )}
+              </Shell>
+            );
+          default:
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="members">
+                {route.name === 'members' && <MembersPage gym={gym} members={services.members} progress={services.progress} plans={services.plans} />}
+                {route.name === 'member' && (
+                  <MemberPage gym={gym} memberId={route.memberId} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} />
+                )}
+                {route.name === 'member_plan' && (
+                  <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} cloudName={services.cloudName} online={online} />
+                )}
+                {route.name === 'add_members' && (
+                  <AddMembersPage gym={gym} role={route.role} userId={session.user.userId} members={services.members} loadLogo={services.loadLogo} />
+                )}
+              </Shell>
+            );
+        }
       }
       case 'not_found':
         return (

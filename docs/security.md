@@ -280,7 +280,7 @@ Docs read 2026-11-03 (Supabase RLS, PostgreSQL 17 constraints/policies,
 PostgREST errors; read from their repositories, the sites were unreachable):
 `docs/features/gym_exercise_images.md`. `gym_exercise_images` is readable by
 the gym's active members only and writable by its owner/captain with a
-permanent session (`private.i_manage(gym_id)`); never by `anon`, an ended
+permanent session (since 0028: owner, or a captain with `templates_exercises`, `private.can(gym_id, 'templates_exercises')`); never by `anon`, an ended
 member or another gym. `exercise_id` is format-checked and never used for
 authorization. Limits live in the database: 6 pictures per exercise, 1200 per
 gym, `public_id` must be a library picture (FK), `updated_by` is stamped by a
@@ -324,7 +324,7 @@ Anything new that reads these views must stay `security_invoker`.
 Docs read 2026-11-10: PostgreSQL 17 "CREATE TABLE" and Supabase "Row Level
 Security". `plan_templates` follows the same rules as the other gym tables:
 RLS on, default grants revoked, column grants (`insert (gym_id, name, body)`,
-`update (name, body)`), every policy `private.i_manage(gym_id)` (permanent
+`update (name, body)`), every policy `private.can(gym_id, 'templates_exercises')` (0028; before it `i_manage`; permanent
 session; members and `anon` see nothing). The body and name are checked in the
 table (`plan_problem`, `plan_name_ok`), so a hostile client can't store what
 the app would refuse; stamps (`created_by`, `updated_by`, `version`) come from
@@ -350,7 +350,7 @@ server agrees (migration 0020: "owners update their gym" and "owners
 upload / replace / delete their gym logo"). pgTAP:
 `supabase/tests/gym_settings_owner_only.test.sql` (a captain, an owner on an
 anonymous session, an ended owner and another gym's owner write nothing; no
-write policy on `gyms` or `gym-logos` still uses `private.i_manage`).
+write policy on `gyms` or `gym-logos` still uses the old `private.i_manage`, which 0028 drops after re-pointing everything else; the logo policies were already owner-only).
 
 **Gym logos in the app** (migration 0023, `docs/designs/gym_logo.md`). A logo
 comes from a server row and a file someone uploaded, so nothing in either is
@@ -443,7 +443,7 @@ Pages headers and Git integration. Feature doc:
   email" screen as a known one. Codes are 6 digits, one request per address per
   60 s, valid 1 hour (Supabase defaults). Supabase's built-in email service
   allows 2 emails per hour: use custom SMTP before real use.
-- **Anonymous sessions never manage.** `private.i_manage` requires a permanent
+- **Anonymous sessions never manage.** `private.is_staff` (behind `can` / `can_for`) requires a permanent
   JWT. If the dashboard finds an anonymous session it signs it out locally.
   RLS (migration 0005) stays the real gate: the dashboard hides nothing the
   server would allow, and allows nothing the server refuses.
@@ -702,6 +702,56 @@ Free text the member writes; it may hold health details ("knee hurt").
   own rows only, the captain, hostile and broken items, 1000/1001
   characters, 21 lines, control characters, injection-like text, the cap,
   erase, cascade) and `account_deletion.test.sql`.
+
+### Captain permissions and scope (migration 0028)
+Docs read 2026-12-06 (Supabase RLS and column privileges). Design:
+`docs/designs/gym_staff_roles.md`. Feature doc: `docs/features/dashboard.md`.
+
+- **One model for every staff check.** `private.is_staff(gym)` (an active owner
+  or captain on a permanent session; anonymous sessions never count),
+  `private.can(gym, permission)` (owner: always; captain: the permission is in
+  `staff_permissions`), `private.can_for(permission, membership)` (adds the
+  target: a captain only acts on trainees, and with a list only on those in
+  `captain_trainees`) and `private.visible_trainees(gym, permission)`. All
+  are security definer with `search_path = ''`, executable by `authenticated`
+  and `service_role` only. An unknown permission name raises `22023`, so a
+  typo in a policy fails loudly. `i_manage`, `i_manage_role` and
+  `i_manage_membership` are gone; pgTAP proves no policy or function still
+  mentions them.
+- **Who can change it.** Only owners: `set_staff_access` (owner check inside,
+  permissions validated and put in canonical order) and the `captain_trainees`
+  policies. `staff_permissions` and `all_trainees` are readable columns but
+  never writable by `authenticated` (column grants; `memberships` select is a
+  column grant list, so a new column is not exposed by accident). A BEFORE
+  trigger fills defaults when a row becomes a captain, nulls them for other
+  roles, and clears a captain's list when they stop being a captain. A check
+  constraint (`memberships_staff_shape_ok`) keeps the shape valid; existing
+  captains were backfilled to all four, all trainees.
+- **Composite keys keep lists in one gym.** `captain_trainees` rows carry
+  `gym_id` with composite FKs to `memberships (gym_id, id)`, and a trigger
+  checks the roles (captain, trainee), so a list can't cross gyms or point at
+  an owner.
+- **The recover rule.** `create_invite(kind = 'recover')` is allowed only for a
+  trainee row whose auth user is anonymous. An email account raises
+  `has_email` (`22023`): a staff member with the right could otherwise take
+  over a signed-in person's account by minting a recovery code. A non-trainee
+  row raises `invalid_membership`.
+- **Re-pointed policies and RPCs:** memberships (select, insert owner only,
+  update), invites, `can_read_plan`, `save_plan`, `apply_plan_template`,
+  `can_read_member_sessions` (and so the progress views), `plan_templates`,
+  `gym_exercise_images`, `gym_exercise_videos`, `set_gym_exercise_images`.
+  New: `add_trainee` (needs `members_manage`; a scoped captain's new trainee
+  joins their list) and `gym_custom_exercises` (needs `templates_exercises`;
+  returns only ids matching `^ex-...` and the two names, at most 200).
+- **Known limit.** `select *` on `memberships` is not refused by the grants
+  (every existing column stays readable, as before); the dashboard names its
+  columns. Revisit in the next PR of the design.
+- pgTAP: `supabase/tests/staff_permissions.test.sql` (shape, grants, helpers,
+  a matrix over every re-pointed row, role changes, the recover rule),
+  `supabase/tests/captain_trainees_rls.test.sql` (the table for anon, trainee,
+  captain, another gym's owner and the owner; `set_staff_access`). Three older
+  files changed where the new rules intentionally change an outcome:
+  `demo_invites`, `invites_rls`, `memberships_rls`.
 
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the

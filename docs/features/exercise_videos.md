@@ -90,7 +90,7 @@ below (same test vectors).
   `UPDATE` of `video_id`/`start_seconds`/`end_seconds` (the only columns that
   may be updated). At most **300** per gym (trigger, advisory lock).
 - RLS like the pictures (0015): read = `private.my_role_in(gym_id) is not
-  null`; insert/update/delete = `private.i_manage(gym_id)` (permanent session).
+  null`; insert/update/delete = `private.can(gym_id, 'templates_exercises')` (permanent session; owners always; migration 0028, was `i_manage`).
   `anon` has no grant. pgTAP: `supabase/tests/gym_exercise_videos_rls.test.sql`
   (34 checks: every role, hostile ids, ranges, the 300 cap).
 - **Backward compatible**: a new table only. The published app doesn't read

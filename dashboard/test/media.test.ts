@@ -368,16 +368,50 @@ describe('exercises written into plans', () => {
     expect(customFromDays([[planDay(...many)]])).toHaveLength(200);
   });
 
-  it('asks for the gym\'s memberships, then only their plans\' day lists', async () => {
+  it('asks the RPC gym_custom_exercises first and checks every row it answers', async () => {
+    const { client, calls } = fake(() => ({
+      data: [
+        { id: 'ex-abc123', name_ar: 'تيست', name_en: 'Testt' },
+        { id: 'ex-abc123', name_ar: 'again', name_en: 'again' },
+        { id: 'flat_db_press', name_ar: 'x', name_en: 'x' },
+        { id: 'ex-EVIL', name_ar: 'x', name_en: 'x' },
+        { id: 'ex-empty', name_ar: ' ', name_en: '' },
+        { id: 'ex-onlyen', name_ar: '', name_en: `Only${String.fromCharCode(0x202e)}  EN` },
+        null,
+      ],
+      error: null,
+    }));
+    const result = await new MediaRepository(client).customExercises(GYM);
+    expect(result.ok && result.value.map((e) => [e.id, e.en, e.ar])).toEqual([
+      ['ex-abc123', 'Testt', 'تيست'],
+      ['ex-onlyen', 'Only EN', 'Only EN'],
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ op: 'rpc', rpc: 'gym_custom_exercises', args: { p_gym: GYM } });
+  });
+
+  it('shows a refusal of the RPC as a failure, not as an empty list', async () => {
+    const { client, calls } = fake(() => ({ data: null, error: { code: '42501', message: 'forbidden' } }));
+    const result = await new MediaRepository(client).customExercises(GYM);
+    expect(result).toEqual({ ok: false, failure: { kind: 'forbidden', reason: 'forbidden' } });
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each(['PGRST202', '42883'])('before the RPC exists (%s) it asks for the gym\'s memberships, then only their plans\' day lists', async (code) => {
     const { client, calls } = fake((call) =>
-      call.table === 'memberships' ? { data: [{ id: MEMBER }, { id: 'nope' }], error: null } : { data: [{ days: [planDay(ex('ex-abc123', 'Testt', 'تيست'))] }], error: null },
+      call.op === 'rpc'
+        ? { data: null, error: { code, message: 'no such function' } }
+        : call.table === 'memberships'
+          ? { data: [{ id: MEMBER }, { id: 'nope' }], error: null }
+          : { data: [{ days: [planDay(ex('ex-abc123', 'Testt', 'تيست'))] }], error: null },
     );
     const result = await new MediaRepository(client).customExercises(GYM);
     expect(result.ok && result.value.map((e) => e.id)).toEqual(['ex-abc123']);
-    expect(calls[0]).toMatchObject({ table: 'memberships', columns: 'id' });
-    expect(calls[0]?.filters).toContainEqual(['eq', 'gym_id', GYM]);
-    expect(calls[1]).toMatchObject({ table: 'plans', columns: 'days:body->days' });
-    expect(calls[1]?.filters).toContainEqual(['in', 'membership_id', [MEMBER]]);
+    expect(calls[0]).toMatchObject({ op: 'rpc', rpc: 'gym_custom_exercises' });
+    expect(calls[1]).toMatchObject({ table: 'memberships', columns: 'id' });
+    expect(calls[1]?.filters).toContainEqual(['eq', 'gym_id', GYM]);
+    expect(calls[2]).toMatchObject({ table: 'plans', columns: 'days:body->days' });
+    expect(calls[2]?.filters).toContainEqual(['in', 'membership_id', [MEMBER]]);
   });
 
   it('refuses a bad gym id and survives a failed read', async () => {

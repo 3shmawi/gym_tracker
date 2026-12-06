@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Failure } from '../core/failure';
 import type { ManagedGym } from '../gyms/gyms';
+import { can } from '../gyms/permissions';
 import { useI18n } from '../i18n';
 import { MAX_TEMPLATES, type Template, type TemplatesRepository } from '../plans/templates';
 import { nameIn } from '../plans/text';
@@ -40,6 +41,8 @@ export function TemplatesPage({ gym, templates, online }: { readonly gym: Manage
   const [modal, setModal] = useState<Modal>(null);
   const [note, setNote] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // A captain who only changes plans may list templates (to apply them), not change them.
+  const canChange = can(gym, 'templates_exercises');
 
   const head = (
     <div class="stack-sm">
@@ -92,6 +95,7 @@ export function TemplatesPage({ gym, templates, online }: { readonly gym: Manage
                     {tpl.updatedAt ? ` · ${t('tpl.changedAt', { date: formatDate(lang, tpl.updatedAt) })}` : ''}
                   </span>
                 </span>
+                {canChange ? (
                 <div class="acts-row">
                   <button type="button" class="btn sm" aria-label={t('tpl.renameName', { name })} disabled={busy || !online} onClick={() => { setModal({ kind: 'rename', template: tpl }); }}>
                     <Icon name="pencil" />
@@ -101,6 +105,7 @@ export function TemplatesPage({ gym, templates, online }: { readonly gym: Manage
                     {t('tpl.delete')}
                   </button>
                 </div>
+                ) : null}
               </li>
             );
           })}

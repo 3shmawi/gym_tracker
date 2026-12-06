@@ -62,7 +62,7 @@
 | invites | no | no | no | list, `create_invite`, `revoke_invite` for trainees (owner: also captains) |
 | save a plan | no | `save_plan` within their flags | no | `save_plan`, always succeeds (captain wins) |
 
-- Anonymous **sessions** (trainees) never count as managers: `private.i_manage`
+- Anonymous **sessions** (trainees) never count as managers: `private.is_staff` (behind `private.can` / `can_for`, migration 0028; it replaced `i_manage`)
   requires a permanent JWT (`is_anonymous` not true). A captain must add an
   email first.
 - Everything is proven by pgTAP: anon, a trainee, another trainee of the same

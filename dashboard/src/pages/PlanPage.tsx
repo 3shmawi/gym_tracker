@@ -7,7 +7,8 @@ import type { LibraryExercise } from '../exercises/types';
 import { useGymMedia } from '../exercises/useGymMedia';
 import type { ManagedGym } from '../gyms/gyms';
 import { translate, useI18n } from '../i18n';
-import { canManage, type Member, type MembersRepository } from '../members/members';
+import { can, canFor } from '../gyms/permissions';
+import type { Member, MembersRepository } from '../members/members';
 import { diffPlans } from '../plans/diff';
 import * as edit from '../plans/edit';
 import { LIMITS, newPlanId, planIds, planProblem, type Plan, type PlanName } from '../plans/model';
@@ -166,7 +167,7 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
   const [draft, setDraft] = useState<Plan | null>(stored.plan);
   const [dayId, setDayId] = useState<string | null>(stored.plan?.days[0]?.id ?? null);
   // A quick action opens its dialog once; the address goes back to the plain plan.
-  const [modal, setModal] = useState<Modal | null>(() => (open && canManage(gym.role, member.role) && member.status !== 'ended' && !stored.unreadable && (open !== 'copy' && open !== 'save_template' ? true : stored.plan !== null) ? { kind: open } : null));
+  const [modal, setModal] = useState<Modal | null>(() => (open && canFor(gym, 'members_plans', member.role) && (open !== 'save_template' || can(gym, 'templates_exercises')) && member.status !== 'ended' && !stored.unreadable && (open !== 'copy' && open !== 'save_template' ? true : stored.plan !== null) ? { kind: open } : null));
   useEffect(() => {
     if (open) window.history.replaceState(null, '', pathOf({ name: 'member_plan', gymId: gym.id, memberId: member.id }));
   }, []);
@@ -193,7 +194,9 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
   const template = link.templateId ? tplList.find((x) => x.id === link.templateId) ?? null : null;
   const templateGone = link.templateId !== null && tplList.length > 0 && template === null;
 
-  const editable = canManage(gym.role, member.role) && member.status !== 'ended' && !stored.unreadable;
+  const editable = canFor(gym, 'members_plans', member.role) && member.status !== 'ended' && !stored.unreadable;
+  // Saving a plan as a template writes the gym's templates: that needs the templates permission too.
+  const canSaveTemplate = editable && can(gym, 'templates_exercises');
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(stored.plan);
   useLeaveWarning(dirty, t('plan.leave'));
 
@@ -243,7 +246,7 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
   const day = days.find((d) => d.id === dayId) ?? days[0] ?? null;
   const exerciseCount = days.reduce((n, d) => n + d.exercises.length, 0);
   const updatedByName = stored.updatedBy ? everyone.find((m) => m.id === stored.updatedBy)?.name : undefined;
-  const candidates = everyone.filter((m) => m.id !== member.id && m.status !== 'ended' && canManage(gym.role, m.role));
+  const candidates = everyone.filter((m) => m.id !== member.id && m.status !== 'ended' && canFor(gym, 'members_plans', m.role));
   const tplPlan = template?.plan ?? null;
   const draftDiffs = draft && tplPlan ? targetDiffs(draft, tplPlan) : new Map<string, ExerciseDiff>();
   const savedDiffs = stored.plan && tplPlan ? [...targetDiffs(stored.plan, tplPlan).values()] : [];
@@ -358,7 +361,7 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
           </p>
         ) : null}
       </div>
-      {editable && stored.plan ? (
+      {canSaveTemplate && stored.plan ? (
         <button type="button" class="btn" disabled={dirty || !online || tplBusy} aria-describedby={dirty ? 'copy-first' : undefined} onClick={() => { setModal({ kind: 'save_template' }); }}>
           {t('tpl.saveAs')}
         </button>

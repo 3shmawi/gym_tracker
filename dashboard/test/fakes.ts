@@ -60,6 +60,8 @@ export interface MembersFakeOptions {
   /** What an insert answers; default: a new row with id `row-<n>`. */
   readonly onInsert?: (row: Record<string, unknown>, n: number) => { data: unknown; error: unknown };
   readonly onUpdate?: (patch: Record<string, unknown>) => { data: unknown; error: unknown };
+  /** add_trainee (0028): 'missing' = the server has no such function (the default, so the old direct insert runs); 'ok' = answers a new id. */
+  readonly addTrainee?: 'missing' | 'ok' | { readonly code: string };
   readonly onRpc?: (name: string, args: Record<string, unknown>, n: number) => { data: unknown; error: unknown };
 }
 
@@ -108,7 +110,15 @@ export function fakeMembersClient(options: MembersFakeOptions = {}): { client: S
     };
     return b;
   };
+  let added = 0;
   const rpc = (name: string, args: Record<string, unknown>) => {
+    if (name === 'add_trainee') {
+      const mode = options.addTrainee ?? 'missing';
+      if (mode === 'missing') return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.add_trainee' } });
+      calls.push({ kind: 'rpc', name, payload: args });
+      if (mode === 'ok') return Promise.resolve({ data: `a0000000-0000-4000-8000-${String(++added).padStart(12, '0')}`, error: null });
+      return Promise.resolve({ data: null, error: { code: mode.code, message: 'refused' } });
+    }
     calls.push({ kind: 'rpc', name, payload: args });
     const out = (options.onRpc ?? (() => ({ data: null, error: null })))(name, args, ++rpcs);
     return Promise.resolve(out);

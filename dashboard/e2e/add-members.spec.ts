@@ -52,19 +52,18 @@ test.describe('add trainees (the demo)', () => {
       await expect(row).toContainText(name);
       await expect(row.locator('.code')).toHaveText(mock.codes[i] ?? '');
     }
-    // What was sent: pending trainees with the picked flags, created_by = my person row; one code each.
+    // What was sent: pending trainees with the picked flags; one code each.
     expect(mock.inserts).toHaveLength(3);
-    expect(mock.inserts[0]).toEqual({
-      gym_id: GYM_A.id,
-      display_name: 'Nour Hassan',
-      role: 'trainee',
-      can_edit_targets: true,
-      can_edit_plan: true,
-      can_build_own_plan: true,
-      created_by: '22222222-2222-4222-8222-222222222222',
+    // Since migration 0028 trainees are made by the RPC add_trainee (the server stamps created_by).
+    expect(mock.added[0]).toEqual({
+      p_gym: GYM_A.id,
+      p_name: 'Nour Hassan',
+      p_can_edit_targets: true,
+      p_can_edit_plan: true,
+      p_can_build_own_plan: true,
     });
     expect(mock.inserts.map((i) => i.display_name)).toEqual(['Nour Hassan', 'محمد علي', 'Salma Adel']);
-    expect(mock.rpcs.map((r) => r.body.p_kind)).toEqual(['join', 'join', 'join']);
+    expect(mock.rpcs.filter((r) => r.name === 'create_invite').map((r) => r.body.p_kind)).toEqual(['join', 'join', 'join']);
 
     // Copy links: "name<TAB>link" per line.
     await page.getByRole('button', { name: en('add.copyLinks') }).click();

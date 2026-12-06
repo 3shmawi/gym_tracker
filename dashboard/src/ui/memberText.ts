@@ -62,6 +62,8 @@ export function permsText(t: T, member: Member): string {
 /** A message for a refused write. Never the server's own text. */
 export function failureText(t: T, failure: Failure, name = ''): string {
   if (failure.reason === 'person_in_other_gym') return t('fail.otherGym', { name });
+  // Migration 0028: a recovery code moves the whole person, so a member with an email signs in with it instead.
+  if (failure.reason === 'has_email') return t('fail.hasEmail');
   switch (failure.kind) {
     case 'offline':
       return t('fail.offline');

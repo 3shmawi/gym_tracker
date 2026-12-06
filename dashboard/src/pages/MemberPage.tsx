@@ -4,12 +4,14 @@ import type { Failure } from '../core/failure';
 import { useOnline } from '../core/online';
 import { initials } from '../core/text';
 import type { ManagedGym } from '../gyms/gyms';
+import { can, canFor } from '../gyms/permissions';
 import { useI18n } from '../i18n';
-import { canManage, NAME_MAX, normalizePermissions, validName, type Member, type MembersRepository, type NewCode, type Permissions, type Role } from '../members/members';
+import { NAME_MAX, normalizePermissions, validName, type Member, type MembersRepository, type NewCode, type Permissions, type Role } from '../members/members';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/icons';
 import { failureText, formatDate, roleBadge, roleLabel, statusOf } from '../ui/memberText';
 import { PrintSheet, usePrint } from '../ui/PrintSheet';
+import { StaffAccessPanel, TraineeCaptainsPanel } from '../ui/StaffAccess';
 import { drawChecked, logoFor } from '../ui/qrCards';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import { useLeaveWarning, useMembersList } from './useMembersList';
@@ -167,13 +169,16 @@ export function MemberPage({
     });
   };
 
-  const manageable = canManage(gym.role, member.role);
+  // What this person may do about this member (migration 0028): see, change the plan, manage.
+  const viewable = canFor(gym, 'members_view', member.role);
+  const manageable = canFor(gym, 'members_manage', member.role);
+  const planEditable = canFor(gym, 'members_plans', member.role);
   const planRoute: Route = { name: 'member_plan', gymId: gym.id, memberId: member.id };
   const ended = member.status === 'ended';
   const locked = !manageable || ended;
   const status = statusOf(t, lang, member, new Date());
   const sentInvite = member.invite.state === 'sent' ? member.invite : null;
-  const otherGym = problem?.failure.reason === 'person_in_other_gym';
+  const otherGym = problem?.failure.reason === 'person_in_other_gym' || problem?.failure.reason === 'has_email';
   const printable = shown?.verified ? [{ name: shown.code.name, code: shown.code.code, expiresAt: shown.code.expiresAt, canvas: shown.canvas }] : [];
 
   return (
@@ -197,7 +202,7 @@ export function MemberPage({
           <div class="banner err stack-xs" role="alert">
             <span class="row-icon">
               <Icon name="alert" />
-              <b>{otherGym ? t('fail.otherGymTitle') : failureText(t, problem.failure, problem.name)}</b>
+              <b>{otherGym ? t(problem.failure.reason === 'has_email' ? 'fail.hasEmailTitle' : 'fail.otherGymTitle') : failureText(t, problem.failure, problem.name)}</b>
             </span>
             {otherGym ? <span class="plain-text">{failureText(t, problem.failure, problem.name)}</span> : null}
             {problem.failure.reason === 'last_owner' ? (
@@ -211,7 +216,7 @@ export function MemberPage({
         {!manageable ? (
           <div class="banner info">
             <Icon name="info" />
-            {member.role === 'owner' ? t('member.readOnlyOwner') : t('member.readOnlyCaptain')}
+            {!viewable ? (member.role === 'owner' ? t('member.readOnlyOwner') : t('member.readOnlyCaptain')) : t('member.readOnlyNoManage')}
           </div>
         ) : null}
         {manageable && ended ? (
@@ -221,7 +226,7 @@ export function MemberPage({
           </div>
         ) : null}
 
-        {manageable && !ended ? (
+        {viewable && !ended ? (
           <section class="panel" aria-labelledby="s-plan">
             <h2 class="h2" id="s-plan">{t('member.sectionPlan')}</h2>
             <p class="sub">{t('member.planBody')}</p>
@@ -229,7 +234,7 @@ export function MemberPage({
               <a class="btn pri" href={pathOf(planRoute)} onClick={linkHandler(planRoute)}>
                 {t('member.openPlan')}
               </a>
-              {([['replace', 'tpl.replace'], ['copy', 'plan.copy'], ['save_template', 'tpl.saveAs']] as const).map(([open, label]) => {
+              {(planEditable ? ([['replace', 'tpl.replace'], ['copy', 'plan.copy'], ['save_template', 'tpl.saveAs']] as const) : []).filter(([open]) => open !== 'save_template' || can(gym, 'templates_exercises')).map(([open, label]) => {
                 const r: Route = { ...planRoute, open };
                 return (
                   <a key={open} class="btn" href={pathOf(r)} onClick={linkHandler(r)}>{t(label)}</a>
@@ -238,10 +243,10 @@ export function MemberPage({
             </div>
           </section>
         ) : null}
-        {progressDeps && manageable ? <MemberProgress gym={gym} member={member} {...progressDeps} /> : null}
+        {progressDeps && viewable ? <MemberProgress gym={gym} member={member} {...progressDeps} /> : null}
 
         <div class="grid2">
-          {!locked && member.status === 'active' ? (
+          {!locked && member.status === 'active' && member.role === 'trainee' ? (
             <section class="panel" aria-labelledby="s-phone">
               <h2 class="h2" id="s-phone">{t('member.sectionPhone')}</h2>
               <p class="sub">{t('member.phoneBody')}</p>
@@ -312,6 +317,20 @@ export function MemberPage({
             </section>
           ) : null}
         </div>
+
+        {gym.role === 'owner' && member.role === 'captain' && member.staffPermissions !== null && !ended ? (
+          <StaffAccessPanel
+            gym={gym}
+            captain={member}
+            trainees={data.members.filter((m) => m.role === 'trainee' && m.status !== 'ended')}
+            members={members}
+            online={online}
+            onSaved={refresh}
+          />
+        ) : null}
+        {gym.role === 'owner' && member.role === 'trainee' && !ended ? (
+          <TraineeCaptainsPanel gym={gym} trainee={member} captains={data.members} members={members} online={online} />
+        ) : null}
 
         {/* The person's own details come last: the plan and progress are what a captain opens this page for. */}
         <MemberForm

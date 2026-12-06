@@ -1,18 +1,22 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { CodedError, toFailure, type Failure } from '../core/failure';
+import { CodedError, isMissingFunction, isMissingTable, toFailure, type Failure } from '../core/failure';
 import { failed, guard, ok, unwrap, type Result } from '../core/result';
 import { cleanName } from '../core/text';
-import { isGymId } from '../gyms/gyms';
+import { isGymId, isMissingColumn } from '../gyms/gyms';
+import { parsePermissions, sorted, type Permission } from '../gyms/permissions';
 
 // Members and invite codes of one gym. Every rule lives in RLS and the RPCs
 // (migrations 0005, 0006); this file only asks. The UI mirrors the rules so a
 // refused action shows a message instead of a crash:
-// - read: "managers read gym memberships" / "managers read invites";
-// - add: insert a pending row ("managers add pending members": owners add
-//   captains, captains add trainees), then create_invite(membership, 'join');
-// - change: update display_name/role/status/flags ("managers update members",
-//   i_manage_role: captains change trainees only); memberships_guard keeps an
-//   active owner and allows only pending|active → ended;
+// - read: "staff read gym memberships" / "staff read invites" (0028: a captain
+//   sees the staff and the trainees their permissions and scope reach);
+// - add: the RPC add_trainee (members_manage; a scoped captain's list grows in
+//   the same transaction), else (before 0028) a direct insert of a pending row;
+//   owners still insert captains directly; then create_invite(membership, 'join');
+// - change: update display_name/role/status/flags ("staff update members":
+//   owners anyone, captains with members_manage their trainees, never a role);
+//   memberships_guard keeps an active owner and allows only pending|active → ended;
+// - permissions and scope (owner only): RPC set_staff_access, table captain_trainees;
 // - codes: create_invite(…, 'join' | 'recover') revokes the older unused
 //   ones; revoke_invite(id). The plain code comes back once, never again.
 
@@ -39,6 +43,10 @@ export interface Member {
   readonly joinedAt: Date | null;
   readonly endedAt: Date | null;
   readonly createdAt: Date;
+  /** A captain's permissions (migration 0028); null for others, and before the migration. */
+  readonly staffPermissions: ReadonlySet<Permission> | null;
+  /** A captain's scope: every trainee, or only the ones on their list; null for others. */
+  readonly allTrainees: boolean | null;
   /** The newest invite of this member, for "code sent / expired / none". */
   readonly invite: InviteState;
 }
@@ -54,6 +62,12 @@ export interface NewCode {
 export type AddResult =
   | { readonly ok: true; readonly code: NewCode }
   | { readonly ok: false; readonly name: string; readonly failure: Failure; readonly membershipId?: string };
+
+/** One line of a captain's list of trainees (captain_trainees, migration 0028). */
+export interface ScopeRow {
+  readonly captainId: string;
+  readonly traineeId: string;
+}
 
 export const NAME_MAX = 40;
 export const BATCH_MAX = 50;
@@ -72,7 +86,7 @@ export function validName(raw: unknown): string | null {
   return length >= 1 && length <= NAME_MAX ? name : null;
 }
 
-/** What the UI may offer, mirroring i_manage_role: owners change anyone, captains trainees only. */
+/** Role part of the rule (owners anyone, captains trainees only); the permission part is `canFor` in gyms/permissions. */
 export function canManage(myRole: 'owner' | 'captain', target: Role): boolean {
   return myRole === 'owner' || target === 'trainee';
 }
@@ -88,6 +102,8 @@ interface MembershipRow {
   joined_at: string | null;
   ended_at: string | null;
   created_at: string;
+  staff_permissions?: unknown;
+  all_trainees?: unknown;
 }
 
 interface InviteRow {
@@ -102,6 +118,8 @@ interface InviteRow {
 
 const MEMBER_COLUMNS =
   'id, display_name, role, status, can_edit_targets, can_edit_plan, can_build_own_plan, joined_at, ended_at, created_at';
+// 0028 adds two columns; before it the first select fails with 42703 and the old one is used.
+const STAFF_COLUMNS = 'staff_permissions, all_trainees';
 // Never code_hmac: it has no select grant (0006) and the UI never needs it.
 const INVITE_COLUMNS = 'id, membership_id, kind, created_at, expires_at, used_at, revoked_at';
 
@@ -129,6 +147,8 @@ export function toMember(row: MembershipRow, invites: readonly InviteRow[], now:
     joinedAt: date(row.joined_at),
     endedAt: date(row.ended_at),
     createdAt: new Date(row.created_at),
+    staffPermissions: row.role === 'captain' && Array.isArray(row.staff_permissions) ? parsePermissions(row.staff_permissions) : null,
+    allTrainees: row.role === 'captain' && typeof row.all_trainees === 'boolean' ? row.all_trainees : null,
     invite: row.status === 'ended' ? { state: 'none' } : inviteStateOf(invites, now),
   };
 }
@@ -142,10 +162,12 @@ export class MembersRepository {
   async list(gymId: string): Promise<Result<Member[]>> {
     if (!isGymId(gymId)) return failed({ kind: 'not_found' });
     return guard(async () => {
-      const [rows, invites] = await Promise.all([
-        this.supabase.from('memberships').select(MEMBER_COLUMNS).eq('gym_id', gymId).overrideTypes<MembershipRow[], { merge: false }>(),
+      const ask = (columns: string) => this.supabase.from('memberships').select(columns).eq('gym_id', gymId).overrideTypes<MembershipRow[], { merge: false }>();
+      const [withStaff, invites] = await Promise.all([
+        ask(`${MEMBER_COLUMNS}, ${STAFF_COLUMNS}`),
         this.supabase.from('invites').select(INVITE_COLUMNS).eq('gym_id', gymId).overrideTypes<InviteRow[], { merge: false }>(),
       ]);
+      const rows = withStaff.error && isMissingColumn(withStaff.error) ? await ask(MEMBER_COLUMNS) : withStaff;
       const members = unwrap(rows) ?? [];
       const byMember = new Map<string, InviteRow[]>();
       for (const invite of unwrap(invites) ?? []) {
@@ -176,27 +198,53 @@ export class MembersRepository {
     const flags = role === 'trainee' ? normalizePermissions(permissions) : { editTargets: false, editPlan: false, buildOwnPlan: false };
     const results: AddResult[] = [];
     for (const name of names as string[]) {
-      const { data, error } = await this.supabase
-        .from('memberships')
-        .insert({
-          gym_id: gymId,
-          display_name: name,
-          role,
-          can_edit_targets: flags.editTargets,
-          can_edit_plan: flags.editPlan,
-          can_build_own_plan: flags.buildOwnPlan,
-          created_by: myPersonId,
-        })
-        .select('id')
-        .single<{ id: string }>();
-      if (error) {
-        results.push({ ok: false, name, failure: toFailure(error) });
+      const made = await this.addOne(gymId, myPersonId, name, role, flags);
+      if (!made.ok) {
+        results.push({ ok: false, name, failure: toFailure(made.error) });
         continue;
       }
-      const code = await this.newCode(data.id, name, 'join');
-      results.push(code.ok ? { ok: true, code: code.value } : { ok: false, name, failure: code.failure, membershipId: data.id });
+      const code = await this.newCode(made.id, name, 'join');
+      results.push(code.ok ? { ok: true, code: code.value } : { ok: false, name, failure: code.failure, membershipId: made.id });
     }
     return ok(results);
+  }
+
+  // Set once the server has said it has no add_trainee (before migration 0028).
+  private noAddTrainee = false;
+
+  /** One pending membership: add_trainee for trainees (owners and captains), a direct insert for a captain or when the RPC is missing. */
+  private async addOne(gymId: string, myPersonId: string, name: string, role: 'trainee' | 'captain', flags: Permissions): Promise<{ readonly ok: true; readonly id: string } | { readonly ok: false; readonly error: unknown }> {
+    if (role === 'trainee' && !this.noAddTrainee) {
+      const made = await this.supabase.rpc('add_trainee', {
+        p_gym: gymId,
+        p_name: name,
+        p_can_edit_targets: flags.editTargets,
+        p_can_edit_plan: flags.editPlan,
+        p_can_build_own_plan: flags.buildOwnPlan,
+      });
+      const error: unknown = made.error;
+      const data: unknown = made.data;
+      if (!error) {
+        if (typeof data === 'string' && isGymId(data)) return { ok: true, id: data };
+        return { ok: false, error: new CodedError('XX000', 'bad_add_response') };
+      }
+      if (!isMissingFunction(error)) return { ok: false, error };
+      this.noAddTrainee = true;
+    }
+    const { data, error } = await this.supabase
+      .from('memberships')
+      .insert({
+        gym_id: gymId,
+        display_name: name,
+        role,
+        can_edit_targets: flags.editTargets,
+        can_edit_plan: flags.editPlan,
+        can_build_own_plan: flags.buildOwnPlan,
+        created_by: myPersonId,
+      })
+      .select('id')
+      .single<{ id: string }>();
+    return error ? { ok: false, error } : { ok: true, id: data.id };
   }
 
   /** A new code for a member: 'join' while waiting, 'recover' for a new phone. Older unused codes stop working. */
@@ -219,6 +267,64 @@ export class MembersRepository {
     if (!isGymId(inviteId)) return failed({ kind: 'invalid' });
     return guard(async () => {
       unwrap(await this.supabase.rpc('revoke_invite', { p_invite_id: inviteId }));
+    });
+  }
+
+  /**
+   * Owner only: a captain's permissions and scope in one call (RPC
+   * set_staff_access, which checks both and replaces the list). `trainees` is
+   * ignored by the server when `allTrainees` is true.
+   */
+  async setStaffAccess(captainId: string, permissions: ReadonlySet<Permission>, allTrainees: boolean, trainees: readonly string[]): Promise<Result<void>> {
+    if (!isGymId(captainId) || trainees.some((id) => !isGymId(id))) return failed({ kind: 'invalid' });
+    return guard(async () => {
+      unwrap(
+        await this.supabase.rpc('set_staff_access', {
+          p_membership: captainId,
+          p_permissions: sorted(permissions),
+          p_all_trainees: allTrainees,
+          p_trainees: allTrainees ? [] : [...new Set(trainees)],
+        }),
+      );
+    });
+  }
+
+  /**
+   * The gym's scope lists (owner: every captain's), or null when the table is
+   * not there yet (before migration 0028).
+   */
+  async scopeRows(gymId: string): Promise<Result<readonly ScopeRow[] | null>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => {
+      const { data, error } = await this.supabase
+        .from('captain_trainees')
+        .select('captain_membership_id, trainee_membership_id')
+        .eq('gym_id', gymId)
+        .limit(5000)
+        .overrideTypes<{ captain_membership_id: unknown; trainee_membership_id: unknown }[], { merge: false }>();
+      if (error) {
+        if (isMissingTable(error)) return null;
+        throw error;
+      }
+      return data.flatMap((r) =>
+        typeof r.captain_membership_id === 'string' && isGymId(r.captain_membership_id) && typeof r.trainee_membership_id === 'string' && isGymId(r.trainee_membership_id)
+          ? [{ captainId: r.captain_membership_id, traineeId: r.trainee_membership_id }]
+          : [],
+      );
+    });
+  }
+
+  /** Owner only: puts a trainee on a scoped captain's list, or takes them off. */
+  async setOnList(gymId: string, captainId: string, traineeId: string, on: boolean): Promise<Result<void>> {
+    if (!isGymId(gymId) || !isGymId(captainId) || !isGymId(traineeId)) return failed({ kind: 'invalid' });
+    return guard(async () => {
+      if (on) {
+        const { error } = await this.supabase.from('captain_trainees').insert({ gym_id: gymId, captain_membership_id: captainId, trainee_membership_id: traineeId });
+        // Already on the list (someone else added them meanwhile): the wish is met.
+        if (error && (error as { code?: unknown }).code !== '23505') throw error;
+      } else {
+        unwrap(await this.supabase.from('captain_trainees').delete().eq('captain_membership_id', captainId).eq('trainee_membership_id', traineeId));
+      }
     });
   }
 
