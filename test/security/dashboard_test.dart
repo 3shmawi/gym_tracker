@@ -84,9 +84,13 @@ void main() {
     }
   });
 
-  test('sign-in never creates users, never reads a session from the URL', () {
+  test('sign-in creates accounts (captains are invited by email), never reads a session from the URL', () {
     final auth = read('dashboard/src/auth/auth.ts');
-    expect(auth, contains('shouldCreateUser: false'));
+    // Design docs/designs/gym_staff_roles.md, PR 2: a new captain has no
+    // account yet and must be able to sign in with the invited email. An
+    // account without a membership reaches no gym data (RLS), the CAPTCHA
+    // limits sign-ups, and the answer is the same for every address.
+    expect(auth, contains('shouldCreateUser: true'));
     expect(auth, contains("type: 'email'"));
     final client = read('dashboard/src/core/supabase.ts');
     expect(client, contains('detectSessionInUrl: false'));

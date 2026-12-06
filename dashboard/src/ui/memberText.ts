@@ -1,6 +1,7 @@
 import type { Failure } from '../core/failure';
 import type { Lang } from '../core/prefs';
 import type { I18n } from '../i18n';
+import type { CaptainInvite } from '../members/captainInvites';
 import type { Member, Role } from '../members/members';
 
 type T = I18n['t'];
@@ -45,6 +46,19 @@ export function statusOf(t: T, lang: Lang, member: Member, now: Date): StatusVie
   return { badge: 'warn', label: t('members.statusNoCode'), when: t('members.makeNewCode') };
 }
 
+/**
+ * A pending captain, for an owner who has loaded the invites (migration 0029):
+ * "Invite sent · expires …", "Invite expired", or an old captain added with a
+ * code. Null for everyone else (the plain status applies).
+ */
+export function captainInviteStatus(t: T, lang: Lang, member: Member, invite: CaptainInvite | undefined, loaded: boolean, now: Date): StatusView | null {
+  if (!loaded || member.role !== 'captain' || member.status !== 'pending') return null;
+  const label = t('members.tabWaiting');
+  if (!invite) return { badge: 'warn', label, when: t('captainInvite.noEmail') };
+  if (invite.expiresAt.getTime() <= now.getTime()) return { badge: 'err', label, when: t('captainInvite.chipExpired') };
+  return { badge: 'warn', label, when: t('captainInvite.chipSent', { date: formatDate(lang, invite.expiresAt) }) };
+}
+
 /** The "Can change" column. */
 export function permsText(t: T, member: Member): string {
   if (member.status === 'ended') return '—';
@@ -77,6 +91,20 @@ export function failureText(t: T, failure: Failure, name = ''): string {
       return t('fail.rateLimited');
     case 'invalid':
       return t('fail.invalid');
+    case 'invalid_email':
+      return t('fail.invalidEmail');
+    case 'already_invited':
+      return t('fail.alreadyInvited');
+    case 'already_member':
+      return t('fail.alreadyMember');
+    case 'too_many_pending_invites':
+      return t('fail.tooManyInvites');
+    case 'invite_rate_limited':
+      return t('fail.inviteRateLimited');
+    case 'invite_expired':
+      return t('fail.inviteExpired');
+    case 'invite_not_found':
+      return t('fail.inviteNotFound');
     case 'conflict':
       // reason last_owner: memberships_guard, "a gym needs at least one active owner".
       return failure.reason === 'last_owner' ? t('fail.lastOwner') : t('fail.conflict');

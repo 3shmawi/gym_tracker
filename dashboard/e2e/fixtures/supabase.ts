@@ -52,6 +52,26 @@ export interface FakeInvite {
   revoked_at: string | null;
 }
 
+/** Migration 0029: an email invite of a pending captain (what captain_invites returns to the owner). */
+export interface FakeCaptainInvite {
+  membership_id: string;
+  gym_id: string;
+  email: string;
+  sent_at: string;
+  expires_at: string;
+}
+
+/** Migration 0029: an invite addressed to the signed-in person (what my_captain_invites returns). */
+export interface FakeMyInvite {
+  membership_id: string;
+  gym: { id: string; name: string };
+  inviter_name: string | null;
+  expires_at: string;
+  /** What the new captain gets on accepting (default: all four, all trainees). */
+  permissions?: string[];
+  allTrainees?: boolean;
+}
+
 export interface FakePictureRow {
   gym_id: string;
   exercise_id: string;
@@ -196,6 +216,16 @@ export interface MockOptions {
   invites?: FakeInvite[];
   /** 1-based numbers of the memberships inserts that fail with a server error. */
   failInsertAt?: number[];
+  /** Migration 0029: invites addressed to the signed-in person (they have no gym until they accept). */
+  myInvites?: FakeMyInvite[];
+  /** What answer_captain_invite answers. */
+  answerInvite?: 'ok' | 'invite_expired' | 'invite_not_found' | 'server_error';
+  /** What invite_captain answers (ok = the real rules of the fake). */
+  inviteCaptain?: 'ok' | 'already_member' | 'invite_rate_limited' | 'server_error';
+  /** Email invites of the gyms' pending captains (the owner's captain_invites). */
+  captainInvites?: FakeCaptainInvite[];
+  /** Answer as before migration 0029 (none of the six functions exist). */
+  noCaptainInvites?: boolean;
   /** What create_invite answers. */
   createInvite?: 'ok' | 'forbidden' | 'person_in_other_gym';
   /** What PATCH /memberships answers: ok, the last-owner guard, or [] (RLS filtered the row out). */
@@ -275,8 +305,11 @@ export interface Mock {
   readonly gymRows: Record<string, { name: string; logo_path: string | null; history_after_end: string; brand_color: string | null }>;
   readonly uploads: FakeUpload[];
   readonly removed: string[];
+  /** Migration 0029: the live email invites (owner side) and the ones waiting for the signed-in person. */
+  readonly captainInvites: FakeCaptainInvite[];
+  readonly myInvites: FakeMyInvite[];
   /** Changes failure options in the middle of a test. */
-  set(change: Pick<MockOptions, 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails'>): void;
+  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails'>): void;
   recover(): void;
 }
 
@@ -327,6 +360,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     plansFail: options.plansFail ?? false,
     progressFails: options.progressFails ?? false,
     setStaff: options.setStaff ?? 'ok',
+    answerInvite: options.answerInvite ?? 'ok',
+    inviteCaptain: options.inviteCaptain ?? 'ok',
   };
   const uploaded = new Map<string, Buffer>();
   const catalog: Record<string, unknown>[] = [...CATALOG.map((r) => ({ ...r })), ...(options.catalogExtra ?? [])];
@@ -351,6 +386,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     plans: options.plans ?? {},
     templates: options.templates ?? [],
     gymRows: Object.fromEntries(gyms.map((g) => [g.id, { name: g.name, logo_path: g.logo ? `${g.id}/logo.png` : null, history_after_end: g.historyAfterEnd ?? 'readable', brand_color: g.brandColor ?? null }])),
+    captainInvites: options.captainInvites ?? [],
+    myInvites: options.myInvites ?? [],
     uploads: [],
     removed: [],
     set: (change) => {
@@ -550,6 +587,85 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       };
       mock.invites.push(invite);
       return json(route, 200, { invite_id: invite.id, code, expires_at: invite.expires_at });
+    }
+    // ---- 0029: captain email invites ----
+    if (path.startsWith('/rest/v1/rpc/') && ['invite_captain', 'captain_invites', 'resend_captain_invite', 'revoke_captain_invite', 'my_captain_invites', 'answer_captain_invite'].includes(path.slice('/rest/v1/rpc/'.length))) {
+      const name = path.slice('/rest/v1/rpc/'.length);
+      // Reads are not recorded: `rpcs` is what the page wrote, and specs prove "nothing was written" with it.
+      if (name !== 'my_captain_invites' && name !== 'captain_invites') mock.rpcs.push({ name, body: record });
+      if (options.noCaptainInvites) return error(route, 404, 'PGRST202', `Could not find the function public.${name} in the schema cache`);
+      const ownerOf = (gymId: unknown) => mine(String(gymId))?.role === 'owner';
+      const week = () => new Date(Date.now() + 7 * DAY).toISOString();
+      if (name === 'invite_captain') {
+        if (!ownerOf(record.p_gym)) return error(route, 403, '42501', 'forbidden');
+        const email = (typeof record.p_email === 'string' ? record.p_email : '');
+        const displayName = (typeof record.p_name === 'string' ? record.p_name : '');
+        if (displayName.length < 1 || displayName.length > 40) return error(route, 400, '22023', 'invalid_name');
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) return error(route, 400, '22023', 'invalid_email');
+        if (behaviour.inviteCaptain === 'already_member') return error(route, 409, '23505', 'already_member');
+        if (behaviour.inviteCaptain === 'invite_rate_limited') return error(route, 400, '23514', 'invite_rate_limited');
+        if (behaviour.inviteCaptain === 'server_error') return error(route, 500, 'XX000', 'boom');
+        if (mock.captainInvites.some((i) => i.gym_id === record.p_gym && i.email.toLowerCase() === email.toLowerCase())) return error(route, 409, '23505', 'already_invited');
+        if (mock.captainInvites.filter((i) => i.gym_id === record.p_gym).length >= 20) return error(route, 400, '23514', 'too_many_pending_invites');
+        const row: FakeMember = {
+          id: uid(++idCounter),
+          gym_id: String(record.p_gym),
+          display_name: displayName,
+          role: 'captain',
+          status: 'pending',
+          can_edit_targets: false,
+          can_edit_plan: false,
+          can_build_own_plan: false,
+          joined_at: null,
+          ended_at: null,
+          created_at: new Date().toISOString(),
+          staff_permissions: record.p_permissions as string[],
+          all_trainees: record.p_all_trainees === true,
+        };
+        mock.members.push(row);
+        mock.captainInvites.push({ membership_id: row.id, gym_id: row.gym_id, email, sent_at: new Date().toISOString(), expires_at: week() });
+        if (!row.all_trainees) for (const t of record.p_trainees as string[]) mock.scope.push({ captain: row.id, trainee: t });
+        return json(route, 200, row.id);
+      }
+      if (name === 'captain_invites') {
+        if (!ownerOf(record.p_gym)) return error(route, 403, '42501', 'forbidden');
+        return json(route, 200, mock.captainInvites.filter((i) => i.gym_id === record.p_gym).map((i) => ({ membership_id: i.membership_id, email: i.email, sent_at: i.sent_at, expires_at: i.expires_at })).reverse());
+      }
+      if (name === 'resend_captain_invite' || name === 'revoke_captain_invite') {
+        const member = mock.members.find((m) => m.id === record.p_membership);
+        if (!member || !ownerOf(member.gym_id)) return error(route, 403, '42501', 'forbidden');
+        const invite = mock.captainInvites.find((i) => i.membership_id === member.id);
+        if (name === 'resend_captain_invite') {
+          if (!invite) return error(route, 400, '22023', 'invalid_membership');
+          invite.sent_at = new Date().toISOString();
+          invite.expires_at = week();
+          return json(route, 200, invite.expires_at);
+        }
+        if (member.role !== 'captain') return error(route, 400, '22023', 'invalid_membership');
+        member.status = 'ended';
+        member.ended_at = new Date().toISOString();
+        if (invite) mock.captainInvites.splice(mock.captainInvites.indexOf(invite), 1);
+        return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+      }
+      if (name === 'my_captain_invites') {
+        return json(
+          route,
+          200,
+          mock.myInvites.filter((i) => new Date(i.expires_at).getTime() > Date.now()).map((i) => ({ membership_id: i.membership_id, gym_id: i.gym.id, gym_name: i.gym.name, inviter_name: i.inviter_name, expires_at: i.expires_at })),
+        );
+      }
+      // answer_captain_invite
+      if (behaviour.answerInvite === 'invite_expired') return error(route, 400, '22023', 'invite_expired');
+      if (behaviour.answerInvite === 'invite_not_found') return error(route, 400, '22023', 'invite_not_found');
+      if (behaviour.answerInvite === 'server_error') return error(route, 500, 'XX000', 'boom');
+      const found = mock.myInvites.find((i) => i.membership_id === record.p_membership);
+      if (!found) return error(route, 400, '22023', 'invite_not_found');
+      mock.myInvites.splice(mock.myInvites.indexOf(found), 1);
+      if (record.p_accept === true) {
+        gyms.push({ ...found.gym, role: 'captain', ...(found.permissions ? { permissions: found.permissions } : {}), allTrainees: found.allTrainees ?? true });
+        mock.gymRows[found.gym.id] = { name: found.gym.name, logo_path: null, history_after_end: 'readable', brand_color: null };
+      }
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
     }
     // ---- 0028: captain permissions ----
     if (path === '/rest/v1/rpc/set_staff_access') {
