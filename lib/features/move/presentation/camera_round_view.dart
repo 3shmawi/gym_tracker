@@ -251,47 +251,50 @@ class _Placement extends StatelessWidget {
     final l10n = context.l10n;
     final checks = state.checks;
     final hint = state.hint;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          flex: 3,
-          child: _Camera(
-            state: state,
-            preview: preview,
-            overlay: Stack(
-              children: [
-                if (hint != null)
-                  Align(
-                    alignment: AlignmentDirectional.topCenter,
-                    child: HintChip(text: hintLabel(l10n, hint)),
-                  ),
-                if (state.zoom case final zoom?
-                    when state.canZoom && onZoomOut != null && onZoomIn != null)
-                  Align(
-                    alignment: AlignmentDirectional.bottomEnd,
-                    child: Padding(
-                      padding: EdgeInsetsDirectional.all(AppDimens.sm),
-                      child: _ZoomControl(
-                        zoom: zoom,
-                        onWider: onZoomOut!,
-                        onCloser: onZoomIn!,
+    // The card takes its full height (up to 60%), the camera the rest, so
+    // every step can be read.
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _Camera(
+              state: state,
+              preview: preview,
+              overlay: Stack(
+                children: [
+                  if (hint != null)
+                    Align(
+                      alignment: AlignmentDirectional.topCenter,
+                      child: HintChip(text: hintLabel(l10n, hint)),
+                    ),
+                  if (state.zoom case final zoom?
+                      when state.canZoom &&
+                          onZoomOut != null &&
+                          onZoomIn != null)
+                    Align(
+                      alignment: AlignmentDirectional.bottomEnd,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.all(AppDimens.sm),
+                        child: _ZoomControl(
+                          zoom: zoom,
+                          onWider: onZoomOut!,
+                          onCloser: onZoomIn!,
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-        Flexible(
-          child: SafeArea(
-            top: false,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.6),
             child: SingleChildScrollView(
               padding: EdgeInsetsDirectional.fromSTEB(
                 AppDimens.md,
                 0,
                 AppDimens.md,
-                AppDimens.md,
+                AppDimens.md + context.bottomInset,
               ),
               child: AppCard(
                 child: Column(
@@ -320,8 +323,8 @@ class _Placement extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -163,6 +163,7 @@ class NextWorkoutView extends StatelessWidget {
     final level = state.value?.level;
     return AppScaffold(
       title: l10n.todayTitle,
+      padBottom: false,
       // The level in view every time home opens (owner, 2026-12-03); its
       // details are a tap away.
       titleWidget: level == null
@@ -336,13 +337,21 @@ class _Workout extends StatelessWidget {
     final waitingSince = next.waitingSince;
     final dayOf = l10n.todayDayOf(next.dayIndex + 1, next.totalDays);
     final empty = next.exercises.isEmpty;
+    // A dock (start / add exercises) clears the home indicator itself; the
+    // list does when there is none.
+    final dock = empty ? onEditDay != null : onStart != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
           child: ListView(
-            padding: EdgeInsets.all(AppDimens.md),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              AppDimens.md,
+              AppDimens.md,
+              AppDimens.md,
+              AppDimens.md + (dock ? 0 : context.bottomInset),
+            ),
             children: [
               if (waitingSince != null) ...[
                 AppCard(
@@ -471,42 +480,48 @@ class _Workout extends StatelessWidget {
           ),
         ),
         if (empty && onEditDay != null)
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              AppDimens.md,
-              AppDimens.sm,
-              AppDimens.md,
-              AppDimens.md,
-            ),
-            child: AppPrimaryButton(
-              key: const Key('home_add_exercises'),
-              label: l10n.todayAddExercises,
-              icon: Icons.add,
-              onPressed: () => onEditDay!(next.day.id),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.md,
+                AppDimens.sm,
+                AppDimens.md,
+                AppDimens.md,
+              ),
+              child: AppPrimaryButton(
+                key: const Key('home_add_exercises'),
+                label: l10n.todayAddExercises,
+                icon: Icons.add,
+                onPressed: () => onEditDay!(next.day.id),
+              ),
             ),
           )
         else if (onStart != null && !empty)
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              AppDimens.md,
-              AppDimens.sm,
-              AppDimens.md,
-              AppDimens.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppDimens.sm,
-              children: [
-                if (inProgress && restEndsAt != null)
-                  HomeRestLine(endsAt: restEndsAt!, now: now),
-                AppPrimaryButton(
-                  key: const Key('home_start_button'),
-                  label: inProgress ? l10n.todayContinue : l10n.todayStart,
-                  icon: Icons.play_arrow_rounded,
-                  onPressed: () => _start(context),
-                ),
-              ],
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.md,
+                AppDimens.sm,
+                AppDimens.md,
+                AppDimens.md,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppDimens.sm,
+                children: [
+                  if (inProgress && restEndsAt != null)
+                    HomeRestLine(endsAt: restEndsAt!, now: now),
+                  AppPrimaryButton(
+                    key: const Key('home_start_button'),
+                    label: inProgress ? l10n.todayContinue : l10n.todayStart,
+                    icon: Icons.play_arrow_rounded,
+                    onPressed: () => _start(context),
+                  ),
+                ],
+              ),
             ),
           ),
       ],

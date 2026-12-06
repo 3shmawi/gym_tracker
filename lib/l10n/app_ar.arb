@@ -518,6 +518,7 @@
   "backupEmailTaken": "الإيميل ده عليه حساب بالفعل.",
   "backupUseExisting": "سجّل دخول للحساب ده",
   "backupUseExistingWarning": "الجيم على الموبايل ده هيحتاج كود جديد من الكابتن. تمارينك على الموبايل مش هتتمسح.",
+  "backupCodeMaybeSent": "النت ضعيف. لو الكود وصلك على الإيميل اكتبه هنا، ولو موصلش ابعت كود جديد.",
   "backupResend": "ابعت كود جديد",
   "backupResendIn": "ابعت كود جديد بعد {seconds} ث",
   "backupChangeEmail": "استخدم إيميل تاني",

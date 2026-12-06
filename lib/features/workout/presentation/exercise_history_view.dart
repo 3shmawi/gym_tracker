@@ -56,6 +56,7 @@ class ExerciseHistoryView extends StatelessWidget {
     final lang = Localizations.localeOf(context).languageCode;
     return AppScaffold(
       title: state.value?.exercise.name.of(lang) ?? l10n.progressTitle,
+      padBottom: false,
       body: switch (state) {
         AsyncData(value: null) => EmptyView(
           icon: Icons.search_off,
@@ -212,7 +213,12 @@ class _History extends StatelessWidget {
       // Never done yet: what it is and how to do it, and where the history
       // will be.
       return ListView(
-        padding: EdgeInsets.all(AppDimens.md),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          AppDimens.md,
+          AppDimens.md,
+          AppDimens.md,
+          AppDimens.md + context.bottomInset,
+        ),
         children: [
           ...top,
           SizedBox(height: AppDimens.md),
@@ -304,7 +310,12 @@ class _History extends StatelessWidget {
     ];
     return ListView.builder(
       key: const Key('history_list'),
-      padding: EdgeInsets.all(AppDimens.md),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        AppDimens.md,
+        AppDimens.md,
+        AppDimens.md,
+        AppDimens.md + context.bottomInset,
+      ),
       itemCount: header.length + entries.length,
       itemBuilder: (context, i) {
         if (i < header.length) return header[i];

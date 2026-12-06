@@ -89,7 +89,11 @@ paste cleaned to digits), then "You're backed up". Settings → **Backup card**
 (`backup_card.dart`): off (one row), or the status: backed up and when, how
 many wait for the internet, how many could not be backed up, "sign in again",
 "your plan was changed on another phone", Try again, Turn off. Every state
-says the training is safe on the phone. Not built yet (PR 5): the offer after
+says the training is safe on the phone. A network error right after asking
+for the code (weak connection) may still have sent it: the screen goes to the
+code step with a note ("If a code reached your email, enter it here. If not,
+send a new one.") and *Send a new code* works at once
+(`BackupProblem.maybeSent`). Not built yet (PR 5): the offer after
 the 3rd workout and the sign-out choices.
 
 **How it signs in** (`AccountRepository.sendCode` / `verifyCode`):

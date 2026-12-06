@@ -35,7 +35,10 @@ Status: slice 3 started (rest notification), plus levels.
 2. Open the app → next workout with suggestions → **Start workout** →
    `/workout`: the dock is prefilled (today's last set; else last time's second set,
    e.g. 15, 20, 25 → 20, or its only set; else 0 kg; target reps) → **Log** (one tap) → rest timer → next set.
-   Supersets alternate A → B with no rest between, rest after B. Tap a
+   Supersets alternate A → B with no rest between, rest after B. After a
+   pick out of order (B first) the app still goes to the partner that owes
+   the round, with no rest until the round is done, and never leaves the
+   superset while it has sets left (`WorkoutFlow.afterLog`). Tap a
    logged set to edit or delete it (delete needs a second tap).
    **Finish** (flag icon, or the dock when every set is done) → summary
    (sets, volume, records) → saved to history, plan advances, back home.

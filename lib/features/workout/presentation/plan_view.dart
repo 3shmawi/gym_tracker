@@ -43,6 +43,7 @@ class PlanView extends StatelessWidget {
     final l10n = context.l10n;
     return AppScaffold(
       title: l10n.planTitle,
+      padBottom: false,
       body: switch (state) {
         AsyncData(value: PlanEditorState(saveFailure: final _?)) => EmptyView(
           icon: Icons.error_outline,
@@ -178,7 +179,13 @@ class _Days extends StatelessWidget {
       children: [
         Expanded(
           child: ListView(
-            padding: EdgeInsets.all(AppDimens.md),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              AppDimens.md,
+              AppDimens.md,
+              AppDimens.md,
+              // The add-day dock clears the home indicator itself.
+              AppDimens.md + (structure ? 0 : context.bottomInset),
+            ),
             children: [
               if (!structure) ...[
                 PlanManagedBanner(permissions: editor.permissions),
@@ -228,18 +235,21 @@ class _Days extends StatelessWidget {
           ),
         ),
         if (structure)
-          Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              AppDimens.md,
-              AppDimens.sm,
-              AppDimens.md,
-              AppDimens.md,
-            ),
-            child: AppSecondaryButton(
-              key: const Key('plan_add_day'),
-              label: l10n.planAddDay,
-              icon: Icons.add,
-              onPressed: days.length >= PlanLimits.maxDays ? null : onAddDay,
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.md,
+                AppDimens.sm,
+                AppDimens.md,
+                AppDimens.md,
+              ),
+              child: AppSecondaryButton(
+                key: const Key('plan_add_day'),
+                label: l10n.planAddDay,
+                icon: Icons.add,
+                onPressed: days.length >= PlanLimits.maxDays ? null : onAddDay,
+              ),
             ),
           ),
       ],

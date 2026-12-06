@@ -164,6 +164,23 @@ void main() {
       expect(find.text(l10nEn.backupCodeWrong), findsOneWidget);
     });
 
+    testWidgets('a weak connection says the code may have been sent', (
+      tester,
+    ) async {
+      var resent = 0;
+      await tester.pumpApp(
+        view(
+          step: BackupStep.code,
+          email: 'me@example.com',
+          problem: BackupProblem.maybeSent,
+          onResend: () => resent++,
+        ),
+      );
+      expect(find.text(l10nEn.backupCodeMaybeSent), findsOneWidget);
+      await tester.tap(find.byKey(const Key('backup_resend')));
+      expect(resent, 1);
+    });
+
     testWidgets('done: says it is saved and closes', (tester) async {
       var closed = 0;
       await tester.pumpApp(view(step: BackupStep.done, onDone: () => closed++));
@@ -254,6 +271,11 @@ void main() {
       step: BackupStep.code,
       email: 'me@example.com',
       problem: BackupProblem.wrongOrExpired,
+    ),
+    'backup_code_maybe_sent': () => view(
+      step: BackupStep.code,
+      email: 'me@example.com',
+      problem: BackupProblem.maybeSent,
     ),
     'backup_code_busy': () =>
         view(step: BackupStep.code, email: 'me@example.com', busy: true),
