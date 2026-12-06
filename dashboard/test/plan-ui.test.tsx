@@ -150,4 +150,24 @@ describe('PlanPage state', () => {
     await flush();
     expect(host.textContent).toContain(en('plan.title', { name: 'Ahmed' }));
   });
+
+  it('the exercise picker groups the library by muscle; search narrows; adding works', async () => {
+    const s = setup();
+    await mount(s);
+    await act(() => { button(en('plan.addExercise')).click(); });
+    await flush();
+    const dialog = document.querySelector('[role="dialog"]');
+    const heads = () => [...(dialog?.querySelectorAll('h3.pick-sec') ?? [])].map((h) => h.textContent);
+    expect(heads()).toEqual(['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core']);
+    expect([...(dialog?.querySelectorAll('h4.pick-sub') ?? [])].map((h) => h.textContent)).toContain('Quads');
+    const input = dialog?.querySelector<HTMLInputElement>('#pick-search');
+    await act(() => {
+      if (input) input.value = 'curl';
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(heads()).toEqual(['Legs', 'Arms']);
+    await act(() => { button(en('pick.addName', { name: 'Leg Curl' })).click(); });
+    await flush();
+    expect(host.textContent).toContain('Leg Curl');
+  });
 });

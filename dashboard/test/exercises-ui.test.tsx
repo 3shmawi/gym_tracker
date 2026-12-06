@@ -162,8 +162,76 @@ describe('ExercisesPage', () => {
     const f = fakeRepo();
     await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />, 'ar');
     const first = all('.ex-row')[0];
-    expect(first?.querySelector('b')?.textContent).toBe('دفع دمبل مستوي');
-    expect(first?.querySelector('[lang="en"]')?.textContent).toBe('Flat Dumbbell Press');
+    expect(first?.querySelector('b')?.textContent).toBe('دفع جهاز عالي');
+    expect(first?.querySelector('[lang="en"]')?.textContent).toBe('Incline Machine Press');
+  });
+});
+
+// ------------------------------------------------------------ sections ----
+
+const headings = (selector: string) => all(selector).map((h) => h.textContent);
+const secTitles = () => headings('h2.ex-sec-title');
+const OWN2: ExerciseLike = { id: 'ex-lq3k9a', en: 'Testt', ar: 'تيست', muscle: null, libraryVideo: false, custom: true };
+
+describe('ExercisesPage sections', () => {
+  it('groups by muscle in order with counts', async () => {
+    const f = fakeRepo(gymMedia([['abs', [pid(1)]]], [['plank', { id: 'dQw4w9WgXcQ', start: null, end: null }]]));
+    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    expect(secTitles()).toEqual(['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core']);
+    const core = m('#ex-sec-core');
+    expect(core.textContent).toContain(en('ex.sectionCount', { count: 2, pictures: 1, videos: 1 }));
+    expect(all('nav.chips button')).toHaveLength(6);
+  });
+
+  it('puts "Written by you" last', async () => {
+    const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN2]))) });
+    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    expect(secTitles().at(-1)).toBe(en('plan.ownExercise'));
+    expect(m('#ex-sec-own').querySelectorAll('.ex-row')).toHaveLength(1);
+  });
+
+  it('shows sub-headings for Legs but none for Core', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    expect([...m('#ex-sec-legs').querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Quads', 'Hamstrings', 'Calves']);
+    expect(m('#ex-sec-core').querySelectorAll('h3')).toHaveLength(0);
+  });
+
+  it('search shows only sections with matches', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await type(m<HTMLInputElement>('#exercise-search'), 'curl');
+    const titles = secTitles();
+    expect(titles).toContain('Legs');
+    expect(titles).toContain('Arms');
+    expect(titles).not.toContain('Chest');
+    expect(m<HTMLDetailsElement>('#ex-sec-legs').open).toBe(true);
+  });
+
+  it('a filter tab hides empty sections', async () => {
+    const f = fakeRepo(gymMedia([['abs', [pid(1)]]]));
+    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await click(byLabel(`${en('ex.tabMine')} 1`));
+    expect(secTitles()).toEqual(['Core']);
+    expect(host.querySelector('nav.chips')).toBeNull();
+  });
+
+  it('a collapsed section stays collapsed; its chip reopens it', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    const legs = () => m<HTMLDetailsElement>('#ex-sec-legs');
+    await act(() => { legs().open = false; legs().dispatchEvent(new Event('toggle')); });
+    await type(m<HTMLInputElement>('#exercise-search'), '');
+    expect(legs().open).toBe(false);
+    await click(all('nav.chips button').find((b) => b.textContent.includes('Legs')) as HTMLElement);
+    expect(legs().open).toBe(true);
+  });
+
+  it('works in Arabic', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />, 'ar');
+    expect(secTitles()).toEqual(['صدر', 'ضهر', 'كتف', 'رجل', 'دراع', 'بطن']);
+    expect([...m('#ex-sec-legs').querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['أمامية', 'خلفية', 'سمانة']);
   });
 });
 
