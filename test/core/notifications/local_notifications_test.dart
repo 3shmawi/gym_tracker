@@ -26,6 +26,8 @@ void main() {
       'requestNotificationsPermission': true,
       'requestPermissions': true,
       'canScheduleExactNotifications': true,
+      'areNotificationsEnabled': true,
+      'checkPermissions': {'isEnabled': true},
       'getNotificationAppLaunchDetails': {'notificationLaunchedApp': false},
     };
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -48,7 +50,7 @@ void main() {
     at: DateTime.now().add(d),
     title: 'Rest over',
     body: 'Squat · set 2',
-    channelId: 'rest_timer',
+    channelId: 'rest_over',
     channelName: 'Rest timer',
   );
 
@@ -79,7 +81,7 @@ void main() {
       expect(args['body'], 'Squat · set 2');
       final details = args['platformSpecifics']! as Map<Object?, Object?>;
       expect(details['scheduleMode'], 'exactAllowWhileIdle');
-      expect(details['channelId'], 'rest_timer');
+      expect(details['channelId'], 'rest_over');
       expect(details['icon'], LocalNotifications.androidIcon);
     });
 
@@ -95,28 +97,51 @@ void main() {
       expect(details['scheduleMode'], 'inexactAllowWhileIdle');
     });
 
-    test('rings now in front: a heads-up that goes away by itself', () async {
+    test(
+      'the background notification is loud: alarm category, pattern',
+      () async {
+        await scheduleIn(LocalNotifications(), const Duration(seconds: 90));
+        final call = calls.singleWhere((c) => c.method == 'zonedSchedule');
+        final args = call.arguments as Map<Object?, Object?>;
+        final details = args['platformSpecifics']! as Map<Object?, Object?>;
+        expect(details['importance'], Importance.max.value);
+        expect(details['priority'], Priority.max.value);
+        expect(details['category'], AndroidNotificationCategory.alarm.name);
+        expect(details['enableVibration'], isTrue);
+        expect(details['vibrationPattern'], [0, 400, 200, 400, 200, 600]);
+        expect(details['playSound'], isTrue);
+        expect(details['autoCancel'], isTrue);
+      },
+    );
+
+    test('a failed initialisation is tried again', () async {
+      answers['initialize'] = false;
       final n = LocalNotifications();
-      expect(
-        await n.ringNow(
-          id: 1,
-          title: 'Rest over',
-          body: 'Squat · set 2',
-          channelId: 'rest_timer',
-          channelName: 'Rest timer',
-        ),
-        isTrue,
+      expect(await n.requestPermission(), isFalse);
+      answers['initialize'] = true;
+      expect(await n.requestPermission(), isTrue);
+      expect(methods().where((m) => m == 'initialize'), hasLength(2));
+    });
+
+    test('notificationsEnabled reads the phone live', () async {
+      final n = LocalNotifications();
+      expect(await n.notificationsEnabled(), isTrue);
+      answers['areNotificationsEnabled'] = false;
+      expect(await n.notificationsEnabled(), isFalse);
+      expect(methods(), isNot(contains('requestNotificationsPermission')));
+    });
+
+    test('openNotificationSettings opens the app page', () async {
+      await LocalNotifications().openNotificationSettings();
+      expect(methods(), contains('openAppNotificationSettings'));
+    });
+
+    test('deleteChannels removes old channels', () async {
+      await LocalNotifications().deleteChannels(['a', 'b']);
+      final deleted = calls.where(
+        (c) => c.method == 'deleteNotificationChannel',
       );
-      final call = calls.singleWhere((c) => c.method == 'show');
-      final args = call.arguments as Map<Object?, Object?>;
-      expect(args['title'], 'Rest over');
-      final details = args['platformSpecifics']! as Map<Object?, Object?>;
-      expect(details['channelId'], 'rest_timer');
-      expect(
-        details['timeoutAfter'],
-        LocalNotifications.ringTimeout.inMilliseconds,
-      );
-      expect(details['importance'], Importance.high.value);
+      expect(deleted.map((c) => c.arguments), ['a', 'b']);
     });
 
     test('a moment already past is skipped', () async {
@@ -162,25 +187,18 @@ void main() {
       expect(init['requestBadgePermission'], isFalse);
     });
 
-    test('in front: sound only, no banner over the timer', () async {
-      await LocalNotifications().ringNow(
-        id: 1,
-        title: 'Rest over',
-        body: 'Squat · set 2',
-        channelId: 'rest_timer',
-        channelName: 'Rest timer',
-      );
-      final call = calls.singleWhere((c) => c.method == 'show');
-      final args = call.arguments as Map<Object?, Object?>;
-      final details = args['platformSpecifics']! as Map<Object?, Object?>;
-      expect(
-        (
-          details['presentSound'],
-          details['presentBanner'],
-          details['presentAlert'],
-        ),
-        (true, false, false),
-      );
+    test('notificationsEnabled and settings', () async {
+      final n = LocalNotifications();
+      expect(await n.notificationsEnabled(), isTrue);
+      answers['checkPermissions'] = {'isEnabled': false};
+      expect(await n.notificationsEnabled(), isFalse);
+      await n.openNotificationSettings();
+      expect(methods(), contains('openAppNotificationSettings'));
+    });
+
+    test('deleteChannels does nothing on iOS', () async {
+      await LocalNotifications().deleteChannels(['a']);
+      expect(methods(), isNot(contains('deleteNotificationChannel')));
     });
 
     test('in the background: banner, list and sound', () async {
@@ -206,6 +224,8 @@ void main() {
     expect(await n.requestPermission(), isFalse);
     expect(await scheduleIn(n, const Duration(seconds: 60)), isFalse);
     expect(await n.openedApp(), isFalse);
+    expect(await n.notificationsEnabled(), isFalse);
+    await n.openNotificationSettings();
     expect(calls, isEmpty);
   });
 }

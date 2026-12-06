@@ -11,12 +11,11 @@ import 'package:gym_tracker/features/notes/presentation/exercise_notes_sheet.dar
 import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/video/presentation/mini_player.dart';
-import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_view.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/rest_alarm_sync.dart';
-import 'package:gym_tracker/features/workout/presentation/widgets/rest_on_time_sheet.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/rest_alerts_sheet.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 class ActiveWorkoutPage extends ConsumerStatefulWidget {
@@ -28,7 +27,9 @@ class ActiveWorkoutPage extends ConsumerStatefulWidget {
 
 /// The "Rest over" alarm itself is app-wide (`RestAlarmHost`): it keeps
 /// ringing after this screen is closed mid-rest. This screen asks for the
-/// permission at the first rest.
+/// permission at the very first rest, then at the first rest of every
+/// workout tells the member if notifications or "Alarms & reminders" are
+/// off (one sheet, `RestAlertsSheet`).
 class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage>
     with WidgetsBindingObserver, IgnoresLinks {
   late final MiniPlayerReserveController _reserve;
@@ -53,10 +54,20 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage>
   }
 
   Future<void> _firstRest() async {
-    final access = await ref.read(restAlarmSyncProvider).firstRest();
-    if (access != RestAlarmAccess.needsOnTime || !mounted) return;
-    if (await showRestOnTimeSheet(context)) {
-      await ref.read(restAlarmProvider).openOnTimeSettings();
+    final startedAt = ref
+        .read(activeWorkoutControllerProvider)
+        .value
+        ?.draft
+        .startedAt;
+    if (startedAt == null) return;
+    final sync = ref.read(restAlarmSyncProvider);
+    final prompt = await sync.firstRest(workoutStartedAt: startedAt);
+    if (prompt == RestAlertPrompt.none || !mounted) return;
+    if (!await showRestAlertsSheet(context, prompt)) return;
+    if (prompt == RestAlertPrompt.late) {
+      await sync.openOnTimeSettings();
+    } else {
+      await sync.turnOn();
     }
   }
 

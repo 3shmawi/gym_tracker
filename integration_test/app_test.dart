@@ -43,6 +43,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../test/features/backup/fakes.dart' show FakeServer;
 import '../test/helpers/fake_rest_alarm.dart';
+import '../test/helpers/fake_rest_chime.dart';
 import '../test/helpers/gym_app.dart' show FakeCamera;
 import '../test/helpers/gym_fakes.dart';
 import '../test/helpers/gym_logo_fakes.dart';
@@ -1070,6 +1071,7 @@ Future<void> freshInstall(WidgetTester tester, {bool agreed = true}) async {
 FakeRestAlarm useFakeRestAlarm() {
   final alarm = FakeRestAlarm();
   Dependencies.restAlarm = alarm;
+  Dependencies.restChime = FakeRestChime.new;
   return alarm;
 }
 

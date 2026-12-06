@@ -209,9 +209,14 @@ Move games' plank rounds save to it.
   "Rest over" / "Barbell Back Squat · set 2" (the set after the rest, in
   the app's language). In front, nothing is scheduled: the screen counts
   down, and when the rest **runs out on screen** (not skipped) it buzzes
-  and **rings right away** (`RestAlarm.ringNow`: sound only on iOS, no
-  banner over the timer; on Android a heads-up that goes away after 5 s).
-  Field test 2026-11-03: a vibration alone was missed at the gym. It does
+  and **rings right away** with the in-app chime (`RestChime`: the sound
+  `assets/audio/rest_over.wav` from `scripts/move_sounds.py` through
+  `flame_audio`, mixed with music, plus `StrongVibration`: an Android
+  pattern through the `azm/vibrate` channel, three system vibrations on
+  iOS). It needs **no notification permission** (Android normal permission
+  `VIBRATE`); on iOS the silent switch mutes the sound, the vibration
+  still comes. Field test 2026-11-03: a vibration alone was missed at the
+  gym (2026-12-05: and a notification can be turned off). It does
   not ring when the rest was skipped early, or ended more than 2 s ago
   (it already rang in the background). It is removed when the member comes back, and
   rescheduled or removed on +15 s, skip, log, edit, delete and finish.
@@ -221,9 +226,33 @@ Move games' plank rounds save to it.
   never on the workout screen itself, which rings on its own). The first
   update after a launch always cancels, so a notification
   left by a killed app never rings over the screen.
-  - **Permission** is asked once, at the member's **first rest**, never at
-    launch (Apple: ask "in a context that helps people understand why").
-    Remembered in `rest_alarm.asked`; later rests don't ask again.
+  - **Background notification (2026-12-05):** Android channel `rest_over`
+    (a new id: channels can't change after creation; the old `rest_timer`
+    is deleted once per app run before the first schedule), importance and
+    priority max, category `alarm` ("Alarm or timer request"), vibration
+    pattern 0/400/200/400/200/600 ms, sound. iOS: alert, banner, list and
+    sound, interruption level `active`. Time-sensitive needs a new
+    entitlement: **owner follow-up**, not in this change.
+  - **Permission** is asked (system prompt) once, at the member's **very
+    first rest**, never at launch (Apple: ask "in a context that helps
+    people understand why"); remembered in `rest_alarm.asked`. After that,
+    at the **first rest of every workout** the app reads the phone live
+    (`RestAlarm.status`, never stored): notifications **off** → a sheet
+    ("Know when your rest is over", Turn on notifications / Not now);
+    Android 12+ notifications on but **Alarms & reminders off** (`late`,
+    may ring up to an hour late) → the existing sheet to open that
+    setting. Once per workout (by its start time): a second rest, or a
+    first-ever "no", is not nagged again in the same workout. Turn on
+    shows the system prompt when the phone still can, else opens the app's
+    notification settings (`RestAlarm.turnOn`). Events:
+    `rest_alarm_reminded`, `rest_alarm_turn_on`.
+  - **Decisions (2026-12-05):** stayed on `flutter_local_notifications`
+    23.0.4 (published 2026-11-23, current) rather than `awesome_notifications`
+    0.12.1 (2026-07-01): switching would not change the permissions the OS
+    needs. A notification, not a full-screen alarm: Android 14+ limits
+    full-screen intents to calling and alarm-clock apps, the Play policy test
+    forbids `USE_FULL_SCREEN_INTENT`, and a looping alarm is too much in a
+    gym.
   - **Plugin:** `flutter_local_notifications` 23 (2026-11-24; its changelog:
     Flutter ≥ 3.44, Android `compileSdk` 37, AGP 9.1.1). The app sets
     `compileSdk = 37` in `android/app/build.gradle.kts` (Flutter 3.47.8's
@@ -460,11 +489,15 @@ spacing, with no extra gap between them. Worked out by itself from the history
   - `domain/`, workout in progress: `WorkoutDraft`, `WorkoutFlow` (set order
     and supersets, prefill, rest), `SummarizeWorkout` (volume, records).
   - Rest notification: `domain/services/rest_alarm.dart` (`RestAlarm`,
-    `RestAlarmNotice`, `RestAlarmAccess`), `data/services/notification_rest_alarm.dart`
+    `RestAlarmNotice`, `RestAlarmAccess`, `RestAlarmStatus`),
+    `domain/services/rest_chime.dart` + `data/services/flame_rest_chime.dart`
+    (on-screen sound) with `core/haptics/strong_vibration.dart`,
+    `data/services/notification_rest_alarm.dart`
     on `core/notifications/local_notifications.dart` (the plugin wrapper),
     `presentation/rest_alarm_sync.dart` (when to schedule; owned by
     `ActiveWorkoutPage`, which watches the app lifecycle),
-    `widgets/rest_on_time_sheet.dart`. Wired in `Dependencies.restAlarm`;
+    `widgets/rest_alerts_sheet.dart`. Wired in `Dependencies.restAlarm` and
+    `Dependencies.restChime`;
     `bootstrap.dart` opens `/workout` when the notification launched the app.
   - `presentation/`: `ActiveWorkoutController` → `ActiveWorkoutPage` →
     `ActiveWorkoutView` (list with the current exercise scrolled to the top,
@@ -487,22 +520,23 @@ spacing, with no extra gap between them. Worked out by itself from the history
   `AppChoiceChip`, `AppDangerButton`.
 
 ## Rest notification setup
-Package: `flutter_local_notifications` **22.3.3** + `timezone` **0.11.2**
-(pub.dev and changelogs checked 2026-11-01; 22.3.2 fixed iOS 27 exceptions
+Package: `flutter_local_notifications` **23.0.4** + `timezone` **0.11.2**
+(pub.dev and changelogs checked 2026-11-01, version re-checked 2026-12-05; 22.3.2 fixed iOS 27 exceptions
 when permission is denied). Docs read the same day: Apple "Asking
 permission to use notifications"; Android "Schedule alarms" and "Behavior
 changes: Android 14 — schedule exact alarms are denied by default"; the
 plugin README.
 - **Android:** `SCHEDULE_EXACT_ALARM` only (user-granted). Not
   `USE_EXACT_ALARM`: Google Play allows it only for alarm-clock and calendar
-  apps. `POST_NOTIFICATIONS` (Android 13+ prompt) and `VIBRATE` come from the
-  plugin. One receiver, `ScheduledNotificationReceiver`, not exported; no
+  apps. `POST_NOTIFICATIONS` (Android 13+ prompt) comes from the plugin;
+  `VIBRATE` (normal permission, no prompt) is declared in the manifest for
+  the rest chime too. One receiver, `ScheduledNotificationReceiver`, not exported; no
   boot receiver (a rest doesn't survive a reboot). Core library desugaring
   on (`desugar_jdk_libs` 2.1.4, as the plugin). Small icon:
   `drawable-*/ic_stat_rest.png` (white logo silhouette from
   `assets/branding/icon_foreground.png`), kept from R8 by `res/raw/keep.xml`.
-  Channel `rest_timer` ("Rest timer" / "مؤقت الراحة"), high importance,
-  schedule mode `exactAllowWhileIdle`. Some OEMs (Xiaomi, Huawei…) kill
+  Channel `rest_over` ("Rest timer" / "مؤقت الراحة"), max importance,
+  alarm category, vibration pattern, schedule mode `exactAllowWhileIdle`. Some OEMs (Xiaomi, Huawei…) kill
   background alarms: see dontkillmyapp.com.
 - **iOS:** no capability or Info.plist key needed. `AppDelegate` sets the
   `UNUserNotificationCenter` delegate. Alert + sound, interruption level
@@ -510,7 +544,10 @@ plugin README.
 - **Both flavors** share this (main manifest, one AppDelegate).
 - **On a phone** (CI can't: the simulator would stop on the permission
   prompt, so tests fake `RestAlarm`): start a workout, log a set, allow,
-  lock the phone → "Rest over" at 0:00 with sound; unlock early → nothing
+  stay on screen → at 0:00 the chime rings and the phone vibrates (with
+  notifications off too); lock the phone → "Rest over" at 0:00 with sound
+  and vibration; turn notifications off, start a new workout → the sheet at
+  its first rest; unlock early → nothing
   rings; Android 14: Not now → it still pops up, maybe late (inexact);
   turn on Alarms & reminders → on time. Since 2026-11-10 also: log a set,
   close the workout (the pill shows the rest), lock → it rings; stay on
@@ -536,6 +573,8 @@ plugin README.
 | `level_reached` | A new best level (once per level) | `level` (`intermediate` / `pro`) |
 | `workout_pill_tapped` | The floating workout pill was tapped | `state` (`start` / `resume` / `rest` / `rest_over`) |
 | `rest_alarm_answered` | The first rest's permission question was answered | `allowed` (notifications on), `on_time` (and exact alarms on) |
+| `rest_alarm_reminded` | The first rest of a workout found notifications or Alarms & reminders off | `status` (`off` / `late`) |
+| `rest_alarm_turn_on` | The member tapped Turn on in the "off" sheet | `status` after the prompt (`on` / `off` / `late`) |
 
 Every event also carries `app` (`gym_tracker`) and `environment`
 (`staging` / `prod`). Screen views (`$screen`) use the route names: `home`,
@@ -578,11 +617,16 @@ None. (`active_workout` was removed when the workout screen shipped.)
 - Rest notification: `rest_alarm_sync_test.dart` (front/background,
   +15 s, skip, edit, close, killed app, errors), `active_workout_page_test.dart`
   (real screen and lifecycle: first-rest ask, text in English and Arabic,
-  finish/close, the Android 14 sheet), `notification_rest_alarm_test.dart`
-  (asked once, hostile stored value), `core/notifications/local_notifications_test.dart`
+  finish/close, the Android 14 sheet, the off sheet on a later workout),
+  `notification_rest_alarm_test.dart` (asked once, hostile stored value,
+  status and turn on, old channel deleted once), `core/haptics/strong_vibration_test.dart`
+  (Android pattern, iOS three buzzes, errors never throw),
+  `data/services/flame_rest_chime_test.dart` (vibrates even when the sound
+  failed to load), `core/notifications/local_notifications_test.dart`
   (the plugin's channel on Android and iOS: no prompt at start-up, exact
-  mode, skipped without exact alarms or in the past),
-  `widgets/rest_on_time_sheet_test.dart` (`screenUiTests`), and
+  mode, loud channel details, init retry, notificationsEnabled, skipped
+  without exact alarms or in the past),
+  `widgets/rest_alerts_sheet_test.dart` (`screensUiTests`, both prompts), and
   `test/security/` (manifest permissions, notification tap → `/workout` only).
 - Levels: `get_level_test.dart` (up, down, comeback, Saturday weeks, UTC),
   repository (round trip, hostile stored values), controller (best level

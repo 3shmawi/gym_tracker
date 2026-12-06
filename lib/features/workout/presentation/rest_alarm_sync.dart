@@ -6,16 +6,38 @@ import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/monitoring/monitoring.dart';
 import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
+import 'package:gym_tracker/features/workout/domain/services/rest_chime.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 
 /// Override in tests: `restAlarmProvider.overrideWithValue(fake)`.
 final restAlarmProvider = Provider<RestAlarm>((ref) => Dependencies.restAlarm);
+
+/// Override in tests: `restChimeProvider.overrideWithValue(fake)`.
+final restChimeProvider = Provider<RestChime>((ref) {
+  // Loads its sound at the first ring, not here (app start).
+  final chime = Dependencies.restChime();
+  ref.onDispose(() => unawaited(chime.dispose()));
+  return chime;
+});
+
+/// What the first rest of a workout tells the member.
+enum RestAlertPrompt {
+  /// Nothing to say.
+  none,
+
+  /// Notifications are off: offer to turn them on.
+  off,
+
+  /// Android: "Alarms & reminders" is off, the alarm may be an hour late.
+  late,
+}
 
 /// One for the whole app (`RestAlarmHost`): the rest follows the member
 /// to any screen (the workout pill), so the alarm does too.
 final restAlarmSyncProvider = Provider<RestAlarmSync>((ref) {
   final sync = RestAlarmSync(
     ref.watch(restAlarmProvider),
+    ref.watch(restChimeProvider),
     now: ref.watch(clockProvider),
   );
   ref.onDispose(() => unawaited(sync.close()));
@@ -32,12 +54,14 @@ final restAlarmSyncProvider = Provider<RestAlarmSync>((ref) {
 ///
 /// In front, the screen counts down itself, so nothing is scheduled; when
 /// the rest runs out on screen (not skipped) it rings right away
-/// ([RestAlarm.ringNow]): a vibration alone is easy to miss at the gym
-/// (field test 2026-11-03).
+/// ([RestChime.ring]: sound and strong vibration, no permission needed):
+/// a vibration alone is easy to miss at the gym (field test 2026-11-03).
 class RestAlarmSync {
-  new(this._alarm, {required DateTime Function() now}) : _clock = now;
+  new(this._alarm, this._chime, {required DateTime Function() now})
+    : _clock = now;
 
   final RestAlarm _alarm;
+  final RestChime _chime;
   final DateTime Function() _clock;
 
   bool _inBackground = false;
@@ -65,7 +89,7 @@ class RestAlarmSync {
       // early: not over yet. Over long ago: it rang in the background.
       final over = _clock().difference(before.at);
       if (!over.isNegative && over <= ringWindow) {
-        _run(() => _alarm.ringNow(before));
+        _run(_chime.ring);
       }
     }
     _apply();
@@ -75,7 +99,7 @@ class RestAlarmSync {
   /// screen (the pill shows it): ring now, the same sound as on screen.
   void ringInFront(RestAlarmNotice notice) {
     if (_closed || _inBackground) return;
-    _run(() => _alarm.ringNow(notice));
+    _run(_chime.ring);
   }
 
   /// How soon after the rest's end the screen must notice it to ring.
@@ -112,9 +136,17 @@ class RestAlarmSync {
     _run(() => target == null ? _alarm.cancel() : _alarm.schedule(target));
   }
 
-  /// The member's first rest: ask once whether the app may ring. Returns
-  /// the answer (the screen explains [RestAlarmAccess.needsOnTime]).
-  Future<RestAlarmAccess> firstRest() async {
+  /// The workout (by its start time) the member was last told about.
+  DateTime? _promptedFor;
+
+  /// The member's first rest of a workout. The very first time ever it asks
+  /// the system for permission (a "no" is not nagged again in the same
+  /// workout); at the first rest of every later workout it checks the phone
+  /// live and says what is wrong, if anything: notifications off, or
+  /// (Android) "Alarms & reminders" off.
+  Future<RestAlertPrompt> firstRest({
+    required DateTime workoutStartedAt,
+  }) async {
     try {
       final access = await _alarm.askOnce();
       if (access != RestAlarmAccess.alreadyAsked) {
@@ -124,11 +156,48 @@ class RestAlarmSync {
             'on_time': access == RestAlarmAccess.allowed,
           }),
         );
+        _promptedFor = workoutStartedAt;
+        return access == RestAlarmAccess.needsOnTime
+            ? RestAlertPrompt.late
+            : RestAlertPrompt.none;
       }
-      return access;
+      if (_promptedFor == workoutStartedAt) return RestAlertPrompt.none;
+      final status = await _alarm.status();
+      if (status == RestAlarmStatus.on) return RestAlertPrompt.none;
+      _promptedFor = workoutStartedAt;
+      unawaited(
+        Analytics.capture('rest_alarm_reminded', {'status': status.name}),
+      );
+      return status == RestAlarmStatus.off
+          ? RestAlertPrompt.off
+          : RestAlertPrompt.late;
     } on Object catch (error, stackTrace) {
       unawaited(Monitoring.captureException(error, stackTrace));
-      return RestAlarmAccess.alreadyAsked;
+      return RestAlertPrompt.none;
+    }
+  }
+
+  /// The member said yes to the "off" sheet: system prompt, or the app's
+  /// notification settings. Returns the status afterwards.
+  Future<RestAlarmStatus> turnOn() async {
+    try {
+      final status = await _alarm.turnOn();
+      unawaited(
+        Analytics.capture('rest_alarm_turn_on', {'status': status.name}),
+      );
+      return status;
+    } on Object catch (error, stackTrace) {
+      unawaited(Monitoring.captureException(error, stackTrace));
+      return RestAlarmStatus.off;
+    }
+  }
+
+  /// Opens "Alarms & reminders" (Android); failures are reported only.
+  Future<void> openOnTimeSettings() async {
+    try {
+      await _alarm.openOnTimeSettings();
+    } on Object catch (error, stackTrace) {
+      unawaited(Monitoring.captureException(error, stackTrace));
     }
   }
 

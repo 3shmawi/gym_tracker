@@ -1,10 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
   <!-- "Rest over" must ring on time; an inexact alarm can be 10+ minutes
        late. Android 14+: off until the member turns on "Alarms & reminders"
-       (asked once, at the first rest). Not USE_EXACT_ALARM: Google Play
+       (asked at the first rest, and reminded at the first rest of each
+       workout while it is off). Not USE_EXACT_ALARM: Google Play
        keeps that for alarm-clock and calendar apps.
-       POST_NOTIFICATIONS and VIBRATE come from flutter_local_notifications. -->
+       POST_NOTIFICATIONS comes from flutter_local_notifications. -->
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+  <!-- Normal permission (no prompt); flutter_local_notifications already
+       merges it, now used directly for the on-screen rest chime. -->
+  <uses-permission android:name="android.permission.VIBRATE"/>
   <!-- The QR scanner (gym invite): asked only when the scanner opens, and
        the app installs on phones without a camera (typing the code works). -->
   <uses-permission android:name="android.permission.CAMERA"/>

@@ -20,6 +20,11 @@ void main() {
     alarm = NotificationRestAlarm(notifications, prefs);
     when(() => notifications.requestPermission()).thenAnswer((_) async => true);
     when(() => notifications.canRingOnTime()).thenAnswer((_) async => true);
+    when(() => notifications.notificationsEnabled())
+        .thenAnswer((_) async => true);
+    when(() => notifications.openNotificationSettings())
+        .thenAnswer((_) async {});
+    when(() => notifications.deleteChannels(any())).thenAnswer((_) async {});
   });
 
   group('askOnce', () {
@@ -59,6 +64,47 @@ void main() {
     });
   });
 
+  group('status (read live)', () {
+    test('on', () async {
+      expect(await alarm.status(), RestAlarmStatus.on);
+    });
+
+    test('notifications off', () async {
+      when(() => notifications.notificationsEnabled())
+          .thenAnswer((_) async => false);
+      expect(await alarm.status(), RestAlarmStatus.off);
+      verifyNever(() => notifications.canRingOnTime());
+    });
+
+    test('notifications on, Alarms & reminders off: late', () async {
+      when(() => notifications.canRingOnTime()).thenAnswer((_) async => false);
+      expect(await alarm.status(), RestAlarmStatus.late);
+    });
+
+    test('never reads the stored "asked" answer', () async {
+      await alarm.askOnce();
+      when(() => notifications.notificationsEnabled())
+          .thenAnswer((_) async => false);
+      expect(await alarm.status(), RestAlarmStatus.off);
+    });
+  });
+
+  group('turnOn', () {
+    test('the system prompt answers yes: no settings page', () async {
+      expect(await alarm.turnOn(), RestAlarmStatus.on);
+      verifyNever(() => notifications.openNotificationSettings());
+    });
+
+    test('the prompt can not show: opens the notification settings', () async {
+      when(() => notifications.requestPermission())
+          .thenAnswer((_) async => false);
+      when(() => notifications.notificationsEnabled())
+          .thenAnswer((_) async => false);
+      expect(await alarm.turnOn(), RestAlarmStatus.off);
+      verify(() => notifications.openNotificationSettings()).called(1);
+    });
+  });
+
   test('schedule: one id, the rest channel, the brand color', () async {
     when(
       () => notifications.schedule(
@@ -86,11 +132,38 @@ void main() {
         at: at,
         title: 'Rest over',
         body: 'Squat · set 2',
-        channelId: 'rest_timer',
+        channelId: 'rest_over',
         channelName: 'Rest timer',
         color: AppColors.primary,
       ),
     ).called(1);
+  });
+
+  test('old channels are deleted once per app run, before the first '
+      'schedule', () async {
+    when(
+      () => notifications.schedule(
+        id: any(named: 'id'),
+        at: any(named: 'at'),
+        title: any(named: 'title'),
+        body: any(named: 'body'),
+        channelId: any(named: 'channelId'),
+        channelName: any(named: 'channelName'),
+        color: any(named: 'color'),
+      ),
+    ).thenAnswer((_) async => true);
+    final notice = RestAlarmNotice(
+      at: DateTime(2026, 11, 2, 18, 1, 30),
+      title: 'Rest over',
+      body: 'Squat · set 2',
+      channelName: 'Rest timer',
+    );
+    await alarm.schedule(notice);
+    await alarm.schedule(notice);
+    verify(
+      () => notifications.deleteChannels(NotificationRestAlarm.oldChannelIds),
+    ).called(1);
+    expect(NotificationRestAlarm.oldChannelIds, ['rest_timer']);
   });
 
   test('cancel, settings and launch go to the plugin', () async {

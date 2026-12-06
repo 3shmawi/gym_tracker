@@ -64,10 +64,12 @@ import 'package:gym_tracker/features/settings/data/repositories/shared_prefs_set
 import 'package:gym_tracker/features/settings/domain/repositories/settings_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/open_workout_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/workout_database.dart';
+import 'package:gym_tracker/features/workout/data/services/flame_rest_chime.dart';
 import 'package:gym_tracker/features/workout/data/services/notification_rest_alarm.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/restore_sink.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
+import 'package:gym_tracker/features/workout/domain/services/rest_chime.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -166,6 +168,9 @@ abstract final class Dependencies {
   /// Silent until [init] runs (and in widget tests).
   static RestAlarm restAlarm = const SilentRestAlarm();
 
+  /// Silent until [init] runs (and in widget tests).
+  static RestChime Function() restChime = SilentRestChime.new;
+
   /// Safe to call again (integration tests start the app more than once).
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -204,6 +209,7 @@ abstract final class Dependencies {
       await backupSettings.setNotesRestoreCursor(RestoreNotes.fromStart);
     }
     restAlarm = NotificationRestAlarm(LocalNotifications(), prefs);
+    restChime = FlameRestChime.new;
     gymLogoStore = FileGymLogoStore(prefs, getApplicationSupportDirectory);
     gymLocalRepository = PrefsGymLocalRepository(prefs, logos: gymLogoStore);
     soloImportStore = PrefsSoloImportStore(prefs);

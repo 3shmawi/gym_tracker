@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Makes the Move games sounds (assets/audio/move_*.wav) from plain tones.
+"""Makes the Move games sounds (assets/audio/move_*.wav) and the rest chime
+(assets/audio/rest_over.wav) from plain tones.
 
 Our own work, no samples: released as CC0 1.0 (public domain). Run it
 again to change a sound; the output is the same every time.
@@ -50,4 +51,10 @@ write("move_rep.wav", 0.16, [note(880, 0.16)])
 write("move_five.wav", 0.42, [
     note(784, 0.2, decay=12),
     note(1175, 0.3, start=0.11, decay=10),
+])
+# Rest over: three rising notes, clearly audible but not harsh.
+write("rest_over.wav", 1.2, [
+    note(784, 1.0, start=0.0, decay=6, level=0.6),
+    note(988, 0.9, start=0.18, decay=6, level=0.6),
+    note(1319, 0.8, start=0.36, decay=6, level=0.6),
 ])

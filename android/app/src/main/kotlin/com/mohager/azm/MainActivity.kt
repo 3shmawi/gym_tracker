@@ -1,5 +1,10 @@
 package com.mohager.azm
 
+import android.content.Context
+import android.os.Build
+import android.os.Vibrator
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -29,6 +34,32 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "isTestLab") {
                     val value = Settings.System.getString(contentResolver, "firebase.test.lab")
                     result.success("true" == value)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        // Rest over: a strong vibration pattern the member feels with the
+        // phone in a pocket, no notification permission needed.
+        // lib/core/haptics/strong_vibration.dart
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "azm/vibrate")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "pattern") {
+                    val list = call.arguments as? List<*>
+                    val numbers = list?.map { it as? Number }
+                    if (numbers == null || numbers.isEmpty() || numbers.any { it == null }) {
+                        result.error("bad_args", "pattern needs a list of numbers", null)
+                    } else {
+                        val timings = LongArray(numbers.size) { numbers[it]!!.toLong() }
+                        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+                        } else {
+                            getSystemService(Vibrator::class.java)
+                        }
+                        if (vibrator != null && vibrator.hasVibrator()) {
+                            vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
+                        }
+                        result.success(null)
+                    }
                 } else {
                     result.notImplemented()
                 }
