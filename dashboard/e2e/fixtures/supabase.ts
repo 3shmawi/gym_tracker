@@ -112,7 +112,6 @@ export function samplePlan(): { days: unknown[] } {
 
 export interface FakeProgress {
   summary?: Record<string, unknown>;
-  weeks?: Record<string, unknown>[];
   sessions?: Record<string, unknown>[];
   points?: Record<string, unknown>[];
 }
@@ -676,9 +675,18 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
             return [{ ...base, ...p.summary }];
           }
           case '/rest/v1/member_weekly_attendance':
-            return p.weeks ?? [];
-          case '/rest/v1/member_session_stats':
-            return p.sessions ?? [];
+            // The dashboard no longer reads it (weeks are derived from the workouts).
+            return [];
+          case '/rest/v1/member_session_stats': {
+            // finished_at=gte.<iso>, order by finished_at desc, limit n (as the dashboard asks).
+            const since = /^gte\.(.+)$/.exec(url.searchParams.get('finished_at') ?? '')?.[1];
+            const from = since ? new Date(since).getTime() : Number.NEGATIVE_INFINITY;
+            const limit = Number(url.searchParams.get('limit') ?? '1000');
+            return (p.sessions ?? [])
+              .filter((r) => new Date(String(r.finished_at)).getTime() >= from)
+              .sort((a, b) => new Date(String(b.finished_at)).getTime() - new Date(String(a.finished_at)).getTime())
+              .slice(0, limit);
+          }
           case '/rest/v1/member_exercise_progress':
             return p.points ?? [];
           default:

@@ -95,22 +95,22 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
             </span>
           </div>
         </td>
-        <td>
+        <td data-label={t('plan.colSets')}>
           <NumberCell value={e.sets} min={LIMITS.minSets} max={LIMITS.maxSets} step={1} label={t('plan.setsFor', { name })} disabled={!editable} onCommit={(v) => { onTargets(e.id, { sets: v }); }} />
         </td>
-        <td>
+        <td data-label={t('plan.colReps')}>
           <NumberCell value={e.reps} min={LIMITS.minReps} max={LIMITS.maxReps} step={1} label={t('plan.repsFor', { name })} disabled={!editable} onCommit={(v) => { onTargets(e.id, { reps: v }); }} />
           {/* A rep range set by the member in the app: shown, not edited here (docs/designs/rep_ranges.md). */}
           {e.top !== undefined && <span class="cap">{t('plan.repsUpTo', { top: e.top })}</span>}
         </td>
-        <td>
+        <td data-label={t('plan.colRest')}>
           {e.superset ? (
             <span class="cap">{t('plan.pairRest')}</span>
           ) : (
             <NumberCell value={e.rest} min={LIMITS.minRest} max={LIMITS.maxRest} step={LIMITS.restStep} label={t('plan.restFor', { name })} disabled={!editable} onCommit={(v) => { onTargets(e.id, { rest: v }); }} />
           )}
         </td>
-        <td>
+        <td data-label={t('plan.colStep')}>
           {e.unit === 'kg' ? (
             <select class="in sel-in" aria-label={t('plan.stepFor', { name })} disabled={!editable} value={String(e.step)} onChange={(ev) => { onTargets(e.id, { step: Number(ev.currentTarget.value) }); }}>
               {steps.map((s) => (
@@ -121,14 +121,14 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
             <span class="cap" aria-hidden="true">–</span>
           )}
         </td>
-        <td>
+        <td data-label={t('plan.colUnit')}>
           <select class="in sel-in" aria-label={t('plan.unitFor', { name })} disabled={!editable} value={e.unit} onChange={(ev) => { onTargets(e.id, { unit: ev.currentTarget.value as Unit }); }}>
             {(e.unit === 'seconds' ? [...UNITS, 'seconds' as const] : UNITS).map((u) => (
               <option key={u} value={u}>{unitLabel[u]}</option>
             ))}
           </select>
         </td>
-        <td>
+        <td class="chk-cell" data-label={t('plan.colSuperset')}>
           <input type="checkbox" class="chk-in" aria-label={t('plan.supersetFor', { name })} checked={e.superset} disabled={!editable || last} onChange={(ev) => { onSuperset(e.id, ev.currentTarget.checked); }} />
         </td>
         <td class="end">
@@ -177,8 +177,8 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
       {day.exercises.length === 0 ? (
         <p class="sub">{t('plan.dayEmpty')}</p>
       ) : (
-        <div class="tblbox">
-          <table class="t plan-t">
+        <div class="tblbox plan-card-box">
+          <table class="t plan-t stack-t">
             <thead>
               <tr>
                 <th scope="col">{t('plan.colExercise')}</th>

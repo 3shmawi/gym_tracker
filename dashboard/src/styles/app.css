@@ -13,7 +13,7 @@
 :root{
   color-scheme:light;
   --chart:#15803D;
-  --p:#22C55E; --p-text:#15803D; --on-p:#04210F;
+  --p:#22C55E; --p-text:#166534; --on-p:#04210F;
   --g0:#EEF4F0; --surface:#FFFFFF; --glass:rgba(255,255,255,.72); --edge:rgba(12,22,16,.10);
   --t1:#0C1610; --t2:#46554C; --t3:#5F6E66;
   --up:#166534; --keep:#1D4ED8; --down:#92400E; --err:#B91C1C; --warn:#B45309; --new:#6D28D9;
@@ -35,11 +35,11 @@ html{-webkit-text-size-adjust:100%;background:var(--g0)}
 body{
   margin:0; min-height:100vh; color:var(--t1); font-size:15px; line-height:1.45;
   font-family:"Inter","Cairo",system-ui,sans-serif;
-  background:radial-gradient(70% 40% at 90% 0%,var(--glow1) 0%,transparent 60%),radial-gradient(60% 40% at 0% 100%,var(--glow2) 0%,transparent 60%),var(--g0);
-  background-color:var(--g0);
-  background-attachment:fixed;
+  background:transparent; /* the page colour is on html; the glows are drawn above it, below the content */
   overflow-wrap:anywhere;
 }
+/* The two glows sit on a fixed layer behind the page: background-attachment:fixed isn't supported on phones, where the glow stopped halfway down long pages. */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(70% 40% at 90% 0%,var(--glow1) 0%,transparent 60%),radial-gradient(60% 40% at 0% 100%,var(--glow2) 0%,transparent 60%)}
 :root[dir="rtl"] body{font-family:"Cairo","Inter",system-ui,sans-serif}
 a{color:var(--p-text)}
 a:not([class]):hover{color:var(--t1)}
@@ -252,9 +252,14 @@ select.in{appearance:auto}
 .mcard{flex-direction:row;align-items:center;gap:12px;padding:12px 14px;text-decoration:none;color:inherit;min-height:64px}
 .mcard .meta{flex:1;min-width:0;display:flex;flex-direction:column}
 .mcard:hover{border-color:var(--t3)}
-.mcard-wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.mcard-wrap .mcard{flex:1;min-width:0}
-.mcard-menu{flex-basis:100%}
+.mcard-wrap{display:flex;flex-direction:column;gap:8px}
+.mcard-box{position:relative}
+.mcard-box .mcard{width:100%}
+/* The "more" button sits inside the card, at its inline-end corner; the card leaves room for it. */
+.mcard.has-more{padding-inline-end:56px}
+.mcard-more{position:absolute;inset-block-start:50%;inset-inline-end:6px;transform:translateY(-50%)}
+.mcard-menu{width:100%}
+.mcard .meta .badge{align-self:flex-start;margin-top:4px}
 .attn{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border:1px solid var(--edge);border-radius:14px;background:var(--bg2,transparent)}
 .phone-only{display:none}
 .drop{border:1px dashed var(--edge);border-radius:16px;padding:14px}
@@ -374,6 +379,8 @@ tr.differs td{background:color-mix(in srgb,var(--warn) 8%,transparent)}
 .apply-list{max-height:30vh;overflow:auto}
 
 /* ---- D5: progress and settings ---- */
+.stat .badge{align-self:flex-start;margin-top:4px;white-space:normal;height:auto;min-height:24px;padding-block:2px}
+.stat .cap{overflow-wrap:anywhere}
 .chart{width:100%;max-width:640px}
 .chart svg{display:block;width:100%;height:auto}
 .chart .grid{stroke:var(--line);stroke-width:1}
@@ -485,3 +492,59 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 
 /* An icon inside running text (the level note, hints): text-sized, on the baseline. Icons in buttons, banners, rows... have their own sizes above; the width/height attributes on the svg are only the fallback. */
 .cap svg,.sub svg,.hint svg{width:16px;height:16px;flex:none;vertical-align:-3px}
+
+/* ---- Phone layout (<= 720px): nothing scrolls sideways ----
+   Tables keep their real <table> markup; CSS stacks each row as a card, and
+   each cell shows its column name from data-label (texts come from i18n). */
+@media (max-width:720px){
+  .page-head{flex-direction:column;align-items:stretch}
+  .page-head .stack-sm{min-width:0;flex:none}
+  .page-head > .btn,.page-head > .acts-row{width:100%}
+  .page-head > .acts-row > .btn{flex:1 1 140px}
+  .toolbar{flex-direction:column;align-items:stretch}
+  .toolbar .search{max-width:none;min-width:0;flex:none}
+  .acts-row > .btn:not(.sm){flex:1 1 140px}
+  .acts-row.end{justify-content:stretch}
+  /* tabs scroll sideways in one line, 44px targets kept */
+  .seg{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:thin}
+  .seg button{flex:none;white-space:nowrap}
+  .day-tabs button{max-width:180px}
+  .attn .btn{white-space:normal;height:auto;padding-block:8px;text-align:start}
+
+  table.stack-t,table.stack-t tbody,table.stack-t tr,table.stack-t th,table.stack-t td{display:block}
+  table.stack-t{min-width:0}
+  /* the header row stays for assistive technology, hidden visually */
+  table.stack-t thead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+  table.stack-t tr{padding:12px 14px;border-bottom:1px solid var(--line)}
+  table.stack-t tr:last-child{border-bottom:0}
+  table.stack-t th[scope="row"]{padding:0 0 6px;border:0;white-space:normal;color:var(--t1);font-size:15px}
+  table.stack-t td{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:5px 0;border:0;text-align:end;min-width:0}
+  table.stack-t td.num{flex-wrap:wrap}
+  table.stack-t td[data-label]::before{content:attr(data-label);flex:none;max-width:55%;font-size:13px;font-weight:700;color:var(--t2);text-align:start}
+  table.stack-t td.num{direction:ltr}
+  :root[dir="rtl"] table.stack-t td.num{flex-direction:row-reverse}
+  table.stack-t:not(.plan-t) td .cap{display:block;flex-basis:100%;text-align:end}
+  :root[dir="rtl"] table.stack-t td.num .cap{direction:rtl}
+
+  /* the plan: one card per exercise */
+  .plan-card-box{overflow:visible;border:0;background:transparent}
+  table.plan-t{min-width:0}
+  table.plan-t tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:14px;margin-bottom:10px;border:1px solid var(--edge);border-radius:16px;background:var(--surface)}
+  table.plan-t tr:last-child{margin-bottom:0}
+  table.plan-t td{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;padding:0;text-align:start}
+  table.plan-t td[data-label]::before{max-width:none}
+  table.plan-t td:first-child,table.plan-t td:last-child{grid-column:1/-1}
+  table.plan-t td:first-child .who{align-items:flex-start}
+  table.plan-t td:first-child .who > .stack-xs{flex:1;min-width:0;align-items:stretch}
+  table.plan-t td:first-child .who .badge{align-self:flex-start}
+  table.plan-t td.chk-cell{flex-direction:row;align-items:center;justify-content:space-between;min-height:44px}
+  table.plan-t .num-in,table.plan-t .sel-in{width:100%;min-width:0}
+  table.plan-t .row-acts{justify-content:flex-end;flex-wrap:wrap}
+  table.plan-t tr.paired{border-style:dashed}
+  table.plan-t tr.differs{background:color-mix(in srgb,var(--warn) 8%,var(--surface))}
+  table.plan-t tr.differs td{background:transparent}
+  .save-bar{inset-inline:0;bottom:0}
+  .save-bar .acts-row > .btn{flex:1 1 120px}
+}
+/* A note inside a number cell reads in the page direction, not the number's left-to-right. */
+:root[dir="rtl"] td.num .cap{direction:rtl}

@@ -8,7 +8,7 @@ import { useI18n } from '../i18n';
 import type { Member } from '../members/members';
 import type { Plan } from '../plans/model';
 import type { PlansRepository } from '../plans/plans';
-import { byExercise, fillWeeks, MOVE_DAY_ID, perWeek, type Progress, type ProgressRepository } from '../progress/progress';
+import { byExercise, daysSince, exerciseSummary, IDLE_DAYS, MOVE_DAY_ID, perWeek, recentRecords, recentStats, type Progress, type ProgressRepository } from '../progress/progress';
 import { dateLabel, gymWeek, num, weekLabel, weekTick } from '../progress/weeks';
 import { BarChart, LineChart } from './Charts';
 import { Icon } from './icons';
@@ -21,17 +21,17 @@ import { ErrorView, LoadingView, StateBlock } from './states';
 
 type Loaded = { readonly state: 'loading' } | { readonly state: 'failed'; readonly failure: Failure } | { readonly state: 'ready'; readonly progress: Progress; readonly plan: Plan | null };
 
-function useProgress(repo: ProgressRepository, plans: PlansRepository, memberId: string) {
+function useProgress(repo: ProgressRepository, plans: PlansRepository, memberId: string, joinedMs: number | null) {
   const [data, setData] = useState<Loaded>({ state: 'loading' });
   const token = useRef(0);
   const reload = useCallback(async () => {
     const mine = ++token.current;
     setData({ state: 'loading' });
-    const [p, plan] = await Promise.all([repo.load(memberId), plans.get(memberId)]);
+    const [p, plan] = await Promise.all([repo.load(memberId, new Date(), joinedMs === null ? null : new Date(joinedMs)), plans.get(memberId)]);
     if (mine !== token.current) return;
     // The plan only names days and exercises; without it, names fall back.
     setData(p.ok ? { state: 'ready', progress: p.value, plan: plan.ok ? plan.value.plan : null } : { state: 'failed', failure: p.failure });
-  }, [repo, plans, memberId]);
+  }, [repo, plans, memberId, joinedMs]);
   useEffect(() => {
     void reload();
     return () => {
@@ -75,7 +75,7 @@ export function MemberProgress(props: Props) {
 
 function ActiveProgress({ gym, member, progress, plans, media, cloudName, title }: Props & { readonly title: preact.JSX.Element }) {
   const { t, lang } = useI18n();
-  const { data, reload } = useProgress(progress, plans, member.id);
+  const { data, reload } = useProgress(progress, plans, member.id, member.joinedAt?.getTime() ?? null);
   const gymMedia = useGymMedia(media, gym.id);
   const covers = gymMedia.data.state === 'ready' ? gymMedia.data.media.pictures : new Map<string, readonly string[]>();
   const now = useMemo(() => new Date(), [data]);
@@ -84,7 +84,7 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, title 
   if (data.state === 'loading') return <section class="panel" aria-labelledby="s-progress" aria-busy="true">{title}<span class="sr-only">{t('prog.loading')}</span><LoadingView /></section>;
   if (data.state === 'failed') return <section class="panel" aria-labelledby="s-progress">{title}<ErrorView failure={data.failure} onRetry={() => void reload()} /></section>;
 
-  const { summary, weeks, workouts, points } = data.progress;
+  const { summary, weeks, workouts, recent, points } = data.progress;
   const plan = data.plan;
   if (!summary || summary.workoutsTotal === 0) {
     return (
@@ -117,8 +117,14 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, title 
   const levelName = (l: typeof summary.level) => t(`prog.level.${l}`);
   const nextLine = summary.weeksToNext === null ? t('prog.top') : summary.comeback ? t('prog.nextComeback', { weeks: n(summary.weeksToNext), level: levelName(summary.bestLevel) }) : t('prog.next', { weeks: n(summary.weeksToNext) });
 
+  const since = daysSince(summary.lastWorkoutAt, now);
+  const stats = recentStats(recent, now);
+  const diff = stats.workouts - stats.before;
+  const records30 = recentRecords(points, now);
+  const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${n(Math.abs(v), digits)}`;
+
   // Weeks ------------------------------------------------------------------
-  const filled = fillWeeks(weeks, now);
+  const filled = weeks;
   const thisWeek = gymWeek(now);
   const bars = filled.map((w, i) => ({
     key: String(w.week),
@@ -135,12 +141,43 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, title 
   // Exercises -----------------------------------------------------------------
   const exercises = byExercise(points);
   const chosen = exercise && exercises.has(exercise) ? exercise : ([...exercises.keys()][0] ?? null);
+  const summaryRows = exerciseSummary(points);
   const series = chosen ? exercises.get(chosen) ?? [] : [];
 
   return (
     <section class="panel stack" aria-labelledby="s-progress">
       {title}
       <p class="cap">{t('prog.only')}</p>
+
+      <div class="stats">
+        <div class="stat">
+          <span class="cap">{t('prog.lastTitle')}</span>
+          <b>{since === null ? dash : since === 0 ? t('prog.lastToday') : since === 1 ? t('prog.lastYesterday') : t('prog.lastDaysAgo', { days: n(since) })}</b>
+          {summary.lastWorkoutAt ? <span class="cap">{dateLabel(lang, summary.lastWorkoutAt)}</span> : null}
+          {since !== null && since >= IDLE_DAYS ? <span class="badge warn">{t('prog.idleBadge', { days: n(since) })}</span> : null}
+        </div>
+        <div class="stat">
+          <span class="cap">{t('prog.fourTitle')}</span>
+          <b class="num">{n(stats.workouts)}</b>
+          <span class="cap">{t('prog.fourCount')}</span>
+          <span class="cap">{diff > 0 ? t('prog.vsMore', { diff: n(diff) }) : diff === 0 ? t('prog.vsSame') : t('prog.vsLess', { diff: n(-diff) })}</span>
+        </div>
+        <div class="stat">
+          <span class="cap">{t('prog.avgTitle')}</span>
+          <b>{stats.avgMinutes === null ? dash : t('prog.minutes', { count: n(stats.avgMinutes) })}</b>
+          <span class="cap">{t('prog.avgNote')}</span>
+        </div>
+        <div class="stat">
+          <span class="cap">{t('prog.setsTitle')}</span>
+          <b class="num">{stats.setsPercent === null ? dash : `${n(stats.setsPercent)}%`}</b>
+          <span class="cap">{t('prog.setsNote')}</span>
+        </div>
+        <div class="stat">
+          <span class="cap">{t('prog.recordsTitle')}</span>
+          <b class="num">{n(records30)}</b>
+          <span class="cap">{t('prog.recordsNote')}</span>
+        </div>
+      </div>
 
       <div class="stats">
         <div class="stat"><b class="num">{n(summary.workoutsTotal)}</b><span class="cap">{t('prog.total')}</span></div>
@@ -163,18 +200,21 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, title 
       <details class="tbl">
         <summary>{t('prog.showTable')}</summary>
         <div class="tblbox" tabIndex={0} role="group" aria-label={t('prog.weeksTitle')}>
-          <table class="t">
+          <table class="t stack-t">
             <caption class="sr-only">{t('prog.weeksTitle')}</caption>
             <thead><tr><th scope="col">{t('prog.colWeek')}</th><th scope="col">{t('prog.colWorkouts')}</th><th scope="col">{t('prog.colDays')}</th><th scope="col">{t('prog.colSets')}</th><th scope="col">{t('prog.colMinutes')}</th><th scope="col">{t('prog.colActive')}</th></tr></thead>
             <tbody>
               {[...filled].reverse().map((w) => (
                 <tr key={w.week}>
                   <th scope="row" class="plain-text">{weekLabel(lang, w.week)}</th>
-                  <td class="num">{n(w.workouts)}</td>
-                  <td class="num">{n(w.trainingDays)}</td>
-                  <td class="num">{n(w.setsDone)} / {w.plannedSets === null ? dash : n(w.plannedSets)}</td>
-                  <td class="num">{w.minutes === null ? dash : n(w.minutes)}</td>
-                  <td>{w.activeWeek ? t('prog.yes') : t('prog.no')}</td>
+                  <td class="num" data-label={t('prog.colWorkouts')}>{n(w.workouts)}</td>
+                  <td class="num" data-label={t('prog.colDays')}>{n(w.trainingDays)}</td>
+                  <td class="num" data-label={t('prog.colSets')}>{`${n(w.setsDone)} / ${w.plannedSets === null ? dash : n(w.plannedSets)}`}</td>
+                  <td class="num" data-label={t('prog.colMinutes')}>
+                    {w.minutes === null ? dash : n(w.minutes)}
+                    {w.leftOpen > 0 ? <span class="cap">{t('prog.weekLeftOpen', { count: n(w.leftOpen) })}</span> : null}
+                  </td>
+                  <td data-label={t('prog.colActive')}>{w.activeWeek ? <span class="badge ok">{t('prog.activeBadge')}</span> : dash}</td>
                 </tr>
               ))}
             </tbody>
@@ -185,7 +225,7 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, title 
 
       <h3 class="h3">{t('prog.recentTitle')}</h3>
       <div class="tblbox" tabIndex={0} role="group" aria-label={t('prog.recentTitle')}>
-        <table class="t">
+        <table class="t stack-t">
           <caption class="sr-only">{t('prog.recentTitle')}</caption>
           <thead><tr><th scope="col">{t('prog.colDate')}</th><th scope="col">{t('prog.colDay')}</th><th scope="col">{t('prog.colDuration')}</th><th scope="col">{t('prog.colSetsFull')}</th><th scope="col">{t('prog.colSkipped')}</th></tr></thead>
           <tbody>
@@ -195,10 +235,10 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, title 
               return (
                 <tr key={w.id}>
                   <th scope="row">{dateLabel(lang, w.finishedAt)}{records > 0 ? <span class="badge ok">{t('prog.records', { count: n(records) })}</span> : null}</th>
-                  <td class="plain-text">{dayName(w.dayId)}</td>
-                  <td class="num">{w.durationSeconds === null ? dash : t('prog.minutes', { count: n(Math.round(w.durationSeconds / 60)) })}</td>
-                  <td class="num">{n(w.setsDone)} / {n(w.setsLogged)} / {w.plannedSets === null ? dash : n(w.plannedSets)}</td>
-                  <td class="plain-text">{skipped === null ? dash : skipped.length === 0 ? t('prog.noneSkipped') : skipped.map(exName).join(lang === 'ar' ? '، ' : ', ')}</td>
+                  <td class="plain-text" data-label={t('prog.colDay')}>{dayName(w.dayId)}</td>
+                  <td class="num" data-label={t('prog.colDuration')}>{w.durationSeconds === null ? dash : w.leftOpen ? <span class="cap">{t('prog.leftOpen')}</span> : t('prog.minutes', { count: n(Math.round(w.durationSeconds / 60)) })}</td>
+                  <td class="num" data-label={t('prog.colSetsFull')}>{`${n(w.setsDone)} / ${n(w.setsLogged)} / ${w.plannedSets === null ? dash : n(w.plannedSets)}`}</td>
+                  <td class="plain-text" data-label={t('prog.colSkipped')}>{skipped === null ? dash : skipped.length === 0 ? t('prog.noneSkipped') : skipped.map(exName).join(lang === 'ar' ? '، ' : ', ')}</td>
                 </tr>
               );
             })}
@@ -206,11 +246,32 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, title 
         </table>
       </div>
 
+      <p class="cap">{t('prog.recentNote')}</p>
+
       <h3 class="h3">{t('prog.exTitle')}</h3>
       {chosen === null ? (
         <p class="cap">{t('prog.exNone')}</p>
       ) : (
         <>
+          <div class="tblbox" tabIndex={0} role="group" aria-label={t('prog.exSumTitle')}>
+            <table class="t stack-t">
+              <caption class="sr-only">{t('prog.exSumTitle')}</caption>
+              <thead><tr><th scope="col">{t('prog.colExercise')}</th><th scope="col">{t('prog.colFirst')}</th><th scope="col">{t('prog.colLatest')}</th><th scope="col">{t('prog.colBest')}</th><th scope="col">{t('prog.colChange')}</th><th scope="col">{t('prog.colLastDate')}</th><th scope="col">{t('prog.colRecords')}</th></tr></thead>
+              <tbody>
+                {summaryRows.map((r) => (
+                  <tr key={r.exerciseId}>
+                    <th scope="row" class="plain-text">{exName(r.exerciseId)}</th>
+                    <td class="num" data-label={t('prog.colFirst')}>{n(r.first, 2)}</td>
+                    <td class="num" data-label={t('prog.colLatest')}>{n(r.latest, 2)}</td>
+                    <td class="num" data-label={t('prog.colBest')}>{n(r.best, 2)}</td>
+                    <td class="num" data-label={t('prog.colChange')}>{r.change === null ? dash : r.changePercent === null ? t('prog.changeKg', { kg: signed(r.change, 2) }) : t('prog.changeText', { kg: signed(r.change, 2), percent: signed(r.changePercent, 1) })}</td>
+                    <td data-label={t('prog.colLastDate')}>{dateLabel(lang, r.lastAt)}</td>
+                    <td class="num" data-label={t('prog.colRecords')}>{n(r.records)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <div class="ex-pick">
             <ExerciseThumb cloudName={cloudName} cover={covers.get(chosen)?.[0]} />
             <div class="field">
@@ -236,16 +297,16 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, title 
           <details class="tbl">
             <summary>{t('prog.showTable')}</summary>
             <div class="tblbox" tabIndex={0} role="group" aria-label={`${t('prog.exTitle')}: ${exName(chosen)}`}>
-              <table class="t">
+              <table class="t stack-t">
                 <caption class="sr-only">{t('prog.exTitle')}: {exName(chosen)}</caption>
                 <thead><tr><th scope="col">{t('prog.colDate')}</th><th scope="col">{t('prog.colWeight')}</th><th scope="col">{t('prog.colReps')}</th><th scope="col">{t('prog.record')}</th></tr></thead>
                 <tbody>
                   {[...series].reverse().map((p, i) => (
                     <tr key={`${p.sessionId}-${String(i)}`}>
                       <th scope="row">{dateLabel(lang, p.finishedAt)}</th>
-                      <td class="num">{n(p.topWeight, 2)}</td>
-                      <td class="num">{n(p.repsAtTop)}</td>
-                      <td>{p.isRecord ? t('prog.yes') : t('prog.no')}</td>
+                      <td class="num" data-label={t('prog.colWeight')}>{n(p.topWeight, 2)}</td>
+                      <td class="num" data-label={t('prog.colReps')}>{n(p.repsAtTop)}</td>
+                      <td data-label={t('prog.record')}>{p.isRecord ? t('prog.yes') : t('prog.no')}</td>
                     </tr>
                   ))}
                 </tbody>

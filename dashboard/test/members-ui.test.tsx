@@ -11,6 +11,8 @@ import type { Member, MembersRepository, NewCode } from '../src/members/members'
 import { AddMembersPage } from '../src/pages/AddMembersPage';
 import { MemberPage } from '../src/pages/MemberPage';
 import { MembersPage } from '../src/pages/MembersPage';
+import type { PlansRepository } from '../src/plans/plans';
+import type { ProgressRepository } from '../src/progress/progress';
 
 // jsdom has no canvas: the QR drawing is replaced. A code that starts with
 // "Z" plays a QR that does not read back.
@@ -226,6 +228,27 @@ describe('MembersPage', () => {
     await mount(<MembersPage gym={gym('owner')} members={f.repo} />, 'ar');
     expect(q('h1')?.textContent).toBe('الأعضاء');
     expect(text()).toContain('انضم');
+  });
+
+  it('"Needs you" counts trainees only: the owner and captain without a plan, or without workouts, are left out', async () => {
+    const f = fake();
+    // Ahmed (the only active trainee) has no plan; the owner and the captain have none either.
+    const plans = { versions: vi.fn(() => Promise.resolve(ok(new Map<string, number>()))) } as unknown as PlansRepository;
+    const progress = { lastWorkouts: vi.fn(() => Promise.resolve(ok(new Map([[id(3), { lastWorkoutAt: new Date(NOW.getTime() - 9 * DAY), workoutsTotal: 4 }]])))) } as unknown as ProgressRepository;
+    await mount(<MembersPage gym={gym('owner')} members={f.repo} plans={plans} progress={progress} />);
+    const chips = all('.attn button').map((b) => b.textContent.trim());
+    expect(chips).toContain('1 member has no plan');
+    expect(chips).toContain("1 hasn't trained in 7+ days");
+    expect(chips.some((c) => /2 members|3 members|4 members/.test(c))).toBe(false);
+    await click(button('1 member has no plan'));
+    expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Ahmed Samir']);
+    await click(button("1 hasn't trained in 7+ days"));
+    expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Ahmed Samir']);
+    expect(button("1 hasn't trained in 7+ days").getAttribute('aria-pressed')).toBe('true');
+    // A last workout a week ago or more is a warning badge in the list.
+    expect(m('table.t tbody tr .badge.warn').textContent).toBeTruthy();
+    await click(button('Show everyone'));
+    expect(rows()).toHaveLength(6);
   });
 
   it('shows names as text only', async () => {

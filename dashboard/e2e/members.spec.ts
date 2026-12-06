@@ -1,4 +1,5 @@
 import { GYM_A, M, expect, samplePlan, test } from './fixtures/supabase';
+import { ahmedProgress } from './fixtures/progress';
 import { msg } from './fixtures/helpers';
 import { ADD_CAPTAIN_PATH, MEMBERS_PATH, isPhone, open, rowOf } from './fixtures/members';
 
@@ -127,12 +128,32 @@ test.describe('simple to get to what people need', () => {
     await open(page, { plans: { [M.ahmed]: plan } });
     const strip = page.getByRole('group', { name: en('members.attnTitle') });
     await expect(strip).toBeVisible();
-    // Active people you can manage without a plan: everyone but Ahmed.
+    // Active trainees without a plan: Mona and Youssef. The owner and the captain have none either, but are not trainees.
     const button = strip.getByRole('button', { name: /no plan|have no plan/ });
+    await expect(button).toHaveText(en('members.attnNoPlanMany', { count: 2 }));
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText('Ahmed Hassan').locator('visible=true')).toHaveCount(0);
+    await expect(page.getByText('Sara Owner').locator('visible=true')).toHaveCount(0);
+    await expect(page.getByText('Omar Captain').locator('visible=true')).toHaveCount(0);
+    await expect(page.getByText('Youssef Khaled').locator('visible=true').first()).toBeVisible();
     await expect(page.getByText('Mona Ali').locator('visible=true').first()).toBeVisible();
+    await strip.getByRole('button', { name: en('members.attnClear') }).click();
+    await expect(page.getByText('Ahmed Hassan').locator('visible=true').first()).toBeVisible();
+  });
+
+  test('"Needs you" also lists trainees who have not trained for 7+ days, and filters to them', async ({ page }) => {
+    // Ahmed trained yesterday; Mona and Youssef joined 30 days ago and never trained.
+    await open(page, { plans: { [M.ahmed]: plan }, progress: { [M.ahmed]: ahmedProgress() } });
+    const strip = page.getByRole('group', { name: en('members.attnTitle') });
+    const idle = strip.getByRole('button', { name: en('members.attnIdleMany', { count: 2 }) });
+    await expect(idle).toBeVisible();
+    await idle.click();
+    await expect(idle).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Ahmed Hassan').locator('visible=true')).toHaveCount(0);
+    await expect(page.getByText('Sara Owner').locator('visible=true')).toHaveCount(0);
+    await expect(page.getByText('Mona Ali').locator('visible=true').first()).toBeVisible();
+    await expect(page.getByText('Youssef Khaled').locator('visible=true').first()).toBeVisible();
     await strip.getByRole('button', { name: en('members.attnClear') }).click();
     await expect(page.getByText('Ahmed Hassan').locator('visible=true').first()).toBeVisible();
   });
