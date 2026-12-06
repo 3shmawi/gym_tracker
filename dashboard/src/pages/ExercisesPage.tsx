@@ -3,6 +3,7 @@ import { linkHandler, pathOf, type Route } from '../app/router';
 import { cleanName } from '../core/text';
 import { asListed, matchesQuery } from '../exercises/catalog';
 import { LIBRARY } from '../exercises/library';
+import { groupIntoSections, type SectionId } from '../exercises/sections';
 import type { MediaRepository } from '../exercises/media';
 import type { ExerciseLike, GymMedia } from '../exercises/types';
 import { useCustomExercises, useGymMedia } from '../exercises/useGymMedia';
@@ -10,6 +11,7 @@ import type { ManagedGym } from '../gyms/gyms';
 import { useI18n, type I18n } from '../i18n';
 import { Icon } from '../ui/icons';
 import { ExerciseThumb } from '../ui/Picture';
+import { sectionTitle } from '../ui/sectionTitle';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 
 type Tab = 'all' | 'mine' | 'no_video' | 'no_pictures';
@@ -33,6 +35,7 @@ export function ExercisesPage({ gym, media, cloudName }: { readonly gym: Managed
   const custom = useCustomExercises(media, gym.id);
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
+  const [closed, setClosed] = useState<ReadonlySet<SectionId>>(new Set());
 
   const head = (
     <div class="stack-sm">
@@ -67,6 +70,52 @@ export function ExercisesPage({ gym, media, cloudName }: { readonly gym: Managed
   const withVideo = all.filter((e) => m.videos.has(e.id)).length;
   const countOf = (k: Tab) => all.filter((e) => inTab(m, e, k)).length;
   const tabLabel: Record<Tab, string> = { all: t('ex.tabAll'), mine: t('ex.tabMine'), no_video: t('ex.tabNoVideo'), no_pictures: t('ex.tabNoPictures') };
+
+  const row = (e: ExerciseLike) => {
+    const names = exerciseNames(lang, e);
+    const pics = m.pictures.get(e.id) ?? [];
+    const video = m.videos.has(e.id) ? 'yours' : e.libraryVideo ? 'library' : 'none';
+    const route: Route = { name: 'exercise', gymId: gym.id, exerciseId: e.id };
+    return (
+      <li key={e.id}>
+        <a class="panel ex-row" href={pathOf(route)} onClick={linkHandler(route)}>
+          <ExerciseThumb cloudName={cloudName} cover={pics[0]} />
+          <span class="meta">
+            <b>{names.primary}</b>
+            <span class="cap">
+              <span lang={names.secondaryLang}>{names.secondary}</span>
+              {e.custom ? ' ' : null}
+              {e.custom ? <span class="badge own">{t('plan.ownExercise')}</span> : null}
+            </span>
+          </span>
+          <span class="badges ex-badges">
+            <span class={`badge${pics.length > 0 ? ' keep' : ''}`}>
+              {pics.length === 0 ? t('ex.picsApp') : pics.length === 1 ? t('ex.picsOne') : t('ex.picsMany', { count: pics.length })}
+            </span>
+            <span class={`badge${video === 'yours' ? ' keep' : video === 'none' ? ' warn' : ''}`}>
+              {video === 'yours' ? t('ex.videoYours') : video === 'library' ? t('ex.videoLibrary') : t('ex.videoNone')}
+            </span>
+            {m.steps.has(e.id) ? <span class="badge keep">{t('ex.stepsYours')}</span> : null}
+          </span>
+          <span class="flip" aria-hidden="true"><Icon name="chevronRight" /></span>
+        </a>
+      </li>
+    );
+  };
+  const sections = groupIntoSections(rows);
+  const jump = (id: SectionId) => {
+    setClosed((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    setTimeout(() => {
+      // jsdom has no scrollIntoView.
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+      document.getElementById(`ex-sec-${id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    }, 0);
+  };
 
   const empty =
     needle !== '' ? (
@@ -108,44 +157,59 @@ export function ExercisesPage({ gym, media, cloudName }: { readonly gym: Managed
       <p class="cap" role="status">
         {t('ex.summary', { shown: rows.length, total: all.length, pictures: withPictures, videos: withVideo })}
       </p>
+      {rows.length > 0 && sections.length > 1 ? (
+        <nav class="chips" aria-label={t('ex.jumpTo')}>
+          {sections.map((sec) => (
+            <button key={sec.id} type="button" class="chip" onClick={() => { jump(sec.id); }}>
+              {sectionTitle(t, sec.id)} <span class="num">{sec.items.length}</span>
+            </button>
+          ))}
+        </nav>
+      ) : null}
 
       {rows.length === 0 ? (
         <div class="panel">{empty}</div>
       ) : (
-        <ul class="ex-list">
-          {rows.map((e) => {
-            const names = exerciseNames(lang, e);
-            const pics = m.pictures.get(e.id) ?? [];
-            const video = m.videos.has(e.id) ? 'yours' : e.libraryVideo ? 'library' : 'none';
-            const route: Route = { name: 'exercise', gymId: gym.id, exerciseId: e.id };
+        <div class="stack">
+          {sections.map((sec) => {
+            const pictures = sec.items.filter((e) => m.pictures.has(e.id)).length;
+            const videos = sec.items.filter((e) => m.videos.has(e.id)).length;
             return (
-              <li key={e.id}>
-                <a class="panel ex-row" href={pathOf(route)} onClick={linkHandler(route)}>
-                  <ExerciseThumb cloudName={cloudName} cover={pics[0]} />
-                  <span class="meta">
-                    <b>{names.primary}</b>
-                    <span class="cap">
-                      <span lang={names.secondaryLang}>{names.secondary}</span>
-                      {e.muscle ? ` · ${t(`ex.muscle.${e.muscle}`)}` : null}
-                      {e.custom ? ' ' : null}
-                      {e.custom ? <span class="badge own">{t('plan.ownExercise')}</span> : null}
-                    </span>
-                  </span>
-                  <span class="badges ex-badges">
-                    <span class={`badge${pics.length > 0 ? ' keep' : ''}`}>
-                      {pics.length === 0 ? t('ex.picsApp') : pics.length === 1 ? t('ex.picsOne') : t('ex.picsMany', { count: pics.length })}
-                    </span>
-                    <span class={`badge${video === 'yours' ? ' keep' : video === 'none' ? ' warn' : ''}`}>
-                      {video === 'yours' ? t('ex.videoYours') : video === 'library' ? t('ex.videoLibrary') : t('ex.videoNone')}
-                    </span>
-                    {m.steps.has(e.id) ? <span class="badge keep">{t('ex.stepsYours')}</span> : null}
-                  </span>
-                  <span class="flip" aria-hidden="true"><Icon name="chevronRight" /></span>
-                </a>
-              </li>
+              <details
+                key={sec.id}
+                class="ex-sec"
+                id={`ex-sec-${sec.id}`}
+                open={needle !== '' || !closed.has(sec.id)}
+                onToggle={(event) => {
+                  if (needle !== '') return;
+                  const isOpen = event.currentTarget.open;
+                  setClosed((prev) => {
+                    if (prev.has(sec.id) === !isOpen) return prev;
+                    const next = new Set(prev);
+                    if (isOpen) next.delete(sec.id);
+                    else next.add(sec.id);
+                    return next;
+                  });
+                }}
+              >
+                <summary>
+                  <h2 class="h2 ex-sec-title">{sectionTitle(t, sec.id)}</h2>
+                  <span class="cap">{t('ex.sectionCount', { count: sec.items.length, pictures, videos })}</span>
+                </summary>
+                {sec.groups.length > 1 ? (
+                  sec.groups.map((g) => (
+                    <div key={g.sub} class="ex-group">
+                      <h3 class="ex-sub">{t(`ex.sub.${g.sub}`)}</h3>
+                      <ul class="ex-list">{g.items.map(row)}</ul>
+                    </div>
+                  ))
+                ) : (
+                  <ul class="ex-list">{sec.items.map(row)}</ul>
+                )}
+              </details>
             );
           })}
-        </ul>
+        </div>
       )}
       <p class="cap">{t('ex.note')}</p>
       {cloudName ? <p class="cap">{t('ex.credit')}</p> : null}

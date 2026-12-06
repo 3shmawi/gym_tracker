@@ -278,7 +278,7 @@ already shows them (`gym_exercise_images.md`, `exercise_videos.md`).
 
 | Board | Screen | Code |
 |---|---|---|
-| D2.1 | Exercises: all 36 library exercises (both names, muscle, the gym's cover), search (English, Arabic, id), filters All / Has your media / No video, a summary line | `src/pages/ExercisesPage.tsx` |
+| D2.1 | Exercises: all 43 library exercises (both names, muscle, the gym's cover), search (English, Arabic, id), filters All / Has your media / No video, a summary line | `src/pages/ExercisesPage.tsx` |
 | D2.2 | One exercise: the chosen pictures (cover first, move earlier/later, remove, remove all, undo), search the 538-picture library with both frames of a move side by side ("Add both"), save; the gym's video (paste a link, see the id, save, remove, open on YouTube) | `src/pages/ExercisePage.tsx`, `src/ui/Picture.tsx` |
 | D2.3 | Arabic RTL in dark: a refused link, the 6-picture limit | same |
 | D2.4 | States: loading, nothing found, no pictures yet, error with retry, offline, saved, refused | same, `src/ui/states.tsx` |
@@ -290,12 +290,25 @@ There is no table for it, so the dashboard keeps a **generated copy**:
 `node scripts/library_from_dart.mjs > src/exercises/library.ts` (ids, both
 names, muscle, whether the library has a video). `test/library.test.ts` fails
 when the copy drifts from the Dart files, so a new library exercise is one
-command away. Today: **36 exercises**, 23 with a library video (the 13 added for
+command away. Today: **43 exercises**, 23 with a library video (the ones added for
 days 4 and 5 have none yet). Exercises written into a plan (`ex-…` ids)
 show in D3's plan editor (with the gym's cover if one was saved for that id).
 
+**Sections (phase 1 of docs/designs/exercise_sections.md).** The Exercises page
+and the plan editor's "Add an exercise" picker group the library into muscle
+sections in a fixed order: Chest, Back, Shoulders, Legs, Arms, Core, then
+"Written by you" last. Each section splits into sub-sections (upper/middle/flies,
+width/thickness, ...) from the map in `src/exercises/sections.ts` (core has one,
+so no sub-heading). On the page every section is a collapsible header with its
+counts (exercises, with your pictures, with your video), and "Jump to" chips
+open and scroll to a section. Search and the filter tabs work across sections:
+sections are open while searching and empty ones hide. The picker shows the same
+headings (sticky) in its scrolling list. Tests: `test/sections.test.ts` (every
+library id has exactly one place), `test/exercises-ui.test.tsx`,
+`test/plan-ui.test.tsx`, the e2e specs.
+
 **Exercises written into plans (follow-up to D2).** The Exercises tab lists
-them after the 36 library exercises, marked "Written by you", with no muscle
+them after the 43 library exercises, marked "Written by you", with no muscle
 group; they count in the summary and the "No video" filter, and search finds
 them in both languages. `MediaRepository.customExercises(gymId)` reads the
 gym's membership ids, then only `days:body->days` of their plans (≤ 500 rows),
@@ -441,7 +454,7 @@ links or words is kept in the browser.
 
 ### D2 tests
 - `test/youtube.test.ts` (the 55 shared vectors and 22 more hostile links),
-  `test/library.test.ts` (the copy equals the generator's output, all 36 ids,
+  `test/library.test.ts` (the copy equals the generator's output, all 43 ids,
   the 23 videos; lookups, Arabic search folding; routes with hostile ids),
   `test/media.test.ts` (picture rules and URLs, search words, what each call
   sends and drops, the insert/update video path and its races, refusals before
@@ -488,7 +501,7 @@ board, so it follows those two boards and the app's plan editor
 | Screen | Code |
 |---|---|
 | Plan: day tabs (with exercise counts), the day's name in both languages, move/rename/delete the day, add a day; a table of exercises (gym cover or a dumbbell tile, both names, "Written by you" for `ex-…` ids) with sets, reps, rest, weight step, "Logged by" and "With next" edited in place; move/rename/delete per row; **Save plan** and **Undo changes** in a bar that stays at the bottom | `src/pages/PlanPage.tsx`, `src/ui/PlanDayView.tsx` |
-| Add an exercise: **From the library** (D2's list of 36, search in both languages; one already in the day says so) or **Write your own** (Arabic and English, one is enough) | `src/ui/PlanDialogs.tsx` |
+| Add an exercise: **From the library** (D2's list of 43, search in both languages; one already in the day says so) or **Write your own** (Arabic and English, one is enough) | `src/ui/PlanDialogs.tsx` |
 | Conflict: "Someone saved this plan while you were editing", what they changed and what you changed (by id: added, deleted, renamed, moved, targets), **Load the newest plan** | `PlanPage.tsx`, `src/plans/diff.ts` |
 | Copy to other members: active and waiting members this person may write for, "Has a plan · will be replaced" / "No plan yet", a warning with the count, one save per member, results per member, **Try again for N** | `src/ui/CopyPlanDialog.tsx` |
 | States: loading, error with retry, no plan yet (**Start a plan**: one day "Day 1 / اليوم 1"), a stored plan the dashboard can't read (shown, not editable), ended membership, offline (Save and Copy off), unsaved changes ("Not saved yet." and a warning before leaving) | |

@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'preact/hooks';
 import { matchesQuery } from '../exercises/catalog';
 import { LIBRARY } from '../exercises/library';
+import { groupIntoSections } from '../exercises/sections';
 import type { LibraryExercise } from '../exercises/types';
 import { useI18n, type MessageKey } from '../i18n';
 import { cleanPlanName, nameFrom, nameProblem, LIMITS, type PlanName } from '../plans/model';
 import { Dialog } from './Dialog';
 import { Icon } from './icons';
+import { sectionTitle } from './sectionTitle';
 
 // The plan editor's dialogs: a name in both languages, a confirmation, and
 // "Add an exercise" (from the library, D2's list, or written by hand).
@@ -80,10 +82,32 @@ export function ExercisePicker({ dayName, inDay, onPick, onOwn, onClose }: { rea
   const [tab, setTab] = useState<'library' | 'own'>('library');
   const [query, setQuery] = useState('');
   const rows = useMemo(() => LIBRARY.filter((e) => matchesQuery(e, query)), [query]);
+  const sections = useMemo(() => groupIntoSections(rows), [rows]);
   const [ar, setAr] = useState('');
   const [en, setEn] = useState('');
   const own = nameFrom(ar, en);
   const tooLong = problemKey(ar) ?? problemKey(en);
+  const pickRow = (e: LibraryExercise) => {
+        const here = inDay.has(e.id);
+        const primary = lang === 'ar' ? e.ar : e.en;
+        const secondary = lang === 'ar' ? e.en : e.ar;
+        return (
+          <li key={e.id} class="pick-row">
+            <span class="meta">
+              <b>{primary}</b>
+              <span class="cap" lang={lang === 'ar' ? 'en' : 'ar'}>{secondary}</span>
+            </span>
+            {here ? (
+              <span class="badge">{t('pick.inDay')}</span>
+            ) : (
+              <button type="button" class="btn sm" aria-label={t('pick.addName', { name: primary })} onClick={() => { onPick(e); }}>
+                <Icon name="plus" />
+                {t('pick.add')}
+              </button>
+            )}
+          </li>
+        );
+      };
   return (
     <Dialog titleId="pick-title" onClose={onClose} initialFocus="#pick-search">
       <h2 class="h2 plain" id="pick-title">{t('pick.title', { day: dayName })}</h2>
@@ -100,29 +124,23 @@ export function ExercisePicker({ dayName, inDay, onPick, onOwn, onClose }: { rea
           {rows.length === 0 ? (
             <p class="cap" role="status">{t('pick.none', { query: cleanPlanName(query) })}</p>
           ) : (
-            <ul class="pick-list">
-              {rows.map((e) => {
-                const here = inDay.has(e.id);
-                const primary = lang === 'ar' ? e.ar : e.en;
-                const secondary = lang === 'ar' ? e.en : e.ar;
-                return (
-                  <li key={e.id} class="pick-row">
-                    <span class="meta">
-                      <b>{primary}</b>
-                      <span class="cap" lang={lang === 'ar' ? 'en' : 'ar'}>{secondary}</span>
-                    </span>
-                    {here ? (
-                      <span class="badge">{t('pick.inDay')}</span>
-                    ) : (
-                      <button type="button" class="btn sm" aria-label={t('pick.addName', { name: primary })} onClick={() => { onPick(e); }}>
-                        <Icon name="plus" />
-                        {t('pick.add')}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <div class="pick-scroll">
+              {sections.map((sec) => (
+                <section key={sec.id}>
+                  <h3 class="pick-sec">{sectionTitle(t, sec.id)}</h3>
+                  {sec.groups.length > 1 ? (
+                    sec.groups.map((g) => (
+                      <div key={g.sub}>
+                        <h4 class="pick-sub">{t(`ex.sub.${g.sub}`)}</h4>
+                        <ul class="pick-list">{g.items.map(pickRow)}</ul>
+                      </div>
+                    ))
+                  ) : (
+                    <ul class="pick-list">{sec.items.map(pickRow)}</ul>
+                  )}
+                </section>
+              ))}
+            </div>
           )}
         </>
       ) : (
