@@ -4,6 +4,7 @@ import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
 import 'package:gym_tracker/features/workout/presentation/rest_alarm_sync.dart';
 
 import '../../../helpers/fake_rest_alarm.dart';
+import '../../../helpers/fake_rest_chime.dart';
 
 class _Failing extends FakeRestAlarm {
   @override
@@ -11,6 +12,9 @@ class _Failing extends FakeRestAlarm {
 
   @override
   Future<RestAlarmAccess> askOnce() => Future.error('platform');
+
+  @override
+  Future<RestAlarmStatus> turnOn() => Future.error('platform');
 }
 
 void main() {
@@ -24,10 +28,12 @@ void main() {
       );
 
   late FakeRestAlarm alarm;
+  late FakeRestChime chime;
   late RestAlarmSync sync;
   setUp(() {
     alarm = FakeRestAlarm();
-    sync = RestAlarmSync(alarm, now: () => now);
+    chime = FakeRestChime();
+    sync = RestAlarmSync(alarm, chime, now: () => now);
   });
 
   test('in front: nothing rings (the screen counts down itself)', () async {
@@ -41,29 +47,29 @@ void main() {
   group('the rest ends on screen', () {
     test('rings right away (field test 2026-11-03)', () async {
       var clock = now;
-      final screen = RestAlarmSync(alarm, now: () => clock)
+      final screen = RestAlarmSync(alarm, chime, now: () => clock)
         ..lifecycle(AppLifecycleState.resumed)
         ..rest(notice());
       clock = now.add(const Duration(seconds: 90, milliseconds: 250));
       screen.rest(null);
       await screen.idle;
-      expect(alarm.rung, [notice()]);
+      expect(chime.rings, 1);
     });
 
     test('skipped early: silent', () async {
       var clock = now;
-      final screen = RestAlarmSync(alarm, now: () => clock)
+      final screen = RestAlarmSync(alarm, chime, now: () => clock)
         ..lifecycle(AppLifecycleState.resumed)
         ..rest(notice());
       clock = now.add(const Duration(seconds: 30));
       screen.rest(null);
       await screen.idle;
-      expect(alarm.rung, isEmpty);
+      expect(chime.rings, 0);
     });
 
     test('over long ago (it rang in the background): silent', () async {
       var clock = now;
-      final screen = RestAlarmSync(alarm, now: () => clock)
+      final screen = RestAlarmSync(alarm, chime, now: () => clock)
         ..rest(notice())
         ..lifecycle(AppLifecycleState.paused);
       clock = now.add(const Duration(minutes: 5));
@@ -71,28 +77,28 @@ void main() {
         ..lifecycle(AppLifecycleState.resumed)
         ..rest(null);
       await screen.idle;
-      expect(alarm.rung, isEmpty);
+      expect(chime.rings, 0);
     });
 
     test('a new rest (a set logged) does not ring', () async {
       var clock = now;
-      final screen = RestAlarmSync(alarm, now: () => clock)
+      final screen = RestAlarmSync(alarm, chime, now: () => clock)
         ..lifecycle(AppLifecycleState.resumed)
         ..rest(notice());
       clock = now.add(const Duration(seconds: 91));
       screen.rest(notice(seconds: 200));
       await screen.idle;
-      expect(alarm.rung, isEmpty);
+      expect(chime.rings, 0);
     });
 
     test('closed screen: silent', () async {
       var clock = now;
-      final screen = RestAlarmSync(alarm, now: () => clock)
+      final screen = RestAlarmSync(alarm, chime, now: () => clock)
         ..lifecycle(AppLifecycleState.resumed)
         ..rest(notice());
       clock = now.add(const Duration(seconds: 90));
       await screen.close();
-      expect(alarm.rung, isEmpty);
+      expect(chime.rings, 0);
     });
   });
 
@@ -102,7 +108,7 @@ void main() {
         ..lifecycle(AppLifecycleState.resumed)
         ..ringInFront(notice());
       await sync.idle;
-      expect(alarm.rung, [notice()]);
+      expect(chime.rings, 1);
     });
 
     test('silent in the background (the notification does it)', () async {
@@ -110,7 +116,7 @@ void main() {
         ..lifecycle(AppLifecycleState.paused)
         ..ringInFront(notice());
       await sync.idle;
-      expect(alarm.rung, isEmpty);
+      expect(chime.rings, 0);
     });
 
     test('silent once closed', () async {
@@ -118,7 +124,7 @@ void main() {
       await sync.close();
       sync.ringInFront(notice());
       await sync.idle;
-      expect(alarm.rung, isEmpty);
+      expect(chime.rings, 0);
     });
   });
 
@@ -205,17 +211,104 @@ void main() {
     expect(alarm.scheduled, isNull, reason: 'closed for good');
   });
 
-  test('asks once, at the first rest', () async {
-    expect(await sync.firstRest(), RestAlarmAccess.allowed);
-    expect(await sync.firstRest(), RestAlarmAccess.alreadyAsked);
-    expect(alarm.asked, 2);
+  group('first rest of a workout', () {
+    final started = DateTime(2026, 11, 2, 17, 30);
+    final later = DateTime(2026, 11, 4, 17, 30);
+
+    test('the very first time: asks; allowed says nothing', () async {
+      expect(
+        await sync.firstRest(workoutStartedAt: started),
+        RestAlertPrompt.none,
+      );
+      expect(alarm.asked, 1);
+    });
+
+    test('the very first time: denied is not nagged in that workout', () async {
+      alarm
+        ..access = RestAlarmAccess.denied
+        ..current = RestAlarmStatus.off;
+      expect(
+        await sync.firstRest(workoutStartedAt: started),
+        RestAlertPrompt.none,
+      );
+      expect(
+        await sync.firstRest(workoutStartedAt: started),
+        RestAlertPrompt.none,
+      );
+    });
+
+    test('the very first time: needs on time says late', () async {
+      alarm.access = RestAlarmAccess.needsOnTime;
+      expect(
+        await sync.firstRest(workoutStartedAt: started),
+        RestAlertPrompt.late,
+      );
+    });
+
+    test('off: reminded once per workout, again in the next', () async {
+      await sync.firstRest(workoutStartedAt: started); // the first ask
+      alarm.current = RestAlarmStatus.off;
+      expect(
+        await sync.firstRest(workoutStartedAt: later),
+        RestAlertPrompt.off,
+      );
+      expect(
+        await sync.firstRest(workoutStartedAt: later),
+        RestAlertPrompt.none,
+      );
+      expect(
+        await sync.firstRest(workoutStartedAt: DateTime(2026, 11, 6)),
+        RestAlertPrompt.off,
+      );
+    });
+
+    test('late: reminded once per workout', () async {
+      await sync.firstRest(workoutStartedAt: started);
+      alarm.current = RestAlarmStatus.late;
+      expect(
+        await sync.firstRest(workoutStartedAt: later),
+        RestAlertPrompt.late,
+      );
+      expect(
+        await sync.firstRest(workoutStartedAt: later),
+        RestAlertPrompt.none,
+      );
+    });
+
+    test('on: never reminded, and re-checked live at the next rest', () async {
+      await sync.firstRest(workoutStartedAt: started);
+      expect(
+        await sync.firstRest(workoutStartedAt: later),
+        RestAlertPrompt.none,
+      );
+      alarm.current = RestAlarmStatus.off;
+      expect(
+        await sync.firstRest(workoutStartedAt: later),
+        RestAlertPrompt.off,
+      );
+    });
+
+    test('turnOn asks the phone and returns the new status', () async {
+      alarm.current = RestAlarmStatus.on;
+      expect(await sync.turnOn(), RestAlarmStatus.on);
+      expect(alarm.turnedOn, 1);
+    });
+
+    test('openOnTimeSettings goes to the phone', () async {
+      await sync.openOnTimeSettings();
+      expect(alarm.openedSettings, 1);
+    });
   });
 
   test('platform errors never reach the workout', () async {
-    final failing = RestAlarmSync(_Failing(), now: () => now)
+    final failing = RestAlarmSync(_Failing(), chime, now: () => now)
       ..lifecycle(AppLifecycleState.paused)
       ..rest(notice());
     await expectLater(failing.idle, completes);
-    expect(await failing.firstRest(), RestAlarmAccess.alreadyAsked);
+    expect(
+      await failing.firstRest(workoutStartedAt: now),
+      RestAlertPrompt.none,
+    );
+    expect(await failing.turnOn(), RestAlarmStatus.off);
   });
 }

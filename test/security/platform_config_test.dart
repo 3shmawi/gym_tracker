@@ -162,6 +162,8 @@ void main() {
     // "Rest over" (flutter_local_notifications): least privilege.
     test('rest notification: exact alarms the user grants, nothing more', () {
       expect(manifest, contains('android.permission.SCHEDULE_EXACT_ALARM'));
+      // Normal permission, used by the in-app rest chime.
+      expect(manifest, contains('android.permission.VIBRATE'));
       // Google Play only allows USE_EXACT_ALARM for alarm-clock and
       // calendar apps; full-screen intents and boot receivers aren't needed.
       for (final p in [

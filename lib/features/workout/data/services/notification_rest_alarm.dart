@@ -4,16 +4,24 @@ import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// [RestAlarm] with a local notification. Remembers that it asked, so the
-/// member sees the system prompt (and the Android "on time" sheet) once.
+/// member sees the system prompt at the first rest only; later problems
+/// come from [status], read live.
 class NotificationRestAlarm implements RestAlarm {
-  const new(this._notifications, this._prefs);
+  new(this._notifications, this._prefs);
 
   final LocalNotifications _notifications;
   final SharedPreferences _prefs;
+  Future<void>? _cleaned;
 
   /// One rest at a time: a new one replaces the old.
   static const notificationId = 1;
-  static const channelId = 'rest_timer';
+
+  /// A new id: Android channels can't change after creation, and the old
+  /// one has no vibration pattern.
+  static const channelId = 'rest_over';
+
+  /// Channels from earlier versions, deleted once per app run.
+  static const oldChannelIds = ['rest_timer'];
   static const askedKey = 'rest_alarm.asked';
 
   @override
@@ -30,28 +38,39 @@ class NotificationRestAlarm implements RestAlarm {
   }
 
   @override
+  Future<RestAlarmStatus> status() async {
+    if (!await _notifications.notificationsEnabled()) {
+      return RestAlarmStatus.off;
+    }
+    return await _notifications.canRingOnTime()
+        ? RestAlarmStatus.on
+        : RestAlarmStatus.late;
+  }
+
+  @override
+  Future<RestAlarmStatus> turnOn() async {
+    if (!await _notifications.requestPermission()) {
+      await _notifications.openNotificationSettings();
+    }
+    return await status();
+  }
+
+  @override
   Future<void> openOnTimeSettings() => _notifications.openOnTimeSettings();
 
   @override
-  Future<void> schedule(RestAlarmNotice notice) => _notifications.schedule(
-    id: notificationId,
-    at: notice.at,
-    title: notice.title,
-    body: notice.body,
-    channelId: channelId,
-    channelName: notice.channelName,
-    color: AppColors.notificationAccent,
-  );
-
-  @override
-  Future<void> ringNow(RestAlarmNotice notice) => _notifications.ringNow(
-    id: notificationId,
-    title: notice.title,
-    body: notice.body,
-    channelId: channelId,
-    channelName: notice.channelName,
-    color: AppColors.notificationAccent,
-  );
+  Future<void> schedule(RestAlarmNotice notice) async {
+    await (_cleaned ??= _notifications.deleteChannels(oldChannelIds));
+    await _notifications.schedule(
+      id: notificationId,
+      at: notice.at,
+      title: notice.title,
+      body: notice.body,
+      channelId: channelId,
+      channelName: notice.channelName,
+      color: AppColors.notificationAccent,
+    );
+  }
 
   @override
   Future<void> cancel() => _notifications.cancel(notificationId);

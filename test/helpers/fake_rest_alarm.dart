@@ -2,11 +2,18 @@ import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
 
 /// Records what the app asked of the notification, newest last.
 class FakeRestAlarm implements RestAlarm {
-  new({this.access = RestAlarmAccess.allowed});
+  new({
+    this.access = RestAlarmAccess.allowed,
+    this.current = RestAlarmStatus.on,
+  });
 
   /// What [askOnce] answers the first time.
   RestAlarmAccess access;
   bool opened = false;
+
+  /// What [status] answers (read live, so tests can change it).
+  RestAlarmStatus current;
+  int turnedOn = 0;
 
   int asked = 0;
   int openedSettings = 0;
@@ -20,21 +27,21 @@ class FakeRestAlarm implements RestAlarm {
       asked++ == 0 ? access : RestAlarmAccess.alreadyAsked;
 
   @override
+  Future<RestAlarmStatus> status() async => current;
+
+  @override
+  Future<RestAlarmStatus> turnOn() async {
+    turnedOn++;
+    return current;
+  }
+
+  @override
   Future<void> openOnTimeSettings() async => openedSettings++;
 
   @override
   Future<void> schedule(RestAlarmNotice notice) async {
     calls.add('schedule');
     scheduled = notice;
-  }
-
-  /// Notices rung on screen, oldest first.
-  final rung = <RestAlarmNotice>[];
-
-  @override
-  Future<void> ringNow(RestAlarmNotice notice) async {
-    calls.add('ring');
-    rung.add(notice);
   }
 
   @override

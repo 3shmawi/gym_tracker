@@ -6,7 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 /// Notifications scheduled on the phone itself (flutter_local_notifications
-/// 22.3.3, checked 2026-11-01): nothing goes through a server, no token.
+/// 23.0.4, checked 2026-12-05): nothing goes through a server, no token.
 ///
 /// Asks for nothing at start-up: [requestPermission] is called by a feature
 /// at the moment the notification makes sense (Apple: "make the request in
@@ -38,17 +38,24 @@ class LocalNotifications {
   /// Once; never asks for permission (the three iOS flags are false).
   Future<bool> _init() => _ready ??= () async {
     if (!_android && !_ios) return false;
-    final ok = await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings(androidIcon),
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
+    try {
+      final ok = await _plugin.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings(androidIcon),
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          ),
         ),
-      ),
-    );
-    return ok ?? false;
+      );
+      if (ok ?? false) return true;
+    } on Object {
+      _ready = null; // a later call tries again
+      rethrow;
+    }
+    _ready = null;
+    return false;
   }();
 
   /// Shows the system prompt the first time (iOS; Android 13+), else just
@@ -60,6 +67,36 @@ class LocalNotifications {
     }
     return await _iosPlugin?.requestPermissions(alert: true, sound: true) ??
         false;
+  }
+
+  /// True when the phone lets this app show notifications right now (read
+  /// live, never asks).
+  Future<bool> notificationsEnabled() async {
+    if (!await _init()) return false;
+    if (_android) {
+      return await _androidPlugin?.areNotificationsEnabled() ?? false;
+    }
+    if (_ios) return (await _iosPlugin?.checkPermissions())?.isEnabled ?? false;
+    return false;
+  }
+
+  /// Opens this app's notification page in the phone's settings.
+  Future<void> openNotificationSettings() async {
+    if (!await _init()) return;
+    if (_android) {
+      await _androidPlugin?.openAppNotificationSettings();
+    } else if (_ios) {
+      await _iosPlugin?.openAppNotificationSettings();
+    }
+  }
+
+  /// Android: deletes old channels by [ids] (a channel can't be changed, so
+  /// a new one replaces it). Does nothing elsewhere.
+  Future<void> deleteChannels(List<String> ids) async {
+    if (!_android || !await _init()) return;
+    for (final id in ids) {
+      await _androidPlugin?.deleteNotificationChannel(channelId: id);
+    }
   }
 
   /// Android 12+: exact alarms need "Alarms & reminders", off by default
@@ -108,61 +145,39 @@ class LocalNotifications {
     return true;
   }
 
-  /// Rings now while the app is on screen: the sound (and on Android a
-  /// short heads-up that goes away by itself). On iOS no banner covers
-  /// the screen: sound only.
-  Future<bool> ringNow({
-    required int id,
-    required String title,
-    required String body,
-    required String channelId,
-    required String channelName,
-    Color? color,
-  }) async {
-    if (!await _init()) return false;
-    await _plugin.show(
-      id: id,
-      title: title,
-      body: body,
-      notificationDetails: _details(
-        channelId,
-        channelName,
-        color,
-        inFront: true,
-      ),
-    );
-    return true;
-  }
-
+  /// The notification in the background: loud, with its own vibration
+  /// pattern, in the "alarm or timer" category. On screen the app rings by
+  /// itself (`RestChime`), so this never has to.
   static NotificationDetails _details(
     String channelId,
     String channelName,
-    Color? color, {
-    bool inFront = false,
-  }) => NotificationDetails(
+    Color? color,
+  ) => NotificationDetails(
     android: AndroidNotificationDetails(
       channelId,
       channelName,
       icon: androidIcon,
       color: color,
-      importance: Importance.high,
-      priority: Priority.high,
-      category: AndroidNotificationCategory.reminder,
+      importance: Importance.max,
+      priority: Priority.max,
+      category: AndroidNotificationCategory.alarm,
       visibility: NotificationVisibility.public,
-      timeoutAfter: inFront ? ringTimeout.inMilliseconds : null,
+      // Vibration, sound and auto-cancel are on by default.
+      vibrationPattern: Int64List.fromList(vibrationPattern),
     ),
     iOS: DarwinNotificationDetails(
-      presentAlert: !inFront,
-      presentBanner: !inFront,
-      presentList: !inFront,
+      presentAlert: true,
+      presentBanner: true,
+      presentList: true,
       presentSound: true,
       threadIdentifier: channelId,
+      // Not timeSensitive: that needs an entitlement this app doesn't have.
       interruptionLevel: InterruptionLevel.active,
     ),
   );
 
-  /// How long the in-app ring stays in the Android notification shade.
-  static const ringTimeout = Duration(seconds: 5);
+  /// Wait, buzz, wait, buzz, wait, buzz (milliseconds).
+  static const vibrationPattern = <int>[0, 400, 200, 400, 200, 600];
 
   /// Removes notification [id], scheduled or already shown.
   Future<void> cancel(int id) async {

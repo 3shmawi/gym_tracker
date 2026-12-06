@@ -17,6 +17,21 @@ enum RestAlarmAccess {
   alreadyAsked,
 }
 
+/// Where "Rest over" stands right now, read live from the phone every time
+/// (the member can change it in Settings at any moment).
+enum RestAlarmStatus {
+  /// Notifications are allowed and ring on time.
+  on,
+
+  /// Notifications are off: nothing rings with the phone locked.
+  off,
+
+  /// Android 12+: notifications are on but "Alarms & reminders" is off, so
+  /// the alarm may ring up to an hour late (developer.android.com,
+  /// "Schedule alarms").
+  late,
+}
+
 /// The notification shown when a rest ends while the app isn't on screen.
 @immutable
 class RestAlarmNotice {
@@ -51,23 +66,28 @@ class RestAlarmNotice {
   int get hashCode => Object.hash(at, title, body, channelName);
 }
 
-/// Rings when a rest is over: scheduled while the phone is locked or the app
-/// is in the background, and right away when it ends on screen. Local
-/// notifications (nothing leaves the phone); wired in
-/// `core/di/dependencies.dart`.
+/// Rings when a rest is over while the phone is locked or the app is in the
+/// background (on screen, `RestChime` rings instead). Local notifications
+/// (nothing leaves the phone); wired in `core/di/dependencies.dart`.
 abstract interface class RestAlarm {
   /// Asks for permission the first time only (the first rest, never at
   /// launch); later calls answer [RestAlarmAccess.alreadyAsked].
   Future<RestAlarmAccess> askOnce();
+
+  /// Where "Rest over" stands now; asks the phone every time, never reads
+  /// what was stored.
+  Future<RestAlarmStatus> status();
+
+  /// Shows the system prompt when the phone still can; when notifications
+  /// are still off after it, opens the app's notification settings. Returns
+  /// the status afterwards.
+  Future<RestAlarmStatus> turnOn();
 
   /// Opens the system page where "Alarms & reminders" is turned on.
   Future<void> openOnTimeSettings();
 
   /// Schedules [notice], replacing the one scheduled before.
   Future<void> schedule(RestAlarmNotice notice);
-
-  /// Rings [notice] now (the rest ended while the app is on screen).
-  Future<void> ringNow(RestAlarmNotice notice);
 
   /// Removes the scheduled (or shown) notice, if any.
   Future<void> cancel();
@@ -84,13 +104,16 @@ class SilentRestAlarm implements RestAlarm {
   Future<RestAlarmAccess> askOnce() async => RestAlarmAccess.alreadyAsked;
 
   @override
+  Future<RestAlarmStatus> status() async => RestAlarmStatus.on;
+
+  @override
+  Future<RestAlarmStatus> turnOn() async => RestAlarmStatus.on;
+
+  @override
   Future<void> openOnTimeSettings() async {}
 
   @override
   Future<void> schedule(RestAlarmNotice notice) async {}
-
-  @override
-  Future<void> ringNow(RestAlarmNotice notice) async {}
 
   @override
   Future<void> cancel() async {}
