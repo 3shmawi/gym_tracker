@@ -13,7 +13,7 @@
 |---|---|---|
 | **D0** | Project, build and deploy, headers/CSP, sign-in by email code, session, "my gyms", members page shell (empty state), English + Arabic (RTL), light/dark | **built (this doc)** |
 | **D1** | Members and invites: member list, add trainees, QR cards, permissions, end a member | **built (this doc, "D1 Members and invite codes")** |
-| **D2** | Exercise media: gym-chosen pictures and videos (tables `gym_exercise_images`, `gym_exercise_videos`) | **built (this doc, "D2 Exercise media")** |
+| **D2** | Exercise media: gym-chosen pictures, videos and steps (tables `gym_exercise_images`, `gym_exercise_videos`, `gym_exercise_steps`) | **built (this doc, "D2 Exercise media")** |
 | **D3** | Plans: view and edit a member's plan through `save_plan`, copy a plan to other members | **built (this doc, "D3 A member's plan")** |
 | **D4** | Plan templates: save, rename, delete, replace a plan with one, what changed and Reset, apply a change to everyone on a template (backend: migration 0019) | **built (this doc, "D4 Gym templates")** |
 | **D5** | Progress (the `member_*` views, [trainee_dashboard_data.md](trainee_dashboard_data.md)) and gym settings (name, logo, history after a membership ends) | **built (this doc, "D5 Progress and gym settings")** |
@@ -329,7 +329,46 @@ frames keep their own left-to-right order inside the card (title isolated and
 wrapped cleanly; "start of the move" then "end of the move" like a timeline),
 so mixed Arabic/English no longer pushes the title to the far edge.
 
-### Contracts used (migrations 0013, 0015, 0017; nothing new)
+**Steps (migration 0029, design `docs/designs/gym_exercise_steps.md`).** A
+third card on the exercise page, after Video: the how-to steps members see in
+the app, 1 to 8, each written in Arabic, English or both (a step in one
+language shows that text in either app language). Table
+`gym_exercise_steps (gym_id, exercise_id, position 1-8, text_ar, text_en,
+updated_by, created_at, updated_at)`, primary key `(gym_id, exercise_id,
+position)`; each text is at most 300 characters, trimmed, with no control
+characters, and a step needs one of the two; a gym holds at most 4000 rows
+(trigger `gym_exercise_steps_guard`, which also stamps `updated_by` and
+`updated_at`). Read: the gym's active members; write: the owner or a captain
+with `templates_exercises` (`private.can`). There is no update grant: a save is
+the RPC `set_gym_exercise_steps(p_gym_id, p_exercise_id, p_steps jsonb)`
+(security invoker, one transaction: delete the exercise's rows, insert the
+array in order; `[]` removes the gym's steps; refusals `forbidden` 42501,
+`invalid_list` 22023, `too_many_steps` 23514). The card shows the gym's steps,
+else the app's built-in ones (copied into `src/exercises/library.ts` by
+`scripts/library_from_dart.mjs`, so the library test still catches drift) under
+the caption "The app's steps — write your own to replace them"; an `ex-…`
+exercise with none says "No steps yet". *Edit* opens a list editor (prefilled
+with the app's steps when the gym has none): an Arabic box (`lang="ar"
+dir="rtl"`) and an English box per step, move earlier/later, remove, "Add a
+step" (off at 8, with the reason), Cancel, Save (off while `stepsProblem()`
+reports `too_many`, `too_long` or `empty_step`, shown in an alert). Texts are
+cleaned like names (hidden and control characters out, spaces and line breaks
+collapsed, trimmed) before they are sent, and shown only as text.
+*Use the app's steps* (only when the gym has steps) asks first, then saves an
+empty list. Offline, refused (fixed messages, never server text) and saved
+states work like pictures; the one leave-without-saving guard now covers
+pictures and steps together. The list row gets a "Steps: yours" badge from one
+extra read of `exercise_id` (distinct ids; a failed read counts as "none" and
+never breaks pictures and videos). The dashboard sends no analytics event.
+The app shows the gym's steps in place of its own in a later app release; until
+then members keep seeing the bundled steps. Tests: `test/media.test.ts` (read
+order, bad rows, the RPC body, `stepsProblem` with empty, 301 letters, 9 steps,
+markup, SQL-like text, whitespace, control characters),
+`test/exercises-ui.test.tsx`, `test/library.test.ts` (2 or 3 steps in both
+languages per exercise), `e2e/exercises*.spec.ts` (editor flow, axe, keyboard,
+hostile text), and `supabase/tests/gym_exercise_steps_rls.test.sql` (pgTAP).
+
+### Contracts used (migrations 0013, 0015, 0017 and 0029)
 `src/exercises/media.ts` only asks; Row Level Security decides.
 
 | What | Table / RPC | Rule |
@@ -341,6 +380,8 @@ so mixed Arabic/English no longer pushes the title to the far edge.
 | Save an exercise's pictures | RPC `set_gym_exercise_images(p_gym_id, p_exercise_id, p_public_ids)` | one transaction replaces the list; array order = position, `[]` removes all; security invoker, `private.can(gym, 'templates_exercises')` (permanent session; owners always) |
 | Set the video | `gym_exercise_videos` **update** (`video_id, start_seconds, end_seconds`) when the gym has one, else **insert** (`gym_id, exercise_id, video_id, start_seconds, end_seconds`) | insert/update policies (`private.can(gym, 'templates_exercises')`); a `23505` on insert (someone added one meanwhile) turns into an update, an update that changes no row into an insert |
 | Remove the video | `gym_exercise_videos` delete (`gym_id`, `exercise_id`) | delete policy; members then see the library's video, if any |
+| Read a gym's steps | `gym_exercise_steps` (`position, text_ar, text_en`, `gym_id` and `exercise_id` equal, ordered, ≤ 8 rows); the list reads `exercise_id` only (≤ 4000 rows) | "members read …" (`private.my_role_in`) |
+| Save an exercise's steps | RPC `set_gym_exercise_steps(p_gym_id, p_exercise_id, p_steps)`, `p_steps` = `[{"ar": …, "en": …}]` | one transaction replaces the list; array order = position, `[]` removes the gym's steps; security invoker, `private.can(gym, 'templates_exercises')` |
 
 **Not an upsert.** PostgREST's upsert writes every sent column in
 `ON CONFLICT … DO UPDATE SET` (`src/library/PostgREST/Query/QueryBuilder.hs`,

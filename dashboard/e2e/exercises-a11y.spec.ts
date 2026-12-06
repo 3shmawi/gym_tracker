@@ -71,6 +71,41 @@ const screens: Screen[] = [
     },
   },
   {
+    name: 'exercise, the app\'s steps',
+    options: { path: one('abs') },
+    ready: async (page, lang) => {
+      await expect(page.getByText(msg(lang, 'steps.appCaption'))).toBeVisible();
+    },
+  },
+  {
+    name: 'exercise, steps editor',
+    options: { path: one('abs') },
+    ready: async (page, lang) => {
+      await page.getByRole('button', { name: msg(lang, 'steps.editOwn') }).click();
+      await page.getByLabel(msg(lang, 'steps.enLabel', { n: 1 })).fill('A changed step');
+      await expect(page.getByRole('button', { name: msg(lang, 'steps.save') })).toBeEnabled();
+    },
+  },
+  {
+    name: 'exercise, steps editor with a problem',
+    options: { path: one('abs') },
+    ready: async (page, lang) => {
+      await page.getByRole('button', { name: msg(lang, 'steps.editOwn') }).click();
+      await page.getByRole('button', { name: msg(lang, 'steps.add') }).click();
+      await expect(page.getByRole('alert').filter({ hasText: msg(lang, 'steps.emptyStep') })).toBeVisible();
+    },
+  },
+  {
+    name: 'exercise, own steps and save refused',
+    options: { path: one('abs'), steps: [{ gym_id: GYM_A.id, exercise_id: 'abs', position: 1, text_ar: 'خطوة', text_en: 'A step' }], saveSteps: 'forbidden' },
+    ready: async (page, lang) => {
+      await page.getByRole('button', { name: msg(lang, 'steps.edit') }).click();
+      await page.getByLabel(msg(lang, 'steps.enLabel', { n: 1 })).fill('Another step');
+      await page.getByRole('button', { name: msg(lang, 'steps.save') }).click();
+      await expect(page.getByRole('alert').filter({ hasText: msg(lang, 'media.errForbidden') })).toBeVisible();
+    },
+  },
+  {
     name: 'exercises list with a plan exercise',
     options: {
       path: LIST,
@@ -142,4 +177,27 @@ test('pictures can be chosen, ordered and saved from the keyboard only', async (
   await page.keyboard.press('Enter');
   await expect(page.getByText(msg('en', 'pic.saved'))).toBeVisible();
   expect(mock.rpcs.at(-1)?.body.p_public_ids).toEqual([pid('ek-0055', 'relaxation'), pid('ek-0055', 'tension')]);
+});
+
+test('steps can be written, moved and saved from the keyboard only; the boxes follow their language', async ({ page }) => {
+  const mock = await open(page, { path: one('abs'), lang: 'ar' });
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await page.getByRole('button', { name: msg('ar', 'steps.editOwn') }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel(msg('ar', 'steps.arLabel', { n: 1 }))).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByLabel(msg('ar', 'steps.enLabel', { n: 1 }))).toHaveAttribute('dir', 'ltr');
+  await page.getByLabel(msg('ar', 'steps.enLabel', { n: 1 })).focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Keyboard step');
+  // Move step 1 later: focus stays on a move button of that step.
+  const later = page.getByRole('button', { name: msg('ar', 'steps.later', { n: 1 }) });
+  await later.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel(msg('ar', 'steps.enLabel', { n: 2 }))).toHaveValue('Keyboard step');
+  await expect(page.getByRole('button', { name: msg('ar', 'steps.later', { n: 2 }) })).toBeFocused();
+  await page.getByRole('button', { name: msg('ar', 'steps.save') }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(msg('ar', 'steps.saved'))).toBeVisible();
+  expect(mock.steps.map((r) => r.text_en)).toContain('Keyboard step');
+  expect(mock.steps[1]?.text_en).toBe('Keyboard step');
 });

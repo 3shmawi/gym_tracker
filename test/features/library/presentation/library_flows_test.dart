@@ -345,6 +345,121 @@ void main() {
     },
   );
 
+  group('an exercise written into a plan, with what the gym has for it', () {
+    GymMedia withSteps() => GymMedia.fromPictures(
+      const [],
+      steps: const [
+        GymExerciseStep(
+          exerciseId: 'ex-walk1',
+          position: 1,
+          name: LocalizedName(ar: 'امشي ببطء', en: 'Walk slowly'),
+        ),
+        GymExerciseStep(
+          exerciseId: 'ex-walk1',
+          position: 2,
+          name: LocalizedName(ar: 'Keep it up', en: 'Keep it up'),
+        ),
+      ],
+    );
+
+    Future<void> saveCustomPlan() => prefs.setString(
+      LocalWorkoutRepository.planKey,
+      jsonEncode(
+        const WorkoutPlan(
+          days: [
+            WorkoutDay(
+              id: 'day-1',
+              name: LocalizedName(ar: 'يوم', en: 'Day'),
+              exercises: [
+                Exercise(
+                  id: 'ex-walk1',
+                  name: LocalizedName(ar: 'مشي', en: 'Brisk Walk'),
+                ),
+              ],
+            ),
+          ],
+        ).toJson(),
+      ),
+    );
+
+    testWidgets('steps: the guide shows the plan name, steps and caption, '
+        'no chips or add button', (tester) async {
+      await saveCustomPlan();
+      await pumpApp(
+        tester,
+        at: AppRoutes.planExercise('day-1', 'ex-walk1'),
+        overrides: [
+          activeGymMediaProvider.overrideWith((ref) async => withSteps()),
+        ],
+      );
+      await tester.tap(find.byKey(const Key('plan_exercise_guide')));
+      await tester.pumpAndSettle();
+      expect(find.text('Brisk Walk'), findsOneWidget);
+      expect(find.text('From your gym'), findsOneWidget);
+      expect(find.text('Walk slowly'), findsOneWidget);
+      expect(find.text('Keep it up'), findsOneWidget);
+      expect(find.text('Chest'), findsNothing);
+      expect(find.byKey(const Key('guide_add')), findsNothing);
+    });
+
+    testWidgets('only a picture: the guide opens with the placeholder', (
+      tester,
+    ) async {
+      await saveCustomPlan();
+      final media = GymMedia.fromPictures(const [
+        GymExercisePicture(
+          exerciseId: 'ex-walk1',
+          publicId: 'exercises/ek-0055-tension',
+          position: 1,
+        ),
+      ]);
+      await pumpApp(
+        tester,
+        at: AppRoutes.libraryExercise('ex-walk1'),
+        overrides: [
+          activeGymMediaProvider.overrideWith((ref) async => media),
+          gymPictureImageProvider.overrideWithValue(
+            (id, size) => const AssetImage('assets/exercises/pec_deck.webp'),
+          ),
+        ],
+      );
+      expect(find.text('Brisk Walk'), findsOneWidget);
+      expect(find.text('From your gym'), findsNothing);
+      expect(find.text("This exercise isn't in the library."), findsNothing);
+    });
+
+    testWidgets('nothing from the gym: not in the library, no guide link', (
+      tester,
+    ) async {
+      await saveCustomPlan();
+      await pumpApp(
+        tester,
+        at: AppRoutes.planExercise('day-1', 'ex-walk1'),
+        overrides: [
+          activeGymMediaProvider.overrideWith((ref) async => GymMedia.empty),
+        ],
+      );
+      expect(find.byKey(const Key('plan_exercise_guide')), findsNothing);
+      appRouter.go(AppRoutes.libraryExercise('ex-walk1'));
+      await tester.pumpAndSettle();
+      expect(find.text("This exercise isn't in the library."), findsOneWidget);
+    });
+
+    testWidgets('a plan id not in the plan: untitled, still the gym steps', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        at: AppRoutes.libraryExercise('ex-walk1'),
+        overrides: [
+          activeGymMediaProvider.overrideWith((ref) async => withSteps()),
+        ],
+      );
+      expect(find.text('Walk slowly'), findsOneWidget);
+      expect(find.text('Exercise'), findsWidgets);
+    });
+  });
+
   group("the gym's pictures (real router and providers)", () {
     final media = GymMedia.fromPictures(const [
       GymExercisePicture(

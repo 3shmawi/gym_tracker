@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/media/youtube_link.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:meta/meta.dart';
 
 /// One picture a gym's captain chose for an exercise (`gym_exercise_images`,
@@ -129,6 +130,75 @@ class GymExerciseVideo {
   int get hashCode => Object.hash(exerciseId, video.id, video.start, video.end);
 }
 
+/// One step the gym wrote for an exercise (`gym_exercise_steps`, migration
+/// 0029). Text written in one language shows in both (as plan names do): the
+/// missing side is filled with the other when the row is read.
+@immutable
+class GymExerciseStep {
+  const new({
+    required this.exerciseId,
+    required this.position,
+    required this.name,
+  });
+
+  static const maxLength = 300;
+  static const maxPosition = 8;
+  static final _control = RegExp(r'[\u0000-\u001F\u007F-\u009F]');
+
+  final String exerciseId;
+  final int position;
+  final LocalizedName name;
+
+  /// A row as stored or read; null for any row outside the rules.
+  static GymExerciseStep? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final exercise = json['exercise_id'];
+    final position = json['position'];
+    final ar = json['text_ar'];
+    final en = json['text_en'];
+    if (exercise is! String ||
+        position is! int ||
+        (ar != null && ar is! String) ||
+        (en != null && en is! String) ||
+        !GymExercisePicture.exerciseIdPattern.hasMatch(exercise) ||
+        position < 1 ||
+        position > maxPosition) {
+      return null;
+    }
+    final a = (ar as String?)?.trim() ?? '';
+    final e = (en as String?)?.trim() ?? '';
+    if ((a.isEmpty && e.isEmpty) ||
+        a.length > maxLength ||
+        e.length > maxLength ||
+        _control.hasMatch(a) ||
+        _control.hasMatch(e)) {
+      return null;
+    }
+    return GymExerciseStep(
+      exerciseId: exercise,
+      position: position,
+      name: LocalizedName(ar: a.isEmpty ? e : a, en: e.isEmpty ? a : e),
+    );
+  }
+
+  Map<String, Object> toJson() => {
+    'exercise_id': exerciseId,
+    'position': position,
+    'text_ar': name.ar,
+    'text_en': name.en,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is GymExerciseStep &&
+      other.exerciseId == exerciseId &&
+      other.position == position &&
+      other.name == name;
+
+  @override
+  int get hashCode => Object.hash(exerciseId, position, name);
+}
+
 /// What a gym chose to show on its exercise screens. Read through the gym
 /// data layer with a copy on the phone (like the gym plan); the gym's video
 /// joins it in a later step.
@@ -139,6 +209,7 @@ class GymMedia {
   factory fromPictures(
     Iterable<GymExercisePicture> pictures, {
     Iterable<GymExerciseVideo> videos = const [],
+    Iterable<GymExerciseStep> steps = const [],
   }) {
     final byExercise = <String, List<GymExercisePicture>>{};
     var total = 0;
@@ -165,10 +236,36 @@ class GymMedia {
       if (byVideo.length >= maxVideos) break;
       byVideo.putIfAbsent(v.exerciseId, () => v);
     }
-    return GymMedia._({
-      for (final e in byExercise.entries)
-        e.key: List<GymExercisePicture>.unmodifiable(e.value),
-    }, Map.unmodifiable(byVideo));
+    // Steps: by position, at most 8 per exercise, a position once.
+    final stepsByExercise = <String, List<GymExerciseStep>>{};
+    var stepTotal = 0;
+    final sortedSteps = [...steps]
+      ..sort((a, b) {
+        final e = a.exerciseId.compareTo(b.exerciseId);
+        return e != 0 ? e : a.position.compareTo(b.position);
+      });
+    for (final s in sortedSteps) {
+      if (stepTotal >= maxStepRows) break;
+      final list = stepsByExercise.putIfAbsent(s.exerciseId, () => []);
+      if (list.length >= GymExerciseStep.maxPosition ||
+          list.any((o) => o.position == s.position)) {
+        continue;
+      }
+      list.add(s);
+      stepTotal++;
+    }
+    return GymMedia._(
+      {
+        for (final e in byExercise.entries)
+          e.key: List<GymExercisePicture>.unmodifiable(e.value),
+      },
+      Map.unmodifiable(byVideo),
+      {
+        for (final e in stepsByExercise.entries)
+          if (e.value.isNotEmpty)
+            e.key: List<GymExerciseStep>.unmodifiable(e.value),
+      },
+    );
   }
 
   /// The phone's copy; anything malformed is dropped, a wrong shape is empty.
@@ -178,15 +275,24 @@ class GymMedia {
     if (list is! List) return empty;
     // `videos` came with migration 0017; a copy saved before has none.
     final videos = json['videos'];
+    final steps = json['steps'];
     return GymMedia.fromPictures(
       list.map(GymExercisePicture.tryParse).nonNulls,
       videos: videos is List
           ? videos.map(GymExerciseVideo.tryParse).nonNulls
           : const [],
+      // `steps` came with migration 0029; a copy saved before has none.
+      steps: steps is List
+          ? steps.map(GymExerciseStep.tryParse).nonNulls
+          : const [],
     );
   }
 
-  const new _(this._pictures, [this._videos = const {}]);
+  const new _(
+    this._pictures, [
+    this._videos = const {},
+    this._steps = const {},
+  ]);
 
   static const empty = GymMedia._({});
   static const maxPicturesPerExercise = 6;
@@ -195,8 +301,32 @@ class GymMedia {
   /// The database's limit per gym (0017).
   static const maxVideos = 300;
 
+  /// The database's limit per gym (0029).
+  static const maxStepRows = 4000;
+
   final Map<String, List<GymExercisePicture>> _pictures;
   final Map<String, GymExerciseVideo> _videos;
+  final Map<String, List<GymExerciseStep>> _steps;
+
+  /// The gym's own steps for the exercise, in order; null when it wrote none.
+  List<LocalizedName>? stepsFor(String exerciseId) {
+    final list = _steps[exerciseId];
+    if (list == null || list.isEmpty) return null;
+    return [for (final s in list) s.name];
+  }
+
+  /// The gym wrote steps, chose pictures or set a video for the exercise: its
+  /// guide screen has something to show even outside the library.
+  bool hasGuideContent(String exerciseId) =>
+      stepsFor(exerciseId) != null ||
+      picturesFor(exerciseId).isNotEmpty ||
+      videoFor(exerciseId) != null;
+
+  /// A plan editor id (`ex-…`): an exercise written into a plan.
+  static bool isCustomId(String id) =>
+      id.startsWith('ex-') && GymExercisePicture.exerciseIdPattern.hasMatch(id);
+
+  Iterable<GymExerciseStep> get allSteps => _steps.values.expand((l) => l);
 
   /// The gym's own video for the exercise; null when it set none.
   GymExerciseVideo? videoFor(String exerciseId) => _videos[exerciseId];
@@ -210,12 +340,13 @@ class GymMedia {
   Iterable<GymExercisePicture> get allPictures =>
       _pictures.values.expand((l) => l);
 
-  bool get isEmpty => _pictures.isEmpty && _videos.isEmpty;
+  bool get isEmpty => _pictures.isEmpty && _videos.isEmpty && _steps.isEmpty;
 
   Map<String, Object> toJson() => {
     'v': 1,
     'pictures': [for (final p in allPictures) p.toJson()],
     if (_videos.isNotEmpty) 'videos': [for (final v in allVideos) v.toJson()],
+    if (_steps.isNotEmpty) 'steps': [for (final s in allSteps) s.toJson()],
   };
 
   @override
@@ -233,10 +364,19 @@ class GymMedia {
     for (var i = 0; i < va.length; i++) {
       if (va[i] != vb[i]) return false;
     }
+    final sa = allSteps.toList();
+    final sb = other.allSteps.toList();
+    if (sa.length != sb.length) return false;
+    for (var i = 0; i < sa.length; i++) {
+      if (sa[i] != sb[i]) return false;
+    }
     return true;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(allPictures), Object.hashAll(allVideos));
+  int get hashCode => Object.hash(
+    Object.hashAll(allPictures),
+    Object.hashAll(allVideos),
+    Object.hashAll(allSteps),
+  );
 }

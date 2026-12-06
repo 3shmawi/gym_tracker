@@ -46,8 +46,13 @@ class _ExerciseGuidePageState extends ConsumerState<ExerciseGuidePage> {
         .byId(widget.exerciseId)
         ?.muscle
         .name;
+    // `custom`: an exercise written into a plan; never its id or name.
+    final custom = muscle == null && GymMedia.isCustomId(widget.exerciseId);
     unawaited(
-      Analytics.capture('library_exercise_viewed', {'muscle': ?muscle}),
+      Analytics.capture('library_exercise_viewed', {
+        'muscle': ?muscle,
+        if (custom) 'custom': true,
+      }),
     );
   }
 
@@ -117,6 +122,9 @@ class _ExerciseGuidePageState extends ConsumerState<ExerciseGuidePage> {
         ?.video;
     final video = gymVideo ?? ExerciseVideos.of(widget.exerciseId);
     final source = gymVideo != null ? VideoSource.gym : VideoSource.library;
+    final gymSteps = (media.value ?? GymMedia.empty).stepsFor(
+      widget.exerciseId,
+    );
     final videoInfo = video == null
         ? null
         : ref.watch(videoInfoProvider(video.id));
@@ -127,14 +135,36 @@ class _ExerciseGuidePageState extends ConsumerState<ExerciseGuidePage> {
         : ref.watch(planEditorControllerProvider).value;
     final day = dayId == null ? null : editor?.plan.dayById(dayId);
     final canAdd = day != null && (editor?.permissions.editStructure ?? false);
+    // An exercise written into a plan: the guide shows what the gym has for it.
+    final mediaNow = media.value ?? GymMedia.empty;
+    final customId =
+        exercise == null &&
+            GymMedia.isCustomId(widget.exerciseId) &&
+            mediaNow.hasGuideContent(widget.exerciseId)
+        ? widget.exerciseId
+        : null;
+    final customName = customId == null
+        ? null
+        : ref
+              .watch(planEditorControllerProvider)
+              .value
+              ?.plan
+              .days
+              .expand((d) => d.exercises)
+              .where((e) => e.id == customId)
+              .firstOrNull
+              ?.name;
     return ExerciseGuideView(
       exercise: exercise,
+      customId: customId,
+      customName: customName,
       onBack: () => context.go(AppRoutes.plan),
       dayName: canAdd ? day.name.of(lang) : null,
       alreadyInDay:
           day?.exercises.any((e) => e.id == widget.exerciseId) ?? false,
       onAdd: canAdd ? () => unawaited(_add(day.id)) : null,
       gymPictures: [for (final g in gym) g.image],
+      gymSteps: gymSteps,
       movePair: pictures.isMovePair,
       offline: offline,
       onOpenCredits: () => showLicensePage(context: context),

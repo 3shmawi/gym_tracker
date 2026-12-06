@@ -8,6 +8,7 @@ import 'package:gym_tracker/features/library/domain/entities/library_exercise.da
 import 'package:gym_tracker/features/library/presentation/library_labels.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_pictures_view.dart';
 import 'package:gym_tracker/features/video/presentation/widgets/exercise_video_card.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// One exercise of the library: the picture, names, muscle, equipment and the
@@ -29,6 +30,9 @@ class ExerciseGuideView extends StatelessWidget {
     this.video,
     this.onPlayVideo,
     this.onOpenVideoInYouTube,
+    this.gymSteps,
+    this.customName,
+    this.customId,
     super.key,
   });
 
@@ -63,11 +67,40 @@ class ExerciseGuideView extends StatelessWidget {
   final VoidCallback? onPlayVideo;
   final VoidCallback? onOpenVideoInYouTube;
 
+  /// The steps the member's gym wrote, shown in place of the library's with
+  /// a "From your gym" caption; null: the library's own steps.
+  final List<LocalizedName>? gymSteps;
+
+  /// An exercise written into a plan (not in the library), when [exercise] is
+  /// null: its id and the name from the member's plan (null: untitled). Shows
+  /// the gym's pictures, video and steps, no muscle, equipment or add button.
+  final String? customId;
+  final LocalizedName? customName;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final lang = Localizations.localeOf(context).languageCode;
-    final e = exercise;
+    final custom = exercise == null && customId != null;
+    // The pictures widget needs an exercise: a bare one, only its id and name.
+    final e =
+        exercise ??
+        (custom
+            ? LibraryExercise(
+                defaults: Exercise(
+                  id: customId!,
+                  name:
+                      customName ??
+                      LocalizedName(
+                        ar: l10n.exerciseGuideUntitled,
+                        en: l10n.exerciseGuideUntitled,
+                      ),
+                ),
+                muscle: MuscleGroup.core,
+                equipment: const [],
+                steps: const [],
+              )
+            : null);
     if (e == null) {
       return AppScaffold(
         title: l10n.exerciseGuideTitle,
@@ -84,6 +117,8 @@ class ExerciseGuideView extends StatelessWidget {
     }
     final palette = context.palette;
     final d = e.defaults;
+    final steps = gymSteps ?? e.steps;
+    final showSteps = steps.isNotEmpty;
     return AppScaffold(
       title: l10n.exerciseGuideTitle,
       padBottom: false,
@@ -126,27 +161,29 @@ class ExerciseGuideView extends StatelessWidget {
                     ),
                   ),
                 ),
-                Text(
-                  e.name.other(lang),
-                  style: AppTextStyles.body.copyWith(
-                    color: palette.textSecondary,
+                if (!custom) ...[
+                  Text(
+                    e.name.other(lang),
+                    style: AppTextStyles.body.copyWith(
+                      color: palette.textSecondary,
+                    ),
                   ),
-                ),
-                SizedBox(height: AppDimens.sm2),
-                Wrap(
-                  spacing: AppDimens.sm,
-                  runSpacing: AppDimens.sm,
-                  children: [
-                    AppBadge(
-                      label: muscleLabel(l10n, e.muscle),
-                      tone: AppTone.neutral,
-                    ),
-                    AppBadge(
-                      label: equipmentList(l10n, e.equipment),
-                      tone: AppTone.keep,
-                    ),
-                  ],
-                ),
+                  SizedBox(height: AppDimens.sm2),
+                  Wrap(
+                    spacing: AppDimens.sm,
+                    runSpacing: AppDimens.sm,
+                    children: [
+                      AppBadge(
+                        label: muscleLabel(l10n, e.muscle),
+                        tone: AppTone.neutral,
+                      ),
+                      AppBadge(
+                        label: equipmentList(l10n, e.equipment),
+                        tone: AppTone.keep,
+                      ),
+                    ],
+                  ),
+                ],
                 if (video != null) ...[
                   Align(
                     alignment: AlignmentDirectional.centerStart,
@@ -159,30 +196,49 @@ class ExerciseGuideView extends StatelessWidget {
                     onOpenInYouTube: onOpenVideoInYouTube ?? () {},
                   ),
                 ],
-                // Hugs its text: a full-width header box on a tablet is mostly
-                // background, which the contrast check misreads.
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: AppSectionLabel(l10n.exerciseHowTo),
-                ),
-                SizedBox(height: AppDimens.xs),
-                AppCard(
-                  child: Column(
-                    children: [
-                      for (final (i, step) in e.steps.indexed)
-                        _Step(
-                          n: i + 1,
-                          text: step.of(lang),
-                          divider: i < e.steps.length - 1,
-                        ),
-                    ],
+                if (showSteps) ...[
+                  // Hugs its text: a full-width header box on a tablet is
+                  // mostly background, which the contrast check misreads.
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: AppSectionLabel(l10n.exerciseHowTo),
                   ),
-                ),
+                  if (gymSteps != null)
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: AppDimens.xs,
+                        bottom: AppDimens.xs,
+                      ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          l10n.exerciseStepsFromGym,
+                          key: const Key('guide_steps_from_gym'),
+                          style: AppTextStyles.caption.copyWith(
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  SizedBox(height: AppDimens.xs),
+                  AppCard(
+                    child: Column(
+                      children: [
+                        for (final (i, step) in steps.indexed)
+                          _Step(
+                            n: i + 1,
+                            text: step.of(lang),
+                            divider: i < steps.length - 1,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
                 SizedBox(height: AppDimens.md),
               ],
             ),
           ),
-          if (dayName != null)
+          if (dayName != null && !custom)
             SafeArea(
               top: false,
               child: Padding(

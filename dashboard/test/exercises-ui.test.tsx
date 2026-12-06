@@ -6,7 +6,7 @@ import type { Failure } from '../src/core/failure';
 import type { Lang } from '../src/core/prefs';
 import { failed, ok } from '../src/core/result';
 import type { MediaRepository } from '../src/exercises/media';
-import type { CatalogPicture, ExerciseLike, GymMedia, VideoRef } from '../src/exercises/types';
+import type { CatalogPicture, ExerciseLike, ExerciseStep, GymMedia, VideoRef } from '../src/exercises/types';
 import type { ManagedGym } from '../src/gyms/gyms';
 import { ALL_PERMISSIONS } from '../src/gyms/permissions';
 import { I18nContext, makeI18n, translate, type MessageKey } from '../src/i18n';
@@ -26,8 +26,8 @@ const CATALOG: CatalogPicture[] = [
   pic(56, 'relaxation', 'Incline Dumbbell Press'),
 ];
 
-function gymMedia(pictures: [string, string[]][] = [], videos: [string, VideoRef][] = []): GymMedia {
-  return { pictures: new Map(pictures), videos: new Map(videos) };
+function gymMedia(pictures: [string, string[]][] = [], videos: [string, VideoRef][] = [], steps: string[] = []): GymMedia {
+  return { pictures: new Map(pictures), videos: new Map(videos), steps: new Set(steps) };
 }
 
 function fakeRepo(media: GymMedia = gymMedia(), over: Record<string, unknown> = {}) {
@@ -38,6 +38,8 @@ function fakeRepo(media: GymMedia = gymMedia(), over: Record<string, unknown> = 
     savePictures: vi.fn(() => Promise.resolve(ok(undefined))),
     saveVideo: vi.fn(() => Promise.resolve(ok(undefined))),
     removeVideo: vi.fn(() => Promise.resolve(ok(undefined))),
+    steps: vi.fn((): Promise<ReturnType<typeof ok<readonly ExerciseStep[]>>> => Promise.resolve(ok([]))),
+    saveSteps: vi.fn(() => Promise.resolve(ok(undefined))),
     customExercises: vi.fn(() => Promise.resolve(ok([]))),
     ...over,
   };
@@ -81,6 +83,12 @@ async function click(el: Element) {
   await flush();
 }
 async function type(el: HTMLInputElement, value: string) {
+  await act(() => {
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function typeArea(el: HTMLTextAreaElement, value: string) {
   await act(() => {
     el.value = value;
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -360,10 +368,177 @@ describe('ExercisePage: video', () => {
   });
 });
 
+// --------------------------------------------------------------- steps ----
+
+const area = (lang: 'ar' | 'en', n: number) => m<HTMLTextAreaElement>(`li[data-step]:nth-child(${n}) textarea[lang="${lang}"]`);
+const stepCards = () => all('li[data-step]');
+const readSteps = () => all('.step-list .step-card').map((el) => el.textContent);
+
+describe('ExercisePage: steps', () => {
+  it('shows the app\'s steps as the default, with the muted caption', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} cloudName={null} online />);
+    expect(host.textContent).toContain(en('steps.appCaption'));
+    expect(all('.step-list .step-card')).toHaveLength(3);
+    expect(host.textContent).toContain('Lie on a flat bench');
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent.trim() === en('steps.useApp'))).toBe(false);
+  });
+
+  it('shows "No steps yet" for an exercise written into a plan', async () => {
+    const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN]))) });
+    await mount(<ExercisePage gym={gym} exerciseId="ex-lq3k9a" media={f.repo} cloudName={null} online />);
+    expect(host.textContent).toContain(en('steps.none'));
+    expect(host.textContent).not.toContain(en('steps.appCaption'));
+  });
+
+  it('shows the gym\'s steps instead, each in the language it was written', async () => {
+    const mine: ExerciseStep[] = [{ ar: 'أول خطوة', en: '' }, { ar: '', en: 'Second step' }];
+    const f = fakeRepo(gymMedia([], [], ['flat_db_press']), { steps: vi.fn(() => Promise.resolve(ok(mine))) });
+    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} cloudName={null} online />);
+    expect(f.steps).toHaveBeenCalledWith(GYM_ID, 'flat_db_press');
+    expect(host.textContent).not.toContain(en('steps.appCaption'));
+    expect(host.textContent).not.toContain('Lie on a flat bench');
+    expect(m('.step-card [lang="ar"]').textContent).toBe('أول خطوة');
+    expect(all('.step-card [lang="en"]').map((e) => e.textContent)).toEqual(['Second step']);
+  });
+
+  it('a failed read shows the error with retry', async () => {
+    const steps = vi.fn().mockResolvedValueOnce(failed({ kind: 'server' })).mockResolvedValueOnce(ok([{ ar: '', en: 'Back' }]));
+    const f = fakeRepo(gymMedia(), { steps });
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await click(byLabel(en('state.retry')));
+    expect(host.textContent).toContain('Back');
+  });
+
+  it('edits: prefilled with the app\'s steps; add, move, remove, then save the exact list', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await click(byLabel(en('steps.editOwn')));
+    expect(stepCards().length).toBeGreaterThanOrEqual(2);
+    // Not changed yet: nothing to save.
+    expect(byLabel(en('steps.save')).disabled).toBe(true);
+    const first = stepCards().length;
+    // Remove all but two, then rewrite them.
+    for (let n = first; n > 2; n--) await click(byLabel(en('steps.remove', { n })));
+    await typeArea(area('ar', 1), '  أولاً   ');
+    await typeArea(area('en', 1), 'First');
+    await typeArea(area('ar', 2), '');
+    await typeArea(area('en', 2), 'Second\nline');
+    await click(byLabel(en('steps.add')));
+    await typeArea(area('en', 3), '<b>Third</b>');
+    expect(byLabel(en('steps.later', { n: 3 })).disabled).toBe(true);
+    await click(byLabel(en('steps.earlier', { n: 3 })));
+    expect(area('en', 2).value).toBe('<b>Third</b>');
+    expect(area('en', 3).value).toBe('Second\nline');
+    expect(host.textContent).toContain(en('steps.unsaved'));
+    await click(byLabel(en('steps.save')));
+    expect(f.saveSteps).toHaveBeenCalledWith(GYM_ID, 'abs', [
+      { ar: '  أولاً   ', en: 'First' },
+      { ar: '', en: '<b>Third</b>' },
+      { ar: '', en: 'Second\nline' },
+    ]);
+    expect(host.textContent).toContain(en('steps.saved'));
+    // Shown as text, back in the read view.
+    expect(stepCards()).toHaveLength(0);
+    expect(readSteps().some((x) => x.includes('<b>Third</b>'))).toBe(true);
+    expect(host.querySelector('.step-card b b')).toBeNull();
+    expect(host.textContent).not.toContain(en('steps.appCaption'));
+  });
+
+  it('blocks Save with the message when a step is too long, empty, or there are too many', async () => {
+    const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN]))) });
+    await mount(<ExercisePage gym={gym} exerciseId="ex-lq3k9a" media={f.repo} cloudName={null} online />);
+    await click(byLabel(en('steps.edit')));
+    await click(byLabel(en('steps.add')));
+    expect(byLabel(en('steps.save')).disabled).toBe(true);
+    await typeArea(area('en', 1), 'x'.repeat(301));
+    expect(m('[role="alert"]').textContent).toContain(en('steps.tooLong', { max: 300 }));
+    expect(byLabel(en('steps.save')).disabled).toBe(true);
+    await typeArea(area('en', 1), '   ');
+    expect(host.textContent).toContain(en('steps.emptyStep'));
+    expect(byLabel(en('steps.save')).disabled).toBe(true);
+    await typeArea(area('en', 1), 'ok');
+    expect(byLabel(en('steps.save')).disabled).toBe(false);
+    for (let i = 0; i < 7; i++) await click(byLabel(en('steps.add')));
+    expect(stepCards()).toHaveLength(8);
+    expect(byLabel(en('steps.add')).disabled).toBe(true);
+    expect(host.textContent).toContain(en('steps.max', { max: 8 }));
+    expect(f.saveSteps).not.toHaveBeenCalled();
+  });
+
+  it('"Use the app\'s steps" asks first, then saves an empty list', async () => {
+    const f = fakeRepo(gymMedia([], [], ['abs']), { steps: vi.fn(() => Promise.resolve(ok([{ ar: '', en: 'Mine' }]))) });
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await click(byLabel(en('steps.useApp')));
+    expect(host.textContent).toContain(en('steps.useAppTitle'));
+    await click(byLabel(en('steps.cancel')));
+    expect(f.saveSteps).not.toHaveBeenCalled();
+    await click(byLabel(en('steps.useApp')));
+    await click(all('.btn.danger').find((b) => b.textContent === en('steps.useApp') && b.closest('[role="dialog"]')) as HTMLElement);
+    expect(f.saveSteps).toHaveBeenCalledWith(GYM_ID, 'abs', []);
+    expect(host.textContent).toContain(en('steps.removed'));
+    expect(host.textContent).toContain(en('steps.appCaption'));
+  });
+
+  it('a refused save keeps the draft with a fixed message, never the server text', async () => {
+    const saveSteps = vi.fn(() => Promise.resolve(failed({ kind: 'forbidden', reason: '<b>server said no</b>' })));
+    const f = fakeRepo(gymMedia(), { saveSteps });
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await click(byLabel(en('steps.editOwn')));
+    await typeArea(area('en', 1), 'Changed');
+    await click(byLabel(en('steps.save')));
+    expect(m('[role="alert"]:not(:empty)').textContent).toContain(en('media.errForbidden'));
+    expect(host.textContent).not.toContain('server said no');
+    expect(area('en', 1).value).toBe('Changed');
+    expect(byLabel(en('steps.save')).disabled).toBe(false);
+  });
+
+  it('offline: Save is disabled with the reason', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online={false} />);
+    await click(byLabel(en('steps.editOwn')));
+    await typeArea(area('en', 1), 'Changed');
+    expect(byLabel(en('steps.save')).disabled).toBe(true);
+    expect(host.textContent).toContain(en('pic.offlineHint'));
+  });
+
+  it('the leave guard covers unsaved steps', async () => {
+    const f = fakeRepo();
+    const add = vi.spyOn(window, 'addEventListener');
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    expect(add.mock.calls.some((c) => c[0] === 'beforeunload')).toBe(false);
+    await click(byLabel(en('steps.editOwn')));
+    await typeArea(area('en', 1), 'Changed');
+    expect(add.mock.calls.some((c) => c[0] === 'beforeunload')).toBe(true);
+  });
+
+  it('works in Arabic: right-to-left Arabic box, left-to-right English box, Arabic labels', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />, 'ar');
+    expect(host.textContent).toContain(translate('ar', 'steps.appCaption'));
+    await click(byLabel(translate('ar', 'steps.editOwn')));
+    expect(area('ar', 1).getAttribute('dir')).toBe('rtl');
+    expect(area('en', 1).getAttribute('dir')).toBe('ltr');
+    expect(area('ar', 1).maxLength).toBe(300);
+    expect(host.textContent).toContain(translate('ar', 'steps.label', { n: 1 }));
+  });
+});
+
+describe('ExercisesPage: steps badge', () => {
+  it('marks the exercises with the gym\'s own steps', async () => {
+    const f = fakeRepo(gymMedia([], [], ['leg_press']));
+    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    const badges = all('.ex-row').filter((r) => r.textContent.includes(en('ex.stepsYours')));
+    expect(badges).toHaveLength(1);
+    expect(badges[0]?.textContent).toContain('Leg Press');
+    expect(m('.ex-row .badge.keep:last-of-type')).toBeTruthy();
+  });
+});
+
 describe('save failure messages', () => {
   it('are fixed keys of both languages', async () => {
     const { saveFailureKey } = await import('../src/exercises/useGymMedia');
-    const kinds: Failure[] = [{ kind: 'offline' }, { kind: 'forbidden' }, { kind: 'session_ended' }, { kind: 'rate_limited' }, { kind: 'conflict' }, { kind: 'conflict', reason: 'too_many_videos_in_gym' }, { kind: 'invalid' }, { kind: 'server' }];
+    const kinds: Failure[] = [{ kind: 'offline' }, { kind: 'forbidden' }, { kind: 'session_ended' }, { kind: 'rate_limited' }, { kind: 'conflict' }, { kind: 'conflict', reason: 'too_many_videos_in_gym' }, { kind: 'conflict', reason: 'too_many_steps_in_gym' }, { kind: 'conflict', reason: 'too_many_steps' }, { kind: 'invalid' }, { kind: 'server' }];
     for (const k of kinds) {
       const key = saveFailureKey(k);
       expect(translate('en', key)).not.toBe(key);

@@ -950,6 +950,8 @@
   "libraryNotAllowed": "Your captain manages the exercises in your plan.",
   "exerciseGuideTitle": "Exercise",
   "exerciseHowTo": "How to do it",
+  "exerciseGuideUntitled": "Exercise",
+  "exerciseStepsFromGym": "From your gym",
   "exerciseHowToLink": "How to do this exercise",
   "exerciseIllustrationLabel": "Illustration of {name}",
   "@exerciseIllustrationLabel": {

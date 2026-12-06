@@ -49,7 +49,17 @@ export function useGymMedia(repo: MediaRepository, gymId: string) {
     });
   }, []);
 
-  return { data, reload, applyPictures, applyVideo };
+  const applySteps = useCallback((exerciseId: string, has: boolean) => {
+    setData((d) => {
+      if (d.state !== 'ready') return d;
+      const steps = new Set(d.media.steps);
+      if (has) steps.add(exerciseId);
+      else steps.delete(exerciseId);
+      return { state: 'ready', media: { ...d.media, steps } };
+    });
+  }, []);
+
+  return { data, reload, applyPictures, applyVideo, applySteps };
 }
 
 /** One fixed message per failure of a save; never the server's own text. */
@@ -67,6 +77,8 @@ export function saveFailureKey(failure: Failure): MessageKey {
       if (failure.reason === 'too_many_pictures_in_gym') return 'media.errGymPictures';
       if (failure.reason === 'too_many_videos_in_gym') return 'media.errGymVideos';
       if (failure.reason === 'too_many_pictures') return 'pic.full';
+      if (failure.reason === 'too_many_steps_in_gym') return 'media.errGymSteps';
+      if (failure.reason === 'too_many_steps') return 'steps.max';
       return 'media.errInvalid';
     case 'invalid':
     case 'not_found':

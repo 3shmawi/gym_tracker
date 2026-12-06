@@ -6,7 +6,7 @@ import { isGymId } from '../gyms/gyms';
 import { cleanPlanName } from '../plans/model';
 import { isCustomId } from './catalog';
 import { EXERCISE_KEY, MAX_PICTURES, PUBLIC_ID, searchWords } from './pictures';
-import type { CatalogPicture, ExerciseLike, GymMedia, VideoRef } from './types';
+import type { CatalogPicture, ExerciseLike, ExerciseStep, GymMedia, VideoRef } from './types';
 import { isValidVideo } from './youtube';
 
 // A gym's exercise media. Every rule lives in the database; this file only
@@ -19,7 +19,11 @@ import { isValidVideo } from './youtube';
 // - gym_exercise_videos (0017): read the same; insert (gym_id, exercise_id,
 //   video_id, start, end), update (video_id, start, end), delete. Not an
 //   upsert: PostgREST's upsert writes every sent column in DO UPDATE SET,
-//   and gym_id / exercise_id have no update grant (42501).
+//   and gym_id / exercise_id have no update grant (42501);
+// - gym_exercise_steps (0029): read the same; save = the RPC
+//   set_gym_exercise_steps (security invoker; delete + insert in one
+//   transaction; no update grant). A failed read of the steps never breaks
+//   the pictures and videos: it just means "no steps of the gym".
 
 /** Same rule as the tables' exercise_id check: a library id or a plan id, ≤ 64. */
 export const EXERCISE_ID = /^(?:[a-z][a-z0-9_]*|ex-[a-z0-9]{1,20}(?:-[0-9]{1,4})?)$/;
@@ -28,6 +32,11 @@ export const isExerciseId = (value: unknown): value is string => typeof value ==
 /** Rows read at most (the database caps a gym at 1200 pictures and 300 videos). */
 export const MAX_PICTURE_ROWS = 1200;
 export const MAX_VIDEO_ROWS = 300;
+/** Step rows read at most for the badges (the database caps a gym at 4000). */
+export const MAX_STEP_ROWS = 4000;
+/** A step's limits (the table's checks): at most 8 steps, 300 characters per text. */
+export const STEPS_MAX = 8;
+export const STEP_MAX_LENGTH = 300;
 /** Search results at most (as the app). */
 export const MAX_SEARCH_ROWS = 60;
 /** Rows fetched for the "any word" fallback, before ranking and cutting to MAX_SEARCH_ROWS. */
@@ -44,6 +53,11 @@ interface VideoRow {
   video_id: unknown;
   start_seconds: unknown;
   end_seconds: unknown;
+}
+interface StepRow {
+  position: unknown;
+  text_ar: unknown;
+  text_en: unknown;
 }
 interface CatalogRow {
   public_id: unknown;
@@ -62,7 +76,7 @@ function matchedWords(row: CatalogRow, words: readonly string[]): number {
 const intOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
 
 /** Rows outside the rules are dropped, never shown. */
-export function toGymMedia(pictureRows: readonly PictureRow[], videoRows: readonly VideoRow[]): GymMedia {
+export function toGymMedia(pictureRows: readonly PictureRow[], videoRows: readonly VideoRow[], stepExerciseIds: readonly unknown[] = []): GymMedia {
   const byExercise = new Map<string, { id: string; position: number }[]>();
   for (const row of pictureRows) {
     if (!isExerciseId(row.exercise_id) || typeof row.public_id !== 'string' || !PUBLIC_ID.test(row.public_id)) continue;
@@ -84,7 +98,42 @@ export function toGymMedia(pictureRows: readonly PictureRow[], videoRows: readon
     if (!isValidVideo(row.video_id, start, end)) continue;
     videos.set(row.exercise_id, { id: row.video_id, start, end });
   }
-  return { pictures, videos };
+  const steps = new Set<string>();
+  for (const id of stepExerciseIds) if (isExerciseId(id)) steps.add(id);
+  return { pictures, videos, steps };
+}
+
+/** A step's text as it is saved: hidden and control characters removed, spaces (and line breaks) collapsed, trimmed. */
+export const cleanStepText = (raw: unknown): string => (typeof raw === 'string' ? cleanName(raw.replace(/\s+/g, ' ')) : '');
+
+const textLength = (text: string): number => Array.from(text).length;
+
+/** The steps a gym saved: ordered by position, rows outside the rules dropped. */
+export function toSteps(rows: readonly StepRow[]): ExerciseStep[] {
+  const found: { position: number; step: ExerciseStep }[] = [];
+  const seen = new Set<number>();
+  for (const row of rows) {
+    const position = intOrNull(row.position);
+    if (position === null || position < 1 || position > STEPS_MAX || seen.has(position)) continue;
+    if (typeof row.text_ar !== 'string' || typeof row.text_en !== 'string') continue;
+    const ar = cleanStepText(row.text_ar);
+    const en = cleanStepText(row.text_en);
+    if ((ar === '' && en === '') || textLength(ar) > STEP_MAX_LENGTH || textLength(en) > STEP_MAX_LENGTH) continue;
+    seen.add(position);
+    found.push({ position, step: { ar, en } });
+  }
+  return found.sort((a, b) => a.position - b.position).map((f) => f.step);
+}
+
+export type StepsProblem = 'too_many' | 'too_long' | 'empty_step';
+
+/** What stops these steps from being saved (checked on the cleaned texts), or null. */
+export function stepsProblem(steps: readonly ExerciseStep[]): StepsProblem | null {
+  if (steps.length > STEPS_MAX) return 'too_many';
+  const cleaned = steps.map((s) => ({ ar: cleanStepText(s.ar), en: cleanStepText(s.en) }));
+  if (cleaned.some((s) => textLength(s.ar) > STEP_MAX_LENGTH || textLength(s.en) > STEP_MAX_LENGTH)) return 'too_long';
+  if (cleaned.some((s) => s.ar === '' && s.en === '')) return 'empty_step';
+  return null;
 }
 
 export function toCatalogPicture(row: CatalogRow): CatalogPicture | null {
@@ -147,11 +196,11 @@ export function customFromRows(rows: readonly unknown[]): ExerciseLike[] {
 export class MediaRepository {
   constructor(private readonly supabase: SupabaseClient) {}
 
-  /** The gym's pictures and videos, every exercise. */
+  /** The gym's pictures and videos, and which exercises have its steps, every exercise. */
   async load(gymId: string): Promise<Result<GymMedia>> {
     if (!isGymId(gymId)) return failed({ kind: 'not_found' });
     return guard(async () => {
-      const [pictures, videos] = await Promise.all([
+      const [pictures, videos, steps] = await Promise.all([
         this.supabase
           .from('gym_exercise_images')
           .select('exercise_id, public_id, position')
@@ -166,9 +215,26 @@ export class MediaRepository {
           .eq('gym_id', gymId)
           .limit(MAX_VIDEO_ROWS)
           .overrideTypes<VideoRow[], { merge: false }>(),
+        // Only the ids, for the list's badge. A failed read (e.g. before 0029 is deployed) means "none".
+        this.stepExerciseIds(gymId),
       ]);
-      return toGymMedia(unwrap(pictures) ?? [], unwrap(videos) ?? []);
+      return toGymMedia(unwrap(pictures) ?? [], unwrap(videos) ?? [], steps);
     });
+  }
+
+  /** Exercise ids the gym wrote steps for. Quiet: any failure means "none", so pictures and videos still load. */
+  private async stepExerciseIds(gymId: string): Promise<readonly unknown[]> {
+    try {
+      const { data, error } = await this.supabase
+        .from('gym_exercise_steps')
+        .select('exercise_id')
+        .eq('gym_id', gymId)
+        .limit(MAX_STEP_ROWS)
+        .overrideTypes<{ exercise_id: unknown }[], { merge: false }>();
+      return error ? [] : data.map((r) => r.exercise_id);
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -269,6 +335,40 @@ export class MediaRepository {
           p_gym_id: gymId,
           p_exercise_id: exerciseId,
           p_public_ids: [...publicIds],
+        }),
+      );
+    });
+  }
+
+  /** The gym's steps for one exercise, in order ([] = none: members see the app's). */
+  async steps(gymId: string, exerciseId: string): Promise<Result<readonly ExerciseStep[]>> {
+    if (!isGymId(gymId) || !isExerciseId(exerciseId)) return failed({ kind: 'not_found' });
+    return guard(async () => {
+      const rows = unwrap(
+        await this.supabase
+          .from('gym_exercise_steps')
+          .select('position, text_ar, text_en')
+          .eq('gym_id', gymId)
+          .eq('exercise_id', exerciseId)
+          .order('position')
+          .limit(STEPS_MAX)
+          .overrideTypes<StepRow[], { merge: false }>(),
+      );
+      return toSteps(rows ?? []);
+    });
+  }
+
+  /** Replaces the exercise's steps (array order = position; [] removes the gym's steps). */
+  async saveSteps(gymId: string, exerciseId: string, steps: readonly ExerciseStep[]): Promise<Result<void>> {
+    return guard(async () => {
+      if (!isGymId(gymId) || !isExerciseId(exerciseId)) throw refuse('22023', 'invalid_list');
+      if (steps.length > STEPS_MAX) throw refuse('23514', 'too_many_steps');
+      if (stepsProblem(steps) !== null) throw refuse('22023', 'invalid_list');
+      unwrap(
+        await this.supabase.rpc('set_gym_exercise_steps', {
+          p_gym_id: gymId,
+          p_exercise_id: exerciseId,
+          p_steps: steps.map((s) => ({ ar: cleanStepText(s.ar), en: cleanStepText(s.en) })),
         }),
       );
     });

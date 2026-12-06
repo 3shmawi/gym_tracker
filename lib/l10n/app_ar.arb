@@ -392,6 +392,8 @@
   "libraryNotAllowed": "الكابتن هو اللي بيظبط التمارين في خطتك.",
   "exerciseGuideTitle": "التمرين",
   "exerciseHowTo": "إزاي تعمله",
+  "exerciseGuideUntitled": "تمرين",
+  "exerciseStepsFromGym": "من الجيم بتاعك",
   "exerciseHowToLink": "إزاي تعمل التمرين ده",
   "exerciseIllustrationLabel": "رسم توضيحي لتمرين {name}",
   "settingsLicenses": "تراخيص المصادر المفتوحة",

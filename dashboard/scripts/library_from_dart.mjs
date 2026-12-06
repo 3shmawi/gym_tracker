@@ -1,5 +1,5 @@
 // The dashboard's copy of the app's exercise library (ids, both names, muscle,
-// whether the library has a how-to video). The app's Dart files are the
+// whether the library has a how-to video, the how-to steps). The app's Dart files are the
 // source of truth; test/library.test.ts fails when this copy drifts.
 //
 //   node scripts/library_from_dart.mjs > src/exercises/library.ts
@@ -17,6 +17,7 @@ const ENTRY = new RegExp(
   'g',
 );
 const VIDEO = /'([a-z][a-z0-9_]*)':\s*YouTubeVideoRef\(\s*'([A-Za-z0-9_-]{11})'/g;
+const STEP = new RegExp(`LocalizedName\\(\\s*ar: ${str},\\s*en: ${str},?\\s*\\)`, 'g');
 const unescape = (s) => s.replace(/\\(.)/g, '$1');
 
 // The app's Exercise defaults (workout_plan.dart), overridden per entry.
@@ -34,14 +35,22 @@ function targets(text) {
 /** Parses the two Dart files' text into the library entries, in the app's order. */
 export function parseLibrary(catalogText, videosText) {
   const videos = new Set([...videosText.matchAll(VIDEO)].map((m) => m[1]));
-  return [...catalogText.matchAll(ENTRY)].map((m) => ({
-    id: m[1],
-    ar: unescape(m[2]),
-    en: unescape(m[3]),
-    muscle: m[5],
-    libraryVideo: videos.has(m[1]),
-    ...targets(m[4] ?? ''),
-  }));
+  const matches = [...catalogText.matchAll(ENTRY)];
+  return matches.map((m, i) => {
+    // The steps sit between this entry's `steps: [` and the next entry.
+    const rest = catalogText.slice(m.index, matches[i + 1]?.index ?? catalogText.length);
+    const stepsText = rest.slice(rest.indexOf('steps: [') + 'steps: ['.length);
+    const steps = rest.includes('steps: [') ? [...stepsText.matchAll(STEP)].map((x) => ({ ar: unescape(x[1]), en: unescape(x[2]) })) : [];
+    return {
+      id: m[1],
+      ar: unescape(m[2]),
+      en: unescape(m[3]),
+      muscle: m[5],
+      libraryVideo: videos.has(m[1]),
+      ...targets(m[4] ?? ''),
+      steps,
+    };
+  });
 }
 
 export function readLibrary() {

@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { linkHandler, navigate, pathOf, type Route } from '../app/router';
+import type { Failure } from '../core/failure';
 import { cleanName } from '../core/text';
 import { asListed, isCustomId, libraryExercise } from '../exercises/catalog';
-import type { MediaRepository } from '../exercises/media';
+import { cleanStepText, STEP_MAX_LENGTH, STEPS_MAX, stepsProblem, type MediaRepository } from '../exercises/media';
 import { addAll, MAX_PICTURES, movePicture, removePicture, sameList, searchWords, togglePicture } from '../exercises/pictures';
-import type { CatalogPicture, ExerciseLike, VideoRef } from '../exercises/types';
+import type { CatalogPicture, ExerciseLike, ExerciseStep, VideoRef } from '../exercises/types';
 import { saveFailureKey, useCustomExercises, useGymMedia } from '../exercises/useGymMedia';
 import { formatSeconds, parseYouTubeLink, watchUrl } from '../exercises/youtube';
 import type { ManagedGym } from '../gyms/gyms';
 import { useI18n, type MessageKey } from '../i18n';
 import { Icon } from '../ui/icons';
 import { Picture } from '../ui/Picture';
+import { ConfirmDialog } from '../ui/PlanDialogs';
 import { ErrorView, LoadingView, NotFoundView } from '../ui/states';
 import { exerciseNames } from './ExercisesPage';
 import { useLeaveWarning } from './useMembersList';
@@ -32,7 +34,11 @@ type Note = { readonly tone: 'ok' | 'err'; readonly key: MessageKey } | null;
 export function ExercisePage({ gym, exerciseId, media, cloudName, online }: Props) {
   const { t } = useI18n();
   const lib = libraryExercise(exerciseId);
-  const { data, reload, applyPictures, applyVideo } = useGymMedia(media, gym.id);
+  const { data, reload, applyPictures, applyVideo, applySteps } = useGymMedia(media, gym.id);
+  // One leave guard for every unsaved draft on the page (a later guard would replace an earlier one).
+  const [picturesDirty, setPicturesDirty] = useState(false);
+  const [stepsDirty, setStepsDirty] = useState(false);
+  useLeaveWarning(picturesDirty || stepsDirty, t('ex.leave'));
   // Written into a plan: its name comes from the plans (null while they load).
   const custom = useCustomExercises(media, gym.id);
   const own = lib ? undefined : (custom ?? []).find((e) => e.id === exerciseId);
@@ -87,6 +93,7 @@ export function ExercisePage({ gym, exerciseId, media, cloudName, online }: Prop
         cloudName={cloudName}
         online={online}
         onSaved={(list) => { applyPictures(exercise.id, list); }}
+        onDirty={setPicturesDirty}
       />
       <VideoPanel
         key={`v-${exercise.id}`}
@@ -96,6 +103,16 @@ export function ExercisePage({ gym, exerciseId, media, cloudName, online }: Prop
         media={media}
         online={online}
         onSaved={(v) => { applyVideo(exercise.id, v); }}
+      />
+      <StepsPanel
+        key={`s-${exercise.id}`}
+        gymId={gym.id}
+        exercise={exercise}
+        libSteps={lib?.steps ?? []}
+        media={media}
+        online={online}
+        onSaved={(has) => { applySteps(exercise.id, has); }}
+        onDirty={setStepsDirty}
       />
     </section>
   );
@@ -135,9 +152,10 @@ interface PicturesProps {
   readonly cloudName: string | null;
   readonly online: boolean;
   readonly onSaved: (list: readonly string[]) => void;
+  readonly onDirty: (dirty: boolean) => void;
 }
 
-function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSaved }: PicturesProps) {
+function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSaved, onDirty }: PicturesProps) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<readonly string[]>(saved);
   const [titles, setTitles] = useState<ReadonlyMap<string, CatalogPicture>>(new Map());
@@ -151,7 +169,10 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
   const searchToken = useRef(0);
 
   const dirty = !sameList(draft, saved);
-  useLeaveWarning(dirty, t('ex.leave'));
+  useEffect(() => {
+    onDirty(dirty);
+    return () => { onDirty(false); };
+  }, [dirty, onDirty]);
 
   // Titles of the saved pictures (for their names); search results add theirs.
   useEffect(() => {
@@ -571,6 +592,299 @@ function VideoPanel({ gymId, exercise, video, media, online, onSaved }: VideoPro
           </div>
         ) : null}
       </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- steps ----
+
+interface DraftStep {
+  /** Stable key while editing (a step has no id of its own). */
+  readonly key: number;
+  readonly ar: string;
+  readonly en: string;
+}
+
+interface StepsProps {
+  readonly gymId: string;
+  readonly exercise: ExerciseLike;
+  /** The app's built-in steps (empty for an exercise written into a plan). */
+  readonly libSteps: readonly ExerciseStep[];
+  readonly media: MediaRepository;
+  readonly online: boolean;
+  readonly onSaved: (hasSteps: boolean) => void;
+  readonly onDirty: (dirty: boolean) => void;
+}
+
+type StepsLoad =
+  | { readonly state: 'loading' }
+  | { readonly state: 'failed'; readonly failure: Failure }
+  | { readonly state: 'ready'; readonly steps: readonly ExerciseStep[] };
+
+const cleanSteps = (steps: readonly ExerciseStep[]): ExerciseStep[] => steps.map((s) => ({ ar: cleanStepText(s.ar), en: cleanStepText(s.en) }));
+const sameSteps = (a: readonly ExerciseStep[], b: readonly ExerciseStep[]) =>
+  a.length === b.length && a.every((s, i) => { const o = b[i]; return o !== undefined && s.ar === o.ar && s.en === o.en; });
+
+/** One saved step, as members see it: the text in each language it was written in. */
+function StepText({ step }: { readonly step: ExerciseStep }) {
+  return (
+    <span class="step-read">
+      {step.ar !== '' ? <span class="step-text" lang="ar" dir="rtl">{step.ar}</span> : null}
+      {step.en !== '' ? <span class="step-text" lang="en" dir="ltr">{step.en}</span> : null}
+    </span>
+  );
+}
+
+function StepsPanel({ gymId, exercise, libSteps, media, online, onSaved, onDirty }: StepsProps) {
+  const { t } = useI18n();
+  const [load, setLoad] = useState<StepsLoad>({ state: 'loading' });
+  const [mode, setMode] = useState<'view' | 'edit'>('view');
+  const [draft, setDraft] = useState<readonly DraftStep[]>([]);
+  const [base, setBase] = useState<readonly ExerciseStep[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [note, setNote] = useState<Note>(null);
+  const [focus, setFocus] = useState<{ key: number; action: 'earlier' | 'later' } | null>(null);
+  const keys = useRef(0);
+  const listRef = useRef<HTMLOListElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const token = useRef(0);
+
+  const fetchSteps = async () => {
+    const mine = ++token.current;
+    setLoad({ state: 'loading' });
+    const result = await media.steps(gymId, exercise.id);
+    if (mine !== token.current) return;
+    setLoad(result.ok ? { state: 'ready', steps: result.value } : { state: 'failed', failure: result.failure });
+  };
+  useEffect(() => {
+    void fetchSteps();
+    return () => { token.current++; };
+  }, [media, gymId, exercise.id]);
+
+  const saved = load.state === 'ready' ? load.steps : [];
+  const asDraft = (steps: readonly ExerciseStep[]): DraftStep[] => steps.map((s) => ({ key: ++keys.current, ar: s.ar, en: s.en }));
+  const plain = (list: readonly DraftStep[]): ExerciseStep[] => list.map((d) => ({ ar: d.ar, en: d.en }));
+
+  const editing = mode === 'edit';
+  const problem = editing ? stepsProblem(plain(draft)) : null;
+  const dirty = editing && !sameSteps(cleanSteps(plain(draft)), base);
+  useEffect(() => {
+    onDirty(dirty);
+    return () => { onDirty(false); };
+  }, [dirty, onDirty]);
+
+  // Keep keyboard focus on the moved step's button.
+  useEffect(() => {
+    if (!focus || !listRef.current) return;
+    const item = [...listRef.current.querySelectorAll<HTMLElement>('[data-step]')].find((el) => el.dataset.step === String(focus.key));
+    const wanted = item?.querySelector<HTMLButtonElement>(`[data-act="${focus.action}"]`);
+    const other = item?.querySelector<HTMLButtonElement>(`[data-act="${focus.action === 'earlier' ? 'later' : 'earlier'}"]`);
+    (wanted && !wanted.disabled ? wanted : other)?.focus();
+    setFocus(null);
+  }, [focus, draft]);
+
+  const startEdit = () => {
+    // The gym's steps, else the app's (so they can be adjusted rather than retyped).
+    const from = saved.length > 0 ? saved : libSteps;
+    setBase(cleanSteps(from));
+    setDraft(asDraft(from));
+    setNote(null);
+    setMode('edit');
+  };
+  const cancel = () => {
+    setMode('view');
+    setNote(null);
+    headingRef.current?.focus();
+  };
+  const change = (next: readonly DraftStep[]) => {
+    setDraft(next);
+    setNote(null);
+  };
+  const move = (index: number, by: -1 | 1) => {
+    const to = index + by;
+    const item = draft[index];
+    if (!item || to < 0 || to >= draft.length) return;
+    const next = [...draft];
+    next.splice(index, 1);
+    next.splice(to, 0, item);
+    change(next);
+    setFocus({ key: item.key, action: by < 0 ? 'earlier' : 'later' });
+  };
+  const edit = (key: number, patch: Partial<Pick<DraftStep, 'ar' | 'en'>>) => {
+    change(draft.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+  };
+
+  const persist = async (list: readonly ExerciseStep[], done: MessageKey) => {
+    setSaving(true);
+    setNote(null);
+    const result = await media.saveSteps(gymId, exercise.id, list);
+    setSaving(false);
+    if (!result.ok) {
+      setNote({ tone: 'err', key: saveFailureKey(result.failure) });
+      return false;
+    }
+    const clean = cleanSteps(list);
+    setLoad({ state: 'ready', steps: clean });
+    setMode('view');
+    setNote({ tone: 'ok', key: done });
+    onSaved(clean.length > 0);
+    headingRef.current?.focus();
+    return true;
+  };
+
+  const full = draft.length >= STEPS_MAX;
+  const problemKey: MessageKey | null = problem === 'too_many' ? 'steps.max' : problem === 'too_long' ? 'steps.tooLong' : problem === 'empty_step' ? 'steps.emptyStep' : null;
+  const hasLib = libSteps.length > 0;
+  const noteSlot = (
+    <div class="live-slot" role={note?.tone === 'err' ? 'alert' : 'status'}>
+      {note ? (
+        <div class={`banner ${note.tone === 'ok' ? 'ok' : 'err'}`}>
+          <Icon name={note.tone === 'ok' ? 'check' : 'alert'} />
+          <span>{t(note.key, { max: STEPS_MAX })}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <section class="panel" aria-labelledby="steps-title">
+      <div class="row-between">
+        <h2 class="h2" id="steps-title" ref={headingRef} tabIndex={-1}>
+          {t('steps.title')}
+          {editing ? <> <span class="cap num">{t('steps.count', { count: draft.length, max: STEPS_MAX })}</span></> : null}
+        </h2>
+        <div class="acts-row">
+          {editing ? (
+            <>
+              <button type="button" class="btn sm ghost" onClick={cancel} disabled={saving}>{t('steps.cancel')}</button>
+              <button
+                type="button"
+                class="btn pri sm"
+                onClick={() => void persist(draft.map((d) => ({ ar: d.ar, en: d.en })), 'steps.saved')}
+                disabled={!dirty || problem !== null || saving || !online}
+                aria-describedby={!online ? 'steps-offline' : undefined}
+              >
+                {saving ? t('steps.saving') : t('steps.save')}
+              </button>
+            </>
+          ) : load.state === 'ready' ? (
+            <>
+              {saved.length > 0 ? (
+                <button type="button" class="btn sm danger" onClick={() => { setConfirm(true); }} disabled={saving || !online}>
+                  {hasLib ? t('steps.useApp') : t('steps.removeOwn')}
+                </button>
+              ) : null}
+              <button type="button" class="btn sm" onClick={startEdit} disabled={saving}>
+                <Icon name="pencil" />
+                {saved.length > 0 || !hasLib ? t('steps.edit') : t('steps.editOwn')}
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+      {!online && editing ? <p class="cap" id="steps-offline">{t('pic.offlineHint')}</p> : null}
+
+      {load.state === 'loading' ? <LoadingView /> : null}
+      {load.state === 'failed' ? <ErrorView failure={load.failure} onRetry={() => void fetchSteps()} /> : null}
+
+      {load.state === 'ready' && !editing ? (
+        <>
+          {saved.length > 0 ? (
+            <>
+              <p class="cap">{t('steps.hintYours')}</p>
+              <ol class="step-list" aria-label={t('steps.title')}>
+                {saved.map((step, i) => (
+                  <li key={i} class="step-card"><b class="cap">{t('steps.label', { n: i + 1 })}</b><StepText step={step} /></li>
+                ))}
+              </ol>
+            </>
+          ) : hasLib ? (
+            <>
+              <p class="cap">{t('steps.appCaption')}</p>
+              <ol class="step-list" aria-label={t('steps.title')}>
+                {libSteps.map((step, i) => (
+                  <li key={i} class="step-card"><b class="cap">{t('steps.label', { n: i + 1 })}</b><StepText step={step} /></li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <div class="drop pic-empty">
+              <b>{t('steps.none')}</b>
+              <span class="cap">{t('steps.noneBody')}</span>
+            </div>
+          )}
+          {noteSlot}
+        </>
+      ) : null}
+
+      {load.state === 'ready' && editing ? (
+        <>
+          <p class="cap">{t('steps.editorHint')}</p>
+          {draft.length === 0 ? (
+            <div class="drop pic-empty"><span class="cap">{t('steps.editorEmpty')}</span></div>
+          ) : (
+            <ol class="step-list" ref={listRef} aria-label={t('steps.title')}>
+              {draft.map((d, i) => {
+                const n = i + 1;
+                return (
+                  <li key={d.key} class="step-card" data-step={d.key}>
+                    <div class="row-between">
+                      <b class="h3">{t('steps.label', { n })}</b>
+                      <div class="acts-row">
+                        <button type="button" class="ib" data-act="earlier" aria-label={t('steps.earlier', { n })} disabled={i === 0 || saving} onClick={() => { move(i, -1); }}>
+                          <Icon name="chevronUp" />
+                        </button>
+                        <button type="button" class="ib" data-act="later" aria-label={t('steps.later', { n })} disabled={i === draft.length - 1 || saving} onClick={() => { move(i, 1); }}>
+                          <Icon name="chevronDown" />
+                        </button>
+                        <button type="button" class="ib danger" aria-label={t('steps.remove', { n })} disabled={saving} onClick={() => { change(draft.filter((x) => x.key !== d.key)); headingRef.current?.focus(); }}>
+                          <Icon name="close" />
+                        </button>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for={`step-ar-${d.key}`}>{t('steps.arLabel', { n })}</label>
+                      <textarea id={`step-ar-${d.key}`} class="in step-in" lang="ar" dir="rtl" rows={3} maxLength={STEP_MAX_LENGTH} value={d.ar} onInput={(e) => { edit(d.key, { ar: e.currentTarget.value }); }} />
+                    </div>
+                    <div class="field">
+                      <label for={`step-en-${d.key}`}>{t('steps.enLabel', { n })}</label>
+                      <textarea id={`step-en-${d.key}`} class="in step-in" lang="en" dir="ltr" rows={3} maxLength={STEP_MAX_LENGTH} value={d.en} onInput={(e) => { edit(d.key, { en: e.currentTarget.value }); }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          <div class="acts-row">
+            <button type="button" class="btn sm" disabled={full || saving} aria-describedby={full ? 'steps-full' : undefined} onClick={() => { change([...draft, { key: ++keys.current, ar: '', en: '' }]); }}>
+              <Icon name="plus" />
+              {t('steps.add')}
+            </button>
+            {full ? <span class="cap" id="steps-full">{t('steps.max', { max: STEPS_MAX })}</span> : null}
+          </div>
+          {dirty && !note ? <p class="live" role="status">{t('steps.unsaved')}</p> : null}
+          <div class="live-slot" role="alert">
+            {problemKey ? (
+              <span class="errt"><Icon name="alert" /><span>{t(problemKey, { max: problem === 'too_long' ? STEP_MAX_LENGTH : STEPS_MAX })}</span></span>
+            ) : null}
+          </div>
+          {noteSlot}
+        </>
+      ) : null}
+
+      {confirm ? (
+        <ConfirmDialog
+          title={hasLib ? t('steps.useAppTitle') : t('steps.removeOwn')}
+          body={hasLib ? t('steps.useAppBody') : t('steps.removeOwnBody')}
+          action={hasLib ? t('steps.useApp') : t('steps.removeOwn')}
+          onClose={() => { setConfirm(false); }}
+          onConfirm={() => {
+            setConfirm(false);
+            void persist([], hasLib ? 'steps.removed' : 'steps.removedNone');
+          }}
+        />
+      ) : null}
     </section>
   );
 }

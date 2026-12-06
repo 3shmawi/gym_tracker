@@ -33,6 +33,22 @@ describe('the library copy', () => {
     expect(LIBRARY.filter((e) => !e.libraryVideo)).toHaveLength(20);
   });
 
+  it('has 2 or 3 steps per exercise, each written in both languages, as in the app', () => {
+    const stepCount = (catalogDart.match(/^\s+steps: \[$/gm) ?? []).length;
+    expect(LIBRARY.reduce((n, e) => n + (e.steps.length > 0 ? 1 : 0), 0)).toBe(stepCount);
+    for (const e of LIBRARY) {
+      expect(e.steps.length, e.id).toBeGreaterThanOrEqual(2);
+      expect(e.steps.length, e.id).toBeLessThanOrEqual(3);
+      for (const s of e.steps) {
+        expect(s.en.trim(), e.id).not.toBe('');
+        expect(s.ar, e.id).toMatch(/[؀-ۿ]/);
+        // The gym's editor starts from these, so they must pass its own limit.
+        expect(Array.from(s.en).length, e.id).toBeLessThanOrEqual(300);
+        expect(Array.from(s.ar).length, e.id).toBeLessThanOrEqual(300);
+      }
+    }
+  });
+
   it('has unique ids the database accepts, and both names', () => {
     expect(new Set(LIBRARY.map((e) => e.id)).size).toBe(LIBRARY.length);
     for (const e of LIBRARY) {

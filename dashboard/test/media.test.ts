@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { customFromDays, MediaRepository, toCatalogPicture, toGymMedia } from '../src/exercises/media';
+import { cleanStepText, customFromDays, MediaRepository, STEP_MAX_LENGTH, STEPS_MAX, stepsProblem, toCatalogPicture, toGymMedia, toSteps } from '../src/exercises/media';
 import { addAll, addPicture, movePicture, pictureBase, pictureUrl, removePicture, sameList, searchWords, togglePicture } from '../src/exercises/pictures';
 import { saveFailureKey } from '../src/exercises/useGymMedia';
 
@@ -159,6 +159,156 @@ describe('reading a gym\'s choices', () => {
   it('load: a failure becomes a Failure, never a throw', async () => {
     const { client } = fake(() => ({ data: null, error: { code: '42501', message: 'permission denied for table gym_exercise_images' } }));
     expect(await new MediaRepository(client).load(GYM)).toEqual({ ok: false, failure: { kind: 'forbidden' } });
+  });
+});
+
+// --------------------------------------------------------------- steps ----
+
+const step = (en: string, ar = '') => ({ ar, en });
+
+describe('reading a gym\'s steps', () => {
+  it('orders by position and drops rows outside the rules', () => {
+    const steps = toSteps([
+      { position: 3, text_ar: '', text_en: 'Third' },
+      { position: 1, text_ar: 'أول', text_en: '' },
+      { position: 2, text_ar: '', text_en: '' }, // both empty
+      { position: 2, text_ar: 'x', text_en: 'dup of 2? no: first valid 2' },
+      { position: 2, text_ar: 'y', text_en: 'second 2' }, // same position twice
+      { position: 9, text_ar: '', text_en: 'too far' },
+      { position: 0, text_ar: '', text_en: 'zero' },
+      { position: '4', text_ar: '', text_en: 'string position' },
+      { position: 5, text_ar: 7, text_en: 'not a string' },
+      { position: 6, text_ar: '', text_en: 'x'.repeat(301) },
+    ]);
+    expect(steps).toEqual([{ ar: 'أول', en: '' }, { ar: 'x', en: 'dup of 2? no: first valid 2' }, { ar: '', en: 'Third' }]);
+  });
+
+  it('keeps hostile text as plain text and removes hidden characters', () => {
+    expect(toSteps([{ position: 1, text_ar: '', text_en: '<script>alert(1)</script>\u202e  Press' }])).toEqual([{ ar: '', en: '<script>alert(1)</script> Press' }]);
+  });
+
+  it('steps(): asks for this gym and exercise only, ordered, 8 rows at most', async () => {
+    const { client, calls } = fake(() => ({ data: [{ position: 2, text_ar: '', text_en: 'B' }, { position: 1, text_ar: '', text_en: 'A' }], error: null }));
+    const result = await new MediaRepository(client).steps(GYM, 'leg_press');
+    expect(result.ok && result.value).toEqual([step('A'), step('B')]);
+    expect(calls[0]?.table).toBe('gym_exercise_steps');
+    expect(calls[0]?.columns).toBe('position, text_ar, text_en');
+    expect(calls[0]?.filters).toEqual([['eq', 'gym_id', GYM], ['eq', 'exercise_id', 'leg_press'], ['order', 'position', null], ['limit', 'rows', 8]]);
+  });
+
+  it('steps(): crafted ids never reach the server; a failure is a Failure', async () => {
+    const { client, calls } = fake();
+    expect((await new MediaRepository(client).steps(GYM, "x'; --")).ok).toBe(false);
+    expect((await new MediaRepository(client).steps('nope', 'abs')).ok).toBe(false);
+    expect(calls).toHaveLength(0);
+    const bad = fake(() => ({ data: null, error: { code: '42501', message: 'permission denied' } }));
+    expect(await new MediaRepository(bad.client).steps(GYM, 'abs')).toEqual({ ok: false, failure: { kind: 'forbidden' } });
+  });
+
+  it('load(): the exercise ids with steps; a failed steps read does not break pictures and videos', async () => {
+    const { client, calls } = fake((call) => {
+      if (call.table === 'gym_exercise_steps') return { data: [{ exercise_id: 'abs' }, { exercise_id: 'abs' }, { exercise_id: '../x' }, { exercise_id: 'ex-abc1' }], error: null };
+      return { data: call.table === 'gym_exercise_images' ? [{ exercise_id: 'abs', public_id: pid(1), position: 1 }] : [], error: null };
+    });
+    const result = await new MediaRepository(client).load(GYM);
+    expect(result.ok && [...result.value.steps].sort()).toEqual(['abs', 'ex-abc1']);
+    const stepsCall = calls.find((c) => c.table === 'gym_exercise_steps');
+    expect(stepsCall?.columns).toBe('exercise_id');
+    expect(stepsCall?.filters).toContainEqual(['eq', 'gym_id', GYM]);
+    expect(stepsCall?.filters).toContainEqual(['limit', 'rows', 4000]);
+
+    const broken = fake((call) => (call.table === 'gym_exercise_steps' ? { data: null, error: { code: '42P01', message: 'relation does not exist' } } : { data: call.table === 'gym_exercise_images' ? [{ exercise_id: 'abs', public_id: pid(1), position: 1 }] : [], error: null }));
+    const ok = await new MediaRepository(broken.client).load(GYM);
+    expect(ok.ok && ok.value.pictures.get('abs')).toEqual([pid(1)]);
+    expect(ok.ok && ok.value.steps.size).toBe(0);
+  });
+});
+
+describe('step rules', () => {
+  it('cleans a text: control characters removed, spaces and line breaks collapsed, trimmed', () => {
+    expect(cleanStepText('  a \n\t b\u0007c\u202e  ')).toBe('a bc');
+    expect(cleanStepText(5)).toBe('');
+  });
+
+  it('accepts 1 to 8 steps of up to 300 letters, in one language or both', () => {
+    expect(stepsProblem([])).toBeNull();
+    expect(stepsProblem([step('x'.repeat(STEP_MAX_LENGTH))])).toBeNull();
+    expect(stepsProblem([step('', 'ع'.repeat(300)), step('b', 'ب')])).toBeNull();
+    expect(stepsProblem(Array.from({ length: STEPS_MAX }, () => step('a')))).toBeNull();
+  });
+
+  it.each([
+    ['9 steps', Array.from({ length: 9 }, () => step('a')), 'too_many'],
+    ['301 letters', [step('x'.repeat(301))], 'too_long'],
+    ['301 Arabic letters', [step('', 'ع'.repeat(301))], 'too_long'],
+    ['an empty step', [step('')], 'empty_step'],
+    ['only whitespace', [step('   \n\t ', ' ')], 'empty_step'],
+    ['only control characters', [step('\u0000\u0007\u200b')], 'empty_step'],
+  ])('refuses %s', (_name, steps, problem) => {
+    expect(stepsProblem(steps)).toBe(problem);
+  });
+
+  it('counts the cleaned text: padding does not make a step too long, and markup or SQL is just text', () => {
+    expect(stepsProblem([step(`${' '.repeat(50)}${'x'.repeat(300)}${' '.repeat(50)}`)])).toBeNull();
+    expect(stepsProblem([step('<script>alert(1)</script>'), step("'; drop table gym_exercise_steps; --")])).toBeNull();
+  });
+
+  it('counts letters, not UTF-16 units (an emoji is one)', () => {
+    expect(stepsProblem([step('😀'.repeat(300))])).toBeNull();
+    expect(stepsProblem([step('😀'.repeat(301))])).toBe('too_long');
+  });
+});
+
+describe('saving steps', () => {
+  it('replaces the list in one RPC call with the exact JSON, in order, cleaned', async () => {
+    const { client, calls } = fake(() => ({ data: null, error: null }));
+    const result = await new MediaRepository(client).saveSteps(GYM, 'leg_press', [step('  First  \n step ', 'أول'), step('Second')]);
+    expect(result.ok).toBe(true);
+    expect(calls).toEqual([
+      { op: 'rpc', rpc: 'set_gym_exercise_steps', args: { p_gym_id: GYM, p_exercise_id: 'leg_press', p_steps: [{ ar: 'أول', en: 'First step' }, { ar: '', en: 'Second' }] }, filters: [] },
+    ]);
+  });
+
+  it('an empty list removes the gym\'s steps', async () => {
+    const { client, calls } = fake(() => ({ data: null, error: null }));
+    await new MediaRepository(client).saveSteps(GYM, 'leg_press', []);
+    expect((calls[0]?.args as { p_steps: unknown }).p_steps).toEqual([]);
+  });
+
+  it('sends hostile text as data, never as part of a query', async () => {
+    const { client, calls } = fake(() => ({ data: null, error: null }));
+    await new MediaRepository(client).saveSteps(GYM, 'leg_press', [step("<img src=x onerror=alert(1)>'; drop table x; --")]);
+    expect((calls[0]?.args as { p_steps: unknown }).p_steps).toEqual([{ ar: '', en: "<img src=x onerror=alert(1)>'; drop table x; --" }]);
+  });
+
+  it.each([
+    ['9 steps', GYM, 'leg_press', Array.from({ length: 9 }, () => step('a')), 'conflict'],
+    ['301 letters', GYM, 'leg_press', [step('x'.repeat(301))], 'invalid'],
+    ['an empty step', GYM, 'leg_press', [step('  ')], 'invalid'],
+    ['a hostile exercise id', GYM, "leg_press'; --", [step('a')], 'invalid'],
+    ['a crafted gym id', 'not-a-gym', 'leg_press', [step('a')], 'invalid'],
+  ])('refuses %s before any request', async (_name, gym, exercise, steps, kind) => {
+    const { client, calls } = fake();
+    const result = await new MediaRepository(client).saveSteps(gym, exercise, steps);
+    expect(!result.ok && result.failure.kind).toBe(kind);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('turns the server\'s refusals into fixed messages', async () => {
+    const answers: [unknown, string][] = [
+      [{ code: '42501', message: 'forbidden' }, 'media.errForbidden'],
+      [{ code: '23514', message: 'too_many_steps_in_gym' }, 'media.errGymSteps'],
+      [{ code: '23514', message: 'too_many_steps' }, 'steps.max'],
+      [{ code: '23514', message: 'new row violates check constraint "gym_exercise_steps_text_en_rules"' }, 'media.errInvalid'],
+      [{ code: '22023', message: 'invalid_list' }, 'media.errInvalid'],
+      [{ code: 'XX000', message: '<b>internal</b>' }, 'media.errServer'],
+      [{ code: 'PGRST301', message: 'JWT expired' }, 'fail.session'],
+    ];
+    for (const [error, key] of answers) {
+      const { client } = fake(() => ({ data: null, error }));
+      const result = await new MediaRepository(client).saveSteps(GYM, 'leg_press', [step('a')]);
+      expect(result.ok ? null : saveFailureKey(result.failure), JSON.stringify(error)).toBe(key);
+    }
   });
 });
 
