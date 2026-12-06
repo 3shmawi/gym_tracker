@@ -171,8 +171,10 @@ class LocalNotifications {
       presentList: true,
       presentSound: true,
       threadIdentifier: channelId,
-      // Not timeSensitive: that needs an entitlement this app doesn't have.
-      interruptionLevel: InterruptionLevel.active,
+      // Breaks through Focus and the notification summary: a rest is over
+      // now, not later. Needs the Time Sensitive Notifications capability
+      // (Runner.entitlements); the member can still turn it off in Settings.
+      interruptionLevel: InterruptionLevel.timeSensitive,
     ),
   );
 

@@ -209,6 +209,17 @@ void main() {
       expect((details['presentSound'], details['presentBanner']), (true, true));
     });
 
+    test('time-sensitive: it breaks through Focus', () async {
+      await scheduleIn(LocalNotifications(), const Duration(seconds: 60));
+      final call = calls.singleWhere((c) => c.method == 'zonedSchedule');
+      final args = call.arguments as Map<Object?, Object?>;
+      final details = args['platformSpecifics']! as Map<Object?, Object?>;
+      expect(
+        details['interruptionLevel'],
+        InterruptionLevel.timeSensitive.index,
+      );
+    });
+
     test('always on time; no settings page to open', () async {
       final n = LocalNotifications();
       expect(await n.canRingOnTime(), isTrue);

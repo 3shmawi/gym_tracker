@@ -245,6 +245,20 @@ void main() {
       expect(signed.length, configs.length);
     });
 
+    test('"Rest over" is time-sensitive: the entitlement is on', () {
+      // Without it iOS drops the time-sensitive level silently; with it the
+      // App IDs need the capability (docs/release.md → One-time setup).
+      final entitlements = File('ios/Runner/Runner.entitlements')
+          .readAsStringSync();
+      expect(
+        RegExp(
+          r'<key>com\.apple\.developer\.usernotifications\.time-sensitive'
+          r'</key>\s*<true/>',
+        ).hasMatch(entitlements),
+        isTrue,
+      );
+    });
+
     test('says why the camera is used, in English and Arabic', () {
       // The QR scanner and Move games (docs/designs/move_games.md §11).
       const en =

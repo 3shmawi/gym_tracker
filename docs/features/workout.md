@@ -231,8 +231,10 @@ Move games' plank rounds save to it.
     is deleted once per app run before the first schedule), importance and
     priority max, category `alarm` ("Alarm or timer request"), vibration
     pattern 0/400/200/400/200/600 ms, sound. iOS: alert, banner, list and
-    sound, interruption level `active`. Time-sensitive needs a new
-    entitlement: **owner follow-up**, not in this change.
+    sound, interruption level `timeSensitive` (2026-12-06): it breaks
+    through Focus and the notification summary; the member can turn that
+    off in Settings. Needs the Time Sensitive Notifications capability on
+    both App IDs (docs/release.md → One-time setup).
   - **Permission** is asked (system prompt) once, at the member's **very
     first rest**, never at launch (Apple: ask "in a context that helps
     people understand why"); remembered in `rest_alarm.asked`. After that,
@@ -538,9 +540,11 @@ plugin README.
   Channel `rest_over` ("Rest timer" / "مؤقت الراحة"), max importance,
   alarm category, vibration pattern, schedule mode `exactAllowWhileIdle`. Some OEMs (Xiaomi, Huawei…) kill
   background alarms: see dontkillmyapp.com.
-- **iOS:** no capability or Info.plist key needed. `AppDelegate` sets the
-  `UNUserNotificationCenter` delegate. Alert + sound, interruption level
-  `active` (time-sensitive would need a new entitlement and profile).
+- **iOS:** entitlement `com.apple.developer.usernotifications.time-sensitive`
+  in `Runner.entitlements` (capability **Time Sensitive Notifications** on
+  `com.mohager.azm` and `com.mohager.azm.stg`); no Info.plist key.
+  `AppDelegate` sets the `UNUserNotificationCenter` delegate. Alert + sound,
+  interruption level `timeSensitive`.
 - **Both flavors** share this (main manifest, one AppDelegate).
 - **On a phone** (CI can't: the simulator would stop on the permission
   prompt, so tests fake `RestAlarm`): start a workout, log a set, allow,
