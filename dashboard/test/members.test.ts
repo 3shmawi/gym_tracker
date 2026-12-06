@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ALL_PERMISSIONS } from '../src/gyms/permissions';
 import { canManage, MembersRepository, normalizePermissions, validName, type AddResult } from '../src/members/members';
 import { fakeMembersClient, type MembersFakeOptions } from './fakes';
 
@@ -274,5 +275,87 @@ describe('rules mirrored from the server', () => {
     expect(validName('x'.repeat(41))).toBeNull();
     expect(validName('')).toBeNull();
     expect(validName(5)).toBeNull();
+  });
+});
+
+describe('MembersRepository.add with the add_trainee RPC (migration 0028)', () => {
+  const rpcCodes: MembersFakeOptions['onRpc'] = (_name, args) => ({
+    data: { code: 'K7QM3D', expires_at: '2026-11-11T10:00:00Z', membership_id: args.p_membership_id },
+    error: null,
+  });
+
+  it('adds a trainee through the RPC (no direct insert), with the flags, then asks for a code', async () => {
+    const { repo, calls } = make({ addTrainee: 'ok', onRpc: rpcCodes });
+    const result = await repo.add(GYM, ME, ['Mona'], 'trainee', { editTargets: false, editPlan: true, buildOwnPlan: false });
+    expect(result.ok && result.value[0]?.ok).toBe(true);
+    expect(calls.filter((c) => c.kind === 'insert')).toHaveLength(0);
+    expect(calls.filter((c) => c.kind === 'rpc').map((c) => [c.name, c.payload])).toEqual([
+      ['add_trainee', { p_gym: GYM, p_name: 'Mona', p_can_edit_targets: true, p_can_edit_plan: true, p_can_build_own_plan: false }],
+      ['create_invite', { p_membership_id: id(1), p_kind: 'join' }],
+    ]);
+  });
+
+  it('a refusal of the RPC is that name\'s failure, not a fallback to the direct insert', async () => {
+    const { repo, calls } = make({ addTrainee: { code: '42501' }, onRpc: rpcCodes });
+    const result = await repo.add(GYM, ME, ['A', 'B'], 'trainee', NO_FLAGS);
+    expect(result.ok && result.value.map((r) => r.ok)).toEqual([false, false]);
+    expect(result.ok && result.value[0]).toMatchObject({ failure: { kind: 'forbidden' } });
+    expect(calls.filter((c) => c.kind === 'insert')).toHaveLength(0);
+  });
+
+  it('adds a captain by a direct insert (owners only; the RPC is for trainees)', async () => {
+    const { repo, calls } = make({ addTrainee: 'ok', onRpc: rpcCodes });
+    await repo.add(GYM, ME, ['Boss'], 'captain', NO_FLAGS);
+    expect(calls.filter((c) => c.kind === 'insert').map((c) => (c.payload as { role: string }).role)).toEqual(['captain']);
+    expect(calls.filter((c) => c.name === 'add_trainee')).toHaveLength(0);
+  });
+
+  it('falls back to the direct insert when the RPC is not deployed, and does not ask again', async () => {
+    const { repo, calls } = make({ onRpc: rpcCodes });
+    const result = await repo.add(GYM, ME, ['A', 'B'], 'trainee', NO_FLAGS);
+    expect(result.ok && result.value.every((r) => r.ok)).toBe(true);
+    expect(calls.filter((c) => c.kind === 'insert')).toHaveLength(2);
+  });
+});
+
+describe('MembersRepository staff access (migration 0028)', () => {
+  it('reads staff_permissions and all_trainees for captains only, and falls back when the columns are missing', async () => {
+    const { repo, calls } = make({
+      memberships: [
+        row(1, { role: 'captain', staff_permissions: ['members_plans', 'junk'], all_trainees: false }),
+        row(2, { role: 'trainee', staff_permissions: ['members_view'], all_trainees: true }),
+        row(3, { role: 'owner' }),
+        row(4, { role: 'captain', staff_permissions: null, all_trainees: null }),
+      ],
+    });
+    const result = await repo.list(GYM);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = new Map(result.value.map((m) => [m.id, m]));
+    expect([...(byId.get(id(1))?.staffPermissions ?? [])].sort()).toEqual(['members_plans', 'members_view']);
+    expect(byId.get(id(1))?.allTrainees).toBe(false);
+    expect(byId.get(id(2))?.staffPermissions).toBeNull();
+    expect(byId.get(id(2))?.allTrainees).toBeNull();
+    expect(byId.get(id(3))?.staffPermissions).toBeNull();
+    expect(byId.get(id(4))?.staffPermissions).toBeNull();
+    expect(calls[0]?.columns).toContain('staff_permissions, all_trainees');
+  });
+
+  it('sends set_staff_access with the permissions in the server\'s order and the list only when scoped', async () => {
+    const { repo, calls } = make({ onRpc: () => ({ data: null, error: null }) });
+    expect((await repo.setStaffAccess(id(1), new Set(['members_manage', 'members_view', 'templates_exercises']), false, [id(3), id(3), id(4)])).ok).toBe(true);
+    expect((await repo.setStaffAccess(id(1), ALL_PERMISSIONS, true, [id(3)])).ok).toBe(true);
+    expect(calls.filter((c) => c.kind === 'rpc').map((c) => c.payload)).toEqual([
+      { p_membership: id(1), p_permissions: ['templates_exercises', 'members_view', 'members_manage'], p_all_trainees: false, p_trainees: [id(3), id(4)] },
+      { p_membership: id(1), p_permissions: ['templates_exercises', 'members_view', 'members_plans', 'members_manage'], p_all_trainees: true, p_trainees: [] },
+    ]);
+  });
+
+  it('refuses bad ids before any call, and shows the server\'s refusals as kinds', async () => {
+    const { repo, calls } = make({ onRpc: () => ({ data: null, error: { code: '22023', message: 'invalid_permissions' } }) });
+    expect(await repo.setStaffAccess('bad', ALL_PERMISSIONS, true, [])).toEqual({ ok: false, failure: { kind: 'invalid' } });
+    expect(await repo.setStaffAccess(id(1), ALL_PERMISSIONS, false, ['bad'])).toEqual({ ok: false, failure: { kind: 'invalid' } });
+    expect(calls).toHaveLength(0);
+    expect(await repo.setStaffAccess(id(1), ALL_PERMISSIONS, true, [])).toEqual({ ok: false, failure: { kind: 'invalid', reason: 'invalid_permissions' } });
   });
 });

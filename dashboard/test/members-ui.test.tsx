@@ -7,6 +7,7 @@ import { failed, ok } from '../src/core/result';
 import type { Lang } from '../src/core/prefs';
 import type { ManagedGym } from '../src/gyms/gyms';
 import { I18nContext, makeI18n } from '../src/i18n';
+import { ALL_PERMISSIONS } from '../src/gyms/permissions';
 import type { Member, MembersRepository, NewCode } from '../src/members/members';
 import { AddMembersPage } from '../src/pages/AddMembersPage';
 import { MemberPage } from '../src/pages/MemberPage';
@@ -29,7 +30,7 @@ const DAY = 86_400_000;
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
 const ME = 'c0000000-0000-4000-8000-000000000001';
 const id = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const gym = (role: 'owner' | 'captain'): ManagedGym => ({ id: GYM_ID, name: 'Power Gym', role, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 });
+const gym = (role: 'owner' | 'captain'): ManagedGym => ({ id: GYM_ID, name: 'Power Gym', role, permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 });
 const noFlags = { editTargets: false, editPlan: false, buildOwnPlan: false };
 
 function member(n: number, over: Partial<Member> = {}): Member {
@@ -42,6 +43,8 @@ function member(n: number, over: Partial<Member> = {}): Member {
     joinedAt: new Date('2026-10-12T10:00:00Z'),
     endedAt: null,
     createdAt: new Date('2026-10-01T10:00:00Z'),
+    staffPermissions: null,
+    allTrainees: null,
     invite: { state: 'none' },
     ...over,
   };

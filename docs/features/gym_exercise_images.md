@@ -50,8 +50,8 @@ Keys and limits, all enforced in the database, not only in the dashboard:
 | active trainee of the gym (often an anonymous user) | the gym's rows | no |
 | ended or pending member | nothing | no |
 | member (any role) of another gym | nothing of this gym | no |
-| the gym's captain or owner, **permanent session** | the gym's rows | yes (`private.i_manage(gym_id)`) |
-| captain signed in anonymously | the gym's rows | no (`i_manage` needs a permanent session) |
+| the gym's captain or owner, **permanent session** | the gym's rows | owner: yes; captain: yes with the `templates_exercises` permission (`private.can(gym_id, 'templates_exercises')`, 0028) |
+| captain signed in anonymously | the gym's rows | no (`private.can` needs a permanent session) |
 | service role | everything | everything |
 
 Read = `private.my_role_in(gym_id) is not null`: an active membership in a

@@ -104,6 +104,18 @@ function reasonOf(message: string): { reason?: string } {
   return REASON.test(first) ? { reason: first } : {};
 }
 
+/** The RPC is not deployed yet (PostgREST: PGRST202; Postgres: 42883). */
+export function isMissingFunction(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 'PGRST202' || code === '42883';
+}
+
+/** The table is not deployed yet (PostgREST: PGRST205; Postgres: 42P01). */
+export function isMissingTable(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 'PGRST205' || code === '42P01';
+}
+
 /** An error with a Postgres/PostgREST-style code, for answers we refuse ourselves. */
 export class CodedError extends Error {
   constructor(

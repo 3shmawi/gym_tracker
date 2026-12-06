@@ -117,7 +117,7 @@ Read through the signed-in person's session; Row Level Security decides.
 | Table | Policy that lets the dashboard read it |
 |---|---|
 | `people` | "read own person" (`id` where `auth_user_id` is me) |
-| `memberships` | "read own memberships" (status `active`, role `owner` or `captain`) and "managers read gym memberships" (for member counts; needs `private.i_manage`) |
+| `memberships` | "read own memberships" (status `active`, role `owner` or `captain`) and "staff read gym memberships" (for member counts; owner: all rows; captain: staff rows plus the trainees `private.can_for('members_view', id)` lets them see; migration 0028) |
 | `gyms` | "members read their gyms" (deleted gyms are hidden) |
 
 `src/gyms/gyms.ts` does: `people` (my person id) then `memberships` joined
@@ -147,10 +147,10 @@ a crash. The rules are in the comments at the top of that file.
 
 | What | Table / RPC | Policy or rule |
 |---|---|---|
-| Read members | `memberships` (`id, display_name, role, status, can_edit_targets, can_edit_plan, can_build_own_plan, joined_at, ended_at, created_at`, `gym_id = eq.<gym>`) | "managers read gym memberships" (`private.i_manage`, permanent session) |
+| Read members | `memberships` (`id, display_name, role, status, can_edit_targets, can_edit_plan, can_build_own_plan, joined_at, ended_at, created_at`, `gym_id = eq.<gym>`) | "staff read gym memberships" (`private.can_for('members_view', id)`, permanent session; the columns `staff_permissions` and `all_trainees` are read-only column grants, 0028) |
 | Read invites | `invites` (`id, membership_id, kind, created_at, expires_at, used_at, revoked_at`) | "managers read invites". **`code_hmac` is never selected** (no select grant, 0006) |
 | Add a pending member | `memberships` insert (`gym_id, display_name, role, can_*, created_by = my person id`) | "managers add pending members": owners add captains, captains add trainees |
-| Change a member | `memberships` update (`display_name`, `role`, `status`, the three flags) | "managers update members" + `private.i_manage_role` (owners change anyone, captains trainees only); `memberships_guard` keeps at least one active owner (`23514`, "a gym needs at least one active owner") and allows only `pending` or `active` to `ended`; `memberships_plan_implies_targets` (whole plan implies targets) and `memberships_flags_trainee_only` |
+| Change a member | `memberships` update (`display_name`, `role`, `status`, the three flags) | "staff update members" (owners change anyone; a captain with `members_manage` changes the trainees they see, and cannot change a role, `private.can_for('members_manage', id)`); `memberships_guard` keeps at least one active owner (`23514`, "a gym needs at least one active owner") and allows only `pending` or `active` to `ended`; `memberships_plan_implies_targets` (whole plan implies targets) and `memberships_flags_trainee_only` |
 | Make a code | RPC `create_invite(p_membership_id, p_kind)`, kind `join` (waiting) or `recover` (new phone) | returns `{ invite_id, code, expires_at }`; older unused codes of that member stop working; `person_in_other_gym` (`22023`) for a recovery across gyms; `42501 forbidden` |
 | Revoke a code | RPC `revoke_invite(p_invite_id)` | managers of that gym |
 | Gym logo | Storage bucket `gym-logos`, object `<gym-id>/logo.png\|jpg` | "members read their gym logo" (0008) |
@@ -338,8 +338,8 @@ so mixed Arabic/English no longer pushes the title to the far edge.
 | Read the gym's videos | `gym_exercise_videos` (`exercise_id, video_id, start_seconds, end_seconds`, ≤ 300 rows) | same |
 | Search the library | `exercise_images` (`public_id, exercise_key, frame, title_en`, `keywords=cs.{…}` (all the words), ≤ 60 rows; only when that finds nothing and there are two or more words, `keywords=ov.{…}` (any word, ≤ 400 rows, ranked by how many words match, cut to 60)) | public read (0013). Words are cleaned like the app (lower case, Latin/Arabic letters and digits, ≤ 5 words of ≤ 30) and sent as **values** of the array filter, never as SQL |
 | Picture titles (alt text) | `exercise_images` (`public_id=in.(…)`, ≤ 6) | public read |
-| Save an exercise's pictures | RPC `set_gym_exercise_images(p_gym_id, p_exercise_id, p_public_ids)` | one transaction replaces the list; array order = position, `[]` removes all; security invoker, `private.i_manage` (permanent session) |
-| Set the video | `gym_exercise_videos` **update** (`video_id, start_seconds, end_seconds`) when the gym has one, else **insert** (`gym_id, exercise_id, video_id, start_seconds, end_seconds`) | insert/update policies (`private.i_manage`); a `23505` on insert (someone added one meanwhile) turns into an update, an update that changes no row into an insert |
+| Save an exercise's pictures | RPC `set_gym_exercise_images(p_gym_id, p_exercise_id, p_public_ids)` | one transaction replaces the list; array order = position, `[]` removes all; security invoker, `private.can(gym, 'templates_exercises')` (permanent session; owners always) |
+| Set the video | `gym_exercise_videos` **update** (`video_id, start_seconds, end_seconds`) when the gym has one, else **insert** (`gym_id, exercise_id, video_id, start_seconds, end_seconds`) | insert/update policies (`private.can(gym, 'templates_exercises')`); a `23505` on insert (someone added one meanwhile) turns into an update, an update that changes no row into an insert |
 | Remove the video | `gym_exercise_videos` delete (`gym_id`, `exercise_id`) | delete policy; members then see the library's video, if any |
 
 **Not an upsert.** PostgREST's upsert writes every sent column in
@@ -491,9 +491,9 @@ and `EditPlan` (`edit_plan.dart`), and `planProblem()` returns
 ### Contracts used (migrations 0007, 0016, 0024 and 0025; nothing new)
 | What | How | Rule |
 |---|---|---|
-| Read a plan | `plans` (`body, version, updated_by, updated_at`, `membership_id = eq.<id>`) | "read plans of my membership or my gym" (`private.can_read_plan` → `i_manage_role`: owners anyone, captains trainees) |
+| Read a plan | `plans` (`body, version, updated_by, updated_at`, `membership_id = eq.<id>`) | "read plans of my membership or my gym" (`private.can_read_plan` → `can_for('members_view')`: owners anyone, captains the trainees they may see) |
 | Versions for the copy list | `plans` (`membership_id, version`, `membership_id = in.(…)`, ≤ 500) | same |
-| Save | RPC `save_plan(p_membership_id, p_base_version, p_body)` only | security definer; `i_manage_role`; `private.plan_problem`; a manager's save always wins and bumps `version`; the app shows "Your captain updated your plan" |
+| Save | RPC `save_plan(p_membership_id, p_base_version, p_body)` only | security definer; `can_for('members_plans')`; `private.plan_problem`; a manager's save always wins and bumps `version`; the app shows "Your captain updated your plan" |
 
 Errors (fixed messages, `src/plans/text.ts`): `42501 forbidden` → you can't
 change this member's plan; `22023 invalid_plan: <why>` → the server didn't
@@ -819,6 +819,76 @@ and dark, and your members see it the next time they open the app." · AR
 يشوفوه أول ما يفتحوا التطبيق."
 Hashtags: #Azm #GymApp #BuildInPublic #Preact
 
+## Captain permissions (PR 1 of gym_staff_roles)
+
+Design: [`docs/designs/gym_staff_roles.md`](../designs/gym_staff_roles.md).
+Migration `0028_staff_permissions.sql`. Docs read 2026-12-06 (Supabase RLS and
+column privileges, PostgREST error codes).
+
+An owner decides what each captain can do, and for which trainees. Owners
+always can everything. A captain's permissions are four switches and a scope.
+
+| Permission | What it allows | Implies |
+|---|---|---|
+| `templates_exercises` | Make, rename and delete plan templates; exercise pictures and videos; the Exercises and Templates pages. Custom exercises are read through the RPC `gym_custom_exercises`, so this needs no right to read plans. | |
+| `members_view` | The Members list, a trainee's page, plan and progress, read only. | |
+| `members_plans` | Edit a plan, apply or save a template, copy a plan, quick plan actions. | `members_view` |
+| `members_manage` | Add trainees (RPC `add_trainee`), join and recovery codes, change names and what a trainee may edit, end a membership. | `members_view` |
+
+- **Scope.** "All trainees" (also the ones added later) or "Only these" (rows
+  in `captain_trainees`). A trainee not on the list does not exist for that
+  captain: not in the list, not in plans, progress, invites or sessions. A
+  scoped captain who adds a trainee gets them on their own list.
+- **Captains only ever act on trainees**, never on owners or other captains,
+  and never change a role.
+- **Landing.** Members when the captain may view trainees, else Exercises when
+  they have `templates_exercises`, else the "No access yet" page. A closed
+  route shows "This page doesn't exist" (the menu hides it too). Settings is
+  always there. The dashboard only follows the permissions; the database
+  (RLS) is what enforces them.
+- **Presets** in the owner's panel: "Plans & exercises only" (templates and
+  exercises, see trainees, change plans) and "Full captain" (all four).
+  Anything else shows "Custom". Existing captains were backfilled to all four
+  and all trainees, so nothing changes for them on deploy.
+- **Recovery codes** are made only for a trainee whose account is anonymous
+  (a phone with no email). A person who signs in with an email gets the
+  `has_email` explanation instead; there is nothing to recover.
+
+### Where the owner changes it
+
+On a captain's page: "What this captain can do" (presets, the four checkboxes
+with their implications, scope All trainees / Only these with a searchable
+list, one Save). On a trainee's page: "Captains who see this trainee" (one
+checkbox per captain who has their own list; captains who see everyone are
+listed as such). Both are owner only. Source: `src/ui/StaffAccess.tsx`,
+rules in `src/gyms/permissions.ts` (parsing, implications, landing) and
+`src/app/access.ts` (route gate).
+
+### Contracts (migration 0028)
+
+| Action | Call | Notes |
+|---|---|---|
+| Read my permissions | `memberships` select `role, staff_permissions, all_trainees, gym:gyms(...)` | A missing column (`42703` / `PGRST204`, before 0028) falls back to the old select, and a captain then has all four, all trainees. |
+| Read captains' permissions | `memberships` select with `staff_permissions, all_trainees` | Same fallback. Both columns are select-only for `authenticated`. |
+| Set a captain's access | RPC `set_staff_access(p_membership, p_permissions, p_all_trainees, p_trainees)` | Owner only; replaces the list; `42501` forbidden, `22023` `invalid_membership` / `invalid_permissions` / `invalid_trainees`. |
+| Read / change lists | `captain_trainees` select, insert, delete | Owner reads all; a captain reads own rows. A missing table (`PGRST205` / `42P01`) hides the panel. |
+| Add a trainee | RPC `add_trainee(p_gym, p_name, p_can_edit_targets, p_can_edit_plan, p_can_build_own_plan)` | Falls back to the direct insert when the function is missing (`PGRST202` / `42883`). Captains are still added by a direct insert (owner only). |
+| Custom exercises | RPC `gym_custom_exercises(p_gym)` | Falls back to reading plan bodies when missing. |
+
+### Tests
+
+- Unit (`dashboard/test/`): `permissions.test.ts` (parsing, implications,
+  presets, landing), `gyms.test.ts` (the column fallback, other errors are not
+  hidden), `members.test.ts` (`add_trainee` and its fallback, staff columns,
+  `set_staff_access`), `media.test.ts` (RPC first, fallback).
+- e2e (`dashboard/e2e/staff-access.spec.ts`, mock in `e2e/fixtures/supabase.ts`):
+  the owner's editor (presets, implications, scope list, saved / refused /
+  offline), the trainee panel, a templates-only captain, a captain with no
+  access, a scoped captain, `add_trainee` and its fallback, `has_email`; axe in
+  en-light and ar-dark.
+- pgTAP: `supabase/tests/staff_permissions.test.sql` and
+  `captain_trainees_rls.test.sql`.
+
 ## Sign-in flow and session
 1. **Ask for a code.** `signInWithOtp({ email, options: { shouldCreateUser: false } })`.
    The dashboard never creates users. An unknown address makes Supabase answer
@@ -828,7 +898,7 @@ Hashtags: #Azm #GymApp #BuildInPublic #Preact
 2. **Type the code.** `verifyOtp({ email, token, type: 'email' })`. Six digits
    (Arabic-Indic digits are accepted and converted). Wrong or expired codes
    show their own message.
-3. **Permanent session only.** `private.i_manage()` requires a permanent
+3. **Permanent session only.** `private.is_staff()` (and so every `can` / `can_for`) requires a permanent
    (non-anonymous) JWT. If the session is anonymous, the dashboard signs it out
    locally and shows the signed-out state; an anonymous session never manages.
 4. **Session storage.** supabase-js keeps the session in `localStorage` under
@@ -1004,7 +1074,7 @@ values (
    dashboard and prints the code; the captain joins in the **app** with it
    (anonymous account), then adds an email in the app's Profile ("Add email",
    `updateUser`), and from then on signs in to the dashboard with that email.
-   `private.i_manage()` only counts a permanent (email) session.
+   `private.is_staff()` only counts a permanent (email) session.
 
 ## Tests
 - `dashboard/test/` (Vitest + jsdom): config (missing/secret/odd keys), failure

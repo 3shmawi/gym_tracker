@@ -34,6 +34,11 @@ export interface FakeMember {
   joined_at: string | null;
   ended_at: string | null;
   created_at: string;
+  /** Migration 0028: a captain's permissions and scope (undefined = a captain with all four, all trainees). */
+  staff_permissions?: string[] | null;
+  all_trainees?: boolean | null;
+  /** The person signs in with an email, not an anonymous account (create_invite 'recover' is refused). */
+  has_email?: boolean;
 }
 
 export interface FakeInvite {
@@ -179,7 +184,13 @@ export function seedMembers(gymId: string = GYM_A.id, now = Date.now()): { membe
 
 export interface MockOptions {
   /** Gyms the person manages, with role. Default: both gyms. */
-  gyms?: { id: string; name: string; role: 'owner' | 'captain'; logo?: boolean; historyAfterEnd?: 'readable' | 'locked'; brandColor?: string | null }[];
+  gyms?: { id: string; name: string; role: 'owner' | 'captain'; logo?: boolean; historyAfterEnd?: 'readable' | 'locked'; brandColor?: string | null; permissions?: string[]; allTrainees?: boolean }[];
+  /** Migration 0028: the captains' lists (captain_trainees rows of gym A). The signed-in captain is M.captain. */
+  scope?: { captain: string; trainee: string }[];
+  /** Answer as before migration 0028 (no staff columns, no add_trainee, set_staff_access, gym_custom_exercises, captain_trainees). */
+  noStaff?: boolean;
+  /** What set_staff_access answers. */
+  setStaff?: 'ok' | 'forbidden' | 'server_error';
   /** Members and invites of the gyms (default: gym A's seed). */
   members?: FakeMember[];
   invites?: FakeInvite[];
@@ -239,8 +250,12 @@ export interface Mock {
   readonly inserts: Record<string, unknown>[];
   /** PATCH /memberships: the member id and the body. */
   readonly patches: { id: string; body: Record<string, unknown> }[];
-  /** RPC calls: name and body. */
+  /** RPC calls: name and body (add_trainee is in `added`, and in `inserts` as the row it makes). */
   readonly rpcs: { name: string; body: Record<string, unknown> }[];
+  /** Bodies of the add_trainee RPC. */
+  readonly added: Record<string, unknown>[];
+  /** The live captain_trainees table (gym A). */
+  readonly scope: { captain: string; trainee: string }[];
   /** Storage object paths asked for. */
   readonly storage: string[];
   /** The live tables. */
@@ -261,7 +276,7 @@ export interface Mock {
   readonly uploads: FakeUpload[];
   readonly removed: string[];
   /** Changes failure options in the middle of a test. */
-  set(change: Pick<MockOptions, 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails'>): void;
+  set(change: Pick<MockOptions, 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails'>): void;
   recover(): void;
 }
 
@@ -311,6 +326,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     savePlan: options.savePlan ?? 'ok',
     plansFail: options.plansFail ?? false,
     progressFails: options.progressFails ?? false,
+    setStaff: options.setStaff ?? 'ok',
   };
   const uploaded = new Map<string, Buffer>();
   const catalog: Record<string, unknown>[] = [...CATALOG.map((r) => ({ ...r })), ...(options.catalogExtra ?? [])];
@@ -323,6 +339,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     inserts: [],
     patches: [],
     rpcs: [],
+    added: [],
+    scope: options.scope ? options.scope.map((x) => ({ ...x })) : [],
     storage: [],
     members: options.members ?? seed.members,
     invites: options.invites ?? seed.invites,
@@ -355,6 +373,23 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (!mock.codes.includes(code)) return code;
     }
   };
+  // Migration 0028: what the signed-in person may do in a gym (owner: all; captain: their permissions and scope).
+  const ALL4 = ['templates_exercises', 'members_view', 'members_plans', 'members_manage'];
+  const mine = (gymId: string) => gyms.find((g) => g.id === gymId);
+  const can = (gymId: string, perm: string): boolean => {
+    const g = mine(gymId);
+    return !!g && (g.role === 'owner' || (g.permissions ?? ALL4).includes(perm));
+  };
+  const canFor = (perm: string, target: FakeMember | undefined): boolean => {
+    if (!target) return false;
+    const g = mine(target.gym_id);
+    if (!g) return false;
+    if (g.role === 'owner') return true;
+    if (target.role !== 'trainee' || !(g.permissions ?? ALL4).includes(perm)) return false;
+    return g.allTrainees !== false || mock.scope.some((x) => x.captain === M.captain && x.trainee === target.id);
+  };
+  const staffColumns = (m: FakeMember): Record<string, unknown> =>
+    options.noStaff ? {} : { staff_permissions: m.role === 'captain' ? (m.staff_permissions ?? ALL4) : null, all_trainees: m.role === 'captain' ? (m.all_trainees ?? true) : null };
   const wanted = (url: URL, name: string) => (url.searchParams.get(name) ?? '').replace(/^eq\./, '');
   const error = (route: Route, status: number, code: string, message: string) => json(route, status, { code, message, details: null, hint: null });
 
@@ -428,13 +463,25 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
           200,
           gyms.map((g) => ({
             role: g.role,
+            ...(options.noStaff ? {} : { staff_permissions: g.role === 'captain' ? (g.permissions ?? ALL4) : null, all_trainees: g.role === 'captain' ? (g.allTrainees ?? true) : null }),
             gym: { id: g.id, ...mock.gymRows[g.id] },
           })),
         );
       }
       if (method === 'GET') {
         const gymId = wanted(url, 'gym_id');
-        return json(route, 200, mock.members.filter((m) => m.gym_id === gymId));
+        const select = url.searchParams.get('select') ?? '';
+        if (options.noStaff && select.includes('staff_permissions')) return error(route, 400, '42703', 'column memberships.staff_permissions does not exist');
+        const g = mine(gymId);
+        const seen = mock.members.filter((m) => m.gym_id === gymId && (g?.role === 'owner' || m.role !== 'trainee' || canFor('members_view', m)));
+        return json(
+          route,
+          200,
+          seen.map((m) => {
+            const rest = Object.fromEntries(Object.entries(m).filter(([key]) => !['staff_permissions', 'all_trainees', 'has_email'].includes(key)));
+            return { ...rest, ...staffColumns(m) };
+          }),
+        );
       }
       if (method === 'POST') {
         if (options.delayMs) await new Promise((resolve) => setTimeout(resolve, options.delayMs));
@@ -463,7 +510,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         mock.patches.push({ id, body: record });
         if (behaviour.patch === 'last_owner') return error(route, 400, '23514', 'a gym needs at least one active owner');
         const row = mock.members.find((m) => m.id === id);
-        if (behaviour.patch === 'rls_empty' || !row) return json(route, 200, []);
+        if (behaviour.patch === 'rls_empty' || !row || !canFor('members_manage', row)) return json(route, 200, []);
         Object.assign(row, record);
         if (record.status === 'ended') row.ended_at = new Date().toISOString();
         return json(route, 200, [{ id }]);
@@ -480,6 +527,11 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (behaviour.createInvite === 'person_in_other_gym') return error(route, 400, '22023', 'person_in_other_gym');
       const member = mock.members.find((m) => m.id === record.p_membership_id);
       if (!member) return error(route, 400, '22023', 'invalid_membership');
+      if (!canFor('members_manage', member)) return error(route, 403, '42501', 'forbidden');
+      if (record.p_kind === 'recover') {
+        if (member.role !== 'trainee') return error(route, 400, '22023', 'invalid_membership');
+        if (member.has_email) return error(route, 400, '22023', 'has_email');
+      }
       const now = Date.now();
       for (const old of mock.invites) {
         if (old.membership_id === member.id && !old.used_at && !old.revoked_at) old.revoked_at = new Date(now).toISOString();
@@ -499,6 +551,82 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       mock.invites.push(invite);
       return json(route, 200, { invite_id: invite.id, code, expires_at: invite.expires_at });
     }
+    // ---- 0028: captain permissions ----
+    if (path === '/rest/v1/rpc/set_staff_access') {
+      mock.rpcs.push({ name: 'set_staff_access', body: record });
+      if (options.noStaff) return error(route, 404, 'PGRST202', 'Could not find the function public.set_staff_access in the schema cache');
+      if (behaviour.setStaff === 'forbidden') return error(route, 403, '42501', 'forbidden');
+      if (behaviour.setStaff === 'server_error') return error(route, 500, 'XX000', 'boom');
+      const captain = mock.members.find((m) => m.id === record.p_membership);
+      if (!captain || captain.role !== 'captain') return error(route, 400, '22023', 'invalid_membership');
+      if (mine(captain.gym_id)?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
+      const wantedPerms = record.p_permissions as string[];
+      captain.staff_permissions = ALL4.filter((p) => wantedPerms.includes(p));
+      captain.all_trainees = record.p_all_trainees === true;
+      for (let i = mock.scope.length - 1; i >= 0; i--) if (mock.scope[i]?.captain === captain.id) mock.scope.splice(i, 1);
+      if (!captain.all_trainees) for (const t of record.p_trainees as string[]) mock.scope.push({ captain: captain.id, trainee: t });
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    if (path === '/rest/v1/rpc/add_trainee') {
+      mock.rpcs.push({ name: 'add_trainee', body: record });
+      if (options.noStaff) return error(route, 404, 'PGRST202', 'Could not find the function public.add_trainee in the schema cache');
+      if (!can(String(record.p_gym), 'members_manage')) return error(route, 403, '42501', 'forbidden');
+      if (options.delayMs) await new Promise((resolve) => setTimeout(resolve, options.delayMs));
+      insertCount++;
+      if (behaviour.failInsertAt.includes(insertCount)) return error(route, 500, 'XX000', 'boom');
+      mock.added.push(record);
+      // The same row the direct insert would make, so tests of the add flow read `inserts` either way.
+      mock.inserts.push({ gym_id: record.p_gym, display_name: record.p_name, role: 'trainee', can_edit_targets: record.p_can_edit_targets, can_edit_plan: record.p_can_edit_plan, can_build_own_plan: record.p_can_build_own_plan });
+      const row: FakeMember = {
+        id: uid(++idCounter),
+        gym_id: String(record.p_gym),
+        display_name: String(record.p_name),
+        role: 'trainee',
+        status: 'pending',
+        can_edit_targets: record.p_can_edit_targets === true,
+        can_edit_plan: record.p_can_edit_plan === true,
+        can_build_own_plan: record.p_can_build_own_plan === true,
+        joined_at: null,
+        ended_at: null,
+        created_at: new Date().toISOString(),
+      };
+      mock.members.push(row);
+      const g = mine(row.gym_id);
+      if (g?.role === 'captain' && g.allTrainees === false) mock.scope.push({ captain: M.captain, trainee: row.id });
+      return json(route, 200, row.id);
+    }
+    if (path === '/rest/v1/rpc/gym_custom_exercises') {
+      mock.rpcs.push({ name: 'gym_custom_exercises', body: record });
+      if (options.noStaff) return error(route, 404, 'PGRST202', 'Could not find the function public.gym_custom_exercises in the schema cache');
+      if (!can(String(record.p_gym), 'templates_exercises')) return error(route, 403, '42501', 'forbidden');
+      const found = new Map<string, { id: string; name_ar: string; name_en: string }>();
+      for (const m of mock.members.filter((x) => x.gym_id === record.p_gym)) {
+        const days = (mock.plans[m.id]?.body as { days?: { exercises?: { id?: string; name?: { en?: string; ar?: string } }[] }[] } | undefined)?.days ?? [];
+        for (const d of days) {
+          for (const e of d.exercises ?? []) {
+            if (e.id && /^ex-[a-z0-9]{1,20}(-[0-9]{1,4})?$/.test(e.id) && !found.has(e.id)) found.set(e.id, { id: e.id, name_ar: e.name?.ar ?? '', name_en: e.name?.en ?? '' });
+          }
+        }
+      }
+      return json(route, 200, [...found.values()]);
+    }
+    if (path === '/rest/v1/captain_trainees') {
+      if (options.noStaff) return error(route, 404, 'PGRST205', "Could not find the table 'public.captain_trainees' in the schema cache");
+      if (mine(GYM_A.id)?.role !== 'owner') return json(route, 200, method === 'GET' ? mock.scope.filter((x) => x.captain === M.captain).map((x) => ({ captain_membership_id: x.captain, trainee_membership_id: x.trainee })) : []);
+      if (method === 'GET') return json(route, 200, mock.scope.map((x) => ({ captain_membership_id: x.captain, trainee_membership_id: x.trainee })));
+      if (method === 'POST') {
+        const row = { captain: String(record.captain_membership_id), trainee: String(record.trainee_membership_id) };
+        if (mock.scope.some((x) => x.captain === row.captain && x.trainee === row.trainee)) return error(route, 409, '23505', 'duplicate key value violates unique constraint');
+        mock.scope.push(row);
+        return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } });
+      }
+      if (method === 'DELETE') {
+        const cap = wanted(url, 'captain_membership_id');
+        const tr = wanted(url, 'trainee_membership_id');
+        for (let i = mock.scope.length - 1; i >= 0; i--) if (mock.scope[i]?.captain === cap && mock.scope[i]?.trainee === tr) mock.scope.splice(i, 1);
+        return json(route, 200, []);
+      }
+    }
     if (path === '/rest/v1/rpc/revoke_invite') {
       mock.rpcs.push({ name: 'revoke_invite', body: record });
       const invite = mock.invites.find((i) => i.id === record.p_invite_id);
@@ -508,11 +636,12 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     // ---- D4: plan templates (0019) ----
     if (path === '/rest/v1/plan_templates') {
       if (options.noTemplates) return error(route, 404, 'PGRST205', "Could not find the table 'public.plan_templates' in the schema cache");
-      const isManager = (gymId: string) => gyms.some((g) => g.id === gymId);
+      const isManager = (gymId: string) => can(gymId, 'templates_exercises');
       const id = wanted(url, 'id');
       if (method === 'GET') {
         const gymId = wanted(url, 'gym_id');
-        return json(route, 200, mock.templates.filter((t) => t.gym_id === gymId && isManager(gymId)).map((t) => ({ id: t.id, name: t.name, body: t.body, version: t.version, updated_at: t.updated_at })));
+        const canRead = (g: string) => can(g, 'templates_exercises') || can(g, 'members_plans');
+        return json(route, 200, mock.templates.filter((t) => t.gym_id === gymId && canRead(gymId)).map((t) => ({ id: t.id, name: t.name, body: t.body, version: t.version, updated_at: t.updated_at })));
       }
       if (method === 'POST') {
         if (!isManager(String(record.gym_id))) return error(route, 403, '42501', 'new row violates row-level security policy');
@@ -544,7 +673,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       const target = mock.members.find((m) => m.id === record.p_membership_id);
       const tpl = mock.templates.find((t) => t.id === record.p_template_id);
       const me = gyms.find((g) => g.id === target?.gym_id);
-      if (!target || !tpl || !me || tpl.gym_id !== target.gym_id || (me.role === 'captain' && target.role !== 'trainee')) return error(route, 403, '42501', 'forbidden');
+      if (!target || !tpl || !me || tpl.gym_id !== target.gym_id || !canFor('members_plans', target)) return error(route, 403, '42501', 'forbidden');
       const current = mock.plans[target.id];
       if ((current?.version ?? 0) !== record.p_base_version) return error(route, 400, 'P0001', 'plan_changed');
       const version = (current?.version ?? 0) + 1;
@@ -558,14 +687,15 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (options.noTemplates && select.includes('template_')) return error(route, 400, '42703', 'column plans.template_id does not exist');
       const byTemplate = wanted(url, 'template_id');
       if (byTemplate) {
-        return json(route, 200, Object.entries(mock.plans).filter(([, p]) => p.template_id === byTemplate).map(([id, p]) => ({ membership_id: id, version: p.version, body: p.body })));
+        return json(route, 200, Object.entries(mock.plans).filter(([id, p]) => p.template_id === byTemplate && canFor('members_view', mock.members.find((m) => m.id === id))).map(([id, p]) => ({ membership_id: id, version: p.version, body: p.body })));
       }
       const one = wanted(url, 'membership_id');
       const inList = /^in\.\((.*)\)$/.exec(url.searchParams.get('membership_id') ?? '');
       const ids = inList ? (inList[1] ?? '').split(',').map((w) => w.replace(/^"|"$/g, '')) : [one];
       const rows = ids.flatMap((id) => {
         const p = mock.plans[id];
-        return p ? [{ membership_id: id, ...p }] : [];
+        const owner = mock.members.find((m) => m.id === id);
+        return p && canFor('members_view', owner) ? [{ membership_id: id, ...p }] : [];
       });
       // The Exercises tab reads only the day lists (select=days:body->days).
       if (select.includes('days:body->days')) return json(route, 200, rows.map((r) => ({ days: (r.body as { days?: unknown } | null)?.days ?? null })));
@@ -575,8 +705,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       mock.rpcs.push({ name: 'save_plan', body: record });
       const target = mock.members.find((m) => m.id === record.p_membership_id);
       const me = gyms.find((g) => g.id === target?.gym_id);
-      // i_manage_role: owners manage anyone, captains trainees only.
-      if (!target || !me || (me.role === 'captain' && target.role !== 'trainee') || behaviour.savePlan === 'forbidden') return error(route, 403, '42501', 'forbidden');
+      // can_for('members_plans'): owners anyone, captains the trainees they may see.
+      if (!target || !me || !canFor('members_plans', target) || behaviour.savePlan === 'forbidden') return error(route, 403, '42501', 'forbidden');
       if (behaviour.savePlan === 'server_error') return error(route, 500, 'XX000', 'boom');
       const body = record.p_body as { days?: unknown[] } | undefined;
       if (behaviour.savePlan === 'invalid' || !Array.isArray(body?.days) || body.days.length === 0) return error(route, 400, '22023', 'invalid_plan: bad day count');
@@ -587,7 +717,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       return json(route, 200, { version, updated_by: M.owner, updated_at: mock.plans[target.id]?.updated_at });
     }
     // ---- D2: exercise media (0013, 0015, 0017) ----
-    const isManager = (gymId: string) => gyms.some((g) => g.id === gymId);
+    const isManager = (gymId: string) => can(gymId, 'templates_exercises');
     if (path === '/rest/v1/exercise_images' && method === 'GET') {
       const ov = /^ov\.\{(.*)\}$/.exec(url.searchParams.get('keywords') ?? '');
       const cs = /^cs\.\{(.*)\}$/.exec(url.searchParams.get('keywords') ?? '');
@@ -662,7 +792,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       const visible = (id: string) => {
         const m = mock.members.find((x) => x.id === id);
         const me = gyms.find((g) => g.id === m?.gym_id);
-        return !!m && !!me && m.status === 'active' && (me.role === 'owner' || m.role === 'trainee');
+        return !!m && !!me && m.status === 'active' && canFor('members_view', m);
       };
       const one = wanted(url, 'membership_id');
       const gymId = wanted(url, 'gym_id');

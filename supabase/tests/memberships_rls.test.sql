@@ -39,7 +39,7 @@ insert into public.memberships (id, gym_id, person_id, display_name, role, statu
 insert into public.memberships (id, gym_id, display_name, role, status) values
   ('e0000000-0000-4000-8000-000000000007', 'd0000000-0000-4000-8000-00000000000a', 'Pending Trainee', 'trainee', 'pending');
 
-select plan(53);
+select plan(54);
 
 
 select ok(
@@ -113,13 +113,14 @@ select results_eq($$ with c as (update public.memberships set display_name = 'Me
 select throws_ok($$ update public.memberships set person_id = 'c0000000-0000-4000-8000-000000000001' where id = 'e0000000-0000-4000-8000-000000000007' $$, '42501', null, 'a captain cannot link a person to a membership (column not granted)');
 select throws_ok($$ update public.memberships set gym_id = 'd0000000-0000-4000-8000-00000000000b' where id = 'e0000000-0000-4000-8000-000000000004' $$, '42501', null, 'a captain cannot move a member to another gym');
 select throws_ok($$ update public.memberships set status = 'active' where id = 'e0000000-0000-4000-8000-000000000007' $$, '42501', null, 'a client cannot activate a pending member (only redeeming an invite does)');
-select lives_ok($$ insert into public.memberships (gym_id, display_name, created_by) values ('d0000000-0000-4000-8000-00000000000a', 'New Trainee', 'c0000000-0000-4000-8000-000000000002') $$, 'the captain adds a pending trainee');
+select throws_ok($$ insert into public.memberships (gym_id, display_name, created_by) values ('d0000000-0000-4000-8000-00000000000a', 'Direct', 'c0000000-0000-4000-8000-000000000002') $$, '42501', null, 'a captain no longer inserts memberships directly (0028: add_trainee)');
+select lives_ok($$ select public.add_trainee('d0000000-0000-4000-8000-00000000000a', 'New Trainee') $$, 'the captain adds a pending trainee through add_trainee');
 select throws_ok($$ insert into public.memberships (gym_id, display_name, role, created_by) values ('d0000000-0000-4000-8000-00000000000a', 'Boss', 'captain', 'c0000000-0000-4000-8000-000000000002') $$, '42501', null, 'a captain cannot add a captain');
 select throws_ok($$ insert into public.memberships (gym_id, display_name, role, created_by) values ('d0000000-0000-4000-8000-00000000000a', 'Boss', 'owner', 'c0000000-0000-4000-8000-000000000002') $$, '42501', null, 'nobody adds an owner through the API');
 select throws_ok($$ insert into public.memberships (gym_id, display_name, status, person_id, created_by) values ('d0000000-0000-4000-8000-00000000000a', 'Ghost', 'active', 'c0000000-0000-4000-8000-000000000006', 'c0000000-0000-4000-8000-000000000002') $$, '42501', null, 'a captain cannot add an already-active member or link a person');
 select throws_ok($$ insert into public.memberships (gym_id, display_name, created_by) values ('d0000000-0000-4000-8000-00000000000a', 'Forged', 'c0000000-0000-4000-8000-000000000001') $$, '42501', null, 'created_by must be the caller');
-select throws_ok($$ insert into public.memberships (gym_id, display_name, created_by) values ('d0000000-0000-4000-8000-00000000000a', repeat('x', 41), 'c0000000-0000-4000-8000-000000000002') $$, '23514', null, 'a display name over 40 characters is refused');
-select throws_ok($$ insert into public.memberships (gym_id, display_name, can_edit_plan, created_by) values ('d0000000-0000-4000-8000-00000000000a', 'Bad flags', true, 'c0000000-0000-4000-8000-000000000002') $$, '23514', null, 'edit-plan without edit-targets is refused on insert');
+select throws_ok($$ select public.add_trainee('d0000000-0000-4000-8000-00000000000a', repeat('x', 41)) $$, '23514', null, 'a display name over 40 characters is refused');
+select throws_ok($$ select public.add_trainee('d0000000-0000-4000-8000-00000000000a', 'Bad flags', false, true) $$, '23514', null, 'edit-plan without edit-targets is refused on insert');
 select results_eq($$ select created_by from public.memberships where display_name = 'New Trainee' $$, $$ values ('c0000000-0000-4000-8000-000000000002'::uuid) $$, 'created_by is the captain who added the member');
 select throws_ok($$ delete from public.memberships where id = 'e0000000-0000-4000-8000-000000000004' $$, '42501', null, 'nobody deletes memberships through the API');
 select results_eq($$ with c as (update public.memberships set status = 'ended' where id = 'e0000000-0000-4000-8000-000000000004' returning 1) select count(*)::int from c $$, $$ values (1) $$, 'the captain ends a trainees membership');

@@ -7,7 +7,8 @@ import { linkHandler, pathOf, type Route } from '../app/router';
 import { cleanName, initials } from '../core/text';
 import type { ManagedGym } from '../gyms/gyms';
 import { useI18n } from '../i18n';
-import { canManage, NAME_MAX, type Member, type MembersRepository } from '../members/members';
+import { can, canFor } from '../gyms/permissions';
+import { NAME_MAX, type Member, type MembersRepository } from '../members/members';
 import { Icon } from '../ui/icons';
 import { permsText, roleBadge, roleLabel, statusOf } from '../ui/memberText';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
@@ -40,7 +41,7 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
   }, [progress, gym.id]);
   // "What needs you": active people you can manage who have no plan yet. Optional; a failure just hides it.
   const [planned, setPlanned] = useState<ReadonlyMap<string, number> | null>(null);
-  const memberIds = data.state === 'ready' ? data.members.filter((m) => m.status === 'active' && canManage(gym.role, m.role)).map((m) => m.id).join(',') : '';
+  const memberIds = data.state === 'ready' ? data.members.filter((m) => m.status === 'active' && canFor(gym, 'members_view', m.role)).map((m) => m.id).join(',') : '';
   useEffect(() => {
     let alive = true;
     if (plans && memberIds !== '') void plans.versions(memberIds.split(',')).then((r) => { if (alive && r.ok) setPlanned(r.value); });
@@ -85,7 +86,7 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
   const countOf = (k: Tab) => all.filter((m) => matches(m, k)).length;
   const needle = cleanName(query).toLocaleLowerCase();
   // Trainees only: the owner or a captain who trains adds himself as a member like anyone else.
-  const withoutPlan = (m: Member) => planned !== null && m.status === 'active' && m.role === 'trainee' && canManage(gym.role, m.role) && !planned.has(m.id);
+  const withoutPlan = (m: Member) => planned !== null && m.status === 'active' && m.role === 'trainee' && canFor(gym, 'members_plans', m.role) && !planned.has(m.id);
   const idle = (m: Member) => last !== null && needsTraining(m, last.get(m.id), now);
   const noPlanCount = all.filter(withoutPlan).length;
   const idleCount = all.filter(idle).length;
@@ -99,13 +100,14 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
   };
   const addTrainees: Route = { name: 'add_members', gymId: gym.id, role: 'trainee' };
   const alone = present <= 1;
+  const canAdd = can(gym, 'members_manage');
 
   const empty = (() => {
     if (alone && tab === 'all' && needle === '') {
       return (
         <StateBlock icon="members" title={t('members.emptyTitle')}>
           <p class="sub">{t('members.emptyBody')}</p>
-          <Link route={addTrainees} class="btn pri">{t('members.addTrainees')}</Link>
+          {canAdd ? <Link route={addTrainees} class="btn pri">{t('members.addTrainees')}</Link> : null}
         </StateBlock>
       );
     }
@@ -139,10 +141,12 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
         {gym.role === 'owner' ? (
           <Link route={{ name: 'add_members', gymId: gym.id, role: 'captain' }} class="btn">{t('members.addCaptain')}</Link>
         ) : null}
-        <Link route={addTrainees} class="btn pri">
-          <Icon name="plus" />
-          {t('members.addTrainees')}
-        </Link>
+        {canAdd ? (
+          <Link route={addTrainees} class="btn pri">
+            <Icon name="plus" />
+            {t('members.addTrainees')}
+          </Link>
+        ) : null}
       </div>
 
       {noPlanCount > 0 || idleCount > 0 || expiredCount > 0 ? (
@@ -228,7 +232,7 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
                       {last ? <td>{lastStale(m, now) ? <span class="badge warn">{lastText(m)}</span> : <span class="cap">{lastText(m)}</span>}</td> : null}
                       <td class="end">
                         <div class="acts-row">
-                          {canManage(gym.role, m.role) && m.status === 'active' ? (
+                          {canFor(gym, 'members_plans', m.role) && m.status === 'active' ? (
                             <>
                               <Link route={{ name: 'member_plan', gymId: gym.id, memberId: m.id }} class="btn sm ghost" label={t('members.quickPlanName', { name: m.name })}>{t('members.quickPlan')}</Link>
                               <Link route={{ name: 'member_plan', gymId: gym.id, memberId: m.id, open: 'replace' }} class="btn sm ghost" label={t('members.quickTemplateName', { name: m.name })}>{t('members.quickTemplate')}</Link>
@@ -250,7 +254,7 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
               const route: Route = { name: 'member', gymId: gym.id, memberId: m.id };
               const stale = last !== null && lastStale(m, now);
               const sub = [roleLabel(t, m.role), m.status === 'pending' || m.status === 'ended' ? status.when : permsText(t, m), last && m.status === 'active' && !stale ? `${t('members.colLast')}: ${lastText(m)}` : null].filter(Boolean).join(' · ');
-              const quick = canManage(gym.role, m.role) && m.status === 'active';
+              const quick = canFor(gym, 'members_plans', m.role) && m.status === 'active';
               const base: Route = { name: 'member_plan', gymId: gym.id, memberId: m.id };
               const menuId = `mq-${m.id}`;
               return (

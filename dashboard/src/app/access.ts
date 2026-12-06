@@ -1,0 +1,34 @@
+import { canSeeTemplates, can, landingOf, type Access } from '../gyms/permissions';
+import type { Route } from './router';
+
+/**
+ * May this person open this page of a gym? A page they may not open is "not
+ * found" (the same page as a wrong address), never an error. Mirrors the
+ * database (migration 0028); the database still decides every read and write.
+ */
+export function routeAllowed(route: Route, gym: Access): boolean {
+  switch (route.name) {
+    case 'members':
+    case 'member':
+    case 'member_plan':
+      return can(gym, 'members_view');
+    case 'add_members':
+      // Adding a captain is owner only; the page itself says so, to a captain who opens it.
+      return can(gym, 'members_manage');
+    case 'exercises':
+    case 'exercise':
+      return can(gym, 'templates_exercises');
+    case 'templates':
+      return canSeeTemplates(gym);
+    case 'settings':
+      // Read for every captain (they see the gym's name and colour); only the owner changes it.
+      return true;
+    default:
+      return true;
+  }
+}
+
+/** The page a person lands on in a gym. With no access at all it is Members, which shows "No access yet". */
+export function landingRoute(gym: Access & { readonly id: string }): Route {
+  return landingOf(gym) === 'exercises' ? { name: 'exercises', gymId: gym.id } : { name: 'members', gymId: gym.id };
+}

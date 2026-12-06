@@ -4,6 +4,7 @@ import { linkHandler, pathOf, type Route } from '../app/router';
 import type { Prefs } from '../core/prefs';
 import { initials, maskEmail } from '../core/text';
 import type { ManagedGym } from '../gyms/gyms';
+import { can, canSeeTemplates } from '../gyms/permissions';
 import { useI18n } from '../i18n';
 import { Icon } from './icons';
 import { CONTACT_EMAIL } from './rich';
@@ -16,7 +17,8 @@ export interface ShellProps {
   readonly onSignOut: (() => void) | null;
   readonly gym?: ManagedGym;
   readonly gyms?: readonly ManagedGym[];
-  readonly nav?: 'members' | 'exercises' | 'templates' | 'settings';
+  /** The page that is open; 'none' shows the menu with nothing marked (a page the person may not open). */
+  readonly nav?: 'members' | 'exercises' | 'templates' | 'settings' | 'none';
   readonly children: ComponentChildren;
 }
 
@@ -109,9 +111,9 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
   };
   const navLinks = (
     <>
-      {navLink('members')}
-      {navLink('exercises')}
-      {navLink('templates')}
+      {!gym || can(gym, 'members_view') ? navLink('members') : null}
+      {!gym || can(gym, 'templates_exercises') ? navLink('exercises') : null}
+      {!gym || canSeeTemplates(gym) ? navLink('templates') : null}
       {navLink('settings')}
     </>
   );

@@ -73,6 +73,19 @@ export function SessionEndedView({ onSignIn }: { readonly onSignIn: () => void }
   );
 }
 
+export function NoAccessView({ onSignOut }: { readonly onSignOut: () => void }) {
+  const { t } = useI18n();
+  return (
+    <StateBlock icon="lock" title={t('access.noneTitle')}>
+      <p class="sub">{t('access.noneBody')}</p>
+      <span class="cap">{t('access.noneHint')}</span>
+      <div class="acts">
+        <button type="button" class="btn" onClick={onSignOut}>{t('app.signOut')}</button>
+      </div>
+    </StateBlock>
+  );
+}
+
 export function NotFoundView({ onHome }: { readonly onHome: () => void }) {
   const { t } = useI18n();
   return (

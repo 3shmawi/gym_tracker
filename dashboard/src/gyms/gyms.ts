@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { guard, unwrap, type Result } from '../core/result';
 import { cleanName } from '../core/text';
 import { parseBrandColor } from './brandColor';
+import { ALL_PERMISSIONS, parsePermissions, type Permission } from './permissions';
 
 export type ManagerRole = 'owner' | 'captain';
 
@@ -9,6 +10,10 @@ export interface ManagedGym {
   readonly id: string;
   readonly name: string;
   readonly role: ManagerRole;
+  /** What this person may do (owner: all four; a captain: staff_permissions, migration 0028). */
+  readonly permissions: ReadonlySet<Permission>;
+  /** A captain's scope: every trainee (true) or only the ones on their list. Owners: true. */
+  readonly allTrainees: boolean;
   /** Storage path in bucket gym-logos (<gym_id>/logo.png|jpg|jpeg), or null. */
   readonly logoPath: string | null;
   /** What a member who leaves can still read of this gym's history (gyms.history_after_end). */
@@ -31,12 +36,29 @@ export function isGymId(value: string): boolean {
 /**
  * The gyms the signed-in person runs. RLS decides (migration 0005):
  * - people: "read own person";
- * - memberships: "read own memberships" (status active, role owner|captain);
+ * - memberships: "read own memberships" (status active, role owner|captain),
+ *   with staff_permissions and all_trainees (0028; before it, a captain has all four);
  * - gyms: "members read their gyms" (deleted gyms come back as null);
- * - member counts: "managers read gym memberships" (i_manage, permanent session).
+ * - member counts: "staff read gym memberships" (a captain counts the staff and the trainees they may view).
  */
 export class GymsRepository {
   constructor(private readonly supabase: SupabaseClient) {}
+
+  /** The person's staff memberships with their permissions; the old select when the columns are not there yet. */
+  private async rows(personId: string): Promise<MembershipRow[] | null> {
+    const ask = (columns: string) =>
+      this.supabase
+        .from('memberships')
+        .select(columns)
+        .eq('person_id', personId)
+        .eq('status', 'active')
+        .in('role', ['owner', 'captain'])
+        .overrideTypes<MembershipRow[], { merge: false }>();
+    const gym = 'gym:gyms(id, name, logo_path, history_after_end, brand_color)';
+    const first = await ask(`role, staff_permissions, all_trainees, ${gym}`);
+    if (first.error && isMissingColumn(first.error)) return unwrap(await ask(`role, ${gym}`));
+    return unwrap(first);
+  }
 
   async managedGyms(userId: string): Promise<Result<ManagedGym[]>> {
     return guard(async () => {
@@ -45,15 +67,7 @@ export class GymsRepository {
       );
       if (!person) return [];
 
-      const rows = unwrap(
-        await this.supabase
-          .from('memberships')
-          .select('role, gym:gyms(id, name, logo_path, history_after_end, brand_color)')
-          .eq('person_id', person.id)
-          .eq('status', 'active')
-          .in('role', ['owner', 'captain'])
-          .overrideTypes<MembershipRow[], { merge: false }>(),
-      );
+      const rows = await this.rows(person.id);
 
       const gyms = (rows ?? []).flatMap((row): Omit<ManagedGym, 'memberCount'>[] => {
         const gym = Array.isArray(row.gym) ? row.gym[0] : row.gym;
@@ -61,7 +75,8 @@ export class GymsRepository {
         if (!gym || !isGymId(gym.id) || (role !== 'owner' && role !== 'captain')) return [];
         const logoPath = typeof gym.logo_path === 'string' && LOGO_PATH.test(gym.logo_path) && gym.logo_path.startsWith(`${gym.id}/`) ? gym.logo_path : null;
         const historyAfterEnd = gym.history_after_end === 'locked' ? 'locked' : 'readable';
-        return [{ id: gym.id, name: cleanName(gym.name), role, logoPath, historyAfterEnd, brandColor: parseBrandColor(gym.brand_color) }];
+        const staff = staffOf(role, row);
+        return [{ id: gym.id, name: cleanName(gym.name), role, ...staff, logoPath, historyAfterEnd, brandColor: parseBrandColor(gym.brand_color) }];
       });
 
       const counted = await Promise.all(
@@ -80,8 +95,24 @@ export class GymsRepository {
   }
 }
 
+/** Owners have everything. A captain's columns may be missing (before migration 0028): then all four. */
+export function staffOf(role: ManagerRole, row: { staff_permissions?: unknown; all_trainees?: unknown }): { permissions: ReadonlySet<Permission>; allTrainees: boolean } {
+  if (role === 'owner') return { permissions: ALL_PERMISSIONS, allTrainees: true };
+  if (!('staff_permissions' in row) || row.staff_permissions === undefined) return { permissions: ALL_PERMISSIONS, allTrainees: true };
+  // A column that is there but not a list (or null) grants nothing: never more than the database said.
+  return { permissions: parsePermissions(row.staff_permissions), allTrainees: row.all_trainees === true };
+}
+
+/** The server does not know the new columns yet (deploy race: Cloudflare and Supabase deploy separately). */
+export function isMissingColumn(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === '42703' || code === 'PGRST204';
+}
+
 interface MembershipRow {
   role: string;
+  staff_permissions?: unknown;
+  all_trainees?: unknown;
   gym: GymRow | GymRow[] | null;
 }
 

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { CodedError } from '../core/failure';
+import { CodedError, isMissingFunction } from '../core/failure';
 import { failed, guard, unwrap, type Result } from '../core/result';
 import { cleanName } from '../core/text';
 import { isGymId } from '../gyms/gyms';
@@ -128,6 +128,22 @@ export function customFromDays(dayLists: readonly unknown[]): ExerciseLike[] {
   return [...found.values()];
 }
 
+/** The rows of the RPC gym_custom_exercises (id, name_ar, name_en), checked like plan bodies are. */
+export function customFromRows(rows: readonly unknown[]): ExerciseLike[] {
+  const found = new Map<string, ExerciseLike>();
+  for (const raw of rows) {
+    const row = raw as { id?: unknown; name_ar?: unknown; name_en?: unknown } | null;
+    const id = row?.id;
+    if (typeof id !== 'string' || !isCustomId(id) || found.has(id)) continue;
+    const en = cleanPlanName(row?.name_en);
+    const ar = cleanPlanName(row?.name_ar);
+    if (en === '' && ar === '') continue;
+    found.set(id, { id, en: en || ar, ar: ar || en, muscle: null, libraryVideo: false, custom: true });
+    if (found.size >= MAX_CUSTOM) break;
+  }
+  return [...found.values()];
+}
+
 export class MediaRepository {
   constructor(private readonly supabase: SupabaseClient) {}
 
@@ -155,10 +171,18 @@ export class MediaRepository {
     });
   }
 
-  /** Exercises the gym's members have in their plans that are not in the app's library. */
+  /**
+   * Exercises the gym's members have in their plans that are not in the app's
+   * library. The RPC gym_custom_exercises (0028, templates_exercises) reads
+   * them for a captain who cannot read plans; before it exists the plan
+   * bodies are read directly, as before.
+   */
   async customExercises(gymId: string): Promise<Result<ExerciseLike[]>> {
     if (!isGymId(gymId)) return failed({ kind: 'not_found' });
     return guard(async () => {
+      const viaRpc = await this.supabase.rpc('gym_custom_exercises', { p_gym: gymId });
+      if (!viaRpc.error) return customFromRows(Array.isArray(viaRpc.data) ? (viaRpc.data as unknown[]) : []);
+      if (!isMissingFunction(viaRpc.error)) throw viaRpc.error;
       const members = unwrap(
         await this.supabase.from('memberships').select('id').eq('gym_id', gymId).limit(MAX_PLAN_ROWS).overrideTypes<{ id: unknown }[], { merge: false }>(),
       );

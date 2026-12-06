@@ -110,11 +110,11 @@ select is((select count(*)::int from public.invites), 0, 'and no invites');
 reset role;
 reset request.jwt.claims;
 
--- the demo gym's captain sees the demo invite, not its hash ------------------------------------------
+-- the demo invite is the owner's (0028): a captain of the demo gym no longer sees it ------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000005","role":"authenticated","is_anonymous":false}';
 
-select is((select count(*)::int from public.invites where kind = 'demo'), 1, 'the captain of the demo gym sees the demo invite');
+select is((select count(*)::int from public.invites where kind = 'demo'), 0, 'the captain of the demo gym does not see the demo invite (owner only since 0028)');
 select throws_ok($$ select code_hmac from public.invites $$, '42501', null, 'and never its hash');
 reset role;
 reset request.jwt.claims;

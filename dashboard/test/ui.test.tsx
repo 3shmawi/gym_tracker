@@ -5,6 +5,7 @@ import type { AuthService, SignedIn } from '../src/auth/auth';
 import type { Failure } from '../src/core/failure';
 import { failed, ok, type Result } from '../src/core/result';
 import type { ManagedGym } from '../src/gyms/gyms';
+import { ALL_PERMISSIONS } from '../src/gyms/permissions';
 import { I18nContext, makeI18n, messageTables } from '../src/i18n';
 import type { Lang } from '../src/core/prefs';
 import { GymPickerPage } from '../src/pages/GymPickerPage';
@@ -256,6 +257,8 @@ const gym = (n: number, role: 'owner' | 'captain', name: string): ManagedGym => 
   id: `0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4${String(n)}`,
   name,
   role,
+  permissions: ALL_PERMISSIONS,
+  allTrainees: true,
   memberCount: n * 10,
   logoPath: null, historyAfterEnd: 'readable', brandColor: null,
 });

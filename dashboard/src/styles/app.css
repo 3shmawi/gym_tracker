@@ -548,3 +548,8 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 }
 /* A note inside a number cell reads in the page direction, not the number's left-to-right. */
 :root[dir="rtl"] td.num .cap{direction:rtl}
+/* Captain permissions (migration 0028): the scope list and the preset buttons. */
+.scope-list{list-style:none;margin:0;padding:4px 12px;max-block-size:18rem;overflow:auto;border:1px solid var(--edge);border-radius:14px;background:var(--surface)}
+.scope-list .chk{padding-block:4px}
+.scope-count{font-variant-numeric:tabular-nums}
+.plain-list{list-style:none;margin:0;padding:0}
