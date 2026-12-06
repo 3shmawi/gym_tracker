@@ -200,6 +200,31 @@ void main() {
       },
     );
 
+    test(
+      'the time goes out in whole seconds (iOS reads no microseconds)',
+      () async {
+        final n = LocalNotifications();
+        final at = DateTime.now().add(
+          const Duration(seconds: 60, microseconds: 123456),
+        );
+        await n.schedule(
+          id: 1,
+          at: at,
+          title: 'Rest over',
+          body: 'Squat · set 2',
+          channelId: 'rest_over',
+          channelName: 'Rest timer',
+        );
+        final call = calls.singleWhere((c) => c.method == 'zonedSchedule');
+        final args = call.arguments as Map<Object?, Object?>;
+        final iso = args['scheduledDateTimeISO8601']! as String;
+        expect(iso, matches(RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z$')));
+        final sent = DateTime.parse(iso);
+        expect(sent.isBefore(at), isFalse, reason: 'never rings early');
+        expect(sent.difference(at), lessThan(const Duration(seconds: 1)));
+      },
+    );
+
     test('initialisation asks nothing', () async {
       await LocalNotifications().cancel(1);
       final init = calls.first.arguments as Map<Object?, Object?>;
