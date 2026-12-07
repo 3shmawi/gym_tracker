@@ -811,6 +811,31 @@ void main() {
       }
     });
 
+    testWidgets('/library/gx_<id>: no gym data means not in the library', (
+      tester,
+    ) async {
+      await pumpRouter(tester);
+      for (final id in [
+        'gx_abc123',
+        'gx_',
+        'gx_%3Cscript%3E',
+        "gx_x'%3B%20DROP%20TABLE%20plan%3B--",
+        'gx_${'a' * 2000}',
+        'gx_abc',
+        'gx_ABC123',
+        'gx_%00',
+      ]) {
+        appRouter.go('/library/$id');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: id);
+        expect(
+          find.text("This exercise isn't in the library."),
+          findsOneWidget,
+          reason: id,
+        );
+      }
+    });
+
     testWidgets('a link can read an exercise, never add one', (tester) async {
       await pumpRouter(tester);
       appRouter.go('/library/pec_deck?day=day-1&add=1&redirect=https://x.y');

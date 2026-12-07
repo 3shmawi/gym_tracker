@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { linkHandler, navigate, pathOf, type Route } from '../app/router';
 import type { Failure } from '../core/failure';
 import { cleanName } from '../core/text';
-import { asListed, isCustomId, libraryExercise } from '../exercises/catalog';
+import { asListed, isCustomId, isGymExerciseId, libraryExercise } from '../exercises/catalog';
+import { gymExerciseLike, type GymSectionsRepository } from '../exercises/gymSections';
+import { useGymSections } from '../exercises/useGymSections';
 import { cleanStepText, STEP_MAX_LENGTH, STEPS_MAX, stepsProblem, type MediaRepository } from '../exercises/media';
 import { addAll, MAX_PICTURES, movePicture, removePicture, sameList, searchWords, togglePicture } from '../exercises/pictures';
 import type { CatalogPicture, ExerciseLike, ExerciseStep, VideoRef } from '../exercises/types';
@@ -13,6 +15,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import { Icon } from '../ui/icons';
 import { Picture } from '../ui/Picture';
 import { ConfirmDialog } from '../ui/PlanDialogs';
+import { ExerciseSectionCard } from '../ui/ExerciseSectionCard';
 import { ErrorView, LoadingView, NotFoundView } from '../ui/states';
 import { exerciseNames } from './ExercisesPage';
 import { useLeaveWarning } from './useMembersList';
@@ -25,27 +28,40 @@ interface Props {
   readonly gym: ManagedGym;
   readonly exerciseId: string;
   readonly media: MediaRepository;
+  readonly sections: GymSectionsRepository;
   readonly cloudName: string | null;
   readonly online: boolean;
 }
 
 type Note = { readonly tone: 'ok' | 'err'; readonly key: MessageKey } | null;
 
-export function ExercisePage({ gym, exerciseId, media, cloudName, online }: Props) {
+export function ExercisePage({ gym, exerciseId, media, sections, cloudName, online }: Props) {
   const { t } = useI18n();
   const lib = libraryExercise(exerciseId);
   const { data, reload, applyPictures, applyVideo, applySteps } = useGymMedia(media, gym.id);
   // One leave guard for every unsaved draft on the page (a later guard would replace an earlier one).
   const [picturesDirty, setPicturesDirty] = useState(false);
   const [stepsDirty, setStepsDirty] = useState(false);
-  useLeaveWarning(picturesDirty || stepsDirty, t('ex.leave'));
+  const [sectionDirty, setSectionDirty] = useState(false);
+  useLeaveWarning(picturesDirty || stepsDirty || sectionDirty, t('ex.leave'));
+  // The gym's own sections (migration 0032): where this exercise sits; a gx_ exercise is read from them.
+  const gs = useGymSections(sections, gym.id);
+  const gymData = gs.state.state === 'ready' ? gs.state.data : null;
+  const gymExercise = isGymExerciseId(exerciseId) ? gymData?.exercises.find((e) => e.id === exerciseId) : undefined;
   // Written into a plan: its name comes from the plans (null while they load).
   const custom = useCustomExercises(media, gym.id);
   const own = lib ? undefined : (custom ?? []).find((e) => e.id === exerciseId);
-  const exercise: ExerciseLike | undefined = lib ? asListed(lib) : own;
+  const exercise: ExerciseLike | undefined = lib ? asListed(lib) : gymExercise ? gymExerciseLike(gymExercise) : own;
   const back: Route = { name: 'exercises', gymId: gym.id };
+  const manage: Route = { name: 'exerciseSections', gymId: gym.id };
 
   if (!exercise) {
+    // A gym's own exercise is read from its sections: wait for them, or offer a retry.
+    if (isGymExerciseId(exerciseId)) {
+      if (gs.state.state === 'loading') return <section class="stack" data-gym={gym.id}><LoadingView /></section>;
+      if (gs.state.state === 'failed') return <section class="stack" data-gym={gym.id}><ErrorView failure={gs.state.failure} onRetry={() => void gs.reload()} /></section>;
+      return <NotFoundView onHome={() => { navigate(back); }} />;
+    }
     // A plan id that is not (yet) known: wait for the plans, then show the
     // page by its id when the gym already has pictures or a video for it.
     if (!lib && isCustomId(exerciseId) && (custom === null || data.state === 'loading')) {
@@ -84,6 +100,18 @@ export function ExercisePage({ gym, exerciseId, media, cloudName, online }: Prop
     <section class="stack" data-gym={gym.id}>
       {backLink}
       <Heading exercise={exercise} />
+      <ExerciseSectionCard
+        gymId={gym.id}
+        exercise={exercise}
+        gymExercise={gymExercise}
+        state={gs.state}
+        repo={sections}
+        online={online}
+        manage={manage}
+        onChanged={gs.refresh}
+        onRetry={() => void gs.reload()}
+        onDirty={setSectionDirty}
+      />
       <PicturesPanel
         key={`p-${exercise.id}`}
         gymId={gym.id}
@@ -129,6 +157,7 @@ function Heading({ exercise }: { readonly exercise: ExerciseLike }) {
         <span lang={names.secondaryLang}>{names.secondary}</span>
         {exercise.muscle ? ` · ${t(`ex.muscle.${exercise.muscle}`)}` : null}
         {exercise.custom ? <span class="badge own">{t('plan.ownExercise')}</span> : null}
+        {exercise.gym ? <span class="badge own">{t('gs.gymBadge')}</span> : null}
         {' · '}
         <span class="num">{exercise.id}</span>
       </p>

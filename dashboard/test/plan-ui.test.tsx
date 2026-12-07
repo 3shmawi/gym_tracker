@@ -11,6 +11,7 @@ import { ALL_PERMISSIONS } from '../src/gyms/permissions';
 import type { Plan } from '../src/plans/model';
 import type { PlansRepository, StoredPlan } from '../src/plans/plans';
 import type { TemplatesRepository } from '../src/plans/templates';
+import { fakeSections } from './fakeSections';
 
 const GYM = 'b0000000-0000-4000-8000-000000000001';
 const id = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -26,7 +27,8 @@ function setup(over: Partial<Record<keyof PlansRepository, unknown>> = {}) {
   const members = { list: vi.fn(() => Promise.resolve(ok(people))) } as unknown as MembersRepository;
   const media = { load: vi.fn(() => Promise.resolve(failed({ kind: 'server' }))) } as unknown as MediaRepository;
   const templates = { list: vi.fn(() => Promise.resolve(ok([]))), link: vi.fn(() => Promise.resolve(ok({ templateId: null, templateVersion: null }))) } as unknown as TemplatesRepository;
-  return { plans, members, media, templates };
+  const sections = fakeSections().repo;
+  return { plans, members, media, templates, sections };
 }
 
 let host: HTMLElement;
@@ -41,7 +43,7 @@ afterEach(async () => {
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
 async function mount(s: ReturnType<typeof setup>, memberId = id(1)) {
   await act(() => {
-    render(<I18nContext.Provider value={makeI18n('en')}><PlanPage gym={gym} memberId={memberId} members={s.members} plans={s.plans as unknown as PlansRepository} templates={s.templates} media={s.media} cloudName={null} online /></I18nContext.Provider>, host);
+    render(<I18nContext.Provider value={makeI18n('en')}><PlanPage gym={gym} memberId={memberId} members={s.members} plans={s.plans as unknown as PlansRepository} templates={s.templates} media={s.media} sections={s.sections} cloudName={null} online /></I18nContext.Provider>, host);
   });
   await flush();
 }

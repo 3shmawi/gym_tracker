@@ -174,6 +174,10 @@ describe('editing (EditPlan in the app)', () => {
     expect(edit.addDay(full, { ar: 'x', en: 'x' }, 'new')).toEqual({ ok: false, error: 'too_many' });
   });
 
+  it('a gym exercise is added with its id, targets and unit', () => {
+    const p = ok(edit.addExercise(plan(), 'day-2', { id: 'gx_m3k9w2a1', name: { ar: 'تجديف', en: 'Rowing' }, sets: 4, reps: 20, rest: 60, step: 1, unit: 'plate' }));
+    expect(p.days[1]?.exercises.at(-1)).toMatchObject({ id: 'gx_m3k9w2a1', sets: 4, reps: 20, rest: 60, step: 1, unit: 'plate' });
+  });
   it('exercises: library defaults, clamps, no duplicate id in a day, at most 30', () => {
     let p = ok(edit.addExercise(plan(), 'day-2', { id: 'barbell_squat', name: { ar: 'بار', en: 'Squat' }, sets: 3, reps: 12, rest: 120, step: 5 }));
     expect(p.days[1]?.exercises.at(-1)).toMatchObject({ id: 'barbell_squat', rest: 120, step: 5, unit: 'kg', superset: false });

@@ -11,6 +11,7 @@ import type { ActivityRepository } from '../activity/activity';
 import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/captainInvites';
 import type { MembersRepository } from '../members/members';
 import type { MediaRepository } from '../exercises/media';
+import type { GymSectionsRepository } from '../exercises/gymSections';
 import type { PlansRepository } from '../plans/plans';
 import type { TemplatesRepository } from '../plans/templates';
 import type { ProgressRepository } from '../progress/progress';
@@ -23,6 +24,7 @@ import { AddCaptainPage } from '../pages/AddCaptainPage';
 import { AddMembersPage } from '../pages/AddMembersPage';
 import { CaptainInvitesPage } from '../pages/CaptainInvitesPage';
 import { ExercisePage } from '../pages/ExercisePage';
+import { ExerciseSectionsPage } from '../pages/ExerciseSectionsPage';
 import { ExercisesPage } from '../pages/ExercisesPage';
 import { MemberPage } from '../pages/MemberPage';
 import { MembersPage } from '../pages/MembersPage';
@@ -45,6 +47,8 @@ export interface AppServices {
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
   /** Exercise pictures and videos (D2). */
   readonly media: MediaRepository;
+  /** A gym's own exercise sections, exercises and moves (migration 0032). */
+  readonly gymSections: GymSectionsRepository;
   /** Cloudinary cloud name of the picture library, or null (plain tiles). */
   readonly cloudName: string | null;
   /** Members' plans (D3). */
@@ -247,6 +251,7 @@ export function App({ services }: { readonly services: AppServices }) {
       case 'activity':
       case 'templates':
       case 'exercises':
+      case 'exerciseSections':
       case 'exercise': {
         const gym = list.find((g) => g.id === route.gymId);
         if (!gym) {
@@ -291,13 +296,16 @@ export function App({ services }: { readonly services: AppServices }) {
               </Shell>
             );
           case 'exercises':
+          case 'exerciseSections':
           case 'exercise':
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="exercises">
                 {route.name === 'exercises' ? (
-                  <ExercisesPage gym={gym} media={services.media} cloudName={services.cloudName} />
+                  <ExercisesPage gym={gym} media={services.media} sections={services.gymSections} cloudName={services.cloudName} />
+                ) : route.name === 'exerciseSections' ? (
+                  <ExerciseSectionsPage gym={gym} sections={services.gymSections} online={online} />
                 ) : (
-                  <ExercisePage key={route.exerciseId} gym={gym} exerciseId={route.exerciseId} media={services.media} cloudName={services.cloudName} online={online} />
+                  <ExercisePage key={route.exerciseId} gym={gym} exerciseId={route.exerciseId} media={services.media} sections={services.gymSections} cloudName={services.cloudName} online={online} />
                 )}
               </Shell>
             );
@@ -309,7 +317,7 @@ export function App({ services }: { readonly services: AppServices }) {
                   <MemberPage gym={gym} memberId={route.memberId} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} captainInvites={services.captainInvites} />
                 )}
                 {route.name === 'member_plan' && (
-                  <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} cloudName={services.cloudName} online={online} />
+                  <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} sections={services.gymSections} cloudName={services.cloudName} online={online} />
                 )}
                 {route.name === 'add_members' && route.role === 'captain' && <AddCaptainPage gym={gym} members={services.members} captainInvites={services.captainInvites} />}
                 {route.name === 'add_members' && route.role === 'trainee' && (

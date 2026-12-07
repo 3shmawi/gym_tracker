@@ -43,6 +43,22 @@ describe('parsePath', () => {
       expect(parsePath(`/g/${ID}/exercises/${bad}`).name, bad).toBe('not_found');
     }
   });
+  it('opens the sections page, which is never an exercise id', () => {
+    expect(parsePath(`/g/${ID}/exercises/sections`)).toEqual({ name: 'exerciseSections', gymId: ID });
+    expect(parsePath(`/g/${ID}/exercises/sections/`)).toEqual({ name: 'exerciseSections', gymId: ID });
+    expect(pathOf({ name: 'exerciseSections', gymId: ID })).toBe(`/g/${ID}/exercises/sections`);
+    for (const bad of ['sections/extra', 'Sections', 'sections%2e', 'section', 'sections%00']) {
+      expect(parsePath(`/g/${ID}/exercises/${bad}`).name, bad).toBe('not_found');
+    }
+    expect(parsePath('/g/not-a-uuid/exercises/sections').name).toBe('not_found');
+  });
+  it('opens a gym\'s own exercise, but only with its id shape', () => {
+    expect(parsePath(`/g/${ID}/exercises/gx_m3k9w2a1`)).toEqual({ name: 'exercise', gymId: ID, exerciseId: 'gx_m3k9w2a1' });
+    expect(pathOf({ name: 'exercise', gymId: ID, exerciseId: 'gx_m3k9w2a1' })).toBe(`/g/${ID}/exercises/gx_m3k9w2a1`);
+    for (const bad of ['gx_', 'gx_abc', 'gx_ABCDEF', 'gx_abcdef-2', 'gx_abc def', 'gx_%2e%2e%2e%2e', 'gx_<script>', 'gx-abcdef', `gx_${'a'.repeat(21)}`, 'gx_abcdef/extra', 'GX_abcdef']) {
+      expect(parsePath(`/g/${ID}/exercises/${bad}`).name, bad).toBe('not_found');
+    }
+  });
   it('quick actions of a member\'s plan have their own fixed paths', () => {
     expect(parsePath(`/g/${ID}/members/${ID}/plan/replace`)).toEqual({ name: 'member_plan', gymId: ID, memberId: ID, open: 'replace' });
     expect(parsePath(`/g/${ID}/members/${ID}/plan/copy`)).toEqual({ name: 'member_plan', gymId: ID, memberId: ID, open: 'copy' });
