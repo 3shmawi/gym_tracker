@@ -38,21 +38,21 @@ void main() {
     );
   });
 
-  // Supabase records a migration by its number: two files with the same
-  // number make `supabase db push` re-apply one of them and stop the deploy.
+  // The Supabase CLI keys a migration by the number before the first `_`.
+  // Two files with one number: `db push` takes one as already applied and
+  // skips it (seen 2026-12-07: two 0029 files from parallel PRs).
   test('every migration has its own number', () {
-    final numbers = <String, List<String>>{};
-    for (final f in migrations) {
-      final name = f.uri.pathSegments.last;
-      final number = RegExp(r'^(\d+)_').firstMatch(name)?.group(1);
-      expect(number, isNotNull, reason: '$name has no number prefix');
-      (numbers[number!] ??= []).add(name);
+    final seen = <String, String>{};
+    for (final file in migrations) {
+      final name = file.uri.pathSegments.last;
+      final number = name.split('_').first;
+      expect(
+        seen[number],
+        isNull,
+        reason: '$name and ${seen[number]} share $number: renumber the new one',
+      );
+      seen[number] = name;
     }
-    final clashes = {
-      for (final e in numbers.entries)
-        if (e.value.length > 1) e.key: e.value,
-    };
-    expect(clashes, isEmpty, reason: 'two migrations share a number');
   });
 
   test('every table has RLS enabled', () {
