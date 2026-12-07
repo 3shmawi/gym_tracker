@@ -1,6 +1,6 @@
 # Rest over on Android: a foreground service while a rest runs
 
-Status: draft v2 for owner approval (2026-12-07). v1 was reviewed by two
+Status: Approved 2026-12-07. v1 was reviewed by two
 fresh reviewers (design; codebase accuracy); their findings are folded in
 (see 10).
 

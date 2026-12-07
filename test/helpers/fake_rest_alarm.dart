@@ -38,6 +38,12 @@ class FakeRestAlarm implements RestAlarm {
   @override
   Future<void> openOnTimeSettings() async => openedSettings++;
 
+  /// How many times the channels were prepared, and for which notice.
+  int prepared = 0;
+
+  @override
+  Future<void> prepareChannels(RestAlarmNotice notice) async => prepared++;
+
   @override
   Future<void> schedule(RestAlarmNotice notice) async {
     calls.add('schedule');

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/monitoring/monitoring.dart';
+import 'package:gym_tracker/core/notifications/rest_timer_channel.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
 import 'package:gym_tracker/features/workout/domain/services/rest_chime.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
@@ -37,11 +39,18 @@ enum RestAlertPrompt {
 /// One for the whole app (`RestAlarmHost`): the rest follows the member
 /// to any screen (the workout pill), so the alarm does too.
 final restAlarmSyncProvider = Provider<RestAlarmSync>((ref) {
+  // Android only, and only once start-up wired the real channel (widget
+  // tests keep the plugin path).
+  final timer = Dependencies.restTimer;
   final sync = RestAlarmSync(
     ref.watch(restAlarmProvider),
     ref.watch(restChimeProvider),
     now: ref.watch(clockProvider),
     scheduleInFront: defaultTargetPlatform == TargetPlatform.iOS,
+    timer:
+        defaultTargetPlatform == TargetPlatform.android && timer is! NoRestTimer
+        ? timer
+        : null,
   );
   ref.onDispose(() => unawaited(sync.close()));
   return sync;
@@ -59,13 +68,24 @@ final restAlarmSyncProvider = Provider<RestAlarmSync>((ref) {
 /// the rest runs out on screen (not skipped) it rings right away
 /// ([RestChime.ring]: sound and strong vibration, no permission needed):
 /// a vibration alone is easy to miss at the gym (field test 2026-11-03).
+///
+/// Android (a `RestTimer` set, docs/designs/rest_timer_service.md): the rest is
+/// only *armed* natively while in front; `MainActivity` starts a foreground
+/// service when the app leaves the screen, and that service posts "Rest
+/// over". The plugin alarm is just the fallback when Android refuses the
+/// service, and a rest that ends in the background never calls `cancel`
+/// (the service is posting at that moment).
 class RestAlarmSync {
   new(
     this._alarm,
     this._chime, {
     required DateTime Function() now,
     this.scheduleInFront = false,
-  }) : _clock = now;
+    RestTimer? timer,
+  }) : _clock = now,
+       _timer = timer {
+    _refusedSub = timer?.refused.listen((_) => _onRefused());
+  }
 
   /// iOS: the notice is scheduled as soon as the rest starts, even with the
   /// app on screen. iOS suspends an app right after it leaves the screen,
@@ -80,9 +100,24 @@ class RestAlarmSync {
   final RestAlarm _alarm;
   final RestChime _chime;
   final DateTime Function() _clock;
+  final RestTimer? _timer;
+  StreamSubscription<void>? _refusedSub;
 
   bool _inBackground = false;
+
+  /// Android: the activity is no longer visible (`hidden` / `paused`), so
+  /// native has started, or tried to start, the service. `inactive` alone
+  /// (shade, split screen, a dialog) starts nothing.
+  bool _stopped = false;
   RestAlarmNotice? _wanted;
+
+  /// Android: the rest native holds, and whether the channels were made.
+  RestAlarmNotice? _armed;
+  bool _channelsReady = false;
+
+  /// Android: the rest the plugin alarm covers after a refusal.
+  RestAlarmNotice? _fallback;
+  DateTime? _reportedFor;
 
   /// What was last sent to the platform. Starts unknown: a notification
   /// from before the app was killed may still be waiting, so the first
@@ -109,6 +144,7 @@ class RestAlarmSync {
         _run(_chime.ring);
       }
     }
+    _syncTimer();
     _apply();
   }
 
@@ -127,6 +163,16 @@ class RestAlarmSync {
   /// the notification is scheduled before the app is suspended.
   void lifecycle(AppLifecycleState state) {
     _inBackground = state != AppLifecycleState.resumed;
+    _stopped =
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached;
+    if (_timer != null && _inBackground && _scheduled == null) {
+      // The service may post "Rest over": coming back must clear it.
+      _scheduled = _unknown;
+    }
+    _syncTimer();
+    _reportLeaving();
     _apply();
   }
 
@@ -135,11 +181,89 @@ class RestAlarmSync {
     _closed = true;
     _wanted = null;
     _scheduled = _unknown;
+    final timer = _timer;
+    if (timer != null) {
+      _armed = null;
+      _run(timer.disarm);
+      unawaited(_refusedSub?.cancel());
+    }
     _apply();
     return _queue;
   }
 
+  /// Android, in front only (the service never runs then): tells native
+  /// which rest is running, or that none is.
+  void _syncTimer() {
+    final timer = _timer;
+    final wanted = _wanted;
+    if (timer == null || _closed || _stopped || wanted == _armed) return;
+    _armed = wanted;
+    if (wanted == null) {
+      _run(timer.disarm);
+      return;
+    }
+    final prepare = !_channelsReady;
+    _channelsReady = true;
+    _run(() async {
+      if (prepare) await _alarm.prepareChannels(wanted);
+      await timer.arm(
+        endsAt: wanted.at,
+        title: wanted.title,
+        body: wanted.body,
+        runningText: wanted.runningText,
+        color: AppColors.notificationAccent.toARGB32(),
+      );
+    });
+  }
+
+  /// Once per rest that leaves the screen: native starts the service
+  /// right then (a refusal is counted when it arrives).
+  void _reportLeaving() {
+    final wanted = _wanted;
+    if (_timer == null ||
+        _closed ||
+        !_stopped ||
+        wanted == null ||
+        !wanted.at.isAfter(_clock()) ||
+        _reportedFor == wanted.at) {
+      return;
+    }
+    _reportedFor = wanted.at;
+    unawaited(Analytics.capture('rest_alarm_service', {'started': true}));
+  }
+
+  /// Android refused the service while the app is away: the plugin alarm
+  /// takes this rest (exact when allowed, else inexact).
+  void _onRefused() {
+    final wanted = _wanted;
+    if (_closed ||
+        !_inBackground ||
+        wanted == null ||
+        !wanted.at.isAfter(_clock())) {
+      return;
+    }
+    _fallback = wanted;
+    unawaited(Analytics.capture('rest_alarm_service', {'started': false}));
+    _apply();
+  }
+
+  void _applyService() {
+    if (_inBackground && !_closed) {
+      // Away: only a refusal schedules; the rest ending cancels nothing.
+      final fallback = _fallback;
+      if (fallback == null || fallback == _scheduled) return;
+      _scheduled = fallback;
+      _run(() => _alarm.schedule(fallback));
+      return;
+    }
+    _fallback = null;
+    if (_scheduled == null) return;
+    _scheduled = null;
+    _run(_alarm.cancel);
+  }
+
   void _apply() {
+    if (_timer != null) return _applyService();
     final wanted = _wanted;
     final target =
         !_closed &&
@@ -171,6 +295,7 @@ class RestAlarmSync {
           Analytics.capture('rest_alarm_answered', {
             'allowed': access != RestAlarmAccess.denied,
             'on_time': access == RestAlarmAccess.allowed,
+            if (_timer != null) 'mode': 'service',
           }),
         );
         _promptedFor = workoutStartedAt;
@@ -183,7 +308,10 @@ class RestAlarmSync {
       if (status == RestAlarmStatus.on) return RestAlertPrompt.none;
       _promptedFor = workoutStartedAt;
       unawaited(
-        Analytics.capture('rest_alarm_reminded', {'status': status.name}),
+        Analytics.capture('rest_alarm_reminded', {
+          'status': status.name,
+          if (_timer != null) 'mode': 'service',
+        }),
       );
       return status == RestAlarmStatus.off
           ? RestAlertPrompt.off
