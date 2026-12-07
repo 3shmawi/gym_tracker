@@ -22,19 +22,22 @@ export class AuthService {
   constructor(private readonly supabase: SupabaseClient) {}
 
   /**
-   * Asks for a code. Never creates a user (shouldCreateUser: false). An
-   * unknown address answers the same as a known one, so the page can't be
-   * used to find out who manages a gym.
+   * Asks for a code. A new address gets an account (shouldCreateUser: true):
+   * captains are invited by email and must be able to sign in before they
+   * have a gym (design docs/designs/gym_staff_roles.md, PR 2). The answer is
+   * the same for every address, so the page can't be used to find out who
+   * manages a gym. An account with no membership and no invite sees "No gym"
+   * and nothing else (RLS), and the CAPTCHA limits sign-ups.
    */
   async sendCode(rawEmail: string, captchaToken?: string): Promise<Result<void>> {
     const email = normalizeEmail(rawEmail);
     if (!email) return failed({ kind: 'invalid' });
     const { error } = await this.supabase.auth.signInWithOtp({
       email,
-      options: { shouldCreateUser: false, ...(captchaToken ? { captchaToken } : {}) },
+      options: { shouldCreateUser: true, ...(captchaToken ? { captchaToken } : {}) },
     });
     if (!error) return ok(undefined);
-    // 422 otp_disabled "Signups not allowed for otp": no such user. Same answer as success.
+    // 422 otp_disabled "Signups not allowed for otp" (sign-ups switched off in the project): same answer as success.
     if (error.code === 'otp_disabled' || error.status === 422) return ok(undefined);
     return failed(toFailure(error));
   }

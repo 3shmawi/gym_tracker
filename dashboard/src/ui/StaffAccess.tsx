@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Failure } from '../core/failure';
 import { cleanName } from '../core/text';
@@ -54,91 +55,56 @@ function failureKey(failure: Failure): MessageKey {
 
 const sameSet = <T,>(a: ReadonlySet<T>, b: ReadonlySet<T>) => a.size === b.size && [...a].every((x) => b.has(x));
 
-/** Owner, on a captain's page: "What this captain can do". */
-export function StaffAccessPanel({
-  gym,
-  captain,
+/**
+ * The permission presets and checkboxes plus the trainee scope (all, or only
+ * these with a picker). Controlled: the owner's panel for an existing captain
+ * and the "Add a captain" form both use it. The caller decides when to save.
+ */
+export function StaffAccessFields({
+  perms,
+  onPerms,
+  all,
+  onAll,
+  picked,
+  onPicked,
   trainees,
-  members,
-  online,
-  onSaved,
+  listReady,
+  busy,
+  scopeNotice,
 }: {
-  readonly gym: ManagedGym;
-  readonly captain: Member;
+  readonly perms: ReadonlySet<Permission>;
+  readonly onPerms: (next: ReadonlySet<Permission>) => void;
+  readonly all: boolean;
+  readonly onAll: (all: boolean) => void;
+  readonly picked: ReadonlySet<string>;
+  readonly onPicked: (next: ReadonlySet<string>) => void;
   /** Trainees to choose from (active or waiting). */
   readonly trainees: readonly Member[];
-  readonly members: MembersRepository;
-  readonly online: boolean;
-  /** Called after a save, to reload the member list. */
-  readonly onSaved: () => Promise<void> | void;
+  /** "Only these" needs the list of trainees: false while it loads or is missing. */
+  readonly listReady: boolean;
+  readonly busy: boolean;
+  /** Shown under the scope choices (a failed or missing list). */
+  readonly scopeNotice?: ComponentChildren;
 }) {
   const { t } = useI18n();
-  const { scope, reload } = useScope(members, gym.id);
-  const savedPerms = captain.staffPermissions ?? ALL_PERMISSIONS;
-  const [baseline, setBaseline] = useState<{ perms: ReadonlySet<Permission>; all: boolean; chosen: ReadonlySet<string> | null }>({ perms: savedPerms, all: captain.allTrainees ?? true, chosen: null });
-  const [perms, setPerms] = useState<ReadonlySet<Permission>>(savedPerms);
-  const [all, setAll] = useState(captain.allTrainees ?? true);
-  const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
   const [query, setQuery] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
-
-  // The list arrives once; until then "Only these" has nothing to show.
-  const stored = useMemo(() => (scope.state === 'ready' ? new Set(scope.rows.filter((r) => r.captainId === captain.id).map((r) => r.traineeId)) : null), [scope, captain.id]);
-  useEffect(() => {
-    if (stored && chosen === null) {
-      setChosen(stored);
-      setBaseline((b) => ({ ...b, chosen: stored }));
-    }
-  }, [stored, chosen]);
-
   const preset = presetOf(perms);
-  const picked = chosen ?? new Set<string>();
-  const dirty = !sameSet(perms, baseline.perms) || all !== baseline.all || (!all && baseline.chosen !== null && !sameSet(picked, baseline.chosen));
-  // "Only these" needs the list: while it is loading or missing it cannot be chosen.
-  const listReady = stored !== null;
   const needle = cleanName(query).toLocaleLowerCase();
   const shown = trainees.filter((m) => needle === '' || m.name.toLocaleLowerCase().includes(needle));
-
-  const setToggled = (permission: Permission, on: boolean) => {
-    setPerms((p) => toggled(p, permission, on));
-  };
   const flip = (id: string, on: boolean) => {
     const next = new Set(picked);
     if (on) next.add(id);
     else next.delete(id);
-    setChosen(next);
-  };
-
-  const submit = (event: Event) => {
-    event.preventDefault();
-    if (!dirty || busy || !online || (!all && !listReady)) return;
-    setBusy(true);
-    setNotice(null);
-    void members.setStaffAccess(captain.id, perms, all, [...picked]).then(async (result) => {
-      setBusy(false);
-      if (!result.ok) {
-        setNotice({ tone: 'err', text: t(failureKey(result.failure)) });
-        return;
-      }
-      setBaseline({ perms, all, chosen: all ? new Set<string>() : new Set(picked) });
-      if (all) setChosen(new Set<string>());
-      setNotice({ tone: 'ok', text: t('staff.saved') });
-      await onSaved();
-      reload();
-    });
+    onPicked(next);
   };
 
   return (
-    <form class="panel" aria-labelledby="s-staff" onSubmit={submit} noValidate data-testid="staff-access">
-      <h2 class="h2" id="s-staff">{t('staff.title')}</h2>
-      <p class="sub">{t('staff.intro')}</p>
-
+    <>
       <div class="field">
         <span class="lbl" id="staff-preset-label"><b>{t('staff.preset')}</b></span>
         <div class="acts-row" role="group" aria-labelledby="staff-preset-label">
-          <button type="button" class="btn sm" aria-pressed={preset === 'plans_exercises'} onClick={() => { setPerms(PLANS_AND_EXERCISES); }}>{t('staff.presetPlans')}</button>
-          <button type="button" class="btn sm" aria-pressed={preset === 'full'} onClick={() => { setPerms(ALL_PERMISSIONS); }}>{t('staff.presetFull')}</button>
+          <button type="button" class="btn sm" aria-pressed={preset === 'plans_exercises'} onClick={() => { onPerms(PLANS_AND_EXERCISES); }}>{t('staff.presetPlans')}</button>
+          <button type="button" class="btn sm" aria-pressed={preset === 'full'} onClick={() => { onPerms(ALL_PERMISSIONS); }}>{t('staff.presetFull')}</button>
           {preset === 'custom' ? <span class="badge">{t('staff.presetCustom')}</span> : null}
         </div>
       </div>
@@ -150,7 +116,7 @@ export function StaffAccessPanel({
           const implied = permission === 'members_view' && (perms.has('members_plans') || perms.has('members_manage'));
           return (
             <label class="chk" key={permission}>
-              <input type="checkbox" checked={perms.has(permission)} disabled={implied || busy} onChange={(event) => { setToggled(permission, event.currentTarget.checked); }} />
+              <input type="checkbox" checked={perms.has(permission)} disabled={implied || busy} onChange={(event) => { onPerms(toggled(perms, permission, event.currentTarget.checked)); }} />
               <span>
                 <b>{t(label)}</b>
                 <span class="cap">{t(hint)}</span>
@@ -163,27 +129,20 @@ export function StaffAccessPanel({
       <fieldset class="perms bare">
         <legend class="h2">{t('staff.scopeTitle')}</legend>
         <label class="chk">
-          <input type="radio" name="staff-scope" checked={all} disabled={busy} onChange={() => { setAll(true); }} />
+          <input type="radio" name="staff-scope" checked={all} disabled={busy} onChange={() => { onAll(true); }} />
           <span>
             <b>{t('staff.scopeAll')}</b>
             <span class="cap">{t('staff.scopeAllHint')}</span>
           </span>
         </label>
         <label class="chk">
-          <input type="radio" name="staff-scope" checked={!all} disabled={busy || !listReady} onChange={() => { setAll(false); }} />
+          <input type="radio" name="staff-scope" checked={!all} disabled={busy || !listReady} onChange={() => { onAll(false); }} />
           <span>
             <b>{t('staff.scopeOnly')}</b>
             <span class="cap">{t('staff.scopeOnlyHint')}</span>
           </span>
         </label>
-        {scope.state === 'failed' ? (
-          <div class="banner err" role="alert">
-            <Icon name="alert" />
-            <span>{t('staff.scopeFailed')}</span>
-            <button type="button" class="btn sm" onClick={reload}>{t('state.retry')}</button>
-          </div>
-        ) : null}
-        {scope.state === 'unavailable' ? <p class="cap">{t('staff.scopeUnavailable')}</p> : null}
+        {scopeNotice}
         {!all && listReady ? (
           <div class="stack-sm">
             {!perms.has('members_view') ? <p class="cap">{t('staff.noViewNote')}</p> : null}
@@ -215,6 +174,100 @@ export function StaffAccessPanel({
           </div>
         ) : null}
       </fieldset>
+
+    </>
+  );
+}
+
+/** Owner, on a captain's page: "What this captain can do". */
+export function StaffAccessPanel({
+  gym,
+  captain,
+  trainees,
+  members,
+  online,
+  onSaved,
+}: {
+  readonly gym: ManagedGym;
+  readonly captain: Member;
+  /** Trainees to choose from (active or waiting). */
+  readonly trainees: readonly Member[];
+  readonly members: MembersRepository;
+  readonly online: boolean;
+  /** Called after a save, to reload the member list. */
+  readonly onSaved: () => Promise<void> | void;
+}) {
+  const { t } = useI18n();
+  const { scope, reload } = useScope(members, gym.id);
+  const savedPerms = captain.staffPermissions ?? ALL_PERMISSIONS;
+  const [baseline, setBaseline] = useState<{ perms: ReadonlySet<Permission>; all: boolean; chosen: ReadonlySet<string> | null }>({ perms: savedPerms, all: captain.allTrainees ?? true, chosen: null });
+  const [perms, setPerms] = useState<ReadonlySet<Permission>>(savedPerms);
+  const [all, setAll] = useState(captain.allTrainees ?? true);
+  const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+
+  // The list arrives once; until then "Only these" has nothing to show.
+  const stored = useMemo(() => (scope.state === 'ready' ? new Set(scope.rows.filter((r) => r.captainId === captain.id).map((r) => r.traineeId)) : null), [scope, captain.id]);
+  useEffect(() => {
+    if (stored && chosen === null) {
+      setChosen(stored);
+      setBaseline((b) => ({ ...b, chosen: stored }));
+    }
+  }, [stored, chosen]);
+
+  const picked = chosen ?? new Set<string>();
+  const dirty = !sameSet(perms, baseline.perms) || all !== baseline.all || (!all && baseline.chosen !== null && !sameSet(picked, baseline.chosen));
+  // "Only these" needs the list: while it is loading or missing it cannot be chosen.
+  const listReady = stored !== null;
+
+  const submit = (event: Event) => {
+    event.preventDefault();
+    if (!dirty || busy || !online || (!all && !listReady)) return;
+    setBusy(true);
+    setNotice(null);
+    void members.setStaffAccess(captain.id, perms, all, [...picked]).then(async (result) => {
+      setBusy(false);
+      if (!result.ok) {
+        setNotice({ tone: 'err', text: t(failureKey(result.failure)) });
+        return;
+      }
+      setBaseline({ perms, all, chosen: all ? new Set<string>() : new Set(picked) });
+      if (all) setChosen(new Set<string>());
+      setNotice({ tone: 'ok', text: t('staff.saved') });
+      await onSaved();
+      reload();
+    });
+  };
+
+  return (
+    <form class="panel" aria-labelledby="s-staff" onSubmit={submit} noValidate data-testid="staff-access">
+      <h2 class="h2" id="s-staff">{t('staff.title')}</h2>
+      <p class="sub">{t('staff.intro')}</p>
+
+      <StaffAccessFields
+        perms={perms}
+        onPerms={setPerms}
+        all={all}
+        onAll={setAll}
+        picked={picked}
+        onPicked={setChosen}
+        trainees={trainees}
+        listReady={listReady}
+        busy={busy}
+        scopeNotice={
+          <>
+            {scope.state === 'failed' ? (
+              <div class="banner err" role="alert">
+                <Icon name="alert" />
+                <span>{t('staff.scopeFailed')}</span>
+                <button type="button" class="btn sm" onClick={reload}>{t('state.retry')}</button>
+              </div>
+            ) : null}
+            {scope.state === 'unavailable' ? <p class="cap">{t('staff.scopeUnavailable')}</p> : null}
+          </>
+        }
+      />
 
       <div class="live" role={notice?.tone === 'err' ? 'alert' : 'status'}>
         {notice ? (

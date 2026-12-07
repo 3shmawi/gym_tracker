@@ -9,7 +9,7 @@ describe('AuthService', () => {
     const { client, auth } = fakeAuthClient();
     const result = await new AuthService(client).sendCode(' Manager@Example.com ');
     expect(result.ok).toBe(true);
-    expect(auth.signInWithOtp).toHaveBeenCalledWith({ email: 'manager@example.com', options: { shouldCreateUser: false } });
+    expect(auth.signInWithOtp).toHaveBeenCalledWith({ email: 'manager@example.com', options: { shouldCreateUser: true } });
   });
   it('treats 422 otp_disabled as success (does not reveal who exists)', async () => {
     const { client } = fakeAuthClient({ signInWithOtp: vi.fn(() => Promise.resolve({ error: { code: 'otp_disabled', status: 422 } })) });

@@ -198,6 +198,27 @@ stand-ins for Supabase's `auth`, `vault`, `storage`, `cron` schemas and the
 pgTAP functions used (all 21 pgTAP files pass there, 56/56 for this one); the
 real check is CI's `supabase test db`.
 
+### Captain email invites (migration 0029, PR 2 of gym_staff_roles)
+
+Captains are added by email, not by a printed code. Owners only.
+
+| Function | Who | Does | Errors |
+|---|---|---|---|
+| `invite_captain(p_gym, p_name, p_email, p_permissions, p_all_trainees, p_trainees)` returns the membership id | owner | a pending captain row with the email, permissions, scope, 7 days | `42501 forbidden`; `22023` `invalid_name` (1-40), `invalid_email`, `invalid_permissions`, `invalid_trainees`; `23505` `already_member`, `already_invited`; `23514` `too_many_pending_invites` (20), `invite_rate_limited` (30 sends a day) |
+| `captain_invites(p_gym)` | owner | the gym's pending invites: membership id, email, sent, expires | `42501` |
+| `resend_captain_invite(p_membership)` returns the new expiry | owner | another 7 days; counts as a send | `42501`; `22023 invalid_membership`; `23514 invite_rate_limited` |
+| `revoke_captain_invite(p_membership)` | owner | ends a pending captain (also an old one added with a code); ended is a no-op | `42501`; `22023 invalid_membership` |
+| `my_captain_invites()` | the invitee | their pending, unexpired invites: gym, inviter, expiry; no rows (no error) unless the session is permanent and `auth.users.email_confirmed_at` is set | none |
+| `answer_captain_invite(p_membership, p_accept)` | the invitee | accept (creates the person if needed, idempotent) or decline | `42501` (not a confirmed permanent session); `22023` `invalid_answer`, `invite_not_found` (same answer for every kind of "not yours"), `invite_expired`; `23505 already_member` |
+
+The email lives in `memberships.invited_email` (citext) with `invite_sent_at`
+and `invite_expires_at`, only on a pending captain row; the shape trigger
+clears them when the row is accepted, declined or revoked. The three columns
+are in no grant: only `captain_invites` (owner) reads them. The invitee is
+proven by `auth.users`, never by a claim or a parameter. The insert policy now
+allows trainees only; `create_invite` refuses captain rows. Captains who joined
+with a code before the migration stay; pending ones can be revoked.
+
 ## Not done in this step (see the decision doc)
 - The app screens, the dashboard.
 - A CAPTCHA fallback for the global breaker (needs Cloudflare Turnstile keys).

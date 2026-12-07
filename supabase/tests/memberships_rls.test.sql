@@ -39,7 +39,7 @@ insert into public.memberships (id, gym_id, person_id, display_name, role, statu
 insert into public.memberships (id, gym_id, display_name, role, status) values
   ('e0000000-0000-4000-8000-000000000007', 'd0000000-0000-4000-8000-00000000000a', 'Pending Trainee', 'trainee', 'pending');
 
-select plan(54);
+select plan(55);
 
 
 select ok(
@@ -150,7 +150,8 @@ select results_eq($$ with c as (update public.memberships set role = 'trainee' w
 
 select throws_ok($$ update public.memberships set role = 'captain' where id = 'e0000000-0000-4000-8000-000000000001' $$, '23514', null, 'the last owner cannot be demoted');
 select throws_ok($$ update public.memberships set status = 'ended' where id = 'e0000000-0000-4000-8000-000000000001' $$, '23514', null, 'the last owner cannot be ended');
-select lives_ok($$ insert into public.memberships (gym_id, display_name, role, created_by) values ('d0000000-0000-4000-8000-00000000000a', 'New Captain', 'captain', 'c0000000-0000-4000-8000-000000000001') $$, 'the owner adds a pending captain');
+select throws_ok($$ insert into public.memberships (gym_id, display_name, role, created_by) values ('d0000000-0000-4000-8000-00000000000a', 'New Captain', 'captain', 'c0000000-0000-4000-8000-000000000001') $$, '42501', null, 'the owner cannot add a captain by a direct insert (captains are invited by email: invite_captain, migration 0029)');
+select lives_ok($$ select public.invite_captain('d0000000-0000-4000-8000-00000000000a', 'New Captain', 'new.captain@example.com', array['members_view'], true, '{}'::uuid[]) $$, 'the owner invites a captain with invite_captain');
 select is((select count(*)::int from public.memberships where gym_id = 'd0000000-0000-4000-8000-00000000000b'), 0, 'the owner of gym A does not see gym B');
 reset role;
 reset request.jwt.claims;

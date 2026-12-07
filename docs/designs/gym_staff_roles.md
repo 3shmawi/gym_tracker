@@ -1,7 +1,6 @@
 # Design: captains by email, their permissions and trainees, and the activity log
 
-Status: **revised after review (2 goldfish reviewers, 2026-12-06), waiting
-for the owner's approval.** On approval: `docs/designs/gym_staff_roles.md`.
+Status: Approved 2026-12-06. PR 1 shipped (0028, #162); PR 2: 0029 captain email invites; PR 3 (activity log) to do.
 
 ## 1. Problem
 - A captain is added like a trainee (printed code, joins in the app with an

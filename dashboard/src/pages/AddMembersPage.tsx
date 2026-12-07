@@ -12,7 +12,6 @@ import { failureText, formatDate } from '../ui/memberText';
 import { NamesImport } from '../ui/NamesImport';
 import { CARDS_PER_PAGE, PrintSheet, usePrint, type PrintCard } from '../ui/PrintSheet';
 import { drawChecked, logoFor } from '../ui/qrCards';
-import { StateBlock } from '../ui/states';
 import { useLeaveWarning } from './useMembersList';
 
 type Step = 'names' | 'making' | 'codes' | 'print';
@@ -34,13 +33,11 @@ const NAMES_TEXT_MAX = 8000;
 
 export function AddMembersPage({
   gym,
-  role,
   userId,
   members,
   loadLogo,
 }: {
   readonly gym: ManagedGym;
-  readonly role: 'trainee' | 'captain';
   readonly userId: string;
   readonly members: MembersRepository;
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
@@ -95,17 +92,6 @@ export function AddMembersPage({
     </a>
   );
 
-  if (role === 'captain' && gym.role !== 'owner') {
-    return (
-      <section class="stack narrow">
-        {back}
-        <StateBlock icon="lock" title={t('add.onlyOwnerTitle')}>
-          <p class="sub">{t('add.onlyOwnerBody')}</p>
-        </StateBlock>
-      </section>
-    );
-  }
-
   const list = namesFromPaste(text);
   const count = list.names.length;
   const tooMany = count > BATCH_MAX;
@@ -142,7 +128,7 @@ export function AddMembersPage({
     const made: AddResult[] = [];
     // One name per call, so the progress is real; add() reports each name on its own.
     for (const name of names) {
-      const result = await members.add(gym.id, person, [name], role, role === 'trainee' ? normalizePermissions(perms) : { editTargets: false, editPlan: false, buildOwnPlan: false });
+      const result = await members.add(gym.id, person, [name], 'trainee', normalizePermissions(perms));
       if (result.ok) made.push(...result.value);
       else made.push({ ok: false, name, failure: result.failure });
       if (!stillHere()) return;
@@ -171,7 +157,7 @@ export function AddMembersPage({
           next.push(row);
           continue;
         }
-        const again = await members.add(gym.id, person, [row.name], role, role === 'trainee' ? normalizePermissions(perms) : { editTargets: false, editPlan: false, buildOwnPlan: false });
+        const again = await members.add(gym.id, person, [row.name], 'trainee', normalizePermissions(perms));
         if (again.ok) next.push(...again.value);
         else next.push({ ok: false, name: row.name, failure: again.failure });
       }
@@ -217,7 +203,7 @@ export function AddMembersPage({
     <section class="stack narrow">
       <div class="screen-only stack">
         {back}
-        <h1 class="h1">{role === 'captain' ? t('add.titleCaptain') : t('add.titleTrainees')}</h1>
+        <h1 class="h1">{t('add.titleTrainees')}</h1>
         <ol class="steps" aria-label={t('add.steps')}>
           <li><span class={stepClass('names')} aria-current={step === 'names' ? 'step' : undefined}>{t('add.step1')}</span></li>
           <li><span class={stepClass('codes')} aria-current={step === 'codes' || step === 'making' ? 'step' : undefined}>{t('add.step2')}</span></li>
@@ -270,28 +256,26 @@ export function AddMembersPage({
               <span class="cap" role="status">{t('add.ready', { count })}</span>
             </div>
             <NamesImport onUse={(names) => { setText(names.join('\n')); }} />
-            {role === 'trainee' ? (
-              <fieldset class="perms bare">
-                <legend class="h2">{t('add.permsLegend')}</legend>
-                <label class="chk">
-                  <input
-                    type="checkbox"
-                    checked={perms.editTargets || perms.editPlan}
-                    disabled={perms.editPlan}
-                    onChange={(event) => { setPerms({ ...perms, editTargets: event.currentTarget.checked }); }}
-                  />
-                  <span><b>{t('member.permTargets')}</b><span class="cap">{t('member.permTargetsHint')}</span></span>
-                </label>
-                <label class="chk">
-                  <input type="checkbox" checked={perms.editPlan} onChange={(event) => { setPerms(normalizePermissions({ ...perms, editPlan: event.currentTarget.checked })); }} />
-                  <span><b>{t('member.permPlan')}</b><span class="cap">{t('member.permPlanHint')}</span></span>
-                </label>
-                <label class="chk">
-                  <input type="checkbox" checked={perms.buildOwnPlan} onChange={(event) => { setPerms({ ...perms, buildOwnPlan: event.currentTarget.checked }); }} />
-                  <span><b>{t('member.permOwn')}</b><span class="cap">{t('member.permOwnHint')}</span></span>
-                </label>
-              </fieldset>
-            ) : null}
+            <fieldset class="perms bare">
+              <legend class="h2">{t('add.permsLegend')}</legend>
+              <label class="chk">
+                <input
+                  type="checkbox"
+                  checked={perms.editTargets || perms.editPlan}
+                  disabled={perms.editPlan}
+                  onChange={(event) => { setPerms({ ...perms, editTargets: event.currentTarget.checked }); }}
+                />
+                <span><b>{t('member.permTargets')}</b><span class="cap">{t('member.permTargetsHint')}</span></span>
+              </label>
+              <label class="chk">
+                <input type="checkbox" checked={perms.editPlan} onChange={(event) => { setPerms(normalizePermissions({ ...perms, editPlan: event.currentTarget.checked })); }} />
+                <span><b>{t('member.permPlan')}</b><span class="cap">{t('member.permPlanHint')}</span></span>
+              </label>
+              <label class="chk">
+                <input type="checkbox" checked={perms.buildOwnPlan} onChange={(event) => { setPerms({ ...perms, buildOwnPlan: event.currentTarget.checked }); }} />
+                <span><b>{t('member.permOwn')}</b><span class="cap">{t('member.permOwnHint')}</span></span>
+              </label>
+            </fieldset>
             {startError ? <div class="banner err" role="alert"><Icon name="alert" />{startError}</div> : null}
             <div class="acts-row end">
               {online ? null : <span class="hint grow">{t('add.offlineHint')}</span>}

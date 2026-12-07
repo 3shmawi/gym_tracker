@@ -12,6 +12,14 @@ export type FailureKind =
   | 'rate_limited' //       too many requests: wait
   | 'code_wrong' //         email code wrong
   | 'code_expired' //       email code expired
+  // Captain email invites (migration 0029): stable server reasons with their own message.
+  | 'invalid_email'
+  | 'already_invited'
+  | 'already_member'
+  | 'too_many_pending_invites'
+  | 'invite_rate_limited'
+  | 'invite_expired'
+  | 'invite_not_found'
   | 'server'; //            anything else
 
 export interface Failure {
@@ -23,6 +31,14 @@ export interface Failure {
 }
 
 const REASON = /^[a-z][a-z_]{2,40}$/;
+
+// Reasons of migration 0029 that are kinds of their own (the UI says something specific for each).
+const INVITE_KINDS: ReadonlySet<string> = new Set(['invalid_email', 'already_invited', 'already_member', 'too_many_pending_invites', 'invite_rate_limited', 'invite_expired', 'invite_not_found']);
+
+function inviteKind(message: string): FailureKind | null {
+  const first = message.split(':')[0]?.trim() ?? '';
+  return INVITE_KINDS.has(first) ? (first as FailureKind) : null;
+}
 
 interface ErrorLike {
   name?: unknown;
@@ -50,6 +66,10 @@ export function toFailure(error: unknown, online: boolean = typeof navigator ===
   }
 
   // Auth error codes (supabase.com/docs/guides/auth/debugging/error-codes).
+  if (code === '22023' || code === '23505' || code === '23514') {
+    const kind = inviteKind(message);
+    if (kind) return { kind };
+  }
   switch (code) {
     // Supabase answers 403 otp_expired for a wrong code too ("Token has
     // expired or is invalid", supabase/auth internal/api/verify.go, read

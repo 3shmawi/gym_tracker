@@ -449,8 +449,8 @@ describe('MemberPage', () => {
   });
 });
 
-const addPage = (f: Fake, role: 'trainee' | 'captain' = 'trainee', g: ManagedGym = gym('owner')) => (
-  <AddMembersPage gym={g} role={role} userId="u1" members={f.repo} loadLogo={() => Promise.resolve(null)} />
+const addPage = (f: Fake, g: ManagedGym = gym('owner')) => (
+  <AddMembersPage gym={g} userId="u1" members={f.repo} loadLogo={() => Promise.resolve(null)} />
 );
 const namesBox = () => m<HTMLTextAreaElement>('#names');
 const submitNames = () => act(() => { m<HTMLFormElement>('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
@@ -465,16 +465,10 @@ async function toCodes(f: Fake, names = 'Ahmed Samir\nMona Youssef') {
 }
 
 describe('AddMembersPage: names', () => {
-  it('shows "Only the gym\'s owner can add captains" to a captain', async () => {
-    await mount(addPage(fake(), 'captain', gym('captain')));
-    expect(text()).toContain("Only the gym's owner can add captains");
-    expect(q('textarea')).toBeNull();
-  });
-
-  it('gives owners a captain form without permissions', async () => {
-    await mount(addPage(fake(), 'captain'));
-    expect(q('h1')?.textContent).toBe('Add a captain');
-    expect(q('fieldset.perms')).toBeNull();
+  it('is the trainees form only: a title and the trainee permissions', async () => {
+    await mount(addPage(fake()));
+    expect(q('h1')?.textContent).toBe('Add trainees');
+    expect(q('fieldset.perms')).not.toBeNull();
   });
 
   it('counts names and labels the button', async () => {
@@ -611,7 +605,7 @@ describe('AddMembersPage: codes', () => {
     expect(q('.print-sheet')).toBeNull();
   });
 
-  it('sends the permissions with the implication, and none for a captain', async () => {
+  it('sends the permissions with the implication, and always adds trainees', async () => {
     const f = fake();
     await mount(addPage(f));
     await type(namesBox(), 'Ahmed');
@@ -619,13 +613,7 @@ describe('AddMembersPage: codes', () => {
     await check(plan);
     await submitNames();
     await flush();
-    expect(f.add.mock.calls[0]?.[4]).toEqual({ editTargets: true, editPlan: true, buildOwnPlan: false });
-    const g = fake();
-    await mount(addPage(g, 'captain'));
-    await type(namesBox(), 'Karim');
-    await submitNames();
-    await flush();
-    expect(g.add.mock.calls[0]?.slice(3)).toEqual(['captain', { editTargets: false, editPlan: false, buildOwnPlan: false }]);
+    expect(f.add.mock.calls[0]?.slice(3)).toEqual(['trainee', { editTargets: true, editPlan: true, buildOwnPlan: false }]);
   });
 
   it('copies one "name<TAB>link" line per code', async () => {
