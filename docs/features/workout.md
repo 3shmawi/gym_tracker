@@ -260,9 +260,14 @@ Move games' plank rounds save to it.
     is deleted once per app run before the first schedule), importance and
     priority max, category `alarm` ("Alarm or timer request"), vibration
     pattern 0/400/200/400/200/600 ms, sound. iOS: alert, banner, list and
-    sound, interruption level `timeSensitive` (2026-12-06): it breaks
-    through Focus and the notification summary; the member can turn that
-    off in Settings. Needs the Time Sensitive Notifications capability on
+    sound, interruption level `timeSensitive` (2026-12-06): it skips the
+    notification summary, and breaks through a Focus only when that Focus
+    allows Time Sensitive Notifications (Settings → Focus → the mode →
+    Apps; checked on a phone 2026-12-07: with it off the alert arrived
+    silently in Notification Center). The app can't read Focus (that needs
+    the Communication Notifications capability), so on iOS the
+    notifications-off sheet adds one line on allowing it
+    (`restFocusHint`). Needs the Time Sensitive Notifications capability on
     both App IDs (docs/release.md → One-time setup).
   - **Permission** is asked (system prompt) once, at the member's **very
     first rest**, never at launch (Apple: ask "in a context that helps
@@ -659,7 +664,8 @@ None. (`active_workout` was removed when the workout screen shipped.)
   (the plugin's channel on Android and iOS: no prompt at start-up, exact
   mode, loud channel details, init retry, notificationsEnabled, skipped
   without exact alarms or in the past),
-  `widgets/rest_alerts_sheet_test.dart` (`screensUiTests`, both prompts), and
+  `widgets/rest_alerts_sheet_test.dart` (`screensUiTests`, both prompts
+  and the iOS Focus line), and
   `test/security/` (manifest permissions, notification tap → `/workout` only).
 - Levels: `get_level_test.dart` (up, down, comeback, Saturday weeks, UTC),
   repository (round trip, hostile stored values), controller (best level

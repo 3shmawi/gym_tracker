@@ -28,15 +28,18 @@ class _Opener extends StatelessWidget {
 
 /// The sheet on a screen-sized surface, as it looks over the workout.
 class _Shown extends StatelessWidget {
-  const new(this.prompt);
+  const new(this.prompt, {this.focusHint = false});
 
   final RestAlertPrompt prompt;
+  final bool focusHint;
 
   @override
   Widget build(BuildContext context) => AppScaffold(
     body: Align(
       alignment: AlignmentDirectional.bottomCenter,
-      child: Material(child: RestAlertsSheet(prompt: prompt)),
+      child: Material(
+        child: RestAlertsSheet(prompt: prompt, focusHint: focusHint),
+      ),
     ),
   );
 }
@@ -101,7 +104,45 @@ void main() {
     expect(find.text('افتح الإعدادات'), findsOneWidget);
   });
 
+  const hint = Key('rest_alerts_focus_hint');
+
+  testWidgets('iOS: the off sheet says how to let it through Focus', (
+    tester,
+  ) async {
+    await tester.pumpApp(
+      _Opener(prompt: RestAlertPrompt.off, onResult: (_) {}),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(hint), findsOneWidget);
+    expect(find.textContaining('Focus'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('Android: no Focus line', (tester) async {
+    await tester.pumpApp(
+      _Opener(prompt: RestAlertPrompt.off, onResult: (_) {}),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(hint), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('late (Android setting): never the Focus line', (tester) async {
+    await tester.pumpApp(const _Shown(RestAlertPrompt.late, focusHint: true));
+    expect(find.byKey(hint), findsNothing);
+  });
+
+  testWidgets('Arabic: Focus line', (tester) async {
+    await tester.pumpApp(
+      const _Shown(RestAlertPrompt.off, focusHint: true),
+      locale: const Locale('ar'),
+    );
+    expect(find.textContaining('التركيز'), findsOneWidget);
+  });
+
   screensUiTests({
+    'rest_alerts_sheet_off_ios': () =>
+        const _Shown(RestAlertPrompt.off, focusHint: true),
     'rest_alerts_sheet_off': () => const _Shown(RestAlertPrompt.off),
     'rest_alerts_sheet_late': () => const _Shown(RestAlertPrompt.late),
   });

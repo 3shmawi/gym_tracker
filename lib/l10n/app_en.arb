@@ -440,6 +440,8 @@
   "@restOffBody": {"description": "Sheet text: why notifications matter for the rest timer"},
   "restOffTurnOn": "Turn on notifications",
   "@restOffTurnOn": {"description": "Button: ask for notification permission or open the app's notification settings"},
+  "restFocusHint": "Using Focus? Allow Time Sensitive Notifications in it to hear when your rest ends.",
+  "@restFocusHint": {"description": "iOS only, in the notifications-off sheet: Focus silences the rest alert unless time-sensitive notifications are allowed"},
   "todayAgainTitle": "You already trained today",
   "todayAgainBody": "Start another workout anyway? It counts as the next day of your plan.",
   "todayAgainStart": "Start another workout",
