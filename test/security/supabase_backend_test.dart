@@ -38,6 +38,23 @@ void main() {
     );
   });
 
+  // The Supabase CLI keys a migration by the number before the first `_`.
+  // Two files with one number: `db push` takes one as already applied and
+  // skips it (seen 2026-12-07: two 0029 files from parallel PRs).
+  test('every migration has its own number', () {
+    final seen = <String, String>{};
+    for (final file in migrations) {
+      final name = file.uri.pathSegments.last;
+      final number = name.split('_').first;
+      expect(
+        seen[number],
+        isNull,
+        reason: '$name and ${seen[number]} share $number: renumber the new one',
+      );
+      seen[number] = name;
+    }
+  });
+
   test('every table has RLS enabled', () {
     for (final table in tables) {
       expect(

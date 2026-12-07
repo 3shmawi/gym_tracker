@@ -11,7 +11,7 @@ import { failureText, formatDate } from './memberText';
 type Load = { readonly state: 'loading' } | { readonly state: 'failed'; readonly failure: Failure } | { readonly state: 'ready'; readonly invite: CaptainInvite | null };
 
 /**
- * Owner, on a pending captain's page (migration 0029): the invite (email, sent,
+ * Owner, on a pending captain's page (migration 0030): the invite (email, sent,
  * expiry) with Copy message, Resend and Revoke. A captain added with a code
  * before the migration has no email: they can only be revoked.
  */

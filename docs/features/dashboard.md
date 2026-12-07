@@ -98,7 +98,7 @@ dashboard/
 | `/g/<gym-uuid>/members/<member-uuid>` | one member (D1) |
 | `/g/<gym-uuid>/members/<member-uuid>/plan` | that member's plan (D3) |
 | `/g/<gym-uuid>/members/add` | add trainees (D1) |
-| `/g/<gym-uuid>/members/add-captain` | add a captain by email, owners only (migration 0029) |
+| `/g/<gym-uuid>/members/add-captain` | add a captain by email, owners only (migration 0030) |
 | `/g/<gym-uuid>/templates` | the gym's plan templates (D4) |
 | `/g/<gym-uuid>/settings` | gym settings (D5) |
 | `/g/<gym-uuid>/members/<member-uuid>/plan/{replace,copy,save-template}` | the member's plan with that quick-action dialog open (D3/D4) |
@@ -149,7 +149,7 @@ a crash. The rules are in the comments at the top of that file.
 |---|---|---|
 | Read members | `memberships` (`id, display_name, role, status, can_edit_targets, can_edit_plan, can_build_own_plan, joined_at, ended_at, created_at`, `gym_id = eq.<gym>`) | "staff read gym memberships" (`private.can_for('members_view', id)`, permanent session; the columns `staff_permissions` and `all_trainees` are read-only column grants, 0028) |
 | Read invites | `invites` (`id, membership_id, kind, created_at, expires_at, used_at, revoked_at`) | "managers read invites". **`code_hmac` is never selected** (no select grant, 0006) |
-| Add a pending member | `memberships` insert (`gym_id, display_name, role, can_*, created_by = my person id`) | "owners add pending members" (trainees only since 0029; captains come from `invite_captain`); captains add trainees with `add_trainee` |
+| Add a pending member | `memberships` insert (`gym_id, display_name, role, can_*, created_by = my person id`) | "owners add pending members" (trainees only since 0030; captains come from `invite_captain`); captains add trainees with `add_trainee` |
 | Change a member | `memberships` update (`display_name`, `role`, `status`, the three flags) | "staff update members" (owners change anyone; a captain with `members_manage` changes the trainees they see, and cannot change a role, `private.can_for('members_manage', id)`); `memberships_guard` keeps at least one active owner (`23514`, "a gym needs at least one active owner") and allows only `pending` or `active` to `ended`; `memberships_plan_implies_targets` (whole plan implies targets) and `memberships_flags_trainee_only` |
 | Make a code | RPC `create_invite(p_membership_id, p_kind)`, kind `join` (waiting) or `recover` (new phone) | returns `{ invite_id, code, expires_at }`; older unused codes of that member stop working; `person_in_other_gym` (`22023`) for a recovery across gyms; `42501 forbidden` |
 | Revoke a code | RPC `revoke_invite(p_invite_id)` | managers of that gym |
@@ -943,7 +943,7 @@ rules in `src/gyms/permissions.ts` (parsing, implications, landing) and
 - pgTAP: `supabase/tests/staff_permissions.test.sql` and
   `captain_trainees_rls.test.sql`.
 
-## Adding a captain (PR 2 of gym_staff_roles, migration 0029)
+## Adding a captain (PR 2 of gym_staff_roles, migration 0030)
 
 - **Owner:** Members, "Add a captain" (`/g/<gym>/members/add-captain`,
   `AddCaptainPage`): the captain's name and email, the permissions and which
@@ -987,7 +987,7 @@ with a code before the migration stay; pending ones can be revoked.
 
 ## Sign-in flow and session
 1. **Ask for a code.** `signInWithOtp({ email, options: { shouldCreateUser: true } })`
-   (since migration 0029: a captain invited by email has no account yet). The
+   (since migration 0030: a captain invited by email has no account yet). The
    "check your email" screen is the same for every address, so the page can't
    be used to find out who manages a gym; an account with no membership and no
    invite sees "No gym". If sign-ups are switched off in the project, Supabase

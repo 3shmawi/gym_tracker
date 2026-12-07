@@ -455,7 +455,7 @@ Pages headers and Git integration. Feature doc:
   which is why there is no inline script and no HTML injection (text is always
   rendered as text).
 - **Sign-in leaks nothing.** `signInWithOtp` uses `shouldCreateUser: true`
-  (migration 0029: a captain invited by email has no account yet). The answer
+  (migration 0030: a captain invited by email has no account yet). The answer
   is the same for every address (an HTTP 422 `otp_disabled` shows the same
   "check your email" screen), the Turnstile CAPTCHA limits sign-ups, and an
   account with no membership and no invite sees "No gym" and reaches no gym
@@ -767,7 +767,7 @@ Docs read 2026-12-06 (Supabase RLS and column privileges). Design:
   New: `add_trainee` (needs `members_manage`; a scoped captain's new trainee
   joins their list) and `gym_custom_exercises` (needs `templates_exercises`;
   returns only ids matching `^ex-...` and the two names, at most 200).
-- **`select *` on `memberships`** is refused since migration 0029 (the invite
+- **`select *` on `memberships`** is refused since migration 0030 (the invite
   columns are not granted); clients name their columns, as the dashboard does.
 - pgTAP: `supabase/tests/staff_permissions.test.sql` (shape, grants, helpers,
   a matrix over every re-pointed row, role changes, the recover rule),

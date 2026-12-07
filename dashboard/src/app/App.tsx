@@ -37,7 +37,7 @@ export interface AppServices {
   /** Turnstile, when a site key is configured; otherwise null. */
   readonly captcha: Captcha | null;
   readonly members: MembersRepository;
-  /** Captain email invites: the owner's and the invitee's side (migration 0029). */
+  /** Captain email invites: the owner's and the invitee's side (migration 0030). */
   readonly captainInvites: CaptainInvitesRepository;
   /** The bitmap for the middle of the QR: the gym's logo, else the app icon. */
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
