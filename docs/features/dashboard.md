@@ -98,7 +98,7 @@ dashboard/
 | `/g/<gym-uuid>/members/<member-uuid>` | one member (D1) |
 | `/g/<gym-uuid>/members/<member-uuid>/plan` | that member's plan (D3) |
 | `/g/<gym-uuid>/members/add` | add trainees (D1) |
-| `/g/<gym-uuid>/members/add-captain` | add a captain, owners only (D1) |
+| `/g/<gym-uuid>/members/add-captain` | add a captain by email, owners only (migration 0030) |
 | `/g/<gym-uuid>/templates` | the gym's plan templates (D4) |
 | `/g/<gym-uuid>/settings` | gym settings (D5) |
 | `/g/<gym-uuid>/members/<member-uuid>/plan/{replace,copy,save-template}` | the member's plan with that quick-action dialog open (D3/D4) |
@@ -135,7 +135,7 @@ new code for someone who lost their phone, and ends a membership.
 | 1.1 | Members: counts, tabs (All / Active / Waiting to join / Ended), search, role and status, "Can change" column; table on desktop, cards on a phone. "Needs you" chips (each filters the list): **trainees** without a plan (owners and captains are never counted, even without a plan; an owner who trains adds himself as a member), **active trainees who haven't trained in 7+ days** (last workout 7 or more days ago, or joined 7 or more days ago and never trained), expired codes. A "Last workout" 7+ days ago shows as a warning badge | `src/pages/MembersPage.tsx`, `needsTraining` in `src/progress/progress.ts` |
 | 1.2 | One member: name, role (owner only), permissions, status | `src/pages/MemberPage.tsx` |
 | 1.3 | Member states: read-only for a captain looking at a captain or owner, ended, loading, error | `MemberPage.tsx`, `src/ui/states.tsx` |
-| 1.4 | Add trainees (and, for owners, "Add a captain"): names, permissions, make codes, codes table, copy links | `src/pages/AddMembersPage.tsx` |
+| 1.4 | Add trainees: names, permissions, make codes, codes table, copy links (captains are added by email: `AddCaptainPage.tsx`) | `src/pages/AddMembersPage.tsx` |
 | 1.5 | Failures: partial add ("2 of 3 codes made", "Try again for 1"), recovery code refused because the person is in another gym (F), a code that was not made (G) | `AddMembersPage.tsx`, `MemberPage.tsx`, `src/ui/memberText.ts` |
 | 1.6 | Print view: A4, 2 x 2 cards, English and Arabic lines | `src/ui/PrintSheet.tsx`, `src/styles/app.css` (`@media print`) |
 | 1.7 | Names from Excel or CSV, or pasted | `src/ui/NamesImport.tsx`, `src/invites/namesFile.ts` |
@@ -149,7 +149,7 @@ a crash. The rules are in the comments at the top of that file.
 |---|---|---|
 | Read members | `memberships` (`id, display_name, role, status, can_edit_targets, can_edit_plan, can_build_own_plan, joined_at, ended_at, created_at`, `gym_id = eq.<gym>`) | "staff read gym memberships" (`private.can_for('members_view', id)`, permanent session; the columns `staff_permissions` and `all_trainees` are read-only column grants, 0028) |
 | Read invites | `invites` (`id, membership_id, kind, created_at, expires_at, used_at, revoked_at`) | "managers read invites". **`code_hmac` is never selected** (no select grant, 0006) |
-| Add a pending member | `memberships` insert (`gym_id, display_name, role, can_*, created_by = my person id`) | "managers add pending members": owners add captains, captains add trainees |
+| Add a pending member | `memberships` insert (`gym_id, display_name, role, can_*, created_by = my person id`) | "owners add pending members" (trainees only since 0030; captains come from `invite_captain`); captains add trainees with `add_trainee` |
 | Change a member | `memberships` update (`display_name`, `role`, `status`, the three flags) | "staff update members" (owners change anyone; a captain with `members_manage` changes the trainees they see, and cannot change a role, `private.can_for('members_manage', id)`); `memberships_guard` keeps at least one active owner (`23514`, "a gym needs at least one active owner") and allows only `pending` or `active` to `ended`; `memberships_plan_implies_targets` (whole plan implies targets) and `memberships_flags_trainee_only` |
 | Make a code | RPC `create_invite(p_membership_id, p_kind)`, kind `join` (waiting) or `recover` (new phone) | returns `{ invite_id, code, expires_at }`; older unused codes of that member stop working; `person_in_other_gym` (`22023`) for a recovery across gyms; `42501 forbidden` |
 | Revoke a code | RPC `revoke_invite(p_invite_id)` | managers of that gym |
@@ -974,12 +974,55 @@ rules in `src/gyms/permissions.ts` (parsing, implications, landing) and
 - pgTAP: `supabase/tests/staff_permissions.test.sql` and
   `captain_trainees_rls.test.sql`.
 
+## Adding a captain (PR 2 of gym_staff_roles, migration 0030)
+
+- **Owner:** Members, "Add a captain" (`/g/<gym>/members/add-captain`,
+  `AddCaptainPage`): the captain's name and email, the permissions and which
+  trainees (the same editor as the captain page, `StaffAccessFields`), then
+  Save. The page shows an "Invite ready" message to copy ("You were added as a
+  captain of {gym}. Open {url} and sign in with {email}."); the dashboard sends
+  nothing itself. No code is made and nothing is printed.
+- **Pending:** the members list shows "Invite sent · expires {date}", "Invite
+  expired", or, for an old captain added with a code, "Added with a code -
+  invite by email instead". The captain's page has an Invite panel: the email,
+  sent and expiry, Copy message, Resend (another 7 days), Revoke (asks first).
+- **Captain:** signs in with that email (a new address gets an account now:
+  `shouldCreateUser: true`, same answer for every address). After sign-in the
+  page shows "{gym} added you as a captain": Accept, or Decline (asks first). "Not now" shows only
+  for someone who already runs a gym and hides the page until reload. Without
+  an invite or a gym the person sees "No gym".
+- **Limits:** 20 pending invites per gym, 30 sends (new + resends) per gym per
+  24 hours, invites last 7 days.
+- Tests: `test/captainInvites.test.ts`, `test/captain-invites-ui.test.tsx`,
+  `e2e/captain-invites.spec.ts` (axe in en-light and ar-dark),
+  `supabase/tests/captain_invites.test.sql`.
+
+Contracts (all `rpc/`):
+
+| Function | Who | Does | Errors |
+|---|---|---|---|
+| `invite_captain(p_gym, p_name, p_email, p_permissions, p_all_trainees, p_trainees)` returns the membership id | owner | a pending captain row with the email, permissions, scope, 7 days | `42501 forbidden`; `22023` `invalid_name` (1-40), `invalid_email`, `invalid_permissions`, `invalid_trainees`; `23505` `already_member`, `already_invited`; `23514` `too_many_pending_invites` (20), `invite_rate_limited` (30 sends a day) |
+| `captain_invites(p_gym)` | owner | the gym's pending invites: membership id, email, sent, expires | `42501` |
+| `resend_captain_invite(p_membership)` returns the new expiry | owner | another 7 days; counts as a send | `42501`; `22023 invalid_membership`; `23514 invite_rate_limited` |
+| `revoke_captain_invite(p_membership)` | owner | ends a pending captain (also an old one added with a code); ended is a no-op | `42501`; `22023 invalid_membership` |
+| `my_captain_invites()` | the invitee | their pending, unexpired invites: gym, inviter, expiry; no rows (no error) unless the session is permanent and `auth.users.email_confirmed_at` is set | none |
+| `answer_captain_invite(p_membership, p_accept)` | the invitee | accept (creates the person if needed, idempotent) or decline | `42501` (not a confirmed permanent session); `22023` `invalid_answer`, `invite_not_found` (same answer for every kind of "not yours"), `invite_expired`; `23505 already_member` |
+
+The email lives in `memberships.invited_email` (citext) with `invite_sent_at`
+and `invite_expires_at`, only on a pending captain row; the shape trigger
+clears them when the row is accepted, declined or revoked. The three columns
+are in no grant: only `captain_invites` (owner) reads them. The invitee is
+proven by `auth.users`, never by a claim or a parameter. The insert policy now
+allows trainees only; `create_invite` refuses captain rows. Captains who joined
+with a code before the migration stay; pending ones can be revoked.
+
 ## Sign-in flow and session
-1. **Ask for a code.** `signInWithOtp({ email, options: { shouldCreateUser: false } })`.
-   The dashboard never creates users. An unknown address makes Supabase answer
-   HTTP 422 `otp_disabled` ("Signups not allowed for otp"); the dashboard shows
-   the same "check your email" screen as for a known address, so the page can't
-   be used to find out who manages a gym.
+1. **Ask for a code.** `signInWithOtp({ email, options: { shouldCreateUser: true } })`
+   (since migration 0030: a captain invited by email has no account yet). The
+   "check your email" screen is the same for every address, so the page can't
+   be used to find out who manages a gym; an account with no membership and no
+   invite sees "No gym". If sign-ups are switched off in the project, Supabase
+   answers HTTP 422 `otp_disabled` and the screen is the same.
 2. **Type the code.** `verifyOtp({ email, token, type: 'email' })`. Six digits
    (Arabic-Indic digits are accepted and converted). Wrong or expired codes
    show their own message.

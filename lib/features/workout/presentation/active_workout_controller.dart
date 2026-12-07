@@ -118,7 +118,9 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     await future.catchError((_) => null);
   }
 
-  /// Logs the current set and starts the rest (none inside a superset round).
+  /// Logs the current set. Inside a superset it moves to the partner that
+  /// owes the round (even after a pick out of order) and starts no rest until
+  /// the round is done; otherwise it starts the exercise's rest.
   Future<void> logSet({required double weight, required int reps}) async {
     final current = state.value;
     final cursor = current?.cursor;
@@ -133,6 +135,13 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
       ),
     ];
     final allDone = _flow.next(current.day, sets, const {}) == null;
+    final step = _flow.afterLog(
+      current.day,
+      sets,
+      cursor.exerciseIndex,
+      focused: current.draft.focusId,
+    );
+    final next = step.next;
     final focusDone =
         current.draft.focusId == exercise.id &&
         sets.where((s) => s.exerciseId == exercise.id).length >=
@@ -140,9 +149,13 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     await _save(
       current.draft.copyWith(
         sets: sets,
-        focusId: focusDone ? () => null : null,
-        restEndsAt: () => cursor.restAfter > 0 && !allDone
-            ? _now().add(Duration(seconds: cursor.restAfter))
+        focusId: next != null
+            ? () => current.day.exercises[next].id
+            : focusDone
+            ? () => null
+            : null,
+        restEndsAt: () => step.restSeconds > 0 && !allDone
+            ? _now().add(Duration(seconds: step.restSeconds))
             : null,
       ),
     );

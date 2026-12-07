@@ -87,6 +87,7 @@ class _BackupSignInViewState extends State<BackupSignInView> {
     BackupProblem.tooMany => l10n.backupTooMany,
     BackupProblem.emailTaken => l10n.backupEmailTaken,
     BackupProblem.offline => l10n.errorNetwork,
+    BackupProblem.maybeSent => l10n.backupCodeMaybeSent,
     BackupProblem.server => l10n.errorUnknown,
   };
 
@@ -98,12 +99,13 @@ class _BackupSignInViewState extends State<BackupSignInView> {
     final busyStep = widget.step == BackupStep.restoring && widget.busy;
     return AppScaffold(
       title: l10n.backupTitle,
+      padBottom: false,
       body: ListView(
         padding: EdgeInsetsDirectional.fromSTEB(
           AppDimens.md,
           AppDimens.xs,
           AppDimens.md,
-          AppDimens.xl,
+          AppDimens.xl + context.bottomInset,
         ),
         children: [
           Center(
@@ -254,7 +256,9 @@ class _BackupSignInViewState extends State<BackupSignInView> {
           key: const Key('backup_problem'),
           icon: Icons.info_outline,
           text: problem,
-          tone: AppBannerTone.error,
+          tone: widget.problem == BackupProblem.maybeSent
+              ? AppBannerTone.warning
+              : AppBannerTone.error,
         ),
       ],
       SizedBox(height: AppDimens.md),

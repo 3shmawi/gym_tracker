@@ -8,9 +8,10 @@ import { cleanName, initials } from '../core/text';
 import type { ManagedGym } from '../gyms/gyms';
 import { useI18n } from '../i18n';
 import { can, canFor } from '../gyms/permissions';
+import type { CaptainInvite, CaptainInvitesRepository } from '../members/captainInvites';
 import { NAME_MAX, type Member, type MembersRepository } from '../members/members';
 import { Icon } from '../ui/icons';
-import { permsText, roleBadge, roleLabel, statusOf } from '../ui/memberText';
+import { captainInviteStatus, permsText, roleBadge, roleLabel, statusOf, type StatusView } from '../ui/memberText';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import { useMembersList } from './useMembersList';
 
@@ -27,7 +28,7 @@ function Link({ route, class: cls, label, children }: { readonly route: Route; r
   );
 }
 
-export function MembersPage({ gym, members, progress, plans }: { readonly gym: ManagedGym; readonly members: MembersRepository; readonly progress?: ProgressRepository; readonly plans?: PlansRepository }) {
+export function MembersPage({ gym, members, progress, plans, captainInvites }: { readonly gym: ManagedGym; readonly members: MembersRepository; readonly progress?: ProgressRepository; readonly plans?: PlansRepository; readonly captainInvites?: CaptainInvitesRepository }) {
   const { t, lang } = useI18n();
   const { data, reload } = useMembersList(members, gym.id);
   // D5 (board 10): "Last workout" per member; optional, a failure just hides it.
@@ -49,6 +50,19 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
       alive = false;
     };
   }, [plans, memberIds]);
+  // Owner only: the email invites, to tell "Invite sent", "Invite expired" and "added with a code" apart. A failure just shows the plain status.
+  const [invites, setInvites] = useState<ReadonlyMap<string, CaptainInvite> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (captainInvites && gym.role === 'owner') {
+      void captainInvites.list(gym.id).then((r) => {
+        if (alive && r.ok && r.value) setInvites(new Map(r.value.map((i) => [i.membershipId, i])));
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [captainInvites, gym.id, gym.role]);
   const [filter, setFilter] = useState<'noplan' | 'idle' | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const lastText = (m: Member) => {
@@ -61,6 +75,7 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
   const now = useMemo(() => new Date(), [data]);
+  const statusFor = (m: Member): StatusView => captainInviteStatus(t, lang, m, invites?.get(m.id), invites !== null, now) ?? statusOf(t, lang, m, now);
 
   const heading = <h1 class="h1">{t('members.title')}</h1>;
   if (data.state === 'loading') {
@@ -211,7 +226,7 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
               </thead>
               <tbody>
                 {rows.map((m) => {
-                  const status = statusOf(t, lang, m, now);
+                  const status = statusFor(m);
                   const route: Route = { name: 'member', gymId: gym.id, memberId: m.id };
                   return (
                     <tr key={m.id}>
@@ -250,7 +265,7 @@ export function MembersPage({ gym, members, progress, plans }: { readonly gym: M
           </div>
           <ul class="mcards phone-only">
             {rows.map((m) => {
-              const status = statusOf(t, lang, m, now);
+              const status = statusFor(m);
               const route: Route = { name: 'member', gymId: gym.id, memberId: m.id };
               const stale = last !== null && lastStale(m, now);
               const sub = [roleLabel(t, m.role), m.status === 'pending' || m.status === 'ended' ? status.when : permsText(t, m), last && m.status === 'active' && !stale ? `${t('members.colLast')}: ${lastText(m)}` : null].filter(Boolean).join(' · ');

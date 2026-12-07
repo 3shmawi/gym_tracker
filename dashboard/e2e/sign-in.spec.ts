@@ -35,8 +35,8 @@ for (const { lang, theme } of variants) {
     expect(mock.otpRequests).toHaveLength(1);
     const otp = mock.otpRequests[0] ?? {};
     expect(otp.email).toBe(EMAIL);
-    // supabase-js sends shouldCreateUser: false as create_user: false.
-    expect(otp.create_user).toBe(false);
+    // supabase-js sends shouldCreateUser: true as create_user: true.
+    expect(otp.create_user).toBe(true);
     await pause();
 
     await page.getByLabel(m('signIn.code'), { exact: true }).pressSequentially('481270', { delay: 40 });

@@ -471,9 +471,17 @@ Pages headers and Git integration. Feature doc:
   rule are what protect the stored token: any script injection would read it,
   which is why there is no inline script and no HTML injection (text is always
   rendered as text).
-- **Sign-in leaks nothing.** `signInWithOtp` uses `shouldCreateUser: false`;
-  an unknown address (HTTP 422 `otp_disabled`) shows the same "check your
-  email" screen as a known one. Codes are 6 digits, one request per address per
+- **Sign-in leaks nothing.** `signInWithOtp` uses `shouldCreateUser: true`
+  (migration 0030: a captain invited by email has no account yet). The answer
+  is the same for every address (an HTTP 422 `otp_disabled` shows the same
+  "check your email" screen), the Turnstile CAPTCHA limits sign-ups, and an
+  account with no membership and no invite sees "No gym" and reaches no gym
+  data (RLS). Invite emails are hidden by column grants (no role can select
+  `invited_email`); only the owner reads them through `captain_invites`. The
+  invitee is proven by `auth.users.email_confirmed_at` on a permanent session
+  (`my_captain_invites`, `answer_captain_invite`), never by a claim or a
+  parameter, and every wrong answer is `invite_not_found`. Limits: 20 pending
+  invites per gym and 30 sends a day. Codes are 6 digits, one request per address per
   60 s, valid 1 hour (Supabase defaults). Supabase's built-in email service
   allows 2 emails per hour: use custom SMTP before real use.
 - **Anonymous sessions never manage.** `private.is_staff` (behind `can` / `can_for`) requires a permanent
@@ -507,7 +515,7 @@ Pages headers and Git integration. Feature doc:
   came back, `42501`, the last-owner `23514`, `person_in_other_gym`) shows a fixed
   message; nothing is retried blindly and the server's text is never shown. The UI
   hides what the server would refuse (captains cannot change captains or owners,
-  only owners add captains) but allows nothing the server refuses.
+  only owners invite captains, by email) but allows nothing the server refuses.
 - **Router.** Only `/`, `/sign-in`, `/gyms`, `/g/<uuid>/members`,
   `/g/<uuid>/members/<uuid>`, `/g/<uuid>/members/add` and `/add-captain` exist; ids
   must match the UUID pattern, anything else is "not found".
@@ -776,9 +784,8 @@ Docs read 2026-12-06 (Supabase RLS and column privileges). Design:
   New: `add_trainee` (needs `members_manage`; a scoped captain's new trainee
   joins their list) and `gym_custom_exercises` (needs `templates_exercises`;
   returns only ids matching `^ex-...` and the two names, at most 200).
-- **Known limit.** `select *` on `memberships` is not refused by the grants
-  (every existing column stays readable, as before); the dashboard names its
-  columns. Revisit in the next PR of the design.
+- **`select *` on `memberships`** is refused since migration 0030 (the invite
+  columns are not granted); clients name their columns, as the dashboard does.
 - pgTAP: `supabase/tests/staff_permissions.test.sql` (shape, grants, helpers,
   a matrix over every re-pointed row, role changes, the recover rule),
   `supabase/tests/captain_trainees_rls.test.sql` (the table for anon, trainee,

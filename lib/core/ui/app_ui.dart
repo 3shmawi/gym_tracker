@@ -121,6 +121,13 @@ Widget _constrained(Widget child) => Center(
   ),
 );
 
+/// The home indicator's height. A list that runs to the bottom edge
+/// (`AppScaffold(padBottom: false)`, no dock under it) adds it under its last
+/// item, so it scrolls behind the indicator and its end still clears it.
+extension AppBottomInset on BuildContext {
+  double get bottomInset => MediaQuery.paddingOf(this).bottom;
+}
+
 class AppScaffold extends StatelessWidget {
   const new({
     required this.body,
@@ -151,7 +158,7 @@ class AppScaffold extends StatelessWidget {
   /// Keeps the body above the home indicator. Pass false when the body ends
   /// in a dock that pads itself (`SafeArea(top: false)`), so the dock's
   /// surface reaches the bottom edge instead of stopping above a strip of
-  /// background.
+  /// background, or in a list that pads its end with `context.bottomInset`.
   final bool padBottom;
 
   /// The glass bar's height: room for the 48-pt buttons (design: `.ib`).

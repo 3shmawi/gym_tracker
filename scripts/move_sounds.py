@@ -58,3 +58,7 @@ write("rest_over.wav", 1.2, [
     note(988, 0.9, start=0.18, decay=6, level=0.6),
     note(1319, 0.8, start=0.36, decay=6, level=0.6),
 ])
+# The iOS notification plays the same chime: it must be in the app bundle
+# (ios/Runner, listed in the Xcode project), not only in the Flutter assets.
+IOS = OUT.parent.parent / "ios" / "Runner" / "rest_over.wav"
+IOS.write_bytes((OUT / "rest_over.wav").read_bytes())

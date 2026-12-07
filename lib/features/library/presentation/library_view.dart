@@ -119,12 +119,13 @@ class LibraryView extends StatelessWidget {
         : equipmentLabel(l10n, equipment!);
     return AppScaffold(
       title: l10n.libraryTitle,
+      padBottom: false,
       body: ListView(
         padding: EdgeInsetsDirectional.fromSTEB(
           AppDimens.md,
           AppDimens.xs,
           AppDimens.md,
-          AppDimens.md,
+          AppDimens.md + context.bottomInset,
         ),
         children: [
           _SearchField(initial: query, onChanged: onQueryChanged),

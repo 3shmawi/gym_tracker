@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -325,7 +326,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('rest_countdown')), findsOneWidget);
     expect(alarm.asked, 1);
-    expect(alarm.scheduled, isNull, reason: 'on screen: the timer rings');
+    // iOS schedules it as the rest starts (the app is suspended too soon
+    // after it leaves the screen to do it then), hidden while on screen;
+    // Android only once the app is in the background.
+    final waitsOnScreen = defaultTargetPlatform == TargetPlatform.iOS;
+    if (!waitsOnScreen) {
+      expect(alarm.scheduled, isNull, reason: 'on screen: the timer rings');
+    }
     await beat(tester, 1500);
 
     // Lock the phone: "Rest over · Barbell Back Squat · set 2" waits for
@@ -337,9 +344,10 @@ void main() {
     expect(notice.body, 'Barbell Back Squat · set 2');
     expect(notice.at.difference(before).inSeconds, inInclusiveRange(100, 120));
 
-    // Unlock: the countdown is back and the notification is gone.
+    // Unlock: the countdown is back; on Android the notification is gone,
+    // on iOS it keeps waiting, hidden.
     await unlockPhone(tester);
-    expect(alarm.scheduled, isNull);
+    expect(alarm.scheduled, waitsOnScreen ? notice : isNull);
     await beat(tester);
 
     // +15 s moves it.
@@ -370,7 +378,7 @@ void main() {
     await lockPhone(tester);
     expect(alarm.scheduled?.body, 'Barbell Back Squat · set 3');
     await unlockPhone(tester);
-    expect(alarm.scheduled, isNull);
+    if (!waitsOnScreen) expect(alarm.scheduled, isNull);
 
     // Back in from home's button; finishing ends the rest for good.
     await tester.tap(find.byKey(const Key('home_start_button')));

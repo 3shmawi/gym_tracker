@@ -24,6 +24,9 @@ enum BackupProblem {
   tooMany,
   emailTaken,
   offline,
+
+  /// The request failed on the network, but the code may have been sent.
+  maybeSent,
   server,
 }
 
@@ -128,7 +131,20 @@ class BackupSignInController extends Notifier<BackupSignInState> {
           resendAt: () => _now().add(resendAfter),
         );
       case Failed(:final failure):
-        state = state.copyWith(busy: false, problem: () => _problemOf(failure));
+        final problem = _problemOf(failure);
+        if (problem == BackupProblem.offline &&
+            state.step == BackupStep.email) {
+          // The code may have reached the inbox although the answer did not
+          // reach the phone: go to the code step, a new code allowed at once.
+          state = state.copyWith(
+            busy: false,
+            step: BackupStep.code,
+            resendAt: () => null,
+            problem: () => BackupProblem.maybeSent,
+          );
+        } else {
+          state = state.copyWith(busy: false, problem: () => problem);
+        }
     }
   }
 

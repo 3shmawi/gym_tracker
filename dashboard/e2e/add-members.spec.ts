@@ -159,14 +159,14 @@ test.describe('add trainees (the demo)', () => {
     expect(mock.storage).toHaveLength(1);
   });
 
-  test('adding a captain (owner): the flags stay off and the page says captain', async ({ page }) => {
+  test('the captain page is the email invite form, not the codes flow (migration 0030)', async ({ page }) => {
     const mock = await open(page, { path: `${MEMBERS_PATH}/add-captain` });
     await expect(page.getByRole('heading', { level: 1, name: en('add.titleCaptain') })).toBeVisible();
-    await expect(page.getByRole('checkbox')).toHaveCount(0);
-    await typeNames(page, ['Captain Mariam']);
-    await page.getByRole('button', { name: en('add.makeOne') }).click();
-    await expect(page.getByRole('table').getByRole('row')).toHaveCount(2);
-    expect(mock.inserts[0]).toMatchObject({ role: 'captain', can_edit_targets: false, can_edit_plan: false, can_build_own_plan: false });
+    await expect(page.getByTestId('add-captain-form')).toBeVisible();
+    await expect(namesBox(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: en('add.makeNone') })).toHaveCount(0);
+    expect(mock.inserts).toHaveLength(0);
+    expect(mock.codes).toHaveLength(0);
   });
 });
 

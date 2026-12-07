@@ -49,7 +49,12 @@ class LocalNotifications {
           ),
         ),
       );
-      if (ok ?? false) return true;
+      // iOS answers whether permission was granted, which is always false
+      // here: nothing is asked at start-up (the plugin answers NO when no
+      // permission is requested). Reading that as a failure stopped every
+      // call on iOS: no prompt, nothing scheduled, no Notifications row in
+      // Settings (field test 2026-12-06). On iOS, finishing is the success.
+      if (_ios || (ok ?? false)) return true;
     } on Object {
       _ready = null; // a later call tries again
       rethrow;
@@ -130,7 +135,7 @@ class LocalNotifications {
   }) async {
     final onTime = await canRingOnTime();
     if (!await _init()) return false;
-    final when = tz.TZDateTime.from(at, tz.UTC);
+    final when = tz.TZDateTime.from(wholeSecond(at), tz.UTC);
     if (!when.isAfter(tz.TZDateTime.now(tz.UTC))) return false;
     await _plugin.zonedSchedule(
       id: id,
@@ -165,11 +170,15 @@ class LocalNotifications {
       // Vibration, sound and auto-cancel are on by default.
       vibrationPattern: Int64List.fromList(vibrationPattern),
     ),
+    // The present* flags only matter while the app is on screen (iOS asks
+    // the app then): hidden and silent, the in-app chime rings instead. The
+    // sound for a locked phone or another app is [iosSound], set below.
     iOS: DarwinNotificationDetails(
-      presentAlert: true,
-      presentBanner: true,
-      presentList: true,
-      presentSound: true,
+      presentAlert: false,
+      presentBanner: false,
+      presentList: false,
+      presentSound: false,
+      sound: iosSound,
       threadIdentifier: channelId,
       // Breaks through Focus and the notification summary: a rest is over
       // now, not later. Needs the Time Sensitive Notifications capability
@@ -178,8 +187,27 @@ class LocalNotifications {
     ),
   );
 
+  /// The chime in the iOS app bundle (`ios/Runner/rest_over.wav`, a copy of
+  /// `assets/audio/rest_over.wav` made by `scripts/move_sounds.py`): the
+  /// same sound on a locked phone as on screen.
+  static const iosSound = 'rest_over.wav';
+
   /// Wait, buzz, wait, buzz, wait, buzz (milliseconds).
   static const vibrationPattern = <int>[0, 400, 200, 400, 200, 600];
+
+  /// [at] rounded up to the next whole second. The plugin sends the time to
+  /// iOS as ISO 8601 text, and `DateTime.now()` on iOS carries microseconds
+  /// (".123456Z"); iOS's `NSISO8601DateFormatter` reads fractions only to
+  /// the millisecond, so the date came out nil and the notice never rang
+  /// (field test 2026-12-06). The trigger is to the second anyway; rounding
+  /// up never rings early.
+  @visibleForTesting
+  static DateTime wholeSecond(DateTime at) {
+    final ms = at.toUtc().microsecondsSinceEpoch;
+    const perSecond = Duration.microsecondsPerSecond;
+    final up = (ms + perSecond - 1) ~/ perSecond * perSecond;
+    return DateTime.fromMicrosecondsSinceEpoch(up, isUtc: true);
+  }
 
   /// Removes notification [id], scheduled or already shown.
   Future<void> cancel(int id) async {

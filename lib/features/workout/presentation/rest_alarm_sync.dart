@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
@@ -39,6 +41,7 @@ final restAlarmSyncProvider = Provider<RestAlarmSync>((ref) {
     ref.watch(restAlarmProvider),
     ref.watch(restChimeProvider),
     now: ref.watch(clockProvider),
+    scheduleInFront: defaultTargetPlatform == TargetPlatform.iOS,
   );
   ref.onDispose(() => unawaited(sync.close()));
   return sync;
@@ -57,8 +60,22 @@ final restAlarmSyncProvider = Provider<RestAlarmSync>((ref) {
 /// ([RestChime.ring]: sound and strong vibration, no permission needed):
 /// a vibration alone is easy to miss at the gym (field test 2026-11-03).
 class RestAlarmSync {
-  new(this._alarm, this._chime, {required DateTime Function() now})
-    : _clock = now;
+  new(
+    this._alarm,
+    this._chime, {
+    required DateTime Function() now,
+    this.scheduleInFront = false,
+  }) : _clock = now;
+
+  /// iOS: the notice is scheduled as soon as the rest starts, even with the
+  /// app on screen. iOS suspends an app right after it leaves the screen,
+  /// before the Dart → plugin call to schedule could reach the system
+  /// (field test 2026-12-06: nothing rang with the phone locked). On screen
+  /// the notice is silent and hidden (`LocalNotifications`), so the chime
+  /// alone rings. Android keeps scheduling only in the background: its
+  /// process isn't suspended, and a scheduled notice would pop up over the
+  /// app.
+  final bool scheduleInFront;
 
   final RestAlarm _alarm;
   final RestChime _chime;
@@ -126,7 +143,7 @@ class RestAlarmSync {
     final wanted = _wanted;
     final target =
         !_closed &&
-            _inBackground &&
+            (_inBackground || scheduleInFront) &&
             wanted != null &&
             wanted.at.isAfter(_clock())
         ? wanted

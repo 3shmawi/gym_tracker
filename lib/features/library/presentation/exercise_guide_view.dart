@@ -127,8 +127,12 @@ class ExerciseGuideView extends StatelessWidget {
         children: [
           Expanded(
             child: ListView(
-              padding: EdgeInsetsDirectional.symmetric(
-                horizontal: AppDimens.md,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.md,
+                0,
+                AppDimens.md,
+                // The add-to-day dock clears the home indicator itself.
+                dayName == null ? context.bottomInset : 0,
               ),
               children: [
                 ExercisePicturesView(

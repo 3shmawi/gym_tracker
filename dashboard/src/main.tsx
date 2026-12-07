@@ -8,6 +8,7 @@ import { GymsRepository } from './gyms/gyms';
 import { loadLogo } from './invites/logo';
 import { GymSectionsRepository } from './exercises/gymSections';
 import { MediaRepository } from './exercises/media';
+import { CaptainInvitesRepository } from './members/captainInvites';
 import { MembersRepository } from './members/members';
 import { PlansRepository } from './plans/plans';
 import { TemplatesRepository } from './plans/templates';
@@ -26,6 +27,7 @@ if (root) {
       gyms: new GymsRepository(supabase),
       captcha: config.turnstileSiteKey ? new TurnstileCaptcha(config.turnstileSiteKey) : null,
       members: new MembersRepository(supabase),
+      captainInvites: new CaptainInvitesRepository(supabase),
       loadLogo: (logoPath: string | null) => loadLogo(supabase, logoPath),
       media: new MediaRepository(supabase),
       gymSections: new GymSectionsRepository(supabase),

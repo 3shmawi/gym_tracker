@@ -35,7 +35,10 @@ Status: slice 3 started (rest notification), plus levels.
 2. Open the app → next workout with suggestions → **Start workout** →
    `/workout`: the dock is prefilled (today's last set; else last time's second set,
    e.g. 15, 20, 25 → 20, or its only set; else 0 kg; target reps) → **Log** (one tap) → rest timer → next set.
-   Supersets alternate A → B with no rest between, rest after B. Tap a
+   Supersets alternate A → B with no rest between, rest after B. After a
+   pick out of order (B first) the app still goes to the partner that owes
+   the round, with no rest until the round is done, and never leaves the
+   superset while it has sets left (`WorkoutFlow.afterLog`). Tap a
    logged set to edit or delete it (delete needs a second tap).
    **Finish** (flag icon, or the dock when every set is done) → summary
    (sets, volume, records) → saved to history, plan advances, back home.
@@ -226,14 +229,45 @@ Move games' plank rounds save to it.
   never on the workout screen itself, which rings on its own). The first
   update after a launch always cancels, so a notification
   left by a killed app never rings over the screen.
+  - **Whole seconds (2026-12-06):** the time is sent rounded up to the
+    next whole second. The plugin sends it to iOS as ISO 8601 text, and
+    `DateTime.now()` on iOS carries microseconds (`.123456Z`); iOS's
+    `NSISO8601DateFormatter` reads fractions only to the millisecond, so the
+    date came out nil and the notice never rang with notifications allowed
+    (field test). Android parses it differently.
+  - **iOS start-up fix (2026-12-06):** the plugin's `initialize` answers
+    whether permission was granted, so with nothing asked at start-up it
+    answers `false` on iOS. `LocalNotifications` read that as a failure and
+    stopped every call: no prompt, nothing scheduled, and no Notifications
+    row in the app's iOS Settings. On iOS a finished `initialize` is now
+    success. No capability is needed for local notifications (Push
+    Notifications is for remote ones). A phone that already passed its first
+    rest gets the "off" sheet at its next workout; Turn on shows the iOS
+    prompt.
+  - **iOS schedules it when the rest starts (2026-12-06):** iOS suspends
+    the app right after it leaves the screen, before a schedule call made
+    then reached the system: field test, nothing rang with the phone locked.
+    So on iOS the notice waits from the rest's start (`RestAlarmSync.
+    scheduleInFront`) and is rescheduled or removed on every change, like
+    before; on screen it is hidden and silent (all `present*` flags off),
+    the chime rings instead. Its sound is the same chime,
+    `ios/Runner/rest_over.wav` in the app bundle (copied by
+    `scripts/move_sounds.py`, checked by `test/security/platform_config_test.dart`).
+    Android is unchanged: scheduled only in the background (its process
+    isn't suspended, and a scheduled notice would pop up over the app).
   - **Background notification (2026-12-05):** Android channel `rest_over`
     (a new id: channels can't change after creation; the old `rest_timer`
     is deleted once per app run before the first schedule), importance and
     priority max, category `alarm` ("Alarm or timer request"), vibration
     pattern 0/400/200/400/200/600 ms, sound. iOS: alert, banner, list and
-    sound, interruption level `timeSensitive` (2026-12-06): it breaks
-    through Focus and the notification summary; the member can turn that
-    off in Settings. Needs the Time Sensitive Notifications capability on
+    sound, interruption level `timeSensitive` (2026-12-06): it skips the
+    notification summary, and breaks through a Focus only when that Focus
+    allows Time Sensitive Notifications (Settings → Focus → the mode →
+    Apps; checked on a phone 2026-12-07: with it off the alert arrived
+    silently in Notification Center). The app can't read Focus (that needs
+    the Communication Notifications capability), so on iOS the
+    notifications-off sheet adds one line on allowing it
+    (`restFocusHint`). Needs the Time Sensitive Notifications capability on
     both App IDs (docs/release.md → One-time setup).
   - **Permission** is asked (system prompt) once, at the member's **very
     first rest**, never at launch (Apple: ask "in a context that helps
@@ -630,7 +664,8 @@ None. (`active_workout` was removed when the workout screen shipped.)
   (the plugin's channel on Android and iOS: no prompt at start-up, exact
   mode, loud channel details, init retry, notificationsEnabled, skipped
   without exact alarms or in the past),
-  `widgets/rest_alerts_sheet_test.dart` (`screensUiTests`, both prompts), and
+  `widgets/rest_alerts_sheet_test.dart` (`screensUiTests`, both prompts
+  and the iOS Focus line), and
   `test/security/` (manifest permissions, notification tap → `/workout` only).
 - Levels: `get_level_test.dart` (up, down, comeback, Saturday weeks, UTC),
   repository (round trip, hostile stored values), controller (best level

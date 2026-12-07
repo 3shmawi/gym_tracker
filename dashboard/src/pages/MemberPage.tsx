@@ -1,12 +1,14 @@
 import { useRef, useState } from 'preact/hooks';
-import { linkHandler, pathOf, type Route } from '../app/router';
+import { linkHandler, navigate, pathOf, type Route } from '../app/router';
 import type { Failure } from '../core/failure';
 import { useOnline } from '../core/online';
 import { initials } from '../core/text';
 import type { ManagedGym } from '../gyms/gyms';
 import { can, canFor } from '../gyms/permissions';
 import { useI18n } from '../i18n';
+import type { CaptainInvitesRepository } from '../members/captainInvites';
 import { NAME_MAX, normalizePermissions, validName, type Member, type MembersRepository, type NewCode, type Permissions, type Role } from '../members/members';
+import { CaptainInvitePanel } from '../ui/CaptainInvitePanel';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/icons';
 import { failureText, formatDate, roleBadge, roleLabel, statusOf } from '../ui/memberText';
@@ -46,12 +48,15 @@ export function MemberPage({
   members,
   loadLogo,
   progressDeps,
+  captainInvites,
 }: {
   readonly gym: ManagedGym;
   readonly memberId: string;
   readonly members: MembersRepository;
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
   readonly progressDeps?: ProgressDeps;
+  /** Owner only: the invite panel of a pending captain (migration 0030). */
+  readonly captainInvites?: CaptainInvitesRepository;
 }) {
   const { t, lang } = useI18n();
   const online = useOnline();
@@ -176,7 +181,9 @@ export function MemberPage({
   const planRoute: Route = { name: 'member_plan', gymId: gym.id, memberId: member.id };
   const ended = member.status === 'ended';
   const locked = !manageable || ended;
-  const status = statusOf(t, lang, member, new Date());
+  // A pending captain is waiting for an answer to an email invite, not for a code.
+  const pendingCaptain = member.role === 'captain' && member.status === 'pending';
+  const status = pendingCaptain ? { badge: 'warn' as const, label: t('members.tabWaiting'), when: '' } : statusOf(t, lang, member, new Date());
   const sentInvite = member.invite.state === 'sent' ? member.invite : null;
   const otherGym = problem?.failure.reason === 'person_in_other_gym' || problem?.failure.reason === 'has_email';
   const printable = shown?.verified ? [{ name: shown.code.name, code: shown.code.code, expiresAt: shown.code.expiresAt, canvas: shown.canvas }] : [];
@@ -256,7 +263,7 @@ export function MemberPage({
               <span class="cap">{t('member.phoneNote')}</span>
             </section>
           ) : null}
-          {!locked && member.status === 'pending' ? (
+          {!locked && member.status === 'pending' && member.role !== 'captain' ? (
             <section class="panel" aria-labelledby="s-pending">
               <h2 class="h2" id="s-pending">{t('member.sectionPending')}</h2>
               <p class="sub">{t('member.pendingBody')}</p>
@@ -271,6 +278,9 @@ export function MemberPage({
                 ) : null}
               </div>
             </section>
+          ) : null}
+          {gym.role === 'owner' && pendingCaptain && captainInvites ? (
+            <CaptainInvitePanel gym={gym} member={member} captainInvites={captainInvites} online={online} onRevoked={() => { navigate(listRoute); }} />
           ) : null}
           {shown ? (
             <section class="panel" aria-labelledby="s-code">

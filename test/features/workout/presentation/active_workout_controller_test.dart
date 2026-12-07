@@ -175,6 +175,24 @@ void main() {
     expect(state(c).cursor!.exerciseIndex, 4);
   });
 
+  test('superset: a pick of B first still alternates (day 2)', () async {
+    final c = await start(1);
+    for (var i = 0; i < 12; i++) {
+      await ctl(c).logSet(weight: 10, reps: 12);
+      await ctl(c).endRest();
+    }
+    await ctl(c).pick(5);
+    expect(state(c).cursor!.exerciseIndex, 5);
+    await ctl(c).logSet(weight: 15, reps: 12);
+    expect(state(c).cursor!.exerciseIndex, 4, reason: 'A owes the round');
+    expect(state(c).draft.restEndsAt, isNull);
+    await ctl(c).logSet(weight: 12.5, reps: 12);
+    expect(state(c).draft.restEndsAt, isNotNull, reason: 'round done');
+    final cursor = state(c).cursor!;
+    expect(cursor.exerciseIndex, anyOf(4, 5));
+    expect(cursor.setNumber, 2, reason: 'the superset continues');
+  });
+
   test('edit and delete a logged set', () async {
     final c = await start(0);
     await ctl(c).logSet(weight: 22.5, reps: 12);

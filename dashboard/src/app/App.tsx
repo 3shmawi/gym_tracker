@@ -7,6 +7,7 @@ import { loadPrefs, savePrefs, type Prefs } from '../core/prefs';
 import type { GymsRepository, ManagedGym } from '../gyms/gyms';
 import { I18nContext, makeI18n } from '../i18n';
 import { GymPickerPage } from '../pages/GymPickerPage';
+import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/captainInvites';
 import type { MembersRepository } from '../members/members';
 import type { MediaRepository } from '../exercises/media';
 import type { GymSectionsRepository } from '../exercises/gymSections';
@@ -17,7 +18,9 @@ import type { GymSettingsRepository } from '../gyms/settings';
 import { SettingsPage } from '../pages/SettingsPage';
 import { TemplatesPage } from '../pages/TemplatesPage';
 import { PlanPage } from '../pages/PlanPage';
+import { AddCaptainPage } from '../pages/AddCaptainPage';
 import { AddMembersPage } from '../pages/AddMembersPage';
+import { CaptainInvitesPage } from '../pages/CaptainInvitesPage';
 import { ExercisePage } from '../pages/ExercisePage';
 import { ExerciseSectionsPage } from '../pages/ExerciseSectionsPage';
 import { ExercisesPage } from '../pages/ExercisesPage';
@@ -36,6 +39,8 @@ export interface AppServices {
   /** Turnstile, when a site key is configured; otherwise null. */
   readonly captcha: Captcha | null;
   readonly members: MembersRepository;
+  /** Captain email invites: the owner's and the invitee's side (migration 0030). */
+  readonly captainInvites: CaptainInvitesRepository;
   /** The bitmap for the middle of the QR: the gym's logo, else the app icon. */
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
   /** Exercise pictures and videos (D2). */
@@ -65,6 +70,8 @@ type Gyms =
   | { readonly state: 'failed'; readonly failure: Failure }
   | { readonly state: 'ready'; readonly gyms: readonly ManagedGym[] };
 
+type Invites = { readonly state: 'loading' } | { readonly state: 'ready'; readonly list: readonly MyCaptainInvite[] };
+
 export function App({ services }: { readonly services: AppServices }) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const i18n = useMemo(() => makeI18n(prefs.lang), [prefs.lang]);
@@ -72,6 +79,10 @@ export function App({ services }: { readonly services: AppServices }) {
   const route = useRoute();
   const [session, setSession] = useState<Session>({ state: 'checking' });
   const [gyms, setGyms] = useState<Gyms>({ state: 'loading' });
+  // Captain invites waiting for this person. A failed load counts as none (the gyms still load).
+  const [invites, setInvites] = useState<Invites>({ state: 'loading' });
+  // "Not now" on the invites page: hidden until the page is reloaded.
+  const [notNow, setNotNow] = useState(false);
   // Set while the person signs out on purpose, so it isn't shown as "session ended".
   const signingOut = useRef(false);
 
@@ -104,6 +115,10 @@ export function App({ services }: { readonly services: AppServices }) {
   const loadGyms = useCallback(
     (user: SignedIn) => {
       setGyms({ state: 'loading' });
+      setInvites({ state: 'loading' });
+      void services.captainInvites.mine().then((result) => {
+        setInvites({ state: 'ready', list: result.ok ? result.value : [] });
+      });
       void services.gyms.managedGyms(user.userId).then((result) => {
         if (!result.ok && result.failure.kind === 'session_ended') {
           setSession({ state: 'ended' });
@@ -127,8 +142,29 @@ export function App({ services }: { readonly services: AppServices }) {
     });
   }, [services, session]);
 
+  // After an answer: decline just drops the card; accept reloads the gyms and goes to the new one when no invite is left.
+  const answered = useCallback(
+    async (invite: MyCaptainInvite, accepted: boolean) => {
+      if (session.state !== 'signed_in') return;
+      const [mine, managed] = await Promise.all([services.captainInvites.mine(), accepted ? services.gyms.managedGyms(session.user.userId) : Promise.resolve(null)]);
+      // A refused reload keeps the rest of the cards (minus this one).
+      setInvites((current) => ({
+        state: 'ready',
+        list: mine.ok ? mine.value : current.state === 'ready' ? current.list.filter((i) => i.membershipId !== invite.membershipId) : [],
+      }));
+      if (managed?.ok) {
+        setGyms({ state: 'ready', gyms: managed.value });
+        const left = mine.ok ? mine.value.length : 1;
+        const joined = managed.value.find((g) => g.id === invite.gymId);
+        if (left === 0 && joined) navigate(landingRoute(joined), true);
+      }
+    },
+    [services, session],
+  );
+
   const signOut = useCallback(() => {
     signingOut.current = true;
+    setNotNow(false);
     void services.auth.signOut().then(() => {
       signingOut.current = false;
       setSession({ state: 'signed_out' });
@@ -178,11 +214,18 @@ export function App({ services }: { readonly services: AppServices }) {
         </Shell>
       );
     }
-    if (gyms.state === 'loading') return <Shell {...shellBase}><LoadingView /></Shell>;
+    if (gyms.state === 'loading' || invites.state === 'loading') return <Shell {...shellBase}><LoadingView /></Shell>;
     if (gyms.state === 'failed') {
       return <Shell {...shellBase}><ErrorView failure={gyms.failure} onRetry={() => { loadGyms(session.user); }} /></Shell>;
     }
     const list = gyms.gyms;
+    if (invites.list.length > 0 && !notNow) {
+      return (
+        <Shell {...shellBase} gyms={list}>
+          <CaptainInvitesPage invites={invites.list} hasGym={list.length > 0} captainInvites={services.captainInvites} online={online} onAnswered={answered} onNotNow={() => { setNotNow(true); }} />
+        </Shell>
+      );
+    }
     if (list.length === 0) return <Shell {...shellBase}><NoGymView onSignOut={signOut} /></Shell>;
 
     switch (route.name) {
@@ -258,15 +301,16 @@ export function App({ services }: { readonly services: AppServices }) {
           default:
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="members">
-                {route.name === 'members' && <MembersPage gym={gym} members={services.members} progress={services.progress} plans={services.plans} />}
+                {route.name === 'members' && <MembersPage gym={gym} members={services.members} progress={services.progress} plans={services.plans} captainInvites={services.captainInvites} />}
                 {route.name === 'member' && (
-                  <MemberPage gym={gym} memberId={route.memberId} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} />
+                  <MemberPage gym={gym} memberId={route.memberId} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} captainInvites={services.captainInvites} />
                 )}
                 {route.name === 'member_plan' && (
                   <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} sections={services.gymSections} cloudName={services.cloudName} online={online} />
                 )}
-                {route.name === 'add_members' && (
-                  <AddMembersPage gym={gym} role={route.role} userId={session.user.userId} members={services.members} loadLogo={services.loadLogo} />
+                {route.name === 'add_members' && route.role === 'captain' && <AddCaptainPage gym={gym} members={services.members} captainInvites={services.captainInvites} />}
+                {route.name === 'add_members' && route.role === 'trainee' && (
+                  <AddMembersPage gym={gym} userId={session.user.userId} members={services.members} loadLogo={services.loadLogo} />
                 )}
               </Shell>
             );

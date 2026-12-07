@@ -75,12 +75,13 @@ class MoveHubView extends StatelessWidget {
     );
     return AppScaffold(
       title: l10n.moveTitle,
+      padBottom: false,
       body: ListView(
         padding: EdgeInsetsDirectional.fromSTEB(
           AppDimens.md,
           AppDimens.sm,
           AppDimens.md,
-          AppDimens.lg,
+          AppDimens.lg + context.bottomInset,
         ),
         children: [
           Text(

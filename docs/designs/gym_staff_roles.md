@@ -1,7 +1,6 @@
 # Design: captains by email, their permissions and trainees, and the activity log
 
-Status: **revised after review (2 goldfish reviewers, 2026-12-06), waiting
-for the owner's approval.** On approval: `docs/designs/gym_staff_roles.md`.
+Status: Approved 2026-12-06. PR 1 shipped (0028, #162); PR 2: 0030 captain email invites; PR 3 (activity log) to do.
 
 ## 1. Problem
 - A captain is added like a trainee (printed code, joins in the app with an
@@ -129,7 +128,7 @@ kind, member, date), empty/loading/error/offline, both languages. Kept 365 days.
   `42703`/`PGRST204`/`42P01` on the new parts → treated as "not there yet"
   (deploy race: Cloudflare and Supabase deploy separately).
 
-### PR 2 — `0029_captain_email_invites.sql`
+### PR 2 — `0030_captain_email_invites.sql`
 - `create extension if not exists citext with schema extensions`; columns
   `invited_email extensions.citext`, `invite_sent_at`, `invite_expires_at`
   (set only on pending captain rows; unique `(gym_id, invited_email) where
@@ -160,7 +159,7 @@ kind, member, date), empty/loading/error/offline, both languages. Kept 365 days.
 - Before merge: privacy policy and terms (captain emails, the activity log),
   `store_pages_test.dart` updated.
 
-### PR 3 — `0030_gym_activity.sql`
+### PR 3 — `<next free number>_gym_activity.sql` (0029–0031 are taken)
 - `gym_activity (id bigint identity, gym_id → gyms on delete cascade, at,
   actor_membership_id → memberships on delete set null, actor_role,
   kind text check in (...), target_membership_id → memberships on delete set

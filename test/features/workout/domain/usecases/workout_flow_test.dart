@@ -136,4 +136,34 @@ void main() {
       );
     });
   });
+
+  group('afterLog', () {
+    final a = day2.exercises[4];
+    final b = day2.exercises[5];
+
+    test('A then B owes the round: straight to B, no rest', () {
+      final r = flow.afterLog(day2, [set(a.id)], 4);
+      expect((r.next, r.restSeconds), (5, 0));
+    });
+
+    test('B first after a pick: A owes, no rest', () {
+      final r = flow.afterLog(day2, [set(b.id)], 5, focused: b.id);
+      expect((r.next, r.restSeconds), (4, 0));
+    });
+
+    test('round complete: rest of the last; next is the first with sets left '
+        'when the focus is in the group', () {
+      final logged = [set(b.id), set(a.id)];
+      final picked = flow.afterLog(day2, logged, 4, focused: b.id);
+      expect((picked.next, picked.restSeconds), (4, b.restSeconds));
+      final plain = flow.afterLog(day2, logged, 4);
+      expect((plain.next, plain.restSeconds), (null, b.restSeconds));
+    });
+
+    test('a single exercise: its own rest, no next', () {
+      final e = day1.exercises[0];
+      final r = flow.afterLog(day1, [set(e.id)], 0, focused: e.id);
+      expect((r.next, r.restSeconds), (null, e.restSeconds));
+    });
+  });
 }

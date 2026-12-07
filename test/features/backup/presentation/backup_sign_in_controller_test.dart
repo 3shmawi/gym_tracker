@@ -104,27 +104,47 @@ void main() {
     expect(c.read(backupSignInProvider).step, BackupStep.email);
   });
 
-  test(
-    'no internet and too many tries say so, and stay on the email step',
-    () async {
-      final c = await app();
-      account.sendCodeResult = const Failed(NetworkFailure());
-      await c.read(backupSignInProvider.notifier).submitEmail('me@example.com');
-      expect(c.read(backupSignInProvider).problem, BackupProblem.offline);
-      account.sendCodeResult = Failed(
-        AuthCodeFailure.of(
-          const AuthApiException(
-            'slow down',
-            statusCode: '429',
-            code: 'over_email_send_rate_limit',
-          ),
-        )!,
-      );
-      await c.read(backupSignInProvider.notifier).submitEmail('me@example.com');
-      expect(c.read(backupSignInProvider).problem, BackupProblem.tooMany);
-      expect(c.read(backupSignInProvider).step, BackupStep.email);
-    },
-  );
+  test('too many tries says so and stays on the email step', () async {
+    final c = await app();
+    account.sendCodeResult = Failed(
+      AuthCodeFailure.of(
+        const AuthApiException(
+          'slow down',
+          statusCode: '429',
+          code: 'over_email_send_rate_limit',
+        ),
+      )!,
+    );
+    await c.read(backupSignInProvider.notifier).submitEmail('me@example.com');
+    expect(c.read(backupSignInProvider).problem, BackupProblem.tooMany);
+    expect(c.read(backupSignInProvider).step, BackupStep.email);
+  });
+
+  test('a network error on the email step may have sent the code: go to '
+      'the code step, a new one allowed at once', () async {
+    final c = await app();
+    final controller = c.read(backupSignInProvider.notifier);
+    account.sendCodeResult = const Failed(NetworkFailure());
+    await controller.submitEmail('me@example.com');
+    final state = c.read(backupSignInProvider);
+    expect(state.step, BackupStep.code);
+    expect(state.problem, BackupProblem.maybeSent);
+    expect(state.email, 'me@example.com');
+    expect(controller.resendIn(), 0);
+  });
+
+  test('a network error on a resend says offline and stays on the code '
+      'step', () async {
+    final c = await app();
+    final controller = c.read(backupSignInProvider.notifier);
+    await controller.submitEmail('me@example.com');
+    now = now.add(const Duration(seconds: 61));
+    account.sendCodeResult = const Failed(NetworkFailure());
+    await controller.resend();
+    final state = c.read(backupSignInProvider);
+    expect(state.problem, BackupProblem.offline);
+    expect(state.step, BackupStep.code);
+  });
 
   test('the right code turns backup on and backs up what is waiting', () async {
     final c = await app();

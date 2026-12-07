@@ -69,6 +69,7 @@ class PlanExerciseView extends StatelessWidget {
     final l10n = context.l10n;
     return AppScaffold(
       title: l10n.planExerciseTitle,
+      padBottom: false,
       body: switch (state) {
         AsyncData(value: PlanEditorState(saveFailure: final _?)) => EmptyView(
           icon: Icons.error_outline,
@@ -156,7 +157,12 @@ class _Editor extends StatelessWidget {
     const restStep = PlanLimits.restStep;
 
     return ListView(
-      padding: EdgeInsets.all(AppDimens.md),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        AppDimens.md,
+        AppDimens.md,
+        AppDimens.md,
+        AppDimens.md + context.bottomInset,
+      ),
       children: [
         PlanSubtitle(
           l10n.planExerciseOf(
