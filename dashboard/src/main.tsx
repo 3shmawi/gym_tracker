@@ -6,6 +6,7 @@ import { ConfigError, parseConfig } from './core/config';
 import { makeSupabase } from './core/supabase';
 import { GymsRepository } from './gyms/gyms';
 import { loadLogo } from './invites/logo';
+import { GymSectionsRepository } from './exercises/gymSections';
 import { MediaRepository } from './exercises/media';
 import { MembersRepository } from './members/members';
 import { PlansRepository } from './plans/plans';
@@ -27,6 +28,7 @@ if (root) {
       members: new MembersRepository(supabase),
       loadLogo: (logoPath: string | null) => loadLogo(supabase, logoPath),
       media: new MediaRepository(supabase),
+      gymSections: new GymSectionsRepository(supabase),
       cloudName: config.cloudinaryCloudName,
       plans: new PlansRepository(supabase),
       templates: new TemplatesRepository(supabase),

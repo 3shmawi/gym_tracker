@@ -1,8 +1,9 @@
 # Design: exercises grouped in sections, gym sections and gym exercises
 
-Status: **phase 1 built** (dashboard, UI only, no backend). **Phase 2
-decided** (Q1–Q3 answered 2026-12-06); its full spec is reviewed and
-approved before any code.
+Status: **phase 1 and phase 2 (dashboard) built**; Q3 app picker next
+(behind `Flags.gymExerciseSections`). Phase 2 decided 2026-12-06 (Q1–Q3
+answered); its spec is below ("Phase 2 spec") and was built as written, with
+the small decisions listed at its end.
 
 ## Phase 1 (UI only, no backend) — group the Exercises page by muscle
 - The Exercises page shows one collapsible section per muscle group, in a
@@ -62,3 +63,70 @@ Data (migration, new tables, RLS + pgTAP):
   for members allowed to build their own plan, behind
   `Flags.gymExerciseSections` (turn it on one gym at a time). It reads the
   same tables members already read: no new access rules.
+
+## Phase 2 spec (approved 2026-12-06 by the owner's standing go-ahead: "take the recommendations")
+
+### Decisions
+- **Ids.** A gym exercise id is `gx_` + 6–20 base36 characters (`gx_m3k9w2a1`).
+  It matches the plan id rule (`^[A-Za-z0-9_-]{1,64}$`) and the media tables'
+  id rule (`[a-z][a-z0-9_]*`), so pictures (0015), video (0017) and steps
+  (0029) work for it with no change. Ids are never reused: rows are never
+  deleted (archive instead), the key is global.
+- **Units** are the plan's own (`kg`, `plate`, `reps`, `seconds`): plans have
+  no `lb`. Targets use the plan limits (sets 1–10, reps 1–100, rest 0–600 in
+  15 s steps, weight step 0.5/1/1.25/2/2.5/5 … ≤ 50), names 1–40 characters
+  per language, Arabic, English or both (the plan name rule).
+- **Where things show** on the Exercises page, in this order: the gym's own
+  sections (their order, sub-sections inside), then the built-in muscle
+  sections with every library exercise the gym didn't move or hide, then
+  "Written by you" (`ex-…` not moved), then "Hidden" (collapsed; to unhide).
+  Built-in sections can't be renamed or deleted.
+- **Moving.** Any library or `ex-…` exercise can be placed in a gym section or
+  sub-section (`gym_exercise_placement`, Q2); "Back to its own section" deletes
+  the placement. Library exercises can be hidden, never deleted. Gym
+  exercises (`gx_`) move by changing their `section_id`, and are archived
+  (gone from the list and the picker; plans that use one keep it).
+- **Delete a section** only when empty (no sub-sections, exercises or
+  placements): foreign keys `on delete restrict`; the dashboard shows
+  "Empty the section first".
+- **Who:** read = any active member or staff of the gym
+  (`private.my_role_in(gym_id) is not null`); write = `private.can(gym_id,
+  'templates_exercises')`. There is no activity-log table: rows stamp
+  `updated_by` / `updated_at` with a guard trigger like 0015.
+- **App.** A gym exercise in a member's plan already shows by its name; the
+  guide opens for it like for `ex-…` (pictures / video / steps). Q3's app
+  picker comes later behind `Flags.gymExerciseSections`.
+
+### Data (migration 0030_gym_exercise_sections.sql)
+- `gym_exercise_sections (id uuid pk, gym_id, parent_id uuid null → sections
+  on delete restrict, name_ar, name_en, position int 1–1000, created_at,
+  updated_at, updated_by)`. Trigger: parent in the same gym and top-level
+  (2 levels only); `parent_id` and `gym_id` never change; ≤ 50 per gym.
+- `gym_exercises (id text pk, gym_id, section_id uuid not null → sections on
+  delete restrict, name_ar, name_en, sets, reps, rest_seconds, step numeric,
+  unit, position, archived_at, created_at, updated_at, updated_by)`.
+  Trigger: section in the same gym; `id`/`gym_id` never change; ≤ 500 per gym
+  (archived included). No delete grant.
+- `gym_exercise_placement (gym_id, exercise_id, section_id uuid null →
+  sections on delete restrict, hidden bool, pk (gym_id, exercise_id))`;
+  `exercise_id` is a library-shaped or `ex-…` id, never `gx_…`; section in the
+  same gym; a row is either placed or hidden (or both: hidden wins);
+  ≤ 1000 per gym.
+- pgTAP `gym_exercise_sections_rls.test.sql`: anon nothing; member reads own
+  gym only, writes nothing; owner and captain with the permission write;
+  captain without it can't; other gym can't; 3rd level refused; cross-gym
+  parent / section refused; limits; non-empty delete refused; hostile names.
+
+### Decisions made while building
+- The database tests are one file per table (`gym_exercise_sections_rls`,
+  `gym_exercises_rls`, `gym_exercise_placement_rls`), because
+  `test/security/supabase_backend_test.dart` wants a file per table.
+- The placement table also stamps `created_at`, `updated_at`, `updated_by`.
+- Names are saved with both languages filled (the plan rule); sets, rest, step
+  and unit are selects, reps a number field.
+- PostgREST has no upsert here (`gym_id`, `exercise_id` have no update grant):
+  the repository updates, then inserts, and updates again on a race (23505).
+- `moveSection` renumbers 1..n and writes only the rows that changed.
+- An archived gym exercise page is read only, with a note.
+- If the gym's sections fail to load, the Exercises page shows the phase 1
+  layout with a banner and **Try again**; New exercise is off.

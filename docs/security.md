@@ -304,6 +304,23 @@ The text is coaching content, not personal data, and is never logged; the
 dashboard shows it only as text. `supabase/tests/gym_exercise_steps_rls.test.sql`
 proves each rule.
 
+### Gym sections and gym exercises (migration 0030)
+Design `docs/designs/exercise_sections.md`. Three tables, `gym_exercise_sections`,
+`gym_exercises` and `gym_exercise_placement`, all with RLS on and the default
+grants of `anon` and `authenticated` removed. Read: the gym's active members and
+staff (`private.my_role_in`); write: the owner or a captain with
+`templates_exercises` (`private.can`); never `anon`, an ended member or another
+gym. Column-level grants: no update of `id`, `gym_id` or `parent_id`; `updated_by`
+and `archived_at` are stamped by guard triggers (security definer, empty
+`search_path`, a per-gym advisory lock for the counts). Limits in the database:
+50 sections (two levels), 500 gym exercises (archived count), 1000 placements per
+gym; names 1-40 characters, trimmed, no control characters. Gym exercises are
+archived, never deleted, and their `gx_` ids are never reused; deleting a section
+is refused while anything is in it (`on delete restrict`), yet deleting a gym
+cascades. Placement refuses `gx_` ids. The names are shown as text only. No
+personal data beyond `people.id`. pgTAP: `gym_exercise_sections_rls`,
+`gym_exercises_rls`, `gym_exercise_placement_rls`.
+
 ### Gym-chosen pictures in the app
 `CLOUDINARY_CLOUD_NAME` is publishable (it is in every picture URL) and goes
 in `env/<flavor>.json` like the other public keys; empty turns the feature

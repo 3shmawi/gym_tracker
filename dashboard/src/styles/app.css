@@ -576,3 +576,13 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .scope-list .chk{padding-block:4px}
 .scope-count{font-variant-numeric:tabular-nums}
 .plain-list{list-style:none;margin:0;padding:0}
+
+/* Phase 2: the gym's own sections and exercises (migration 0030) */
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.sec-list{list-style:none;margin:0;padding:0}
+.sec-tree,.sec-subs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sec-subs{padding-inline-start:24px;border-inline-start:2px solid var(--line)}
+.sec-row{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;min-height:48px}
+.sec-row .meta{display:flex;flex-direction:column;gap:2px;min-width:160px}
+.move-row{align-items:flex-end}
+.move-row .field{flex:1;min-width:200px}

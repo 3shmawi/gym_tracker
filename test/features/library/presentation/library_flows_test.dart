@@ -445,6 +445,44 @@ void main() {
       expect(find.text("This exercise isn't in the library."), findsOneWidget);
     });
 
+    testWidgets('a gym exercise (gx_): the guide shows the gym steps', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        at: AppRoutes.libraryExercise('gx_abc123'),
+        overrides: [
+          activeGymMediaProvider.overrideWith(
+            (ref) async => GymMedia.fromPictures(
+              const [],
+              steps: const [
+                GymExerciseStep(
+                  exerciseId: 'gx_abc123',
+                  position: 1,
+                  name: LocalizedName(ar: 'ابدأ', en: 'Start low'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+      expect(find.text('Start low'), findsOneWidget);
+      expect(find.text('From your gym'), findsOneWidget);
+    });
+
+    testWidgets('a gym exercise (gx_) with nothing from the gym: not found', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        at: AppRoutes.libraryExercise('gx_abc123'),
+        overrides: [
+          activeGymMediaProvider.overrideWith((ref) async => GymMedia.empty),
+        ],
+      );
+      expect(find.text("This exercise isn't in the library."), findsOneWidget);
+    });
+
     testWidgets('a plan id not in the plan: untitled, still the gym steps', (
       tester,
     ) async {

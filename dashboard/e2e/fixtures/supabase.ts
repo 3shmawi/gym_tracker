@@ -75,6 +75,44 @@ export interface FakeStepRow {
   text_en: string;
 }
 
+/** 0030: the gym's own sections, exercises and the placement of library exercises. */
+export interface FakeGymSection {
+  id: string;
+  gym_id: string;
+  parent_id: string | null;
+  name_ar: string;
+  name_en: string;
+  position: number;
+}
+
+export interface FakeGymExercise {
+  id: string;
+  gym_id: string;
+  section_id: string;
+  name_ar: string;
+  name_en: string;
+  sets: number;
+  reps: number;
+  rest_seconds: number;
+  step: number;
+  unit: string;
+  position: number;
+  archived_at: string | null;
+}
+
+export interface FakePlacement {
+  gym_id: string;
+  exercise_id: string;
+  section_id: string | null;
+  hidden: boolean;
+}
+
+export interface FakeGymSectionsData {
+  sections?: FakeGymSection[];
+  exercises?: FakeGymExercise[];
+  placements?: FakePlacement[];
+}
+
 export interface FakeCatalogRow {
   public_id: string;
   exercise_key: string;
@@ -247,6 +285,10 @@ export interface MockOptions {
   progress?: Record<string, FakeProgress>;
   /** D5: make the progress views fail with 500. */
   progressFails?: boolean;
+  /** 0030: the gyms' own sections, exercises and placements. Default: none. */
+  gymSections?: FakeGymSectionsData;
+  /** Make the gym-sections reads fail with 500. */
+  gymSectionsFail?: boolean;
   /** Answer as before migration 0019 (no plan_templates table, no template columns). */
   noTemplates?: boolean;
 }
@@ -281,6 +323,8 @@ export interface Mock {
   /** D2: the live gym_exercise_steps table (0029). */
   readonly steps: FakeStepRow[];
   readonly cdn: string[];
+  /** 0030: the live gym-sections tables. */
+  readonly gx: { sections: FakeGymSection[]; exercises: FakeGymExercise[]; placements: FakePlacement[] };
   /** D3: the live plans table (membership id → row). */
   readonly plans: Record<string, FakePlan>;
   /** D4: the live plan_templates table. */
@@ -290,7 +334,7 @@ export interface Mock {
   readonly uploads: FakeUpload[];
   readonly removed: string[];
   /** Changes failure options in the middle of a test. */
-  set(change: Pick<MockOptions, 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails'>): void;
+  set(change: Pick<MockOptions, 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'>): void;
   recover(): void;
 }
 
@@ -341,6 +385,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     savePlan: options.savePlan ?? 'ok',
     plansFail: options.plansFail ?? false,
     progressFails: options.progressFails ?? false,
+    gymSectionsFail: options.gymSectionsFail ?? false,
     setStaff: options.setStaff ?? 'ok',
   };
   const uploaded = new Map<string, Buffer>();
@@ -364,6 +409,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     videos: options.videos ?? [],
     steps: options.steps ?? [],
     cdn: [],
+    gx: { sections: options.gymSections?.sections ?? [], exercises: options.gymSections?.exercises ?? [], placements: options.gymSections?.placements ?? [] },
     plans: options.plans ?? {},
     templates: options.templates ?? [],
     gymRows: Object.fromEntries(gyms.map((g) => [g.id, { name: g.name, logo_path: g.logo ? `${g.id}/logo.png` : null, history_after_end: g.historyAfterEnd ?? 'readable', brand_color: g.brandColor ?? null }])),
@@ -734,6 +780,79 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     }
     // ---- D2: exercise media (0013, 0015, 0017) ----
     const isManager = (gymId: string) => can(gymId, 'templates_exercises');
+    // ---- 0030: gym sections, gym exercises, placement of library exercises ----
+    if (path === '/rest/v1/gym_exercise_sections' || path === '/rest/v1/gym_exercises' || path === '/rest/v1/gym_exercise_placement') {
+      const table = path.replace('/rest/v1/', '') as 'gym_exercise_sections' | 'gym_exercises' | 'gym_exercise_placement';
+      const store = { gym_exercise_sections: mock.gx.sections, gym_exercises: mock.gx.exercises, gym_exercise_placement: mock.gx.placements }[table] as unknown as Record<string, unknown>[];
+      if (behaviour.gymSectionsFail) return json(route, 500, { code: 'XX000', message: 'boom' });
+      const matches = (r: Record<string, unknown>): boolean => {
+        for (const [col, raw] of url.searchParams) {
+          if (['select', 'order', 'limit', 'offset', 'columns'].includes(col)) continue;
+          if (raw === 'is.null') {
+            if (r[col] !== null) return false;
+          } else if (raw.startsWith('eq.')) {
+            if (String(r[col]) !== raw.slice(3)) return false;
+          } else return false;
+        }
+        return true;
+      };
+      const gymOf = (r: Record<string, unknown>) => String(r.gym_id);
+      const forbidden = () => error(route, 403, '42501', `new row violates row-level security policy for table "${table}"`);
+      const wantsRows = url.searchParams.has('select');
+      const columns = (url.searchParams.get('select') ?? '').split(',').map((c) => c.trim()).filter(Boolean);
+      const shape = (r: Record<string, unknown>) => Object.fromEntries(columns.map((c) => [c, r[c]]));
+      if (method === 'GET') {
+        // Everyone who is in the gym reads; a person outside it sees nothing.
+        const rows = store.filter(matches).filter((r) => !!mine(gymOf(r)));
+        const order = url.searchParams.get('order');
+        if (order) rows.sort((a, b) => Number(a[order] ?? 0) - Number(b[order] ?? 0));
+        return json(route, 200, rows.map(shape));
+      }
+      if (method === 'POST') {
+        const gymId = String(record.gym_id);
+        if (!isManager(gymId)) return forbidden();
+        const dup = (): boolean => store.some((r) => gymOf(r) === gymId && (table === 'gym_exercise_placement' ? r.exercise_id === record.exercise_id : table === 'gym_exercises' && r.id === record.id));
+        if (dup()) return error(route, 409, '23505', `duplicate key value violates unique constraint "${table}_pkey"`);
+        const names = [record.name_ar, record.name_en].filter((v): v is string => typeof v === 'string');
+        if (table !== 'gym_exercise_placement' && (names.some((n) => Array.from(n).length > 40 || n !== n.trim()) || names.every((n) => n === ''))) return error(route, 400, '23514', `new row for relation "${table}" violates check constraint "${table}_name_check"`);
+        if (table === 'gym_exercise_sections') {
+          const parent = record.parent_id == null ? undefined : mock.gx.sections.find((s) => s.id === record.parent_id);
+          if (record.parent_id != null && (!parent || parent.gym_id !== gymId)) return error(route, 400, '22023', 'section_other_gym');
+          if (parent?.parent_id) return error(route, 400, '22023', 'section_too_deep');
+          if (mock.gx.sections.filter((s) => s.gym_id === gymId).length >= 50) return error(route, 400, '23514', 'too_many_sections');
+          const row: FakeGymSection = { id: `00000000-0000-4000-8000-${String(++idCounter).padStart(12, '0')}`, gym_id: gymId, parent_id: (record.parent_id as string | null) ?? null, name_ar: String(record.name_ar), name_en: String(record.name_en), position: Number(record.position) };
+          mock.gx.sections.push(row);
+        } else if (table === 'gym_exercises') {
+          if (!/^gx_[a-z0-9]{6,20}$/.test(String(record.id))) return error(route, 400, '23514', 'new row violates check constraint "gym_exercises_id_check"');
+          if (!mock.gx.sections.some((s) => s.id === record.section_id && s.gym_id === gymId)) return error(route, 400, '22023', 'section_other_gym');
+          mock.gx.exercises.push({ ...(record as unknown as FakeGymExercise), archived_at: null });
+        } else {
+          if (record.section_id != null && !mock.gx.sections.some((s) => s.id === record.section_id && s.gym_id === gymId)) return error(route, 400, '22023', 'section_other_gym');
+          if (/^gx_/.test(String(record.exercise_id))) return error(route, 400, '23514', 'new row violates check constraint "gym_exercise_placement_exercise_id_check"');
+          mock.gx.placements.push({ gym_id: gymId, exercise_id: String(record.exercise_id), section_id: (record.section_id as string | null) ?? null, hidden: record.hidden === true });
+        }
+        return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } });
+      }
+      if (method === 'PATCH') {
+        const rows = store.filter(matches).filter((r) => isManager(gymOf(r)));
+        for (const r of rows) {
+          if (table === 'gym_exercises' && record.archived_at !== undefined) r.archived_at = new Date().toISOString();
+          else Object.assign(r, record);
+        }
+        return wantsRows ? json(route, 200, rows.map(shape)) : route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+      }
+      if (method === 'DELETE') {
+        const rows = store.filter(matches).filter((r) => isManager(gymOf(r)));
+        if (table === 'gym_exercise_sections') {
+          for (const r of rows) {
+            const used = mock.gx.sections.some((s) => s.parent_id === r.id) || mock.gx.exercises.some((x) => x.section_id === r.id) || mock.gx.placements.some((p) => p.section_id === r.id);
+            if (used) return error(route, 409, '23503', 'update or delete on table "gym_exercise_sections" violates foreign key constraint');
+          }
+        }
+        for (const r of rows) store.splice(store.indexOf(r), 1);
+        return wantsRows ? json(route, 200, rows.map(shape)) : route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+      }
+    }
     if (path === '/rest/v1/exercise_images' && method === 'GET') {
       const ov = /^ov\.\{(.*)\}$/.exec(url.searchParams.get('keywords') ?? '');
       const cs = /^cs\.\{(.*)\}$/.exec(url.searchParams.get('keywords') ?? '');

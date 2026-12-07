@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'preact/hooks';
 import { matchesQuery } from '../exercises/catalog';
 import { LIBRARY } from '../exercises/library';
-import { groupIntoSections } from '../exercises/sections';
-import type { LibraryExercise } from '../exercises/types';
+import type { GymSectionsData } from '../exercises/gymSections';
+import { arrangeForGym } from '../exercises/sections';
 import { useI18n, type MessageKey } from '../i18n';
-import { cleanPlanName, nameFrom, nameProblem, LIMITS, type PlanName } from '../plans/model';
+import { cleanPlanName, nameFrom, nameProblem, LIMITS, type PlanName, type Unit } from '../plans/model';
 import { Dialog } from './Dialog';
 import { Icon } from './icons';
-import { sectionTitle } from './sectionTitle';
+import { arrangedTitle, groupTitle } from './sectionTitle';
 
 // The plan editor's dialogs: a name in both languages, a confirmation, and
 // "Add an exercise" (from the library, D2's list, or written by hand).
@@ -77,17 +77,46 @@ export function ConfirmDialog({ title, body, action, onConfirm, onClose }: { rea
 
 const SEARCH_MAX = 60;
 
-export function ExercisePicker({ dayName, inDay, onPick, onOwn, onClose }: { readonly dayName: string; readonly inDay: ReadonlySet<string>; readonly onPick: (e: LibraryExercise) => void; readonly onOwn: (name: PlanName) => void; readonly onClose: () => void }) {
+/** What the picker adds to a plan: a library exercise or one of the gym's own, with its starting targets. */
+export interface PickItem {
+  readonly id: string;
+  readonly en: string;
+  readonly ar: string;
+  readonly sets: number;
+  readonly reps: number;
+  readonly rest: number;
+  readonly step: number;
+  readonly unit: Unit;
+  /** One the gym wrote itself (gx_…). */
+  readonly gym: boolean;
+}
+
+const LIBRARY_ITEMS: readonly PickItem[] = LIBRARY.map((e) => ({ id: e.id, en: e.en, ar: e.ar, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, unit: 'kg', gym: false }));
+
+/**
+ * `gymSections` is the gym's own sections and exercises (null when they could
+ * not load: the picker then shows the library by muscle only). Hidden library
+ * exercises are left out; the gym's own appear in their sections, archived
+ * ones never.
+ */
+export function ExercisePicker({ dayName, inDay, gymSections, onPick, onOwn, onClose }: { readonly dayName: string; readonly inDay: ReadonlySet<string>; readonly gymSections: GymSectionsData | null; readonly onPick: (e: PickItem) => void; readonly onOwn: (name: PlanName) => void; readonly onClose: () => void }) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<'library' | 'own'>('library');
   const [query, setQuery] = useState('');
-  const rows = useMemo(() => LIBRARY.filter((e) => matchesQuery(e, query)), [query]);
-  const sections = useMemo(() => groupIntoSections(rows), [rows]);
+  const items = useMemo<readonly PickItem[]>(
+    () => [
+      ...LIBRARY_ITEMS,
+      ...(gymSections?.exercises ?? []).filter((e) => !e.archived).map((e): PickItem => ({ id: e.id, en: e.name.en, ar: e.name.ar, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, unit: e.unit, gym: true })),
+    ],
+    [gymSections],
+  );
+  const rows = useMemo(() => items.filter((e) => matchesQuery(e, query)), [items, query]);
+  const sections = useMemo(() => arrangeForGym(rows, gymSections, { hidden: 'drop' }), [rows, gymSections]);
   const [ar, setAr] = useState('');
   const [en, setEn] = useState('');
   const own = nameFrom(ar, en);
   const tooLong = problemKey(ar) ?? problemKey(en);
-  const pickRow = (e: LibraryExercise) => {
+  const pickRow = (e: PickItem) => {
         const here = inDay.has(e.id);
         const primary = lang === 'ar' ? e.ar : e.en;
         const secondary = lang === 'ar' ? e.en : e.ar;
@@ -95,7 +124,11 @@ export function ExercisePicker({ dayName, inDay, onPick, onOwn, onClose }: { rea
           <li key={e.id} class="pick-row">
             <span class="meta">
               <b>{primary}</b>
-              <span class="cap" lang={lang === 'ar' ? 'en' : 'ar'}>{secondary}</span>
+              <span class="cap">
+                <span lang={lang === 'ar' ? 'en' : 'ar'}>{secondary}</span>
+                {e.gym ? ' ' : null}
+                {e.gym ? <span class="badge own">{t('gs.gymBadge')}</span> : null}
+              </span>
             </span>
             {here ? (
               <span class="badge">{t('pick.inDay')}</span>
@@ -125,21 +158,27 @@ export function ExercisePicker({ dayName, inDay, onPick, onOwn, onClose }: { rea
             <p class="cap" role="status">{t('pick.none', { query: cleanPlanName(query) })}</p>
           ) : (
             <div class="pick-scroll">
-              {sections.map((sec) => (
-                <section key={sec.id}>
-                  <h3 class="pick-sec">{sectionTitle(t, sec.id)}</h3>
-                  {sec.groups.length > 1 ? (
-                    sec.groups.map((g) => (
-                      <div key={g.sub}>
-                        <h4 class="pick-sub">{t(`ex.sub.${g.sub}`)}</h4>
-                        <ul class="pick-list">{g.items.map(pickRow)}</ul>
-                      </div>
-                    ))
-                  ) : (
-                    <ul class="pick-list">{sec.items.map(pickRow)}</ul>
-                  )}
-                </section>
-              ))}
+              {sections.map((sec) => {
+                const headed = sec.groups.length > 1 || sec.groups.some((g) => g.heading.kind === 'gym');
+                return (
+                  <section key={sec.key}>
+                    <h3 class="pick-sec">{arrangedTitle(t, lang, sec)}</h3>
+                    {sec.groups.length > 0 ? (
+                      sec.groups.map((g) => {
+                        const title = headed ? groupTitle(t, lang, g) : null;
+                        return (
+                          <div key={g.key}>
+                            {title ? <h4 class="pick-sub">{title}</h4> : null}
+                            <ul class="pick-list">{g.items.map(pickRow)}</ul>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <ul class="pick-list">{sec.items.map(pickRow)}</ul>
+                    )}
+                  </section>
+                );
+              })}
             </div>
           )}
         </>

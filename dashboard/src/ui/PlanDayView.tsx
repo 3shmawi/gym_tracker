@@ -1,4 +1,4 @@
-import { isLibraryId } from '../exercises/catalog';
+import { isGymExerciseId, isLibraryId } from '../exercises/catalog';
 import { numberLocale, useI18n } from '../i18n';
 import type { Targets } from '../plans/edit';
 import type { ExerciseDiff } from '../plans/templateDiff';
@@ -83,7 +83,7 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
             <span class="stack-xs">
               <b class="plain">{name}</b>
               <span class="cap plain" lang={lang === 'ar' ? 'en' : 'ar'}>{second}</span>
-              {isLibraryId(e.id) ? null : <span class="badge">{t('plan.ownExercise')}</span>}
+              {isLibraryId(e.id) ? null : <span class="badge">{isGymExerciseId(e.id) ? t('gs.gymBadge') : t('plan.ownExercise')}</span>}
               {diff ? (
                 <span class="acts-row">
                   <span class="badge tpl-badge">{t('tpl.templateValue', { value: t('tpl.values', { sets: diff.template.sets, reps: diff.template.reps, rest: diff.template.rest }) })}</span>

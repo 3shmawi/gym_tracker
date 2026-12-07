@@ -1,3 +1,5 @@
+import { isGymExerciseId } from './catalog';
+import { EMPTY_GYM_DATA, subSections, topSections, type GymSection, type GymSectionsData } from './gymSections';
 import type { Muscle } from './types';
 
 // Phase 1 of docs/designs/exercise_sections.md: the Exercises page and the
@@ -114,4 +116,105 @@ export function groupIntoSections<T extends { readonly id: string }>(items: read
   }
   if (own.length > 0) sections.push({ id: 'own', groups: [], items: own });
   return sections;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 (migration 0030): the gym's own sections and moves on top of the
+// built-in ones. Pure: the page and the plan editor's picker both call it.
+// ---------------------------------------------------------------------------
+
+/** What heads a group of items inside a section. */
+export type GroupHeading =
+  | { readonly kind: 'none' } //                          a gym section's own exercises
+  | { readonly kind: 'sub'; readonly sub: SubSection } //   a built-in target (Quads, Biceps…)
+  | { readonly kind: 'gym'; readonly section: GymSection }; // a gym sub-section
+
+export interface ArrangedGroup<T> {
+  readonly key: string;
+  readonly heading: GroupHeading;
+  readonly items: readonly T[];
+}
+
+export type ArrangedKind = 'gym' | 'muscle' | 'own' | 'hidden';
+
+export interface ArrangedSection<T> {
+  /** Unique, stable: `gym-<uuid>`, a muscle name, `own` or `hidden`. */
+  readonly key: string;
+  readonly kind: ArrangedKind;
+  readonly muscle?: Muscle;
+  readonly gym?: GymSection;
+  /** Shown with sub-headings when there is more than one (or a gym sub-section). */
+  readonly groups: readonly ArrangedGroup<T>[];
+  /** Every item of the section, in shown order. */
+  readonly items: readonly T[];
+}
+
+export interface ArrangeOptions {
+  /** Keep gym sections (and sub-sections) that hold nothing: the Exercises page does, when nothing is searched or filtered. */
+  readonly keepEmptyGym?: boolean;
+  /** `drop`: hidden exercises are left out (the plan editor's picker); default `section`: a last "Hidden" section. */
+  readonly hidden?: 'section' | 'drop';
+}
+
+/**
+ * The shown sections, in order: the gym's own (their order, sub-sections
+ * inside, a section's own exercises first), the built-in muscle sections with
+ * every library exercise the gym did not move or hide, "Written by you"
+ * (plan-written, not moved), then "Hidden". Gym exercises sit in their
+ * section; an archived one, or one whose section is unknown, is left out.
+ * Without gym data (loading failed) it is the phase 1 grouping.
+ */
+export function arrangeForGym<T extends { readonly id: string }>(items: readonly T[], gymData: GymSectionsData | null, options: ArrangeOptions = {}): ArrangedSection<T>[] {
+  const data = gymData ?? EMPTY_GYM_DATA;
+  const sectionById = new Map(data.sections.map((s) => [s.id, s]));
+  const placement = new Map(data.placements.map((p) => [p.exerciseId, p]));
+  const gymExercise = new Map(data.exercises.map((e) => [e.id, e]));
+
+  const inSection = new Map<string, { gym: { item: T; position: number }[]; moved: T[] }>();
+  const bucket = (sectionId: string) => {
+    let b = inSection.get(sectionId);
+    if (!b) {
+      b = { gym: [], moved: [] };
+      inSection.set(sectionId, b);
+    }
+    return b;
+  };
+  const rest: T[] = [];
+  const hidden: T[] = [];
+  for (const item of items) {
+    if (isGymExerciseId(item.id)) {
+      const e = gymExercise.get(item.id);
+      if (e && !e.archived && sectionById.has(e.sectionId)) bucket(e.sectionId).gym.push({ item, position: e.position });
+      continue;
+    }
+    const p = placement.get(item.id);
+    if (p?.hidden) hidden.push(item);
+    else if (p?.sectionId && sectionById.has(p.sectionId)) bucket(p.sectionId).moved.push(item);
+    else rest.push(item);
+  }
+  const itemsOf = (sectionId: string): T[] => {
+    const b = inSection.get(sectionId);
+    if (!b) return [];
+    return [...[...b.gym].sort((x, y) => x.position - y.position).map((g) => g.item), ...b.moved];
+  };
+
+  const arranged: ArrangedSection<T>[] = [];
+  const keepEmpty = options.keepEmptyGym === true;
+  for (const top of topSections(data.sections)) {
+    const groups: ArrangedGroup<T>[] = [];
+    const direct = itemsOf(top.id);
+    if (direct.length > 0) groups.push({ key: `gym-${top.id}`, heading: { kind: 'none' }, items: direct });
+    for (const sub of subSections(data.sections, top.id)) {
+      const list = itemsOf(sub.id);
+      if (list.length > 0 || keepEmpty) groups.push({ key: `gym-${sub.id}`, heading: { kind: 'gym', section: sub }, items: list });
+    }
+    const all = groups.flatMap((g) => g.items);
+    if (all.length > 0 || keepEmpty) arranged.push({ key: `gym-${top.id}`, kind: 'gym', gym: top, groups, items: all });
+  }
+  for (const sec of groupIntoSections(rest)) {
+    if (sec.id === 'own') arranged.push({ key: 'own', kind: 'own', groups: [], items: sec.items });
+    else arranged.push({ key: sec.id, kind: 'muscle', muscle: sec.id, groups: sec.groups.map((g) => ({ key: g.sub, heading: { kind: 'sub', sub: g.sub }, items: g.items })), items: sec.items });
+  }
+  if (hidden.length > 0 && options.hidden !== 'drop') arranged.push({ key: 'hidden', kind: 'hidden', groups: [], items: hidden });
+  return arranged;
 }
