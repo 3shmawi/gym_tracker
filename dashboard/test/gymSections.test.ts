@@ -452,6 +452,10 @@ describe('gym exercises', () => {
       r.updateExercise(GYM, 'gx_ab', input(), sections),
       r.updateExercise(GYM, 'gx_abcdef', input({ sets: 0 }), sections),
       r.archiveExercise(GYM, 'ex-abcdef'),
+      r.deleteExercise(GYM, 'ex-abcdef'),
+      r.deleteExercise(GYM, 'pec_deck'),
+      r.deleteExercise('not-a-uuid', 'gx_abcdef'),
+      r.deleteExercise(GYM, "gx_abcdef' or 1=1"),
     ]);
     for (const result of results) expect(!result.ok && result.failure.kind).toBe('invalid');
     expect(calls).toHaveLength(0);
@@ -470,6 +474,21 @@ describe('gym exercises', () => {
     expect(calls[0]?.op).toBe('update');
     expect(typeof (calls[0]?.payload as { archived_at: unknown }).archived_at).toBe('string');
     expect(calls.some((c) => c.op === 'delete')).toBe(false);
+  });
+
+  it('deletes one gym exercise of this gym', async () => {
+    const { client, calls } = fake(() => ({ data: [{ id: 'gx_abcdef' }], error: null }));
+    expect((await repo(client).deleteExercise(GYM, 'gx_abcdef')).ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.op).toBe('delete');
+    expect(eqOf(calls[0] as Call, 'id')).toBe('gx_abcdef');
+    expect(eqOf(calls[0] as Call, 'gym_id')).toBe(GYM);
+  });
+
+  it('says not found when the delete touched nothing (gone, or not allowed)', async () => {
+    const { client } = fake(() => ({ data: [], error: null }));
+    const result = await repo(client).deleteExercise(GYM, 'gx_abcdef');
+    expect(!result.ok && result.failure.kind).toBe('not_found');
   });
 });
 

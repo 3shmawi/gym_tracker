@@ -10,8 +10,8 @@ import type { ExerciseLike } from './types';
 // A gym's own sections, exercises and placements (migration 0032, design
 // docs/designs/exercise_sections.md "Phase 2 spec"):
 // - gym_exercise_sections: two levels (a section, a sub-section), at most 50;
-// - gym_exercises: gx_ ids, targets as the plan's limits, archived never
-//   deleted, at most 500;
+// - gym_exercises: gx_ ids, targets as the plan's limits, archived or
+//   deleted (0033: its media go with it), at most 500 (archived included);
 // - gym_exercise_placement: a library or ex-… exercise moved into a section
 //   and/or hidden, at most 1000.
 // Every rule lives in the database; this file only asks, checks what it sends
@@ -363,6 +363,19 @@ export class GymSectionsRepository {
     return guard(async () => {
       if (!isGymId(gymId) || !isGymExerciseId(exerciseId)) throw refuse('22023', 'invalid_exercise');
       await this.changeExercise(gymId, exerciseId, { archived_at: new Date().toISOString() });
+    });
+  }
+
+  /**
+   * Deletes a gym exercise for good (migration 0033), archived or not: its
+   * pictures, video and steps go with it; plans that use it keep it.
+   */
+  async deleteExercise(gymId: string, exerciseId: string): Promise<Result<void>> {
+    return guard(async () => {
+      if (!isGymId(gymId) || !isGymExerciseId(exerciseId)) throw refuse('22023', 'invalid_exercise');
+      const rows = unwrap(await this.supabase.from('gym_exercises').delete().eq('gym_id', gymId).eq('id', exerciseId).select('id').overrideTypes<{ id: unknown }[], { merge: false }>());
+      // No row: it is gone already, or the policy hides it.
+      if ((rows ?? []).length === 0) throw refuse('PGRST116', 'not_found');
     });
   }
 

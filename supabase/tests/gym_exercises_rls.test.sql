@@ -45,23 +45,36 @@ update public.memberships set staff_permissions = '{}' where id = 'e0000000-0000
 
 -- Sections: gym A has a section (A1) with a sub-section (C1), an empty one (A2)
 -- and another with an empty sub-section (A3, C3); gym B has one (B1). C1 holds
--- the gym exercise gx_aaaaaa.
+-- the gym exercise gx_aaaaaa. A4 holds only an archived exercise; gx_media01
+-- (in C1) has pictures, a video and steps (0033: they go when it is deleted).
 insert into public.gym_exercise_sections (id, gym_id, parent_id, name_ar, name_en, position) values
   ('51000000-0000-4000-8000-0000000000a1', 'd0000000-0000-4000-8000-00000000000a', null, 'إحماء', 'Warm-up', 1),
   ('51000000-0000-4000-8000-0000000000c1', 'd0000000-0000-4000-8000-00000000000a', '51000000-0000-4000-8000-0000000000a1', '', 'Cardio', 1),
   ('51000000-0000-4000-8000-0000000000a2', 'd0000000-0000-4000-8000-00000000000a', null, '', 'Empty one', 2),
   ('51000000-0000-4000-8000-0000000000a3', 'd0000000-0000-4000-8000-00000000000a', null, 'قسم', 'Section X', 3),
   ('51000000-0000-4000-8000-0000000000c3', 'd0000000-0000-4000-8000-00000000000a', '51000000-0000-4000-8000-0000000000a3', '', 'Sub X', 1),
+  ('51000000-0000-4000-8000-0000000000a4', 'd0000000-0000-4000-8000-00000000000a', null, '', 'Archive only', 4),
   ('51000000-0000-4000-8000-0000000000b1', 'd0000000-0000-4000-8000-00000000000b', null, '', 'Gym B section', 1);
 insert into public.gym_exercises (id, gym_id, section_id, name_ar, name_en, sets, reps, rest_seconds, step, unit, position) values
   ('gx_aaaaaa', 'd0000000-0000-4000-8000-00000000000a', '51000000-0000-4000-8000-0000000000c1', '', 'Rowing', 3, 12, 90, 2.5, 'kg', 1),
+  ('gx_media01', 'd0000000-0000-4000-8000-00000000000a', '51000000-0000-4000-8000-0000000000c1', '', 'With media', 3, 12, 90, 2.5, 'kg', 2),
+  ('gx_oldonly', 'd0000000-0000-4000-8000-00000000000a', '51000000-0000-4000-8000-0000000000a4', '', 'Old one', 3, 12, 90, 2.5, 'kg', 1),
   ('gx_bbbbbb', 'd0000000-0000-4000-8000-00000000000b', '51000000-0000-4000-8000-0000000000b1', '', 'Gym B move', 3, 12, 90, 2.5, 'kg', 1);
 insert into public.gym_exercise_placement (gym_id, exercise_id, section_id, hidden) values
   ('d0000000-0000-4000-8000-00000000000a', 'pec_deck', '51000000-0000-4000-8000-0000000000a1', false),
   ('d0000000-0000-4000-8000-00000000000a', 'plank', null, true),
   ('d0000000-0000-4000-8000-00000000000b', 'pec_deck', null, true);
+update public.gym_exercises set archived_at = now() where id = 'gx_oldonly';
+insert into public.gym_exercise_images (gym_id, exercise_id, public_id, position) values
+  ('d0000000-0000-4000-8000-00000000000a', 'gx_media01', 'exercises/ek-0001-tension', 1),
+  ('d0000000-0000-4000-8000-00000000000a', 'gx_media01', 'exercises/ek-0001-relaxation', 2),
+  ('d0000000-0000-4000-8000-00000000000a', 'pec_deck', 'exercises/ek-0002-tension', 1);
+insert into public.gym_exercise_videos (gym_id, exercise_id, video_id) values
+  ('d0000000-0000-4000-8000-00000000000a', 'gx_media01', 'mCEIUZySRPY');
+insert into public.gym_exercise_steps (gym_id, exercise_id, position, text_ar, text_en) values
+  ('d0000000-0000-4000-8000-00000000000a', 'gx_media01', 1, 'اسحب', 'Pull');
 
-select plan(42);
+select plan(51);
 -- owner of gym A: gym exercises ---------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}';
@@ -101,12 +114,22 @@ select is((select section_id from public.gym_exercises where id = 'gx_m3k9w2a1')
 select throws_ok($$ update public.gym_exercises set section_id = '51000000-0000-4000-8000-0000000000b1' where id = 'gx_m3k9w2a1' $$, '22023', 'section_other_gym', 'a gym exercise cannot be moved to another gym''s section');
 select throws_ok($$ update public.gym_exercises set updated_by = 'c0000000-0000-4000-8000-000000000002' where id = 'gx_m3k9w2a1' $$, '42501', null, 'updated_by of a gym exercise cannot be forged');
 select throws_ok($$ update public.gym_exercises set sets = 11 where id = 'gx_m3k9w2a1' $$, '23514', null, 'an edit is checked like an insert');
-select throws_ok($$ delete from public.gym_exercises where id = 'gx_m3k9w2a1' $$, '42501', null, 'a gym exercise cannot be deleted');
 select lives_ok($$ update public.gym_exercises set archived_at = '2001-01-01T00:00:00Z' where id = 'gx_m3k9w2a1' $$, 'the owner archives a gym exercise');
 select ok((select archived_at > now() - interval '1 minute' from public.gym_exercises where id = 'gx_m3k9w2a1'), 'and the archive time is the database''s, not the client''s');
 select lives_ok($$ update public.gym_exercises set archived_at = null where id = 'gx_m3k9w2a1' $$, 'un-archiving is accepted without error');
 select ok((select archived_at is not null from public.gym_exercises where id = 'gx_m3k9w2a1'), 'but an archived exercise stays archived');
 select throws_ok($$ delete from public.gym_exercise_sections where id = '51000000-0000-4000-8000-0000000000a1' $$, '23503', null, 'a section holding an archived exercise (and placements) still cannot be deleted');
+-- delete (0033)
+select results_eq($$ with c as (delete from public.gym_exercises where id = 'gx_media01' returning 1) select count(*)::int from c $$, $$ values (1) $$, 'the owner deletes a gym exercise');
+select is((select count(*)::int from public.gym_exercise_images where exercise_id = 'gx_media01'), 0, 'its pictures go with it');
+select is((select count(*)::int from public.gym_exercise_videos where exercise_id = 'gx_media01'), 0, 'its video goes with it');
+select is((select count(*)::int from public.gym_exercise_steps where exercise_id = 'gx_media01'), 0, 'its steps go with it');
+select is((select count(*)::int from public.gym_exercise_images where exercise_id = 'pec_deck'), 1, 'other exercises keep their pictures');
+select results_eq($$ with c as (delete from public.gym_exercises where id = 'gx_m3k9w2a1' returning 1) select count(*)::int from c $$, $$ values (1) $$, 'the owner deletes an archived gym exercise');
+select results_eq($$ with c as (delete from public.gym_exercises where id = 'gx_bbbbbb' returning 1) select count(*)::int from c $$, $$ values (0) $$, 'the owner of A cannot delete gym B''s exercise');
+select lives_ok($$ delete from public.gym_exercise_sections where id = '51000000-0000-4000-8000-0000000000a4' $$, 'a section holding only archived exercises can be deleted');
+select is((select count(*)::int from public.gym_exercises where id = 'gx_oldonly'), 0, 'and its archived exercises go with it');
+select throws_ok($$ delete from public.gym_exercise_sections where id = '51000000-0000-4000-8000-0000000000c1' $$, '23503', null, 'a section holding a live exercise still cannot be deleted');
 reset role;
 reset request.jwt.claims;
 

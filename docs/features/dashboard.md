@@ -478,11 +478,15 @@ Design `docs/designs/exercise_sections.md` ("Phase 2 spec"); migration
 - **Manage sections** (`/g/<gym>/exercises/sections`, button "Manage sections"
   on the Exercises page): add a section or a sub-section (two levels, up to 50
   per gym), rename, move up or down, delete when empty ("Empty the section
-  first" otherwise). Names: 1-40 characters per language.
+  first" otherwise). Archived exercises don't count: they are deleted with the
+  section. Names: 1-40 characters per language.
 - **Create their own exercises** ("New exercise"): ids `gx_` + 6-20 base36
   characters, sets, reps, rest, weight step and unit (the plan's limits), up
-  to 500 per gym. Their page (`/g/<gym>/exercises/gx_...`) edits or archives
-  them, and takes pictures, video and steps like any exercise.
+  to 500 per gym (archived ones count). Their page (`/g/<gym>/exercises/gx_...`)
+  edits, archives or **deletes** them (migration 0033; an archived one can only
+  be deleted). Deleting asks first, takes the exercise's pictures, video and
+  steps with it, and goes back to the list; plans that already use it keep it.
+  The page takes pictures, video and steps like any exercise.
 - **Move or hide library and `ex-` exercises** from the **Section** card of the
   exercise page ("Move to", "Back to its own section", "Hide from your gym's
   list", "Show again"). Hidden ones sit in a collapsed "Hidden" section at the

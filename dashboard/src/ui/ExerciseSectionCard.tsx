@@ -15,7 +15,8 @@ import type { ExerciseLike } from '../exercises/types';
 // The "Section" card at the top of an exercise's page (migration 0032):
 // - a library or plan-written exercise: where it is, move it into one of the
 //   gym's sections, back to its own, hide it from the gym's list or show it;
-// - a gym's own exercise: edit its names, targets and section, or archive it.
+// - a gym's own exercise: edit its names, targets and section, archive it,
+//   or delete it for good (0033; an archived one can only be deleted).
 
 type Note = { readonly tone: 'ok' | 'err'; readonly key: MessageKey } | null;
 
@@ -29,6 +30,8 @@ interface Props {
   readonly online: boolean;
   readonly manage: Route;
   readonly onChanged: () => Promise<void>;
+  /** A gym exercise was deleted: this page has nothing left to show. */
+  readonly onDeleted: () => void;
   readonly onRetry: () => void;
   readonly onDirty: (dirty: boolean) => void;
 }
@@ -65,11 +68,13 @@ type Inner = Props & { readonly data: GymSectionsData };
 function useRunner(onChanged: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note>(null);
-  const run = async (action: () => Promise<{ readonly ok: true } | { readonly ok: false; readonly failure: Failure }>) => {
+  // `refresh` false: the caller leaves the page on success (a delete).
+  const run = async (action: () => Promise<{ readonly ok: true } | { readonly ok: false; readonly failure: Failure }>, refresh = true) => {
     setBusy(true);
     setNote(null);
     const result = await action();
     if (result.ok) {
+      if (!refresh) return true;
       await onChanged();
       setNote({ tone: 'ok', key: 'gs.saved' });
     } else {
@@ -152,6 +157,7 @@ function GymExerciseCard(props: Inner & { readonly gymExercise: GymExercise }) {
   const [draft, setDraft] = useState<ExerciseDraft>(saved);
   const [tried, setTried] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const dirty = !sameDraft(draft, saved);
   useEffect(() => {
     onDirty(dirty);
@@ -162,11 +168,33 @@ function GymExerciseCard(props: Inner & { readonly gymExercise: GymExercise }) {
   useEffect(() => { setDraft(draftFor(gx)); }, [savedKey]);
 
   const where = sectionPath(lang, data.sections, gx.sectionId, (a, b) => t('gs.builtIn', { section: a, sub: b })) ?? '';
+  const name = lang === 'ar' ? gx.name.ar : gx.name.en;
+  const deleteButton = (
+    <button type="button" class="btn danger" disabled={busy || !online} onClick={() => { setDeleting(true); }}>{t('gs.card.delete')}</button>
+  );
+  const deleteDialog = deleting ? (
+    <ConfirmDialog
+      title={t('gs.card.deleteTitle', { name })}
+      body={t('gs.card.deleteBody')}
+      action={t('gs.card.delete')}
+      onClose={() => { setDeleting(false); }}
+      onConfirm={() => {
+        setDeleting(false);
+        void (async () => {
+          if (await run(() => repo.deleteExercise(gymId, gx.id), false)) props.onDeleted();
+        })();
+      }}
+    />
+  ) : null;
   if (gx.archived) {
     return (
       <div class="stack-sm">
         <p>{t('gs.card.in', { where })}</p>
         <p class="cap">{t('gs.card.archived')}</p>
+        <div class="acts-row">{deleteButton}</div>
+        <NoteLine note={note} />
+        {!online ? <p class="cap">{t('plan.offlineHint')}</p> : null}
+        {deleteDialog}
       </div>
     );
   }
@@ -191,13 +219,14 @@ function GymExerciseCard(props: Inner & { readonly gymExercise: GymExercise }) {
         <div class="acts-row">
           <button type="submit" class="btn pri" disabled={busy || !online || !dirty}>{t('name.save')}</button>
           <button type="button" class="btn danger" disabled={busy || !online} onClick={() => { setArchiving(true); }}>{t('gs.card.archive')}</button>
+          {deleteButton}
         </div>
       </form>
       <NoteLine note={note} />
       {!online ? <p class="cap">{t('plan.offlineHint')}</p> : null}
       {archiving ? (
         <ConfirmDialog
-          title={t('gs.card.archiveTitle', { name: lang === 'ar' ? gx.name.ar : gx.name.en })}
+          title={t('gs.card.archiveTitle', { name })}
           body={t('gs.card.archiveBody')}
           action={t('gs.card.archive')}
           onClose={() => { setArchiving(false); }}
@@ -207,6 +236,7 @@ function GymExerciseCard(props: Inner & { readonly gymExercise: GymExercise }) {
           }}
         />
       ) : null}
+      {deleteDialog}
     </div>
   );
 }
