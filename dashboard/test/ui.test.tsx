@@ -347,6 +347,18 @@ describe('Shell', () => {
     expect(q('a[href="/gyms"]')?.getAttribute('aria-label')).toBe('Change gym, now Power Gym');
   });
 
+  it('shows the Activity link to an owner and not to a captain', async () => {
+    const links = () => [...host.querySelectorAll('nav.nav-side a')].map((a) => a.textContent);
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={first} gyms={[first]} nav="activity">x</Shell>);
+    expect(links()).toContain('Activity');
+    expect(q('nav a[aria-current=page]')?.textContent).toBe('Activity');
+    expect(q('nav a[href$="/activity"]')).not.toBeNull();
+    const captain = gym(2, 'captain', 'Elite');
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={captain} gyms={[captain]} nav="members">x</Shell>);
+    expect(links()).not.toContain('Activity');
+    expect(q('a[href$="/activity"]')).toBeNull();
+  });
+
   it('shows the offline banner only when offline', async () => {
     await mount(<Shell {...base} online={false} onPrefs={vi.fn()}>x</Shell>);
     expect(q('[role=status]')?.textContent).toContain(messageTables.en['state.offline']);

@@ -20,6 +20,9 @@ export function routeAllowed(route: Route, gym: Access): boolean {
       return can(gym, 'templates_exercises');
     case 'templates':
       return canSeeTemplates(gym);
+    case 'activity':
+      // Who changed what: the owner only (RLS on gym_activity says the same).
+      return gym.role === 'owner';
     case 'settings':
       // Read for every captain (they see the gym's name and colour); only the owner changes it.
       return true;

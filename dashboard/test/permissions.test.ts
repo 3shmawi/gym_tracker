@@ -98,6 +98,7 @@ describe('routeAllowed (a page without the permission is not found)', () => {
     exercise: { name: 'exercise', gymId: GYM, exerciseId: 'abs' },
     templates: { name: 'templates', gymId: GYM },
     settings: { name: 'settings', gymId: GYM },
+    activity: { name: 'activity', gymId: GYM },
   };
   const open = (gym: Access) => Object.entries(routes).filter(([, r]) => routeAllowed(r, gym)).map(([k]) => k);
 
@@ -115,6 +116,13 @@ describe('routeAllowed (a page without the permission is not found)', () => {
     expect(open(captain('members_view', 'members_manage'))).toEqual(['members', 'member', 'plan', 'addTrainee', 'addCaptain', 'settings']);
     // The page itself refuses a captain (add.onlyOwnerTitle); without manage it is not found at all.
     expect(open(captain('members_view', 'members_plans'))).not.toContain('addCaptain');
+  });
+  it('the activity page is the owner\'s alone: even a captain with every permission gets not found', () => {
+    const activity: Route = { name: 'activity', gymId: GYM };
+    expect(routeAllowed(activity, owner)).toBe(true);
+    expect(routeAllowed(activity, captain('templates_exercises', 'members_view', 'members_plans', 'members_manage'))).toBe(false);
+    expect(routeAllowed(activity, captain())).toBe(false);
+    expect(open(captain('templates_exercises', 'members_view', 'members_plans', 'members_manage'))).not.toContain('activity');
   });
   it('the pages that are not gym pages stay open', () => {
     expect(routeAllowed({ name: 'gyms' }, captain())).toBe(true);
