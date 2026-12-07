@@ -57,11 +57,12 @@ void main() {
       'library_opened',
       'library_exercise_viewed',
       'library_custom_chosen',
+      'library_gym_exercise_added',
       'exercise_pictures_viewed',
     });
     // `muscle`: chest | back | shoulders | arms | legs | core.
     // `count`: 1 | 2-3 | 4+; `source`: gym | bundled. Never an id, a name,
-    // a picture id or a URL.
+    // a picture id or a URL. (`from_gym_section: true` is sent conditionally.)
     expect(properties, {'muscle', 'count', 'source'});
   });
 

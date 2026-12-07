@@ -30,6 +30,7 @@ import 'package:gym_tracker/features/gym/data/repositories/prefs_gym_media_store
 import 'package:gym_tracker/features/gym/data/repositories/prefs_gym_plan_store.dart';
 import 'package:gym_tracker/features/gym/data/repositories/prefs_solo_import_store.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_account_repository.dart';
+import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_logo_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_media_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_plan_repository.dart';
@@ -37,8 +38,10 @@ import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_reposito
 import 'package:gym_tracker/features/gym/data/repositories/supabase_picture_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_session_uploader.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_solo_import_repository.dart';
+import 'package:gym_tracker/features/gym/data/repositories/unconfigured_gym_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/unconfigured_gym_repositories.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
+import 'package:gym_tracker/features/gym/domain/repositories/gym_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_logo_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_media_repository.dart';
@@ -148,6 +151,10 @@ abstract final class Dependencies {
       const UnconfiguredGymMediaRepository();
   static GymMediaStore gymMediaStore = InMemoryGymMediaStore();
 
+  /// The gym's own sections and exercises for the exercise picker.
+  static GymCatalogRepository gymCatalogRepository =
+      const UnconfiguredGymCatalogRepository();
+
   /// Where the gym history restore stands on this phone
   /// (docs/designs/gym_history_restore.md).
   static GymHistoryCursorStore gymHistoryCursor = InMemoryGymHistoryCursor();
@@ -237,6 +244,7 @@ abstract final class Dependencies {
       sessionUploader = SupabaseSessionUploader(Backend.client);
       backupRemote = SupabaseBackupRemote(Backend.client);
       gymMediaRepository = SupabaseGymMediaRepository(Backend.client);
+      gymCatalogRepository = SupabaseGymCatalogRepository(Backend.client);
       gymLogoRepository = SupabaseGymLogoRepository(Backend.client);
       pictureCatalog = SupabasePictureCatalogRepository(Backend.client);
     } else {
@@ -247,6 +255,7 @@ abstract final class Dependencies {
       sessionUploader = const UnconfiguredSessionUploader();
       backupRemote = const UnconfiguredBackupRemote();
       gymMediaRepository = const UnconfiguredGymMediaRepository();
+      gymCatalogRepository = const UnconfiguredGymCatalogRepository();
       gymLogoRepository = const UnconfiguredGymLogoRepository();
       pictureCatalog = const UnconfiguredPictureCatalogRepository();
     }

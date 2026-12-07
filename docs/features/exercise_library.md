@@ -128,11 +128,50 @@ locked or full day (toast).
 | `library_opened` | The picker opens | none |
 | `library_exercise_viewed` | An exercise screen opens | `muscle` (`chest`/`back`/`shoulders`/`arms`/`legs`/`core`), or `custom: true` for a plan-written exercise |
 | `library_custom_chosen` | "Write your own" from the picker | none |
+| `library_gym_exercise_added` | A member adds one of the gym's own exercises (`gx_…`) | `from_gym_section: true` when added from a gym section (not from a search); never an id or a name |
 | `plan_exercise_added` | An exercise was added (existing event) | `days`, `source` (`library` / `custom`) |
 | `plan_change_refused` | The gym's rights refused it (existing event) | `kind` |
 
 No search text, names or ids typed by the member are sent
 (`test/security/exercise_library_test.dart`).
+
+## Gym sections in the picker (Q3)
+Design: `docs/designs/exercise_sections.md` (Q3). Behind
+`Flags.gymExerciseSections` (`gym_exercise_sections`), off by default.
+- **Who sees it:** a member who is in a gym (active membership) and may build
+  their own plan (the picker already needs it). Solo members, the flag off, a
+  catalog that is still loading or failed to load: the picker is exactly the
+  library alone (a failure is reported once by the repository, nothing is shown).
+- **What:** the gym's sections (`gym_exercise_sections`), its own exercises
+  (`gym_exercises`, `gx_…`, archived ones dropped) and its placements
+  (`gym_exercise_placement`), read by `SupabaseGymCatalogRepository`
+  (`activeGymCatalogProvider`, loaded again when the active gym changes and each time the picker opens). Rows
+  outside the database's rules are dropped when read.
+- **Order** (`arrangeGymPicker`): one group per top-level section in the gym's
+  order; inside it the exercises directly in the section first (the gym's own,
+  then library exercises moved there, in the library's order), then each
+  sub-section with its sub-heading. Empty sections are left out. Exercises
+  written into plans (`ex-…`) moved by a captain are not in the library, so
+  they do not show here.
+- **Search:** with a word typed (and no muscle or equipment filter) the groups
+  give way to a "Your gym" group with the gym's own exercises whose name fits
+  (same Arabic folding as the library search, `SearchExercises.byName`), above
+  the library results. With a muscle or equipment filter the gym's exercises
+  are not shown (they have neither).
+- **Hidden rule:** a library exercise the gym hid is removed from the whole
+  picker (groups, search, filters), never deleted.
+- **Adding** a gym exercise reuses `addLibraryExercise` (same duplicate / day
+  full / locked rules) with an `Exercise` built from the row: id, name, sets,
+  reps, rest, weight step, unit. Its guide opens like a plan-written exercise.
+- **Rollout:** deploy the app, then turn the flag on for one gym in PostHog,
+  check its picker, then widen.
+- **Tests:** `test/features/gym/domain/gym_catalog_test.dart` (parse good and
+  hostile rows, `arrangeGymPicker`), `test/features/gym/data/gym_catalog_data_test.dart`
+  (rows, missing table, error, crafted gym id),
+  `library_view_test.dart` (groups, "Your gym", Arabic, `screensUiTests`
+  states `library_gym_groups` and `library_gym_search`),
+  `library_gym_flows_test.dart` (real router: add with the gym's targets,
+  search, hidden gone, flag off, failed catalog, solo).
 
 ## Docs read (2026-11-03)
 - **go_router 18.1.2** (`pubspec.lock`), its source in the pub cache: nested

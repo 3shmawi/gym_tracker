@@ -1,7 +1,6 @@
 # Design: exercises grouped in sections, gym sections and gym exercises
 
-Status: **phase 1 and phase 2 (dashboard) built**; Q3 app picker next
-(behind `Flags.gymExerciseSections`). Phase 2 decided 2026-12-06 (Q1–Q3
+Status: **phase 1, phase 2 and the Q3 app picker (behind `gym_exercise_sections`) built**. Phase 2 decided 2026-12-06 (Q1–Q3
 answered); its spec is below ("Phase 2 spec") and was built as written, with
 the small decisions listed at its end.
 
