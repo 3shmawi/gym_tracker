@@ -107,4 +107,10 @@ abstract final class Flags {
   /// button and the exercise lines). Off: none of it shows and `/notes`
   /// links open the home screen (docs/designs/notes.md §7).
   static const notes = 'notes';
+
+  /// The exercise picker shows the gym's own sections and exercises, and
+  /// leaves out the library exercises the gym hid. Off: the picker is the
+  /// library alone (docs/designs/exercise_sections.md, Q3). Turn on one gym
+  /// at a time in PostHog.
+  static const gymExerciseSections = 'gym_exercise_sections';
 }

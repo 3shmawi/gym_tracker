@@ -1,4 +1,5 @@
 import 'package:gym_tracker/features/library/domain/entities/library_exercise.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
 
 /// Finds library exercises by what the member types, the muscle and the
@@ -25,6 +26,33 @@ class SearchExercises {
           .replaceAll('ؤ', 'و')
           .replaceAll('ئ', 'ي');
 
+  /// The words of [query] that count, normalized.
+  static List<String> words(String query) =>
+      normalize(String.fromCharCodes(query.runes.take(maxQueryLength)))
+          .split(' ')
+          .where((w) => w.isNotEmpty)
+          .toList();
+
+  /// The items of [all] whose name fits [query] (every word in one of the
+  /// two names), names that start with it first. Nothing for an empty query.
+  List<T> byName<T>(
+    List<T> all,
+    LocalizedName Function(T item) nameOf, {
+    required String query,
+  }) {
+    final words = SearchExercises.words(query);
+    if (words.isEmpty) return const [];
+    final starts = <T>[];
+    final rest = <T>[];
+    for (final item in all) {
+      final name = nameOf(item);
+      final names = [normalize(name.en), normalize(name.ar)];
+      if (!words.every(names.join(' ').contains)) continue;
+      (names.any((n) => n.startsWith(words.first)) ? starts : rest).add(item);
+    }
+    return [...starts, ...rest];
+  }
+
   /// The exercises of [all] that fit, in the library's order with names that
   /// start with the query first. Every word of the query must appear in one
   /// of the two names.
@@ -34,11 +62,7 @@ class SearchExercises {
     MuscleGroup? muscle,
     Equipment? equipment,
   }) {
-    final cut = query.runes.take(maxQueryLength);
-    final words = normalize(String.fromCharCodes(cut))
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .toList();
+    final words = SearchExercises.words(query);
     final hits = <(LibraryExercise, bool)>[];
     for (final e in all) {
       if (muscle != null && e.muscle != muscle) continue;

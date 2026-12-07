@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/notifications/local_notifications.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
@@ -5,6 +6,8 @@ import 'package:gym_tracker/features/workout/data/services/notification_rest_ala
 import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../../helpers/fake_rest_timer.dart';
 
 class _Notifications extends Mock implements LocalNotifications;
 
@@ -47,7 +50,9 @@ void main() {
       verifyNever(() => notifications.canRingOnTime());
     });
 
-    test('Android 14+: on but not on time', () async {
+    test('iOS and the plugin alarm: on but not on time', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       when(() => notifications.canRingOnTime()).thenAnswer((_) async => false);
       expect(await alarm.askOnce(), RestAlarmAccess.needsOnTime);
     });
@@ -76,10 +81,16 @@ void main() {
       verifyNever(() => notifications.canRingOnTime());
     });
 
-    test('notifications on, Alarms & reminders off: late', () async {
-      when(() => notifications.canRingOnTime()).thenAnswer((_) async => false);
-      expect(await alarm.status(), RestAlarmStatus.late);
-    });
+    test(
+      'notifications on, Alarms & reminders off (plugin alarm): late',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        when(() => notifications.canRingOnTime())
+            .thenAnswer((_) async => false);
+        expect(await alarm.status(), RestAlarmStatus.late);
+      },
+    );
 
     test('never reads the stored "asked" answer', () async {
       await alarm.askOnce();
@@ -124,6 +135,8 @@ void main() {
         title: 'Rest over',
         body: 'Squat · set 2',
         channelName: 'Rest timer',
+        runningText: 'Rest · Squat · set 2',
+        runningChannelName: 'Rest countdown',
       ),
     );
     verify(
@@ -157,6 +170,8 @@ void main() {
       title: 'Rest over',
       body: 'Squat · set 2',
       channelName: 'Rest timer',
+      runningText: 'Rest · Squat · set 2',
+      runningChannelName: 'Rest countdown',
     );
     await alarm.schedule(notice);
     await alarm.schedule(notice);
@@ -175,5 +190,79 @@ void main() {
     expect(await alarm.openedApp(), isTrue);
     verify(() => notifications.cancel(NotificationRestAlarm.notificationId));
     verify(() => notifications.openOnTimeSettings());
+  });
+
+  group('Android: the rest timer service rings, no exact alarm needed', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('askOnce: allowed without exact alarms', () async {
+      when(() => notifications.canRingOnTime()).thenAnswer((_) async => false);
+      expect(await alarm.askOnce(), RestAlarmAccess.allowed);
+      verifyNever(() => notifications.canRingOnTime());
+    });
+
+    test('askOnce: denied stays denied', () async {
+      when(() => notifications.requestPermission())
+          .thenAnswer((_) async => false);
+      expect(await alarm.askOnce(), RestAlarmAccess.denied);
+    });
+
+    test(
+      'status: on without exact alarms, off without notifications',
+      () async {
+        when(() => notifications.canRingOnTime())
+            .thenAnswer((_) async => false);
+        expect(await alarm.status(), RestAlarmStatus.on);
+        when(() => notifications.notificationsEnabled())
+            .thenAnswer((_) async => false);
+        expect(await alarm.status(), RestAlarmStatus.off);
+      },
+    );
+  });
+
+  group('prepareChannels', () {
+    final notice = RestAlarmNotice(
+      at: DateTime(2026, 11, 2, 18, 1, 30),
+      title: 'Rest over',
+      body: 'Squat · set 2',
+      channelName: 'Rest timer',
+      runningText: 'Rest · Squat · set 2',
+      runningChannelName: 'Rest countdown',
+    );
+
+    test('deletes old channels, then creates both once per app run', () async {
+      when(
+        () => notifications.createRestChannels(
+          overName: any(named: 'overName'),
+          runningName: any(named: 'runningName'),
+        ),
+      ).thenAnswer((_) async {});
+      await alarm.prepareChannels(notice);
+      await alarm.prepareChannels(notice);
+      verifyInOrder([
+        () => notifications.deleteChannels(NotificationRestAlarm.oldChannelIds),
+        () => notifications.createRestChannels(
+          overName: 'Rest timer',
+          runningName: 'Rest countdown',
+        ),
+      ]);
+      verifyNoMoreInteractions(notifications);
+    });
+  });
+
+  test('openedApp: the plugin, or the service notification', () async {
+    when(() => notifications.openedApp()).thenAnswer((_) async => false);
+    expect(await alarm.openedApp(), isFalse);
+
+    final timer = FakeRestTimer()..opened_ = true;
+    final withTimer = NotificationRestAlarm(notifications, prefs, timer: timer);
+    expect(await withTimer.openedApp(), isTrue);
+
+    when(() => notifications.openedApp()).thenAnswer((_) async => true);
+    expect(
+      await NotificationRestAlarm(notifications, prefs).openedApp(),
+      isTrue,
+    );
   });
 }

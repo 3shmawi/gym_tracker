@@ -41,6 +41,7 @@ void main() {
   late FakeQueue queue;
   late FakeSink sink;
   late LocalWorkoutRepository local;
+  late int gymsOpened;
 
   Future<ProviderContainer> app({bool anonymous = false}) async {
     SharedPreferences.setMockInitialValues({});
@@ -57,6 +58,7 @@ void main() {
         backupSettingsProvider.overrideWithValue(settings),
         localWorkoutRepositoryProvider.overrideWithValue(local),
         clockProvider.overrideWithValue(() => now),
+        openGymAfterSignInProvider.overrideWithValue(() async => gymsOpened++),
       ],
     );
     addTearDown(c.dispose);
@@ -71,6 +73,7 @@ void main() {
     queue = FakeQueue();
     sink = FakeSink(queue);
     now = DateTime.utc(2026, 11, 12, 10);
+    gymsOpened = 0;
   });
 
   test('a good email asks for a code and moves to the code step', () async {
@@ -331,6 +334,7 @@ void main() {
       await signIn(c);
       expect(c.read(backupSignInProvider).step, BackupStep.done);
       expect(server.sessions.keys, [workout(2).clientId]);
+      expect(gymsOpened, 1, reason: 'another account: open its gym');
     });
 
     test('a gym trainee keeps the same account: nothing to put together, no question', () async {
@@ -340,6 +344,7 @@ void main() {
       queue.all.add(workout(2));
       await signIn(c);
       expect(c.read(backupSignInProvider).step, BackupStep.done);
+      expect(gymsOpened, 0, reason: 'the phone stays where it trains');
     });
 
     test(

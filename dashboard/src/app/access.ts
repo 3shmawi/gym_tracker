@@ -16,6 +16,7 @@ export function routeAllowed(route: Route, gym: Access): boolean {
       // Adding a captain is owner only; the page itself says so, to a captain who opens it.
       return can(gym, 'members_manage');
     case 'exercises':
+    case 'exerciseSections':
     case 'exercise':
       return can(gym, 'templates_exercises');
     case 'templates':

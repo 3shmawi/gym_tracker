@@ -12,6 +12,7 @@ import { ALL_PERMISSIONS } from '../src/gyms/permissions';
 import { I18nContext, makeI18n, translate, type MessageKey } from '../src/i18n';
 import { ExercisePage } from '../src/pages/ExercisePage';
 import { ExercisesPage } from '../src/pages/ExercisesPage';
+import { fakeSections } from './fakeSections';
 
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
 const gym: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'captain', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 };
@@ -45,6 +46,8 @@ function fakeRepo(media: GymMedia = gymMedia(), over: Record<string, unknown> = 
   };
   return { ...repo, repo: repo as unknown as MediaRepository };
 }
+
+const noSections = fakeSections();
 
 let host: HTMLElement;
 beforeEach(() => {
@@ -105,7 +108,7 @@ const chosen = () => all('.pic-card').map((el) => el.dataset.pic);
 describe('ExercisesPage', () => {
   it('lists all 43 library exercises with their state', async () => {
     const f = fakeRepo(gymMedia([['flat_db_press', [pid(55), pid(55, 'relaxation')]]], [['leg_press', { id: 'dQw4w9WgXcQ', start: null, end: null }]]));
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     expect(all('.ex-row')).toHaveLength(43);
     expect(host.textContent).toContain(en('ex.summary', { shown: 43, total: 43, pictures: 1, videos: 1 }));
     const press = all('.ex-row').find((r) => r.textContent.includes('Flat Dumbbell Press'));
@@ -120,7 +123,7 @@ describe('ExercisesPage', () => {
 
   it('searches in English and Arabic, and says when nothing matches', async () => {
     const f = fakeRepo();
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     const input = m<HTMLInputElement>('#exercise-search');
     await type(input, 'press');
     expect(all('.ex-row').every((r) => /press/i.test(r.textContent))).toBe(true);
@@ -136,14 +139,14 @@ describe('ExercisesPage', () => {
 
   it('filters by "has your media" and "no video", with an empty state', async () => {
     const f = fakeRepo(gymMedia([['abs', [pid(1)]]]));
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     await click(byLabel(`${en('ex.tabMine')} 1`));
     expect(all('.ex-row')).toHaveLength(1);
     await click(byLabel(`${en('ex.tabNoVideo')} 20`));
     expect(all('.ex-row')).toHaveLength(20);
     const g = fakeRepo();
     await act(() => { render(null, host); });
-    await mount(<ExercisesPage gym={gym} media={g.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={g.repo} sections={noSections.repo} cloudName={null} />);
     await click(byLabel(`${en('ex.tabMine')} 0`));
     expect(host.textContent).toContain(en('ex.noneHereTitle'));
   });
@@ -151,7 +154,7 @@ describe('ExercisesPage', () => {
   it('shows the error with retry, then the list', async () => {
     const load = vi.fn().mockResolvedValueOnce(failed({ kind: 'server' })).mockResolvedValue(ok(gymMedia()));
     const f = fakeRepo(gymMedia(), { load });
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     expect(host.textContent).toContain(en('state.errorTitle'));
     await click(byLabel(en('state.retry')));
     expect(all('.ex-row')).toHaveLength(43);
@@ -159,7 +162,7 @@ describe('ExercisesPage', () => {
 
   it('shows covers from the picture CDN only when a cloud name is set', async () => {
     const f = fakeRepo(gymMedia([['abs', [pid(1)]]]));
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName="azm-media" />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName="azm-media" />);
     const imgs = all('img');
     expect(imgs).toHaveLength(1);
     expect(imgs[0]?.getAttribute('src')).toBe('https://res.cloudinary.com/azm-media/image/upload/c_limit,w_160,f_webp,q_auto/exercises/ek-0001-tension.png');
@@ -168,7 +171,7 @@ describe('ExercisesPage', () => {
 
   it('works in Arabic: Arabic name first, English second', async () => {
     const f = fakeRepo();
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />, 'ar');
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />, 'ar');
     const first = all('.ex-row')[0];
     expect(first?.querySelector('b')?.textContent).toBe('دفع جهاز عالي');
     expect(first?.querySelector('[lang="en"]')?.textContent).toBe('Incline Machine Press');
@@ -184,7 +187,7 @@ const OWN2: ExerciseLike = { id: 'ex-lq3k9a', en: 'Testt', ar: 'تيست', muscl
 describe('ExercisesPage sections', () => {
   it('groups by muscle in order with counts', async () => {
     const f = fakeRepo(gymMedia([['abs', [pid(1)]]], [['plank', { id: 'dQw4w9WgXcQ', start: null, end: null }]]));
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     expect(secTitles()).toEqual(['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core']);
     const core = m('#ex-sec-core');
     expect(core.textContent).toContain(en('ex.sectionCount', { count: 2, pictures: 1, videos: 1 }));
@@ -193,21 +196,21 @@ describe('ExercisesPage sections', () => {
 
   it('puts "Written by you" last', async () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN2]))) });
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     expect(secTitles().at(-1)).toBe(en('plan.ownExercise'));
     expect(m('#ex-sec-own').querySelectorAll('.ex-row')).toHaveLength(1);
   });
 
   it('shows sub-headings for Legs but none for Core', async () => {
     const f = fakeRepo();
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     expect([...m('#ex-sec-legs').querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Quads', 'Hamstrings', 'Calves']);
     expect(m('#ex-sec-core').querySelectorAll('h3')).toHaveLength(0);
   });
 
   it('search shows only sections with matches', async () => {
     const f = fakeRepo();
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     await type(m<HTMLInputElement>('#exercise-search'), 'curl');
     const titles = secTitles();
     expect(titles).toContain('Legs');
@@ -218,7 +221,7 @@ describe('ExercisesPage sections', () => {
 
   it('a filter tab hides empty sections', async () => {
     const f = fakeRepo(gymMedia([['abs', [pid(1)]]]));
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     await click(byLabel(`${en('ex.tabMine')} 1`));
     expect(secTitles()).toEqual(['Core']);
     expect(host.querySelector('nav.chips')).toBeNull();
@@ -226,7 +229,7 @@ describe('ExercisesPage sections', () => {
 
   it('a collapsed section stays collapsed; its chip reopens it', async () => {
     const f = fakeRepo();
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     const legs = () => m<HTMLDetailsElement>('#ex-sec-legs');
     await act(() => { legs().open = false; legs().dispatchEvent(new Event('toggle')); });
     await type(m<HTMLInputElement>('#exercise-search'), '');
@@ -237,7 +240,7 @@ describe('ExercisesPage sections', () => {
 
   it('works in Arabic', async () => {
     const f = fakeRepo();
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />, 'ar');
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />, 'ar');
     expect(secTitles()).toEqual(['صدر', 'ضهر', 'كتف', 'رجل', 'دراع', 'بطن']);
     expect([...m('#ex-sec-legs').querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['أمامية', 'خلفية', 'سمانة']);
   });
@@ -250,7 +253,7 @@ const OWN: ExerciseLike = { id: 'ex-lq3k9a', en: 'Testt', ar: 'تيست', muscle
 describe('exercises written into plans', () => {
   it('are listed after the library, marked, and open to pictures and video', async () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN]))) });
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     const rows = all('.ex-row');
     expect(rows).toHaveLength(44);
     const own = rows.find((r) => r.textContent.includes('Testt'));
@@ -262,20 +265,20 @@ describe('exercises written into plans', () => {
 
   it('are found by search in both languages', async () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN]))) });
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     await type(m<HTMLInputElement>('#exercise-search'), 'تيست');
     expect(all('.ex-row')).toHaveLength(1);
   });
 
   it('a failed read leaves the library list as it was', async () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(failed({ kind: 'offline' }))) });
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     expect(all('.ex-row')).toHaveLength(43);
   });
 
   it('the page of one saves pictures under its own id', async () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN]))) });
-    await mount(<ExercisePage gym={gym} exerciseId="ex-lq3k9a" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="ex-lq3k9a" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(m('h1').textContent).toBe('Testt');
     await submit(m<HTMLFormElement>('form[role="search"]'));
     await click(byLabel(en('pic.addBothLabel', { name: 'Dumbbell Bench Press' })));
@@ -285,10 +288,10 @@ describe('exercises written into plans', () => {
 
   it('an unknown plan id with no media is not found; one with media opens by its id', async () => {
     const none = fakeRepo(gymMedia());
-    await mount(<ExercisePage gym={gym} exerciseId="ex-zzzz" media={none.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="ex-zzzz" media={none.repo} sections={noSections.repo} cloudName={null} online />);
     expect(host.textContent).not.toContain('ex-zzzz');
     const has = fakeRepo(gymMedia([['ex-zzzz', [pid(55)]]]));
-    await mount(<ExercisePage gym={gym} exerciseId="ex-zzzz" media={has.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="ex-zzzz" media={has.repo} sections={noSections.repo} cloudName={null} online />);
     expect(m('h1').textContent).toBe('ex-zzzz');
   });
 });
@@ -296,7 +299,7 @@ describe('exercises written into plans', () => {
 describe('ExercisePage: pictures', () => {
   it('searches, adds both frames, reorders, sets the cover and saves the list in order', async () => {
     const f = fakeRepo();
-    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(host.textContent).toContain(en('pic.emptyTitle'));
     // The search starts with the exercise's English name.
     expect(m<HTMLInputElement>('#pic-search').value).toBe('Flat Dumbbell Press');
@@ -323,7 +326,7 @@ describe('ExercisePage: pictures', () => {
   it('stops at 6 pictures and says so', async () => {
     const six = [1, 2, 3, 4, 5, 6].map((n) => pid(n));
     const f = fakeRepo(gymMedia([['abs', six]]));
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(host.textContent).toContain(en('pic.full', { max: 6 }));
     await submit(m<HTMLFormElement>('form[role="search"]'));
     for (const b of all('.res-frame')) expect((b as HTMLButtonElement).disabled).toBe(true);
@@ -331,7 +334,7 @@ describe('ExercisePage: pictures', () => {
 
   it('removes one, removes all, and undo brings the saved list back', async () => {
     const f = fakeRepo(gymMedia([['flat_db_press', [pid(55), pid(55, 'relaxation')]]]));
-    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(chosen()).toEqual([pid(55), pid(55, 'relaxation')]);
     await click(byLabel(en('pic.remove', { name: `Dumbbell Bench Press · ${en('pic.start')}` })));
     expect(chosen()).toEqual([pid(55, 'relaxation')]);
@@ -344,7 +347,7 @@ describe('ExercisePage: pictures', () => {
   it('a refused save keeps the draft and shows a fixed message, never the server text', async () => {
     const savePictures = vi.fn(() => Promise.resolve(failed({ kind: 'conflict', reason: 'too_many_pictures_in_gym' })));
     const f = fakeRepo(gymMedia(), { savePictures });
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     await submit(m<HTMLFormElement>('form[role="search"]'));
     await click(byLabel(en('pic.frame', { frame: en('pic.start'), name: 'Dumbbell Bench Press' })));
     await click(byLabel(en('pic.save')));
@@ -355,7 +358,7 @@ describe('ExercisePage: pictures', () => {
   it('search: failed with retry, offline, nothing found', async () => {
     const search = vi.fn().mockResolvedValueOnce(failed({ kind: 'server' })).mockResolvedValueOnce(ok([]));
     const f = fakeRepo(gymMedia(), { search });
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     await type(m<HTMLInputElement>('#pic-search'), 'zzz');
     await submit(m<HTMLFormElement>('form[role="search"]'));
     expect(m('[role="alert"]').textContent).toContain(en('pic.searchFailed'));
@@ -363,7 +366,7 @@ describe('ExercisePage: pictures', () => {
     expect(host.textContent).toContain(en('pic.searchNone', { query: 'zzz' }));
 
     await act(() => { render(null, host); });
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online={false} />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online={false} />);
     expect(host.textContent).toContain(en('pic.searchOffline'));
     expect(byLabel(en('pic.save')).disabled).toBe(true);
     expect(byLabel(en('vid.save')).disabled).toBe(true);
@@ -373,7 +376,7 @@ describe('ExercisePage: pictures', () => {
 describe('ExercisePage: video', () => {
   it('takes a pasted link, shows the id, saves only the id', async () => {
     const f = fakeRepo();
-    await mount(<ExercisePage gym={gym} exerciseId="smith_shrug" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="smith_shrug" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(host.textContent).toContain(en('vid.none'));
     const input = m<HTMLInputElement>('#vid-link');
     await type(input, '  https://youtu.be/dQw4w9WgXcQ?si=abc&t=1m30s  ');
@@ -396,7 +399,7 @@ describe('ExercisePage: video', () => {
     '"><img src=x onerror=alert(1)>',
   ])('refuses %s: marked invalid, nothing can be saved', async (link) => {
     const f = fakeRepo();
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     const input = m<HTMLInputElement>('#vid-link');
     await type(input, link);
     expect(input.getAttribute('aria-invalid')).toBe('true');
@@ -408,7 +411,7 @@ describe('ExercisePage: video', () => {
 
   it('the same video again cannot be saved; removing goes back to the library video', async () => {
     const f = fakeRepo(gymMedia([], [['abs', { id: 'dQw4w9WgXcQ', start: null, end: null }]]));
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     await type(m<HTMLInputElement>('#vid-link'), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     expect(host.textContent).toContain(en('vid.same'));
     expect(byLabel(en('vid.save')).disabled).toBe(true);
@@ -421,7 +424,7 @@ describe('ExercisePage: video', () => {
   it('a refused video save shows the fixed message', async () => {
     const saveVideo = vi.fn(() => Promise.resolve(failed({ kind: 'forbidden' })));
     const f = fakeRepo(gymMedia(), { saveVideo });
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     await type(m<HTMLInputElement>('#vid-link'), 'https://youtu.be/dQw4w9WgXcQ');
     await click(byLabel(en('vid.save')));
     expect(m('[role="alert"]').textContent).toContain(en('media.errForbidden'));
@@ -429,7 +432,7 @@ describe('ExercisePage: video', () => {
 
   it('works in Arabic (RTL text from the same keys)', async () => {
     const f = fakeRepo();
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />, 'ar');
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />, 'ar');
     expect(m('h1').textContent).toBe('بطن');
     expect(host.textContent).toContain(translate('ar', 'vid.title'));
     expect(m<HTMLInputElement>('#vid-link').getAttribute('dir')).toBe('ltr');
@@ -445,7 +448,7 @@ const readSteps = () => all('.step-list .step-card').map((el) => el.textContent)
 describe('ExercisePage: steps', () => {
   it('shows the app\'s steps as the default, with the muted caption', async () => {
     const f = fakeRepo();
-    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(host.textContent).toContain(en('steps.appCaption'));
     expect(all('.step-list .step-card')).toHaveLength(3);
     expect(host.textContent).toContain('Lie on a flat bench');
@@ -454,7 +457,7 @@ describe('ExercisePage: steps', () => {
 
   it('shows "No steps yet" for an exercise written into a plan', async () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN]))) });
-    await mount(<ExercisePage gym={gym} exerciseId="ex-lq3k9a" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="ex-lq3k9a" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(host.textContent).toContain(en('steps.none'));
     expect(host.textContent).not.toContain(en('steps.appCaption'));
   });
@@ -462,7 +465,7 @@ describe('ExercisePage: steps', () => {
   it('shows the gym\'s steps instead, each in the language it was written', async () => {
     const mine: ExerciseStep[] = [{ ar: 'أول خطوة', en: '' }, { ar: '', en: 'Second step' }];
     const f = fakeRepo(gymMedia([], [], ['flat_db_press']), { steps: vi.fn(() => Promise.resolve(ok(mine))) });
-    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(f.steps).toHaveBeenCalledWith(GYM_ID, 'flat_db_press');
     expect(host.textContent).not.toContain(en('steps.appCaption'));
     expect(host.textContent).not.toContain('Lie on a flat bench');
@@ -473,14 +476,14 @@ describe('ExercisePage: steps', () => {
   it('a failed read shows the error with retry', async () => {
     const steps = vi.fn().mockResolvedValueOnce(failed({ kind: 'server' })).mockResolvedValueOnce(ok([{ ar: '', en: 'Back' }]));
     const f = fakeRepo(gymMedia(), { steps });
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     await click(byLabel(en('state.retry')));
     expect(host.textContent).toContain('Back');
   });
 
   it('edits: prefilled with the app\'s steps; add, move, remove, then save the exact list', async () => {
     const f = fakeRepo();
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     await click(byLabel(en('steps.editOwn')));
     expect(stepCards().length).toBeGreaterThanOrEqual(2);
     // Not changed yet: nothing to save.
@@ -515,7 +518,7 @@ describe('ExercisePage: steps', () => {
 
   it('blocks Save with the message when a step is too long, empty, or there are too many', async () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN]))) });
-    await mount(<ExercisePage gym={gym} exerciseId="ex-lq3k9a" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="ex-lq3k9a" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     await click(byLabel(en('steps.edit')));
     await click(byLabel(en('steps.add')));
     expect(byLabel(en('steps.save')).disabled).toBe(true);
@@ -536,7 +539,7 @@ describe('ExercisePage: steps', () => {
 
   it('"Use the app\'s steps" asks first, then saves an empty list', async () => {
     const f = fakeRepo(gymMedia([], [], ['abs']), { steps: vi.fn(() => Promise.resolve(ok([{ ar: '', en: 'Mine' }]))) });
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     await click(byLabel(en('steps.useApp')));
     expect(host.textContent).toContain(en('steps.useAppTitle'));
     await click(byLabel(en('steps.cancel')));
@@ -551,7 +554,7 @@ describe('ExercisePage: steps', () => {
   it('a refused save keeps the draft with a fixed message, never the server text', async () => {
     const saveSteps = vi.fn(() => Promise.resolve(failed({ kind: 'forbidden', reason: '<b>server said no</b>' })));
     const f = fakeRepo(gymMedia(), { saveSteps });
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     await click(byLabel(en('steps.editOwn')));
     await typeArea(area('en', 1), 'Changed');
     await click(byLabel(en('steps.save')));
@@ -563,7 +566,7 @@ describe('ExercisePage: steps', () => {
 
   it('offline: Save is disabled with the reason', async () => {
     const f = fakeRepo();
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online={false} />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online={false} />);
     await click(byLabel(en('steps.editOwn')));
     await typeArea(area('en', 1), 'Changed');
     expect(byLabel(en('steps.save')).disabled).toBe(true);
@@ -573,7 +576,7 @@ describe('ExercisePage: steps', () => {
   it('the leave guard covers unsaved steps', async () => {
     const f = fakeRepo();
     const add = vi.spyOn(window, 'addEventListener');
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />);
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(add.mock.calls.some((c) => c[0] === 'beforeunload')).toBe(false);
     await click(byLabel(en('steps.editOwn')));
     await typeArea(area('en', 1), 'Changed');
@@ -582,7 +585,7 @@ describe('ExercisePage: steps', () => {
 
   it('works in Arabic: right-to-left Arabic box, left-to-right English box, Arabic labels', async () => {
     const f = fakeRepo();
-    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} cloudName={null} online />, 'ar');
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />, 'ar');
     expect(host.textContent).toContain(translate('ar', 'steps.appCaption'));
     await click(byLabel(translate('ar', 'steps.editOwn')));
     expect(area('ar', 1).getAttribute('dir')).toBe('rtl');
@@ -595,7 +598,7 @@ describe('ExercisePage: steps', () => {
 describe('ExercisesPage: steps badge', () => {
   it('marks the exercises with the gym\'s own steps', async () => {
     const f = fakeRepo(gymMedia([], [], ['leg_press']));
-    await mount(<ExercisesPage gym={gym} media={f.repo} cloudName={null} />);
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     const badges = all('.ex-row').filter((r) => r.textContent.includes(en('ex.stepsYours')));
     expect(badges).toHaveLength(1);
     expect(badges[0]?.textContent).toContain('Leg Press');

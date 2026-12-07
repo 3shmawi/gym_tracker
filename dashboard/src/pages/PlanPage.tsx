@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { linkHandler, pathOf, type PlanAction, type Route } from '../app/router';
 import type { Failure } from '../core/failure';
 import type { MediaRepository } from '../exercises/media';
-import type { LibraryExercise } from '../exercises/types';
+import type { GymSectionsRepository } from '../exercises/gymSections';
+import { useGymSections } from '../exercises/useGymSections';
 import { useGymMedia } from '../exercises/useGymMedia';
 import type { ManagedGym } from '../gyms/gyms';
 import { translate, useI18n } from '../i18n';
@@ -20,7 +21,7 @@ import { changeLine, editErrorKey, nameIn, planFailureKey } from '../plans/text'
 import { CopyPlanDialog } from '../ui/CopyPlanDialog';
 import { Icon } from '../ui/icons';
 import { formatDate } from '../ui/memberText';
-import { ConfirmDialog, ExercisePicker, NameDialog } from '../ui/PlanDialogs';
+import { ConfirmDialog, ExercisePicker, NameDialog, type PickItem } from '../ui/PlanDialogs';
 import { PlanDayView } from '../ui/PlanDayView';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import { useLeaveWarning, useMembersList } from './useMembersList';
@@ -32,6 +33,8 @@ interface Props {
   readonly plans: PlansRepository;
   readonly templates: TemplatesRepository;
   readonly media: MediaRepository;
+  /** The gym's own sections and exercises, for the exercise picker. */
+  readonly sections: GymSectionsRepository;
   readonly cloudName: string | null;
   readonly online: boolean;
   /** A quick action (from the members list or the member page) whose dialog opens first. */
@@ -162,7 +165,7 @@ interface EditorProps extends Props {
   readonly onStored: (stored: StoredPlan, saved: boolean) => void;
 }
 
-function PlanEditor({ open, gym, member, everyone, stored, plans, templates, media, cloudName, online, back, justSaved, flash, onReload, onStored }: EditorProps) {
+function PlanEditor({ open, gym, member, everyone, stored, plans, templates, media, sections, cloudName, online, back, justSaved, flash, onReload, onStored }: EditorProps) {
   const { t, lang } = useI18n();
   const [draft, setDraft] = useState<Plan | null>(stored.plan);
   const [dayId, setDayId] = useState<string | null>(stored.plan?.days[0]?.id ?? null);
@@ -176,6 +179,9 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const issued = useRef(new Set<string>());
   const gymMedia = useGymMedia(media, gym.id);
+  // The picker groups by the gym's own sections too; when they cannot load it falls back to the built-in grouping.
+  const gymSections = useGymSections(sections, gym.id).state;
+  const gymSectionsData = gymSections.state === 'ready' ? gymSections.data : null;
   const covers = gymMedia.data.state === 'ready' ? gymMedia.data.media.pictures : new Map<string, readonly string[]>();
 
   // D4: the gym's templates and the one this plan came from (none before 0019).
@@ -297,15 +303,15 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
       case 'pick': {
         const d = dayOf(modal.dayId);
         if (!d) return null;
-        const addLibrary = (e: LibraryExercise) => {
-          apply(edit.addExercise(cur, d.id, { id: e.id, name: { ar: e.ar, en: e.en }, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step }));
+        const addLibrary = (e: PickItem) => {
+          apply(edit.addExercise(cur, d.id, { id: e.id, name: { ar: e.ar, en: e.en }, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, unit: e.unit }));
           close();
         };
         const addOwn = (name: PlanName) => {
           apply(edit.addExercise(cur, d.id, { id: newId('ex'), name }));
           close();
         };
-        return <ExercisePicker dayName={nameIn(lang, d.name)} inDay={new Set(d.exercises.map((x) => x.id))} onClose={close} onPick={addLibrary} onOwn={addOwn} />;
+        return <ExercisePicker dayName={nameIn(lang, d.name)} inDay={new Set(d.exercises.map((x) => x.id))} gymSections={gymSectionsData} onClose={close} onPick={addLibrary} onOwn={addOwn} />;
       }
       case 'save_template': {
         const base = { ar: member.name, en: member.name };

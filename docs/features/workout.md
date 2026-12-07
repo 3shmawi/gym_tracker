@@ -229,6 +229,28 @@ Move games' plank rounds save to it.
   never on the workout screen itself, which rings on its own). The first
   update after a launch always cancels, so a notification
   left by a killed app never rings over the screen.
+  - **Android: a foreground service rings it (2026-12-07,
+    [design](../designs/rest_timer_service.md)).** Every real Android phone
+    answered `on_time: false` ("Alarms & reminders" off by default on
+    Android 14+), so the inexact alarm rang 10+ minutes late. Now, while a
+    rest runs in front, Dart only *arms* it (`azm/rest_timer`
+    `arm`/`disarm`, `RestTimer` in `core/notifications/rest_timer_channel.dart`);
+    `MainActivity.onStop` starts `RestTimerService` (foreground service of
+    type `specialUse`, no runtime permission): a countdown notification
+    (`rest_running`, low importance) and a wake lock, then "Rest over"
+    (`rest_over`, id 1) at the end; `onResume` stops it before Dart hears
+    `resumed`. Dart creates both channels (`createRestChannels`) at the
+    first arm. The plugin alarm is only the fallback when Android refuses
+    the service (`refused` event); a rest that ends in the background never
+    calls `cancel` (the service is posting). Coming back (`resumed`) still
+    cancels, clearing a shown "Rest over". **Skip rest** in the app
+    disarms (Android) or cancels (iOS): nothing rings. Android no longer
+    shows the "Alarms & reminders" sheet (`askOnce` / `status` ignore
+    exact alarms there). Tapping "Rest over" opens `/workout` (cold:
+    `openedFromRest`; warm: `opened`, `onNewIntent`); only the boolean extra
+    `azm.rest_over` is read. Phones whose maker kills the app when it is
+    swiped away still ring nothing then (as before). Plan B if Play rejects
+    `specialUse`: type `health` (design, section 3).
   - **Whole seconds (2026-12-06):** the time is sent rounded up to the
     next whole second. The plugin sends it to iOS as ISO 8601 text, and
     `DateTime.now()` on iOS carries microseconds (`.123456Z`); iOS's
@@ -610,8 +632,9 @@ plugin README.
 | `exercise_history_opened` | An exercise's history opened | none (the id comes from a link) |
 | `level_reached` | A new best level (once per level) | `level` (`intermediate` / `pro`) |
 | `workout_pill_tapped` | The floating workout pill was tapped | `state` (`start` / `resume` / `rest` / `rest_over`) |
-| `rest_alarm_answered` | The first rest's permission question was answered | `allowed` (notifications on), `on_time` (and exact alarms on) |
-| `rest_alarm_reminded` | The first rest of a workout found notifications or Alarms & reminders off | `status` (`off` / `late`) |
+| `rest_alarm_answered` | The first rest's permission question was answered | `allowed` (notifications on), `on_time` (and exact alarms on), `mode: service` (Android: `on_time` then means notifications on) |
+| `rest_alarm_reminded` | The first rest of a workout found notifications or Alarms & reminders off | `status` (`off` / `late`), `mode: service` (Android) |
+| `rest_alarm_service` | Android: a rest left the screen (once per rest) | `started` (`false` = Android refused the service, the plugin alarm took over; `true` is an estimate sent when the app leaves the screen) |
 | `rest_alarm_turn_on` | The member tapped Turn on in the "off" sheet | `status` after the prompt (`on` / `off` / `late`) |
 
 Every event also carries `app` (`gym_tracker`) and `environment`
@@ -657,7 +680,12 @@ None. (`active_workout` was removed when the workout screen shipped.)
   (real screen and lifecycle: first-rest ask, text in English and Arabic,
   finish/close, the Android 14 sheet, the off sheet on a later workout),
   `notification_rest_alarm_test.dart` (asked once, hostile stored value,
-  status and turn on, old channel deleted once), `core/haptics/strong_vibration_test.dart`
+  status and turn on, old channel deleted once, Android without exact
+  alarms, channels prepared once, tap flag from the service),
+  `core/notifications/rest_timer_channel_test.dart` (method names and
+  arguments, errors swallowed, `refused` / `opened` events), the sync
+  group "Android: rest timer service" (arm, +15 s, skip, background, refused,
+  close), `core/haptics/strong_vibration_test.dart`
   (Android pattern, iOS three buzzes, errors never throw),
   `data/services/flame_rest_chime_test.dart` (vibrates even when the sound
   failed to load), `core/notifications/local_notifications_test.dart`
@@ -690,6 +718,9 @@ None. (`active_workout` was removed when the workout screen shipped.)
   the integration demo (shared `integration_test/flows/build_plan_flow.dart`).
 
 ## Decisions & edge cases
+- Android "Rest over" on a locked phone: foreground service, reviewed
+  design in [rest_timer_service.md](../designs/rest_timer_service.md)
+  (options, edge cases, Play declaration, manual test).
 - The template is the member's real plan (`plan_templates_test.dart` pins
   it). Targets are 3×12 except abs (3×15); squat rests 120 s. Change the
   targets when the member gives them.

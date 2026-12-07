@@ -322,9 +322,15 @@ class GymMedia {
       picturesFor(exerciseId).isNotEmpty ||
       videoFor(exerciseId) != null;
 
-  /// A plan editor id (`ex-…`): an exercise written into a plan.
+  /// A gym's own exercise made in the dashboard (`gx_abc123`).
+  static final _gymExerciseId = RegExp(r'^gx_[a-z0-9]{6,20}$');
+
+  /// An id that is not in the library: a plan editor id (`ex-…`, an exercise
+  /// written into a plan) or a gym's own exercise (`gx_…`).
   static bool isCustomId(String id) =>
-      id.startsWith('ex-') && GymExercisePicture.exerciseIdPattern.hasMatch(id);
+      (id.startsWith('ex-') &&
+          GymExercisePicture.exerciseIdPattern.hasMatch(id)) ||
+      _gymExerciseId.hasMatch(id);
 
   Iterable<GymExerciseStep> get allSteps => _steps.values.expand((l) => l);
 

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym_catalog.dart';
+import 'package:gym_tracker/features/gym/domain/usecases/arrange_gym_picker.dart';
 import 'package:gym_tracker/features/library/data/exercise_catalog.dart';
 import 'package:gym_tracker/features/library/domain/entities/library_exercise.dart';
 import 'package:gym_tracker/features/library/domain/usecases/search_exercises.dart';
 import 'package:gym_tracker/features/library/presentation/library_view.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/add_exercise_sheet.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
@@ -25,6 +28,8 @@ Widget view({
   Equipment? equipment,
   Set<String> added = const {},
   Map<String, ImageProvider> covers = const {},
+  List<PickerSection> groups = const [],
+  List<PickerExercise> matches = const [],
   Calls? calls,
 }) {
   final c = calls ?? Calls();
@@ -47,8 +52,53 @@ Widget view({
     onAdd: c.added.add,
     onWriteOwn: c.own.add,
     gymCovers: covers,
+    gymGroups: groups,
+    gymMatches: matches,
   );
 }
+
+GymOwnExercise gymOwn(String id, String ar, String en) => GymOwnExercise(
+  id: id,
+  sectionId: '11111111-1111-4111-8111-111111111111',
+  name: LocalizedName(ar: ar, en: en),
+  sets: 4,
+  reps: 10,
+  restSeconds: 60,
+  step: 5,
+  unit: ExerciseUnit.kg,
+  position: 1,
+);
+
+/// The gym's sections as the picker shows them.
+List<PickerSection> gymGroups() => [
+  PickerSection(
+    title: const LocalizedName(ar: 'إحماء', en: 'Warm-up'),
+    subSections: [
+      PickerSubSection(
+        title: null,
+        exercises: [
+          PickerGymExercise(gymOwn('gx_jog0001', 'جري خفيف', 'Easy jog')),
+          PickerLibraryExercise(ExerciseCatalog.all.first),
+        ],
+      ),
+      PickerSubSection(
+        title: const LocalizedName(ar: 'حبال', en: 'Ropes'),
+        exercises: [
+          PickerGymExercise(gymOwn('gx_rope001', 'نط الحبل', 'Jump rope')),
+        ],
+      ),
+    ],
+  ),
+  PickerSection(
+    title: const LocalizedName(ar: 'كارديو', en: 'Cardio'),
+    subSections: [
+      PickerSubSection(
+        title: null,
+        exercises: [PickerGymExercise(gymOwn('gx_bike001', 'عجلة', 'Bike'))],
+      ),
+    ],
+  ),
+];
 
 /// The gym's first pictures, in tests: bundled drawings standing in.
 const Map<String, ImageProvider> gymCovers = {
@@ -92,6 +142,84 @@ void main() {
       expect(calls.added, ['pec_deck']);
       await tester.tap(find.byKey(const Key('library_row_pec_deck')));
       expect(calls.opened, ['pec_deck']);
+    });
+
+    testWidgets('the gym sections show above the library, with sub-headings', (
+      tester,
+    ) async {
+      final calls = Calls();
+      await tester.pumpApp(view(groups: gymGroups(), calls: calls));
+      expect(find.text('Warm-up'), findsOneWidget);
+      expect(find.text('Ropes'), findsOneWidget);
+      expect(find.text('Cardio'), findsOneWidget);
+      expect(find.text('Easy jog'), findsOneWidget);
+      expect(find.text('Jump rope'), findsOneWidget);
+      // Above the library's own list.
+      expect(
+        tester.getTopLeft(find.text('Warm-up')).dy,
+        lessThan(
+          tester
+              .getTopLeft(find.byKey(const Key('library_row_flat_db_press')))
+              .dy,
+        ),
+      );
+      await tester.ensureVisible(find.byKey(const Key('gym_add_gx_jog0001')));
+      await tester.tap(find.byKey(const Key('gym_add_gx_jog0001')));
+      expect(calls.added, ['gx_jog0001']);
+      await tester.tap(find.byKey(const Key('gym_row_gx_rope001')));
+      expect(calls.opened, ['gx_rope001']);
+    });
+
+    testWidgets('a gym exercise already in the day says Added', (tester) async {
+      await tester.pumpApp(view(groups: gymGroups(), added: {'gx_bike001'}));
+      await tester.ensureVisible(find.text('Bike'));
+      expect(find.byKey(const Key('gym_add_gx_bike001')), findsNothing);
+      expect(find.text('Added'), findsOneWidget);
+    });
+
+    testWidgets('no groups: the library alone, as before', (tester) async {
+      await tester.pumpApp(view());
+      expect(find.text('Warm-up'), findsNothing);
+      expect(find.text('Your gym'), findsNothing);
+      expect(
+        find.byKey(const Key('library_row_flat_db_press')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a search that fits a gym exercise shows "Your gym"', (
+      tester,
+    ) async {
+      final calls = Calls();
+      await tester.pumpApp(
+        view(
+          query: 'jog',
+          matches: [PickerGymExercise(gymOwn('gx_jog0001', 'جري', 'Easy jog'))],
+          calls: calls,
+        ),
+      );
+      expect(find.text('Your gym'), findsOneWidget);
+      expect(find.text('Easy jog'), findsOneWidget);
+      // Nothing in the library fits, but the gym's one does: no "no results".
+      expect(find.text('No exercise with that name'), findsNothing);
+      expect(find.byKey(const Key('library_write_own')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('gym_add_gx_jog0001')));
+      expect(calls.added, ['gx_jog0001']);
+    });
+
+    testWidgets('Arabic: right to left, names in Arabic', (tester) async {
+      await tester.pumpApp(
+        view(groups: gymGroups()),
+        locale: const Locale('ar'),
+      );
+      expect(find.text('إحماء'), findsOneWidget);
+      expect(find.text('حبال'), findsOneWidget);
+      expect(find.text('جري خفيف'), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.text('إحماء'))),
+        TextDirection.rtl,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('search and clear report to the page', (tester) async {
@@ -199,6 +327,13 @@ void main() {
     'library_cable': () => view(equipment: Equipment.cable),
     'library_gym_covers': () =>
         view(muscle: MuscleGroup.chest, covers: gymCovers),
+    'library_gym_groups': () => view(groups: gymGroups()),
+    'library_gym_search': () => view(
+      query: 'jog',
+      matches: [
+        PickerGymExercise(gymOwn('gx_jog0001', 'جري خفيف', 'Easy jog')),
+      ],
+    ),
     'library_no_results': () => view(query: 'bulgarian split squat'),
     'add_exercise_sheet': () => SheetHost(
       background: view(muscle: MuscleGroup.chest),

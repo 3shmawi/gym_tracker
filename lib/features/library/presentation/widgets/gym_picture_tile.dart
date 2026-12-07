@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/features/library/data/exercise_images.dart';
-import 'package:gym_tracker/features/library/domain/entities/library_exercise.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_illustration.dart';
 
 /// A library row's tile with the first picture the gym chose (design board
@@ -10,10 +9,12 @@ import 'package:gym_tracker/features/library/presentation/widgets/exercise_illus
 /// corner. While it loads, or when it fails, the bundled tile shows.
 /// Decorative: the row's name says what it is.
 class GymPictureTile extends StatelessWidget {
-  const new({required this.image, required this.exercise, super.key});
+  const new({required this.image, required this.exerciseId, super.key});
 
   final ImageProvider image;
-  final LibraryExercise exercise;
+
+  /// The id of the exercise; its bundled drawing is the fallback, if any.
+  final String exerciseId;
 
   @override
   Widget build(BuildContext context) {
@@ -21,9 +22,9 @@ class GymPictureTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final size = AppDimens.scaled(52);
     // While loading or failed: the bundled drawing on the same tile.
-    final fallback = ExerciseImages.has(exercise.id)
+    final fallback = ExerciseImages.has(exerciseId)
         ? Image.asset(
-            ExerciseImages.thumb(exercise.id),
+            ExerciseImages.thumb(exerciseId),
             fit: BoxFit.contain,
             color: palette.textPrimary,
             colorBlendMode: BlendMode.srcIn,

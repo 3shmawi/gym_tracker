@@ -11,6 +11,7 @@ import 'package:gym_tracker/features/gym/domain/repositories/account_repository.
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_repository.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/end_account.dart';
+import 'package:gym_tracker/features/gym/domain/usecases/gym_after_sign_in.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/switch_workspace.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
@@ -118,6 +119,19 @@ class GymController extends AsyncNotifier<GymSnapshot> {
     }
   }
 }
+
+/// After an email sign-in brought an account onto this phone: asks the
+/// server for the memberships and opens the one gym the person trains in
+/// (`gymToOpenAfterSignIn`). Offline or more than one gym: nothing changes.
+final openGymAfterSignInProvider = Provider<Future<void> Function()>(
+  (ref) => () async {
+    final gym = ref.read(gymControllerProvider.notifier);
+    if (await gym.refresh() != null) return;
+    final snapshot = ref.read(gymControllerProvider).value;
+    final target = gymToOpenAfterSignIn(snapshot ?? const GymSnapshot());
+    if (target != null) await gym.switchTo(target);
+  },
+);
 
 /// Signs out, and deletes the account.
 final accountActionsProvider = Provider<AccountActions>(AccountActions.new);

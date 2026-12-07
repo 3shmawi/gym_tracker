@@ -49,6 +49,7 @@ Future<void> _startServices() async {
     Dependencies.init,
     _followSession,
     openWorkoutFromRestAlarm,
+    followRestTimerTaps,
     AppUi.initialize,
   ]) {
     try {
@@ -69,3 +70,15 @@ Future<void> _followSession() async =>
 Future<void> openWorkoutFromRestAlarm() async {
   if (await Dependencies.restAlarm.openedApp()) appRouter.go(AppRoutes.workout);
 }
+
+/// Tapping "Rest over" while the app is running (Android: the rest timer
+/// service keeps the process alive) opens the workout. Same single route.
+@visibleForTesting
+Future<void> followRestTimerTaps() async {
+  unawaited(_restTimerTaps?.cancel());
+  _restTimerTaps = Dependencies.restTimer.opened.listen(
+    (_) => appRouter.go(AppRoutes.workout),
+  );
+}
+
+StreamSubscription<void>? _restTimerTaps;
