@@ -72,6 +72,18 @@ export interface FakeMyInvite {
   allTrainees?: boolean;
 }
 
+/** Migration 0031: a row of the owner's activity log (ids and counts only). */
+export interface FakeActivityRow {
+  id: number;
+  gym_id: string;
+  at: string;
+  actor_membership_id: string | null;
+  actor_role: 'owner' | 'captain' | null;
+  kind: string;
+  target_membership_id: string | null;
+  details: Record<string, unknown>;
+}
+
 export interface FakePictureRow {
   gym_id: string;
   exercise_id: string;
@@ -95,7 +107,7 @@ export interface FakeStepRow {
   text_en: string;
 }
 
-/** 0031: the gym's own sections, exercises and the placement of library exercises. */
+/** 0032: the gym's own sections, exercises and the placement of library exercises. */
 export interface FakeGymSection {
   id: string;
   gym_id: string;
@@ -193,6 +205,30 @@ export interface FakeUpload {
   size: number;
   /** The first bytes, to check what was really sent. */
   head: number[];
+}
+
+/** `count` activity rows of gym A, newest first by id (a later id is a later time), cycling through a few kinds. */
+export function seedActivity(count: number, now = Date.now()): FakeActivityRow[] {
+  const kinds: [string, string | null, Record<string, unknown>][] = [
+    ['plan_saved', M.ahmed, { days: 3 }],
+    ['member_added', M.youssef, { role: 'trainee' }],
+    ['template_created', null, { template_id: uid(900) }],
+    ['gym_settings_changed', null, { fields: ['name'] }],
+    ['member_ended', M.hana, {}],
+  ];
+  return Array.from({ length: count }, (_, i) => {
+    const [kind, target, details] = kinds[i % kinds.length] as (typeof kinds)[number];
+    return {
+      id: 1000 + i,
+      gym_id: GYM_A.id,
+      at: new Date(now - (count - i) * 3_600_000 - 2 * DAY).toISOString().replace('Z', '+00:00'),
+      actor_membership_id: i % 2 === 0 ? M.owner : M.captain,
+      actor_role: i % 2 === 0 ? 'owner' : 'captain',
+      kind,
+      target_membership_id: target,
+      details,
+    };
+  });
 }
 
 /** Member ids of the seed data (gym A), for tests. */
@@ -315,12 +351,16 @@ export interface MockOptions {
   progress?: Record<string, FakeProgress>;
   /** D5: make the progress views fail with 500. */
   progressFails?: boolean;
-  /** 0031: the gyms' own sections, exercises and placements. Default: none. */
+  /** 0032: the gyms' own sections, exercises and placements. Default: none. */
   gymSections?: FakeGymSectionsData;
   /** Make the gym-sections reads fail with 500. */
   gymSectionsFail?: boolean;
   /** Answer as before migration 0019 (no plan_templates table, no template columns). */
   noTemplates?: boolean;
+  /** Migration 0031: the owner's activity log. */
+  activity?: FakeActivityRow[];
+  /** Answer as before migration 0031 (no gym_activity table). */
+  noActivity?: boolean;
 }
 
 export interface Mock {
@@ -353,7 +393,7 @@ export interface Mock {
   /** D2: the live gym_exercise_steps table (0029). */
   readonly steps: FakeStepRow[];
   readonly cdn: string[];
-  /** 0031: the live gym-sections tables. */
+  /** 0032: the live gym-sections tables. */
   readonly gx: { sections: FakeGymSection[]; exercises: FakeGymExercise[]; placements: FakePlacement[] };
   /** D3: the live plans table (membership id → row). */
   readonly plans: Record<string, FakePlan>;
@@ -363,6 +403,8 @@ export interface Mock {
   readonly gymRows: Record<string, { name: string; logo_path: string | null; history_after_end: string; brand_color: string | null }>;
   readonly uploads: FakeUpload[];
   readonly removed: string[];
+  /** Migration 0031: the activity rows (read only; the page never writes). */
+  readonly activity: FakeActivityRow[];
   /** Migration 0030: the live email invites (owner side) and the ones waiting for the signed-in person. */
   readonly captainInvites: FakeCaptainInvite[];
   readonly myInvites: FakeMyInvite[];
@@ -448,6 +490,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     plans: options.plans ?? {},
     templates: options.templates ?? [],
     gymRows: Object.fromEntries(gyms.map((g) => [g.id, { name: g.name, logo_path: g.logo ? `${g.id}/logo.png` : null, history_after_end: g.historyAfterEnd ?? 'readable', brand_color: g.brandColor ?? null }])),
+    activity: options.activity ?? [],
     captainInvites: options.captainInvites ?? [],
     myInvites: options.myInvites ?? [],
     uploads: [],
@@ -811,6 +854,35 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (invite) invite.revoked_at = new Date().toISOString();
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
     }
+    // ---- Migration 0031: the activity log (owner read only) ----
+    if (path === '/rest/v1/gym_activity') {
+      if (options.noActivity) return error(route, 404, 'PGRST205', "Could not find the table 'public.gym_activity' in the schema cache");
+      if (method !== 'GET') return error(route, 403, '42501', 'permission denied for table gym_activity');
+      const gymId = wanted(url, 'gym_id');
+      if (mine(gymId)?.role !== 'owner') return json(route, 200, []);
+      let rows = mock.activity.filter((r) => r.gym_id === gymId);
+      const actor = wanted(url, 'actor_membership_id');
+      if (actor) rows = rows.filter((r) => r.actor_membership_id === actor);
+      const target = wanted(url, 'target_membership_id');
+      if (target) rows = rows.filter((r) => r.target_membership_id === target);
+      const kinds = /^in\.\((.*)\)$/.exec(url.searchParams.get('kind') ?? '')?.[1];
+      if (kinds) rows = rows.filter((r) => kinds.split(',').includes(r.kind));
+      for (const filter of url.searchParams.getAll('at')) {
+        const [, op, value] = /^(gte|lte)\.(.*)$/.exec(filter) ?? [];
+        if (op === 'gte') rows = rows.filter((r) => Date.parse(r.at) >= Date.parse(value ?? ''));
+        if (op === 'lte') rows = rows.filter((r) => Date.parse(r.at) <= Date.parse(value ?? ''));
+      }
+      // The keyset filter: or=(at.lt.T,and(at.eq.T,id.lt.N)).
+      const keyset = /^\(at\.lt\.(.+),and\(at\.eq\.(.+),id\.lt\.(\d+)\)\)$/.exec(url.searchParams.get('or') ?? '');
+      if (keyset) {
+        const at = Date.parse(keyset[1] ?? '');
+        const id = Number(keyset[3]);
+        rows = rows.filter((r) => Date.parse(r.at) < at || (Date.parse(r.at) === at && r.id < id));
+      }
+      rows = [...rows].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id);
+      const limit = Number(url.searchParams.get('limit') ?? rows.length);
+      return json(route, 200, rows.slice(0, limit).map((r) => Object.fromEntries(Object.entries(r).filter(([key]) => key !== 'gym_id'))));
+    }
     // ---- D4: plan templates (0019) ----
     if (path === '/rest/v1/plan_templates') {
       if (options.noTemplates) return error(route, 404, 'PGRST205', "Could not find the table 'public.plan_templates' in the schema cache");
@@ -896,7 +968,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     }
     // ---- D2: exercise media (0013, 0015, 0017) ----
     const isManager = (gymId: string) => can(gymId, 'templates_exercises');
-    // ---- 0031: gym sections, gym exercises, placement of library exercises ----
+    // ---- 0032: gym sections, gym exercises, placement of library exercises ----
     if (path === '/rest/v1/gym_exercise_sections' || path === '/rest/v1/gym_exercises' || path === '/rest/v1/gym_exercise_placement') {
       const table = path.replace('/rest/v1/', '') as 'gym_exercise_sections' | 'gym_exercises' | 'gym_exercise_placement';
       const store = { gym_exercise_sections: mock.gx.sections, gym_exercises: mock.gx.exercises, gym_exercise_placement: mock.gx.placements }[table] as unknown as Record<string, unknown>[];

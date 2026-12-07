@@ -5,7 +5,7 @@ import 'package:gym_tracker/features/gym/domain/repositories/gym_catalog_reposit
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// `gym_exercise_sections`, `gym_exercises` and `gym_exercise_placement`
-/// (migration 0031); RLS: the gym's active members read them.
+/// (migration 0032); RLS: the gym's active members read them.
 class SupabaseGymCatalogRepository implements GymCatalogRepository {
   const new(this._client, {this.retries = 2, this.readRows});
 
@@ -35,7 +35,7 @@ class SupabaseGymCatalogRepository implements GymCatalogRepository {
         placements: placements,
       );
     } on PostgrestException catch (e) {
-      // Before migration 0031 is live: nothing to show, nothing to report.
+      // Before migration 0032 is live: nothing to show, nothing to report.
       if (SupabaseGymMediaRepository.missingTable(e.code)) {
         return GymCatalog.empty;
       }

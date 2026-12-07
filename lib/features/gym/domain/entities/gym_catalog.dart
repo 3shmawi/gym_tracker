@@ -8,7 +8,7 @@ final _uuid = RegExp(
 );
 
 /// A section (or sub-section) the gym made for its exercises
-/// (`gym_exercise_sections`, migration 0031).
+/// (`gym_exercise_sections`, migration 0032).
 @immutable
 class GymSection {
   const new({

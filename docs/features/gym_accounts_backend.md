@@ -219,6 +219,45 @@ proven by `auth.users`, never by a claim or a parameter. The insert policy now
 allows trainees only; `create_invite` refuses captain rows. Captains who joined
 with a code before the migration stay; pending ones can be revoked.
 
+### Activity log (migration 0031, PR 3 of gym_staff_roles)
+
+`gym_activity` (id, gym_id, at, actor_membership_id + actor_role,
+kind, target_membership_id, details): one row per staff action, owner read
+only (`private.i_own`), no insert/update/delete/truncate for anyone but the
+definer functions. `details` is a small object (at most 2 KB) with ids and
+counts only, never names, emails or codes. Both membership columns are
+`on delete set null`, so a row outlives the people in it.
+
+`private.log_activity(gym, kind, target, details, actor)` is the only writer
+(security definer, executable by nobody). It does nothing for the demo gym,
+without a current person (service role, cron, wipe), when the caller is not
+an active owner or captain of the gym, or while `azm.activity_suppress` is
+`on`. The optional `actor` is used once: a decline, where the pending captain
+row is the actor.
+
+Where each kind is written:
+
+| Kind | Written by |
+|---|---|
+| `member_added/ended/renamed/permissions_changed/role_changed` | row trigger on `memberships` (one row per kind that changed; joining is not logged) |
+| `staff_access_changed` | `set_staff_access` (counts), or statement triggers on `captain_trainees` (owner's list toggle) |
+| `captain_invited/_invite_resent/_invite_revoked/_invite_declined/_joined` | `invite_captain`, `resend_captain_invite`, `revoke_captain_invite`, `answer_captain_invite` |
+| `plan_saved` | `save_plan` (staff on a trainee) |
+| `plan_template_applied` | `apply_plan_template` (suppresses `save_plan`'s row) |
+| `template_created/updated/deleted` | statement triggers on `plan_templates` |
+| `exercise_pictures_saved` | statement triggers on `gym_exercise_images` (`set_gym_exercise_images` keeps its delete half quiet: one row) |
+| `exercise_video_set/removed` | row triggers on `gym_exercise_videos` |
+| `invite_created/invite_revoked` | `create_invite`, `revoke_invite` |
+| `gym_settings_changed` | row trigger on `gyms` (name, logo_path, history_after_end, brand_color) |
+
+RPCs that write several tables set `azm.activity_suppress` to `on` (a
+transaction-local setting), write, set it `off` and log once. `add_trainee`
+does the same around the captain-list row. `purge_gym_activity()` (service
+role) deletes rows older than 365 days; `schedule_maintenance()` schedules it
+daily (run it once more after the migration). Limit: tamper-proof against
+dashboard users, not against the service role. Tests:
+`supabase/tests/gym_activity_rls.test.sql`.
+
 ## Not done in this step (see the decision doc)
 - The app screens, the dashboard.
 - A CAPTCHA fallback for the global breaker (needs Cloudflare Turnstile keys).

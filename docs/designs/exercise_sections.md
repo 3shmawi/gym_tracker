@@ -1,6 +1,7 @@
 # Design: exercises grouped in sections, gym sections and gym exercises
 
-Status: **phase 1, phase 2 and the Q3 app picker (behind `gym_exercise_sections`) built**. Phase 2 decided 2026-12-06 (Q1–Q3
+Status: **phase 1, phase 2 (dashboard) and the Q3 app picker built**; the
+picker is behind `Flags.gymExerciseSections` (off until turned on per gym). Phase 2 decided 2026-12-06 (Q1–Q3
 answered); its spec is below ("Phase 2 spec") and was built as written, with
 the small decisions listed at its end.
 
@@ -96,7 +97,7 @@ Data (migration, new tables, RLS + pgTAP):
   guide opens for it like for `ex-…` (pictures / video / steps). Q3's app
   picker comes later behind `Flags.gymExerciseSections`.
 
-### Data (migration 0031_gym_exercise_sections.sql)
+### Data (migration 0032_gym_exercise_sections.sql)
 - `gym_exercise_sections (id uuid pk, gym_id, parent_id uuid null → sections
   on delete restrict, name_ar, name_en, position int 1–1000, created_at,
   updated_at, updated_by)`. Trigger: parent in the same gym and top-level

@@ -304,7 +304,7 @@ The text is coaching content, not personal data, and is never logged; the
 dashboard shows it only as text. `supabase/tests/gym_exercise_steps_rls.test.sql`
 proves each rule.
 
-### Gym sections and gym exercises (migration 0031)
+### Gym sections and gym exercises (migration 0032)
 Design `docs/designs/exercise_sections.md`. Three tables, `gym_exercise_sections`,
 `gym_exercises` and `gym_exercise_placement`, all with RLS on and the default
 grants of `anon` and `authenticated` removed. Read: the gym's active members and
@@ -792,6 +792,23 @@ Docs read 2026-12-06 (Supabase RLS and column privileges). Design:
   captain, another gym's owner and the owner; `set_staff_access`). Three older
   files changed where the new rules intentionally change an outcome:
   `demo_invites`, `invites_rls`, `memberships_rls`.
+
+### Activity log (migration 0031)
+Docs read 2026-12-06 (PostgreSQL 16 CREATE TRIGGER, Supabase Cron). Design:
+`docs/designs/gym_staff_roles.md`, PR 3.
+
+- **Owner-only read.** `gym_activity` has RLS with one select policy,
+  `private.i_own(gym_id)`; `authenticated` has select only (no insert, update,
+  delete or truncate), `anon` nothing. Captains and trainees read zero rows.
+- **Nobody writes directly.** Rows come from `private.log_activity`, which no
+  role can execute, called by security definer functions and triggers.
+- **Ids and counts only.** `details` holds no names, emails or codes (the
+  dashboard looks names up in the members list). A check caps it at 2 KB.
+- **Not tamper-proof against the service role** (it bypasses RLS and can run
+  SQL); it is against owners and captains using the dashboard.
+- **Kept 365 days:** `purge_gym_activity()` runs daily from
+  `schedule_maintenance()` (service role only). The privacy policy says so.
+- Tests: `supabase/tests/gym_activity_rls.test.sql`.
 
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the

@@ -1,6 +1,6 @@
 # Design: captains by email, their permissions and trainees, and the activity log
 
-Status: Approved 2026-12-06. PR 1 shipped (0028, #162); PR 2 shipped (0030, #164); PR 3 (activity log) to do.
+Status: Approved 2026-12-06. PR 1 shipped (0028, #162); PR 2 shipped (0030, #164, renumbered in #171); PR 3: 0031 activity log.
 
 ## 1. Problem
 - A captain is added like a trainee (printed code, joins in the app with an

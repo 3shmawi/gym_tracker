@@ -7,6 +7,7 @@ import { loadPrefs, savePrefs, type Prefs } from '../core/prefs';
 import type { GymsRepository, ManagedGym } from '../gyms/gyms';
 import { I18nContext, makeI18n } from '../i18n';
 import { GymPickerPage } from '../pages/GymPickerPage';
+import type { ActivityRepository } from '../activity/activity';
 import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/captainInvites';
 import type { MembersRepository } from '../members/members';
 import type { MediaRepository } from '../exercises/media';
@@ -15,6 +16,7 @@ import type { PlansRepository } from '../plans/plans';
 import type { TemplatesRepository } from '../plans/templates';
 import type { ProgressRepository } from '../progress/progress';
 import type { GymSettingsRepository } from '../gyms/settings';
+import { ActivityPage } from '../pages/ActivityPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { TemplatesPage } from '../pages/TemplatesPage';
 import { PlanPage } from '../pages/PlanPage';
@@ -45,7 +47,7 @@ export interface AppServices {
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
   /** Exercise pictures and videos (D2). */
   readonly media: MediaRepository;
-  /** A gym's own exercise sections, exercises and moves (migration 0031). */
+  /** A gym's own exercise sections, exercises and moves (migration 0032). */
   readonly gymSections: GymSectionsRepository;
   /** Cloudinary cloud name of the picture library, or null (plain tiles). */
   readonly cloudName: string | null;
@@ -57,6 +59,8 @@ export interface AppServices {
   readonly progress: ProgressRepository;
   /** Gym settings: name, logo, history after a membership ends (D5). */
   readonly gymSettings: GymSettingsRepository;
+  /** Who changed what in the gym, owner only (migration 0031). */
+  readonly activity: ActivityRepository;
 }
 
 type Session =
@@ -244,6 +248,7 @@ export function App({ services }: { readonly services: AppServices }) {
       case 'member_plan':
       case 'add_members':
       case 'settings':
+      case 'activity':
       case 'templates':
       case 'exercises':
       case 'exerciseSections':
@@ -276,6 +281,12 @@ export function App({ services }: { readonly services: AppServices }) {
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="settings">
                 <SettingsPage key={gym.id} gym={gym} settings={services.gymSettings} loadLogo={services.loadLogo} online={online} onChanged={refreshGyms} />
+              </Shell>
+            );
+          case 'activity':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="activity">
+                <ActivityPage key={gym.id} gym={gym} activity={services.activity} members={services.members} online={online} />
               </Shell>
             );
           case 'templates':

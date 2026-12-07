@@ -19,7 +19,7 @@ export function isCustomId(value: string): boolean {
   return value.length <= 64 && CUSTOM_ID.test(value) && !BY_ID.has(value);
 }
 
-/** Ids of an exercise a gym wrote itself (migration 0031): "gx_" + 6-20 base 36 characters. */
+/** Ids of an exercise a gym wrote itself (migration 0032): "gx_" + 6-20 base 36 characters. */
 const GYM_EXERCISE_ID = /^gx_[a-z0-9]{6,20}$/;
 
 /** True for the id of a gym's own exercise (never a library or plan id). */
