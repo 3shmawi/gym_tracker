@@ -83,6 +83,9 @@ h1:focus,h2:focus{outline:none}
 .sub{font-size:15px;color:var(--t2)}
 .cap{font-size:13px;color:var(--t2);line-height:1.4}
 .num{font-family:"Inter",sans-serif;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+/* A number block (table cell, stat value) keeps its left-to-right digits but lines up
+   with its column name and caption on the page's start side in Arabic. */
+:root[dir="rtl"] .num{text-align:right}
 .stack{display:flex;flex-direction:column;gap:20px}
 .stack-sm{display:flex;flex-direction:column;gap:6px}
 .row-between{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center}
@@ -213,6 +216,13 @@ table.t th{text-align:start;font-size:13px;font-weight:700;color:var(--t2);paddi
 table.t td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
 table.t tr:last-child td{border-bottom:0}
 table.t td.end{text-align:end}
+/* Row actions: one tidy line at the end, the column only as wide as its buttons. */
+table.t td.num .cap{display:block;margin-top:2px}
+table.t td.acts{width:1%;white-space:nowrap}
+.row-actions{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:6px}
+.row-actions .quick{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:24px;background:var(--chip)}
+.row-actions .quick .btn{min-height:40px;border-color:transparent;background:transparent}
+.row-actions .quick .btn:hover{background:var(--surface);border-color:var(--edge)}
 table.codes-t{min-width:480px}
 .who{display:flex;align-items:center;gap:12px;min-width:0}
 .who b{min-width:0;overflow-wrap:anywhere}
@@ -395,7 +405,8 @@ table.plan-t tr.paired td{border-bottom-style:dashed}
 .copy-list{max-height:45vh;overflow:auto}
 .copy-row > span{display:flex;flex-direction:column;gap:2px}
 .tpl-row{flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap}
-.tpl-row .meta{display:flex;flex-direction:column;gap:2px;min-width:200px}
+.tpl-row .meta{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:200px;text-align:start}
+.tpl-row .acts-row{flex-wrap:nowrap;margin-inline-start:auto}
 .tpl-banner{display:flex;flex-direction:column;gap:6px}
 tr.differs td{background:color-mix(in srgb,var(--warn) 8%,transparent)}
 .tpl-badge{color:var(--down);background:color-mix(in srgb,var(--warn) 14%,transparent)}
@@ -532,6 +543,8 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
   .seg{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:thin}
   .seg button{flex:none;white-space:nowrap}
   .day-tabs button{max-width:180px}
+  .tpl-row .acts-row{width:100%;margin-inline-start:0}
+  .tpl-row .acts-row > .btn{flex:1 1 0}
   .attn .btn{white-space:normal;height:auto;padding-block:8px;text-align:start}
 
   table.stack-t,table.stack-t tbody,table.stack-t tr,table.stack-t th,table.stack-t td{display:block}
@@ -541,12 +554,18 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
   table.stack-t tr{padding:12px 14px;border-bottom:1px solid var(--line)}
   table.stack-t tr:last-child{border-bottom:0}
   table.stack-t th[scope="row"]{padding:0 0 6px;border:0;white-space:normal;color:var(--t1);font-size:15px}
-  table.stack-t td{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:5px 0;border:0;text-align:end;min-width:0}
-  table.stack-t td.num{flex-wrap:wrap}
-  table.stack-t td[data-label]::before{content:attr(data-label);flex:none;max-width:55%;font-size:13px;font-weight:700;color:var(--t2);text-align:start}
+  /* each cell: column name on the start side, its value on the end side, one line */
+  table.stack-t td{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:6px 0;border:0;text-align:end;min-width:0}
+  table.stack-t td[data-label]::before{content:attr(data-label);flex:0 1 50%;min-width:0;font-size:13px;font-weight:700;color:var(--t2);text-align:start}
   table.stack-t td.num{direction:ltr}
   :root[dir="rtl"] table.stack-t td.num{flex-direction:row-reverse}
-  table.stack-t:not(.plan-t) td .cap{display:block;flex-basis:100%;text-align:end}
+  table.stack-t:not(.plan-t) td .cap{flex:0 1 auto;min-width:0;text-align:end}
+  :root[dir="rtl"] table.stack-t td.num .cap{text-align:left}
+  /* number cells are laid out left to right; their column name still reads right to left */
+  :root[dir="rtl"] table.stack-t td.num::before{direction:rtl}
+  /* a note under a number takes its own line under the value */
+  table.stack-t td.num:has(.note){flex-wrap:wrap}
+  table.stack-t:not(.plan-t) td .cap.note{flex-basis:100%}
   :root[dir="rtl"] table.stack-t td.num .cap{direction:rtl}
 
   /* the plan: one card per exercise */

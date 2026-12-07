@@ -212,7 +212,7 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, title 
                   <td class="num" data-label={t('prog.colSets')}>{`${n(w.setsDone)} / ${w.plannedSets === null ? dash : n(w.plannedSets)}`}</td>
                   <td class="num" data-label={t('prog.colMinutes')}>
                     {w.minutes === null ? dash : n(w.minutes)}
-                    {w.leftOpen > 0 ? <span class="cap">{t('prog.weekLeftOpen', { count: n(w.leftOpen) })}</span> : null}
+                    {w.leftOpen > 0 ? <span class="cap note">{t('prog.weekLeftOpen', { count: n(w.leftOpen) })}</span> : null}
                   </td>
                   <td data-label={t('prog.colActive')}>{w.activeWeek ? <span class="badge ok">{t('prog.activeBadge')}</span> : dash}</td>
                 </tr>

@@ -245,14 +245,14 @@ export function MembersPage({ gym, members, progress, plans, captainInvites }: {
                       </td>
                       <td><span class="cap">{permsText(t, m)}</span></td>
                       {last ? <td>{lastStale(m, now) ? <span class="badge warn">{lastText(m)}</span> : <span class="cap">{lastText(m)}</span>}</td> : null}
-                      <td class="end">
-                        <div class="acts-row">
+                      <td class="end acts">
+                        <div class="row-actions">
                           {canFor(gym, 'members_plans', m.role) && m.status === 'active' ? (
-                            <>
-                              <Link route={{ name: 'member_plan', gymId: gym.id, memberId: m.id }} class="btn sm ghost" label={t('members.quickPlanName', { name: m.name })}>{t('members.quickPlan')}</Link>
-                              <Link route={{ name: 'member_plan', gymId: gym.id, memberId: m.id, open: 'replace' }} class="btn sm ghost" label={t('members.quickTemplateName', { name: m.name })}>{t('members.quickTemplate')}</Link>
-                              <Link route={{ name: 'member_plan', gymId: gym.id, memberId: m.id, open: 'copy' }} class="btn sm ghost" label={t('members.quickCopyName', { name: m.name })}>{t('members.quickCopy')}</Link>
-                            </>
+                            <span class="quick">
+                              <Link route={{ name: 'member_plan', gymId: gym.id, memberId: m.id }} class="btn sm" label={t('members.quickPlanName', { name: m.name })}>{t('members.quickPlan')}</Link>
+                              <Link route={{ name: 'member_plan', gymId: gym.id, memberId: m.id, open: 'replace' }} class="btn sm" label={t('members.quickTemplateName', { name: m.name })}>{t('members.quickTemplate')}</Link>
+                              <Link route={{ name: 'member_plan', gymId: gym.id, memberId: m.id, open: 'copy' }} class="btn sm" label={t('members.quickCopyName', { name: m.name })}>{t('members.quickCopy')}</Link>
+                            </span>
                           ) : null}
                           <Link route={route} class="btn sm" label={t('members.manageName', { name: m.name })}>{t('members.manage')}</Link>
                         </div>

@@ -89,7 +89,7 @@ export function TemplatesPage({ gym, templates, online }: { readonly gym: Manage
               <li key={tpl.id} class="panel tpl-row">
                 <span class="meta grow">
                   <b class="plain">{name}</b>
-                  <span class="cap plain" lang={lang === 'ar' ? 'en' : 'ar'}>{other}</span>
+                  {other.trim() && other.trim() !== name.trim() ? <span class="cap plain" lang={lang === 'ar' ? 'en' : 'ar'}>{other}</span> : null}
                   <span class="cap">
                     {tpl.plan ? t('tpl.summary', { days: tpl.plan.days.length, exercises }) : t('tpl.unreadable')}
                     {tpl.updatedAt ? ` · ${t('tpl.changedAt', { date: formatDate(lang, tpl.updatedAt) })}` : ''}
