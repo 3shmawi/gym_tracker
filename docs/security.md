@@ -574,12 +574,25 @@ Spec: `docs/designs/move_games.md` §11. Checked in the built release APK
   `RECEIVE_BOOT_COMPLETED` and `FOREGROUND_SERVICE`. The app removes the
   microphone, both storage permissions and the boot permission
   (`tools:node="remove"`) and makes `camera.any` optional
-  (`tools:replace`). `WAKE_LOCK` and `FOREGROUND_SERVICE` stay: WorkManager
-  may need them; neither needs a Play declaration (no foreground service
-  *type* permission). WorkManager adds two exported components, both
+  (`tools:replace`). `WAKE_LOCK` and `FOREGROUND_SERVICE` stay, and since
+  2026-12-07 the app declares and uses them itself (rest timer service,
+  below), next to `FOREGROUND_SERVICE_SPECIAL_USE`. WorkManager adds two exported components, both
   callable by the system only: `SystemJobService`
   (`BIND_JOB_SERVICE`) and `DiagnosticsReceiver` (`DUMP`).
   `platform_config_test.dart` pins the removals.
+- **Rest timer service (2026-12-07, `docs/designs/rest_timer_service.md`):**
+  `RestTimerService` is a foreground service of type `specialUse`
+  (`FOREGROUND_SERVICE_SPECIAL_USE`, install-time, no prompt), declared with
+  `android:exported="false"` and the Play subtype property: only
+  `MainActivity` starts it, from `onStop`. It holds a partial wake lock until
+  the rest ends (timeout = rest + 10 s) and posts "Rest over"; all its text
+  comes from Dart, nothing leaves the phone. The notification tap puts one
+  boolean extra (`azm.rest_over`) on the launch intent and `MainActivity`
+  reads only that, so a notification can't steer the app anywhere but
+  `/workout`. `platform_config_test.dart` pins: not exported, type
+  `specialUse`, the subtype, no other `FOREGROUND_SERVICE_*` permission
+  or service type, and the boolean-only intent reading. Play Console needs
+  the foreground service declaration (docs/release.md → One-time setup).
 - **ML Kit sends usage metrics to Google** (device model and OS, app
   version, a per-install id, latency, image size and format, error codes;
   never the image or the result; ML Kit terms, 2025-05-14). This already

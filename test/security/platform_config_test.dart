@@ -182,6 +182,58 @@ void main() {
       );
     });
 
+    group('rest timer service (docs/designs/rest_timer_service.md)', () {
+      final service = RegExp(
+        '<service[^>]*RestTimerService[^>]*>.*?</service>',
+        dotAll: true,
+      ).firstMatch(manifest)?.group(0);
+      final activity = File(
+        'android/app/src/main/kotlin/com/mohager/azm/MainActivity.kt',
+      ).readAsStringSync();
+
+      test('is private, specialUse, with its Play subtype', () {
+        expect(service, isNotNull);
+        expect(service, contains('android:exported="false"'));
+        expect(service, contains('android:foregroundServiceType="specialUse"'));
+        expect(
+          service,
+          contains('android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE'),
+        );
+        expect(RegExp('<service').allMatches(manifest), hasLength(1));
+      });
+
+      test('asks for the install-time permissions only, no other FGS type', () {
+        expect(
+          granted,
+          contains('android.permission.FOREGROUND_SERVICE_SPECIAL_USE'),
+        );
+        expect(granted, contains('android.permission.WAKE_LOCK'));
+        final fgs = RegExp(r'permission\.(FOREGROUND_SERVICE\w*)"')
+            .allMatches(granted)
+            .map((m) => m.group(1))
+            .toSet();
+        expect(fgs, {'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE'});
+        expect(
+          RegExp('android:foregroundServiceType').allMatches(manifest),
+          hasLength(1),
+        );
+      });
+
+      test('a tap on the notification can only set one boolean', () {
+        expect(activity, contains('getBooleanExtra("azm.rest_over"'));
+        for (final banned in [
+          'getStringExtra',
+          'getData',
+          'intent.data',
+          'getParcelableExtra',
+          'getSerializableExtra',
+          'getExtras',
+        ]) {
+          expect(activity, isNot(contains(banned)), reason: banned);
+        }
+      });
+    });
+
     test('the notification icon survives R8 in release builds', () {
       final keep = File('android/app/src/main/res/raw/keep.xml')
           .readAsStringSync();
