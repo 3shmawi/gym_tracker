@@ -41,6 +41,96 @@ final List<Note> _thread = [
   note('c', 'Gym was full, did legs first.', at: DateTime(2026, 12, 2, 18)),
 ];
 
+final Map<String, Exercise> _byId = {
+  for (final d in PlanTemplates.fiveDaySplit.days)
+    for (final e in d.exercises) e.id: e,
+};
+final Exercise _press = _byId['flat_db_press']!;
+final Exercise _legPress = _byId['leg_press']!;
+final Exercise _pulldown = _byId['lat_pulldown_machine']!;
+final List<Exercise> _storeExercises = [_press, _legPress, _pulldown];
+final Map<String, LocalizedName> _storeNames = {
+  for (final e in _storeExercises) e.id: e.name,
+};
+
+final List<Note> _threadStoreEn = [
+  note(
+    '1',
+    'Slept 5 hours, kept the weights light.',
+    at: DateTime(2026, 11, 27, 18),
+  ),
+  note(
+    '2',
+    'Seat on 4, grip a bit wider. Felt strong, add 2.5 next time.',
+    at: DateTime(2026, 11, 27, 18, 40),
+    exerciseId: _press.id,
+  ),
+  note('3', 'Gym was packed, did legs first.', at: DateTime(2026, 11, 29, 17)),
+  note(
+    '4',
+    'Pin on 9, feet high on the plate. Knees felt good.',
+    at: DateTime(2026, 11, 29, 17, 30),
+    exerciseId: _legPress.id,
+  ),
+  note(
+    '5',
+    'Great energy today, trained 70 minutes.',
+    at: DateTime(2026, 12, 1, 19),
+  ),
+  note(
+    '6',
+    'Wide grip, pull to the chest. Seat on 3, slow on the way up.',
+    at: DateTime(2026, 12, 1, 19, 20),
+    exerciseId: _pulldown.id,
+  ),
+  note(
+    '7',
+    'Skip the last set if the shoulder pinches.',
+    at: DateTime(2026, 12, 2, 8, 30),
+  ),
+  note(
+    '8',
+    'Seat on 4 again, try 27.5 kg next session.',
+    at: DateTime(2026, 12, 2, 18),
+    exerciseId: _press.id,
+  ),
+];
+
+final List<Note> _threadStoreAr = [
+  note('1', 'نمت 5 ساعات، خففت الأوزان.', at: DateTime(2026, 11, 27, 18)),
+  note(
+    '2',
+    'الكرسي على 4 والمسكة أوسع شوية. حسّيت إني قوي، زوّد 2.5 المرة الجاية.',
+    at: DateTime(2026, 11, 27, 18, 40),
+    exerciseId: _press.id,
+  ),
+  note('3', 'الجيم كان زحمة، بدأت بالرجل.', at: DateTime(2026, 11, 29, 17)),
+  note(
+    '4',
+    'الدبوس على 9 والرجل عالية على اللوح. ركبي كانت مرتاحة.',
+    at: DateTime(2026, 11, 29, 17, 30),
+    exerciseId: _legPress.id,
+  ),
+  note(
+    '5',
+    'طاقة ممتازة النهارده، اتمرنت 70 دقيقة.',
+    at: DateTime(2026, 12, 1, 19),
+  ),
+  note(
+    '6',
+    'مسكة واسعة وشدّ لحد الصدر. الكرسي على 3 وبطيء في الطلوع.',
+    at: DateTime(2026, 12, 1, 19, 20),
+    exerciseId: _pulldown.id,
+  ),
+  note('7', 'سيب آخر مجموعة لو الكتف وجعك.', at: DateTime(2026, 12, 2, 8, 30)),
+  note(
+    '8',
+    'الكرسي على 4 تاني، جرّب 27.5 كجم المرة الجاية.',
+    at: DateTime(2026, 12, 2, 18),
+    exerciseId: _press.id,
+  ),
+];
+
 class Calls {
   final sent = <(String, String?)>[];
   final edited = <(String, String, String?)>[];
@@ -56,13 +146,16 @@ Widget view(
   Calls? calls,
   String? locked,
   bool autofocus = false,
+  String title = 'Notes',
+  Map<String, LocalizedName>? names,
+  List<Exercise>? exercises,
 }) {
   final c = calls ?? Calls();
   return NotesView(
-    title: 'Notes',
+    title: title,
     state: state,
-    names: _names,
-    exercises: _exercises,
+    names: names ?? _names,
+    exercises: exercises ?? _exercises,
     lockedExerciseId: locked,
     autofocus: autofocus,
     now: () => _now,
@@ -304,6 +397,17 @@ void main() {
   screensUiTests({
     'notes_empty': () => view(const AsyncData([])),
     'notes_thread': () => view(AsyncData(_thread)),
+    'notes_thread_localized': () => Builder(
+      builder: (context) {
+        final ar = Localizations.localeOf(context).languageCode == 'ar';
+        return view(
+          AsyncData(ar ? _threadStoreAr : _threadStoreEn),
+          title: ar ? 'ملاحظاتك' : 'Notes',
+          names: _storeNames,
+          exercises: _storeExercises,
+        );
+      },
+    ),
     'notes_unavailable': () => view(
       const AsyncError(
         NotesFailure(NotesProblem.unavailable),

@@ -1,1 +1,1 @@
-workout,tracker,weightlifting,strength,routine,split,rest timer,sets,reps,progress,fitness,coach
+workout,tracker,weightlifting,strength,routine,notes,rest timer,sets,reps,progress,fitness,coach

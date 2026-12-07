@@ -12,16 +12,16 @@ const SHOTS = [
     { eb: 'مؤقت الراحة', title: 'ارتاح..<br><b>وعزم يرنّلك</b>', sub: 'حتى والموبايل مقفول' }],
   ['progress', { eb: 'Progress', title: 'Watch every lift<br><b>go up</b>', sub: 'Records, levels and every exercise' },
     { eb: 'التقدّم', title: 'شوف أوزانك<br><b>وهي بتطلع</b>', sub: 'أرقام جديدة ومستويات وتقدّم كل تمرين' }],
+  ['notes', { eb: 'Notes', title: 'Notes that<br><b>remember for you</b>', sub: 'Write down your seat, your grip, how it went' },
+    { eb: 'الملاحظات', title: 'ملاحظاتك<br><b>بتفتكرلك</b>', sub: 'اكتب رقم الكرسي والمسكة وإزاي كانت التمرينة' }],
   ['move_running', { eb: 'Move games', title: 'Your camera<br><b>counts reps</b>', sub: 'On your phone only: no recording, no photos' },
     { eb: 'ألعاب الحركة', title: 'الكاميرا<br><b>بتعدّ ضغطك</b>', sub: 'على موبايلك بس: مفيش تسجيل ولا صور' }],
-  ['exercise_guide', { eb: 'Exercise library', title: 'Learn<br><b>the right form</b>', sub: 'A drawing, steps and a how-to video' },
-    { eb: 'مكتبة التمارين', title: 'اتعلم<br><b>الطريقة الصح</b>', sub: 'رسمة وخطوات وفيديو لكل تمرين' }],
+  ['exercise_guide', { eb: 'Exercise library', title: 'Learn<br><b>the right form</b>', sub: "A drawing, steps and a video, or your gym's own" },
+    { eb: 'مكتبة التمارين', title: 'اتعلم<br><b>الطريقة الصح</b>', sub: 'رسمة وخطوات وفيديو، أو بتوع الجيم بتاعك' }],
   ['joined_trainee', { eb: 'Your gym', title: 'Join your gym<br><b>with a code</b>', sub: 'Your captain sets your plan' },
     { eb: 'جيمك', title: 'انضم لجيمك<br><b>بكود</b>', sub: 'الكابتن يظبطلك خطتك ويتابع تقدّمك' }],
   ['plan', { eb: 'Your plan', title: 'Plans that<br><b>fit you</b>', sub: 'Pick a ready plan or build your own' },
     { eb: 'خطتك', title: 'خطة<br><b>على مقاسك</b>', sub: 'اختار خطة جاهزة أو اعمل خطتك بنفسك' }],
-  ['gym_colour_navy_home', { eb: 'Gym colours', title: "In your gym's<br><b>colours</b>", sub: 'The app takes the colour your gym chose' },
-    { eb: 'ألوان الجيم', title: 'التطبيق<br><b>بلون جيمك</b>', sub: 'بياخد اللون اللي الجيم اختاره' }],
 ];
 
 // target: [name, w, h, kind, headTop, titleSize, subSize, devW, devTop, max shots, folder fn]
