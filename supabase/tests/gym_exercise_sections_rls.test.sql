@@ -1,5 +1,5 @@
 -- Row Level Security, rules and limits for gym_exercise_sections, and the per-gym limits and cascade
--- of gym_exercises and gym_exercise_placement (pgTAP, migration 0030; their own rules are in gym_exercises_rls.test.sql and gym_exercise_placement_rls.test.sql).
+-- of gym_exercises and gym_exercise_placement (pgTAP, migration 0031; their own rules are in gym_exercises_rls.test.sql and gym_exercise_placement_rls.test.sql).
 -- Run: supabase test db   (pgTAP; docs/security.md)
 begin;
 create extension if not exists pgtap with schema extensions;

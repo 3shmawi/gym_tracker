@@ -40,7 +40,7 @@ export interface AppServices {
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
   /** Exercise pictures and videos (D2). */
   readonly media: MediaRepository;
-  /** A gym's own exercise sections, exercises and moves (migration 0030). */
+  /** A gym's own exercise sections, exercises and moves (migration 0031). */
   readonly gymSections: GymSectionsRepository;
   /** Cloudinary cloud name of the picture library, or null (plain tiles). */
   readonly cloudName: string | null;

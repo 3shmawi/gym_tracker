@@ -13,7 +13,7 @@ import { gymName } from '../ui/sectionTitle';
 import { ErrorView, LoadingView, NotFoundView, StateBlock } from '../ui/states';
 import { navigate } from '../app/router';
 
-// Manage sections: the gym's own sections and sub-sections (migration 0030).
+// Manage sections: the gym's own sections and sub-sections (migration 0031).
 // Add, rename, move up / down among siblings, delete when empty. The built-in
 // muscle sections are not here: they cannot change.
 

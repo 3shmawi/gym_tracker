@@ -40,7 +40,7 @@ export interface ExerciseLike {
   readonly libraryVideo: boolean;
   /** Written in a member's plan, not part of the app's library. */
   readonly custom: boolean;
-  /** Written by the gym in a section of its own (gx_…, migration 0030). */
+  /** Written by the gym in a section of its own (gx_…, migration 0031). */
   readonly gym?: boolean;
 }
 

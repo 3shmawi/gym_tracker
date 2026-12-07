@@ -12,7 +12,7 @@ import { builtInPath, gymName } from './sectionTitle';
 import { LoadingView } from './states';
 import type { ExerciseLike } from '../exercises/types';
 
-// The "Section" card at the top of an exercise's page (migration 0030):
+// The "Section" card at the top of an exercise's page (migration 0031):
 // - a library or plan-written exercise: where it is, move it into one of the
 //   gym's sections, back to its own, hide it from the gym's list or show it;
 // - a gym's own exercise: edit its names, targets and section, or archive it.

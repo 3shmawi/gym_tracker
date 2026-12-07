@@ -869,7 +869,7 @@ export const ar: Record<MessageKey, string> = {
   'staff.captainsNoView': 'مش بيشوف المتدربين',
   'staff.captainToggle': 'اظهره لـ {name}',
   'staff.captainSaved': 'اتحفظ.',
-  // ---- Phase 2: gym sections and exercises (migration 0030) ----
+  // ---- Phase 2: gym sections and exercises (migration 0031) ----
   'gs.newExercise': 'تمرين جديد',
   'gs.manage': 'رتّب الأقسام',
   'gs.gymBadge': 'تمرين الجيم',

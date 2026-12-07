@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import { ok } from '../src/core/result';
 import { EMPTY_GYM_DATA, type GymExercise, type GymSection, type GymSectionsData, type GymSectionsRepository, type Placement } from '../src/exercises/gymSections';
 
-/** A recording stand-in for GymSectionsRepository (migration 0030). `state.data` is what the next `load` answers. */
+/** A recording stand-in for GymSectionsRepository (migration 0031). `state.data` is what the next `load` answers. */
 export function fakeSections(data: GymSectionsData = EMPTY_GYM_DATA, over: Record<string, unknown> = {}) {
   const state = { data };
   const done = () => Promise.resolve(ok(undefined));

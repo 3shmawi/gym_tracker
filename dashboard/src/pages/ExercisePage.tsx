@@ -44,7 +44,7 @@ export function ExercisePage({ gym, exerciseId, media, sections, cloudName, onli
   const [stepsDirty, setStepsDirty] = useState(false);
   const [sectionDirty, setSectionDirty] = useState(false);
   useLeaveWarning(picturesDirty || stepsDirty || sectionDirty, t('ex.leave'));
-  // The gym's own sections (migration 0030): where this exercise sits; a gx_ exercise is read from them.
+  // The gym's own sections (migration 0031): where this exercise sits; a gx_ exercise is read from them.
   const gs = useGymSections(sections, gym.id);
   const gymData = gs.state.state === 'ready' ? gs.state.data : null;
   const gymExercise = isGymExerciseId(exerciseId) ? gymData?.exercises.find((e) => e.id === exerciseId) : undefined;

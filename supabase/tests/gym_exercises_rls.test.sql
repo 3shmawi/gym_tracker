@@ -1,4 +1,4 @@
--- Row Level Security, rules and limits for gym_exercises (pgTAP, migration 0030).
+-- Row Level Security, rules and limits for gym_exercises (pgTAP, migration 0031).
 -- Fixture shared with the sections file. The other two tables of the migration are in gym_exercise_sections_rls.test.sql.
 -- Run: supabase test db   (pgTAP; docs/security.md)
 begin;
