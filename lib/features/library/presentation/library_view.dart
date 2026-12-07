@@ -6,10 +6,12 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/gym/domain/usecases/arrange_gym_picker.dart';
 import 'package:gym_tracker/features/library/domain/entities/library_exercise.dart';
 import 'package:gym_tracker/features/library/presentation/library_labels.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_illustration.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/gym_picture_tile.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// The exercise library: search, muscle chips, an equipment filter and the
@@ -31,6 +33,8 @@ class LibraryView extends StatelessWidget {
     required this.onAdd,
     required this.onWriteOwn,
     this.gymCovers = const {},
+    this.gymGroups = const [],
+    this.gymMatches = const [],
     super.key,
   });
 
@@ -58,6 +62,14 @@ class LibraryView extends StatelessWidget {
   /// The first picture the member's gym chose, by exercise id: shown as the
   /// row's tile instead of the bundled drawing.
   final Map<String, ImageProvider> gymCovers;
+
+  /// The gym's own sections (flag `gym_exercise_sections`), shown above the
+  /// library while no filter is on. Empty: nothing extra.
+  final List<PickerSection> gymGroups;
+
+  /// The gym's own exercises whose name fits [query], shown as "Your gym"
+  /// above the library results. Empty: nothing extra.
+  final List<PickerExercise> gymMatches;
 
   Future<void> _pickEquipment(BuildContext context) async {
     final l10n = context.l10n;
@@ -113,6 +125,7 @@ class LibraryView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final lang = Localizations.localeOf(context).languageCode;
     final palette = context.palette;
     final equipmentName = equipment == null
         ? l10n.libraryAnyEquipment
@@ -129,6 +142,26 @@ class LibraryView extends StatelessWidget {
         ),
         children: [
           _SearchField(initial: query, onChanged: onQueryChanged),
+          for (final section in gymGroups)
+            _GymGroup(
+              title: section.title.of(lang),
+              subSections: section.subSections,
+              covers: gymCovers,
+              addedIds: addedIds,
+              onOpen: onOpen,
+              onAdd: onAdd,
+            ),
+          if (gymMatches.isNotEmpty)
+            _GymGroup(
+              title: l10n.libraryGymGroup,
+              subSections: [
+                PickerSubSection(title: null, exercises: gymMatches),
+              ],
+              covers: gymCovers,
+              addedIds: addedIds,
+              onOpen: onOpen,
+              onAdd: onAdd,
+            ),
           SizedBox(height: AppDimens.sm),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -179,24 +212,35 @@ class LibraryView extends StatelessWidget {
               ),
             ],
           ),
-          if (exercises.isEmpty)
+          if (exercises.isEmpty && gymMatches.isEmpty)
             _NoResults(query: query, onWriteOwn: onWriteOwn)
           else ...[
-            AppCard(
-              child: Column(
-                children: [
-                  for (final (i, e) in exercises.indexed)
-                    _ExerciseRow(
-                      exercise: e,
-                      cover: gymCovers[e.id],
-                      added: addedIds.contains(e.id),
-                      divider: i < exercises.length - 1,
-                      onOpen: () => onOpen(e.id),
-                      onAdd: () => onAdd(e.id),
-                    ),
-                ],
+            if (exercises.isNotEmpty)
+              AppCard(
+                child: Column(
+                  children: [
+                    for (final (i, e) in exercises.indexed)
+                      _ExerciseRow(
+                        id: e.id,
+                        name: e.name,
+                        leading: gymCovers[e.id] == null
+                            ? ExerciseIllustration(exercise: e)
+                            : GymPictureTile(
+                                image: gymCovers[e.id]!,
+                                exerciseId: e.id,
+                              ),
+                        meta:
+                            '${muscleLabel(l10n, e.muscle)} · '
+                            '${equipmentList(l10n, e.equipment)}',
+                        hasCover: gymCovers[e.id] != null,
+                        added: addedIds.contains(e.id),
+                        divider: i < exercises.length - 1,
+                        onOpen: () => onOpen(e.id),
+                        onAdd: () => onAdd(e.id),
+                      ),
+                  ],
+                ),
               ),
-            ),
             SizedBox(height: AppDimens.sm2),
             AppSecondaryButton(
               key: const Key('library_write_own'),
@@ -272,36 +316,47 @@ class _SearchFieldState extends State<_SearchField> {
 
 class _ExerciseRow extends StatelessWidget {
   const new({
-    required this.exercise,
+    required this.id,
+    required this.name,
+    required this.leading,
+    required this.hasCover,
     required this.added,
     required this.divider,
     required this.onOpen,
     required this.onAdd,
-    this.cover,
+    this.meta,
+    this.keyPrefix = 'library',
   });
 
-  final LibraryExercise exercise;
-  final ImageProvider? cover;
+  final String id;
+  final LocalizedName name;
+  final Widget leading;
+
+  /// A second line (muscle · equipment); null for the gym's own exercises.
+  final String? meta;
+
+  /// The tile shows a picture the gym chose.
+  final bool hasCover;
   final bool added;
   final bool divider;
   final VoidCallback onOpen;
   final VoidCallback onAdd;
 
+  /// `library` for the library list, `gym` for the gym's groups.
+  final String keyPrefix;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final lang = Localizations.localeOf(context).languageCode;
-    final name = exercise.name;
-    final muscle = muscleLabel(l10n, exercise.muscle);
-    final meta = '$muscle · ${equipmentList(l10n, exercise.equipment)}';
+    final other = name.other(lang);
+    final detail = [if (other != name.of(lang)) other, ?meta].join('\n');
     return AppListRow(
-      key: Key('library_row_${exercise.id}'),
-      leading: cover == null
-          ? ExerciseIllustration(exercise: exercise)
-          : GymPictureTile(image: cover!, exercise: exercise),
+      key: Key('${keyPrefix}_row_$id'),
+      leading: leading,
       title: name.of(lang),
-      detail: [name.other(lang), meta].join('\n'),
-      note: cover == null ? null : l10n.libraryGymPictures,
+      detail: detail.isEmpty ? null : detail,
+      note: hasCover ? l10n.libraryGymPictures : null,
       onTap: onOpen,
       divider: divider,
       trailing: added
@@ -313,7 +368,7 @@ class _ExerciseRow extends StatelessWidget {
               child: SizedBox(
                 width: AppDimens.scaled(96),
                 child: AppSecondaryButton(
-                  key: Key('library_add_${exercise.id}'),
+                  key: Key('${keyPrefix}_add_$id'),
                   label: l10n.libraryAdd,
                   onPressed: onAdd,
                 ),
@@ -321,6 +376,105 @@ class _ExerciseRow extends StatelessWidget {
             ),
     );
   }
+}
+
+/// One gym section: its name, then a card per sub-section (the exercises
+/// directly in the section first, with no sub-heading).
+class _GymGroup extends StatelessWidget {
+  const new({
+    required this.title,
+    required this.subSections,
+    required this.covers,
+    required this.addedIds,
+    required this.onOpen,
+    required this.onAdd,
+  });
+
+  final String title;
+  final List<PickerSubSection> subSections;
+  final Map<String, ImageProvider> covers;
+  final Set<String> addedIds;
+  final ValueChanged<String> onOpen;
+  final ValueChanged<String> onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = Localizations.localeOf(context).languageCode;
+    final palette = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionLabel(title),
+        for (final sub in subSections) ...[
+          if (sub.title != null)
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.xs,
+                AppDimens.xs,
+                AppDimens.xs,
+                0,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  sub.title!.of(lang),
+                  style: AppTextStyles.caption.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          SizedBox(height: AppDimens.xs),
+          AppCard(
+            child: Column(
+              children: [
+                for (final (i, e) in sub.exercises.indexed)
+                  _ExerciseRow(
+                    keyPrefix: 'gym',
+                    id: e.id,
+                    name: e.name,
+                    leading: _leading(e),
+                    hasCover: covers[e.id] != null,
+                    added: addedIds.contains(e.id),
+                    divider: i < sub.exercises.length - 1,
+                    onOpen: () => onOpen(e.id),
+                    onAdd: () => onAdd(e.id),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        SizedBox(height: AppDimens.sm),
+      ],
+    );
+  }
+
+  Widget _leading(PickerExercise e) {
+    final cover = covers[e.id];
+    if (cover != null) return GymPictureTile(image: cover, exerciseId: e.id);
+    return switch (e) {
+      PickerLibraryExercise(:final exercise) => ExerciseIllustration(
+        exercise: exercise,
+      ),
+      PickerGymExercise() => const _GymExerciseTile(),
+    };
+  }
+}
+
+/// The tile of a gym exercise with no picture: a dumbbell on the subtle tile.
+class _GymExerciseTile extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: ExerciseTile(
+      child: Icon(
+        Icons.fitness_center,
+        size: AppDimens.scaled(24),
+        color: context.palette.textTertiary,
+      ),
+    ),
+  );
 }
 
 class _NoResults extends StatelessWidget {

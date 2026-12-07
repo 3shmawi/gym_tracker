@@ -1036,6 +1036,7 @@
   "exercisePicturesOfflineHint": "Your gym's pictures show when you're back online",
   "exercisePicturesSwipeHint": "Swipe for the next picture",
   "libraryGymPictures": "Pictures from your gym",
+  "libraryGymGroup": "Your gym",
   "exerciseWatchHow": "Watch how",
   "videoPlay": "Play video: {title}",
   "@videoPlay": {
