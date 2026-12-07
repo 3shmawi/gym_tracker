@@ -177,6 +177,15 @@ checks the request itself.
 4. The best level is the higher of the two (never lowered); the chosen day is
    the account's only when the phone has none.
 5. Then backup is turned on and its first run sends what only this phone had.
+6. **A trainee on a new phone lands in their gym.** When the sign-in brought
+   another account onto the phone (not a gym trainee adding an email to the
+   account already used here), the app asks the server for the memberships
+   and, if the phone trains on its own and the account has exactly **one**
+   active trainee membership, opens that gym (`gymToOpenAfterSignIn`,
+   `openGymAfterSignInProvider`). Two gyms: the person picks from the
+   workspace sheet as before; offline: nothing changes. Event: the existing
+   `gym_switched {to: gym}`. Tests: `gym_usecases_test` (the rule),
+   `backup_sign_in_controller_test` (new account opens, same account doesn't).
 
 **What is trusted:** nothing. Every row is checked by `RestoreRows` (day and
 exercise ids, finish time between 2020 and a day ahead, at most 500 sets,
