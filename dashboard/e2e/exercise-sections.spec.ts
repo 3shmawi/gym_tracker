@@ -107,6 +107,31 @@ test.describe('gym sections: the main flow', () => {
     await expect(page.getByText(en('gs.card.archived'))).toBeVisible();
     expect(mock.gx.exercises[0]?.archived_at).not.toBeNull();
   });
+
+  test('a gym exercise is deleted for good, archived or not', async ({ page }) => {
+    const mock = await open(page, { path: `${LIST}/gx_abc123`, gymSections: { sections: [sec(SEC_ID, null, 'Mine')], exercises: [gx('gx_abc123', SEC_ID, 'Held'), { ...gx('gx_old123', SEC_ID, 'Old'), archived_at: '2026-12-01T00:00:00Z' }] } });
+    await expect(page.getByRole('heading', { level: 1, name: 'Held' })).toBeVisible();
+    await page.getByRole('button', { name: en('gs.card.delete') }).click();
+    await expect(page.getByRole('dialog')).toContainText(en('gs.card.deleteBody'));
+    await page.getByRole('dialog').getByRole('button', { name: en('gs.card.delete') }).click();
+    await expect(page).toHaveURL(LIST);
+    expect(mock.gx.exercises.map((e) => e.id)).toEqual(['gx_old123']);
+    await page.goto(`${LIST}/gx_old123`);
+    await expect(page.getByText(en('gs.card.archived'))).toBeVisible();
+    await page.getByRole('button', { name: en('gs.card.delete') }).click();
+    await page.getByRole('dialog').getByRole('button', { name: en('gs.card.delete') }).click();
+    await expect(page).toHaveURL(LIST);
+    expect(mock.gx.exercises).toHaveLength(0);
+  });
+
+  test('a section holding only archived exercises can be deleted', async ({ page }) => {
+    const mock = await open(page, { path: MANAGE, gymSections: { sections: [sec(SEC_ID, null, 'Old stuff', 1)], exercises: [{ ...gx('gx_old123', SEC_ID, 'Old'), archived_at: '2026-12-01T00:00:00Z' }] } });
+    await page.getByRole('button', { name: en('gs.deleteName', { name: 'Old stuff' }) }).click();
+    await page.getByRole('dialog').getByRole('button', { name: en('gs.delete') }).click();
+    await expect(page.getByRole('list', { name: en('gs.list') }).getByText('Old stuff')).toHaveCount(0);
+    expect(mock.gx.sections).toHaveLength(0);
+    expect(mock.gx.exercises).toHaveLength(0);
+  });
 });
 
 test.describe('gym sections: security', () => {

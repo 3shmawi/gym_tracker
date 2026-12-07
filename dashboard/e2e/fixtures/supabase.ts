@@ -1033,8 +1033,12 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         const rows = store.filter(matches).filter((r) => isManager(gymOf(r)));
         if (table === 'gym_exercise_sections') {
           for (const r of rows) {
-            const used = mock.gx.sections.some((s) => s.parent_id === r.id) || mock.gx.exercises.some((x) => x.section_id === r.id) || mock.gx.placements.some((p) => p.section_id === r.id);
+            // Archived exercises do not count, and go with the section (0033).
+            const used = mock.gx.sections.some((s) => s.parent_id === r.id) || mock.gx.exercises.some((x) => x.section_id === r.id && x.archived_at === null) || mock.gx.placements.some((p) => p.section_id === r.id);
             if (used) return error(route, 409, '23503', 'update or delete on table "gym_exercise_sections" violates foreign key constraint');
+          }
+          for (const r of rows) {
+            for (const x of mock.gx.exercises.filter((e) => e.section_id === r.id)) mock.gx.exercises.splice(mock.gx.exercises.indexOf(x), 1);
           }
         }
         for (const r of rows) store.splice(store.indexOf(r), 1);

@@ -315,9 +315,13 @@ and `archived_at` are stamped by guard triggers (security definer, empty
 `search_path`, a per-gym advisory lock for the counts). Limits in the database:
 50 sections (two levels), 500 gym exercises (archived count), 1000 placements per
 gym; names 1-40 characters, trimmed, no control characters. Gym exercises are
-archived, never deleted, and their `gx_` ids are never reused; deleting a section
-is refused while anything is in it (`on delete restrict`), yet deleting a gym
-cascades. Placement refuses `gx_` ids. The names are shown as text only. No
+archived or, since 0033, deleted by the same staff (delete grant + policy
+`private.can(gym_id, 'templates_exercises')`); a security-definer trigger then
+deletes that exercise's pictures, video and steps (activity log kept quiet).
+New `gx_` ids carry the time, so a deleted id is not handed out again. Deleting
+a section deletes its archived exercises first, and is refused while live
+exercises, sub-sections or placements are in it (`on delete restrict`); deleting
+a gym cascades. Placement refuses `gx_` ids. The names are shown as text only. No
 personal data beyond `people.id`. pgTAP: `gym_exercise_sections_rls`,
 `gym_exercises_rls`, `gym_exercise_placement_rls`.
 

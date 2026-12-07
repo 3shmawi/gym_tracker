@@ -15,6 +15,7 @@ export function fakeSections(data: GymSectionsData = EMPTY_GYM_DATA, over: Recor
     addExercise: vi.fn(() => Promise.resolve(ok('gx_new0001'))),
     updateExercise: vi.fn(done),
     archiveExercise: vi.fn(done),
+    deleteExercise: vi.fn(done),
     place: vi.fn(done),
     unplace: vi.fn(done),
     hide: vi.fn(done),

@@ -61,7 +61,7 @@ insert into public.gym_exercise_placement (gym_id, exercise_id, section_id, hidd
   ('d0000000-0000-4000-8000-00000000000a', 'plank', null, true),
   ('d0000000-0000-4000-8000-00000000000b', 'pec_deck', null, true);
 
-select plan(100);
+select plan(105);
 
 -- Shape ---------------------------------------------------------------------
 select ok((select relrowsecurity from pg_class where oid = 'public.gym_exercise_sections'::regclass), 'RLS is enabled on gym_exercise_sections');
@@ -70,7 +70,9 @@ select ok((select relrowsecurity from pg_class where oid = 'public.gym_exercise_
 select is((select proconfig from pg_proc where oid = 'private.gym_exercise_sections_guard()'::regprocedure), array['search_path=""'], 'the sections trigger function pins its search_path');
 select is((select proconfig from pg_proc where oid = 'private.gym_exercises_guard()'::regprocedure), array['search_path=""'], 'the gym exercises trigger function pins its search_path');
 select is((select proconfig from pg_proc where oid = 'private.gym_exercise_placement_guard()'::regprocedure), array['search_path=""'], 'the placement trigger function pins its search_path');
-select ok(not has_table_privilege('authenticated', 'public.gym_exercises', 'delete'), 'nobody can delete a gym exercise (it is archived)');
+select ok(has_table_privilege('authenticated', 'public.gym_exercises', 'delete'), 'a gym exercise can be deleted (0033); the policy decides who');
+select is((select proconfig from pg_proc where oid = 'private.gym_exercises_after_delete()'::regprocedure), array['search_path=""'], 'the gym exercise delete trigger function pins its search_path');
+select is((select proconfig from pg_proc where oid = 'private.gym_exercise_sections_before_delete()'::regprocedure), array['search_path=""'], 'the section delete trigger function pins its search_path');
 select is((select count(*)::int from information_schema.table_privileges
   where table_schema = 'public' and grantee = 'anon'
     and table_name in ('gym_exercise_sections', 'gym_exercises', 'gym_exercise_placement')), 0, 'anon has no grant on the three tables');
@@ -102,6 +104,7 @@ select results_eq($$ with c as (update public.gym_exercises set sets = 5 returni
 select results_eq($$ with c as (update public.gym_exercise_placement set hidden = true returning 1) select count(*)::int from c $$, $$ values (0) $$, 'a trainee cannot change a placement');
 select results_eq($$ with c as (delete from public.gym_exercise_sections returning 1) select count(*)::int from c $$, $$ values (0) $$, 'a trainee cannot delete sections');
 select results_eq($$ with c as (delete from public.gym_exercise_placement returning 1) select count(*)::int from c $$, $$ values (0) $$, 'a trainee cannot delete placements');
+select results_eq($$ with c as (delete from public.gym_exercises returning 1) select count(*)::int from c $$, $$ values (0) $$, 'a trainee cannot delete gym exercises');
 reset role;
 reset request.jwt.claims;
 
@@ -126,6 +129,7 @@ select results_eq($$ with c as (update public.gym_exercise_sections set name_en 
 select results_eq($$ with c as (delete from public.gym_exercise_sections where id = '51000000-0000-4000-8000-0000000000a2' returning 1) select count(*)::int from c $$, $$ values (0) $$, 'nor delete it');
 select results_eq($$ with c as (update public.gym_exercises set sets = 9 where gym_id = 'd0000000-0000-4000-8000-00000000000a' returning 1) select count(*)::int from c $$, $$ values (0) $$, 'nor change gym A''s exercise');
 select results_eq($$ with c as (delete from public.gym_exercise_placement where gym_id = 'd0000000-0000-4000-8000-00000000000a' returning 1) select count(*)::int from c $$, $$ values (0) $$, 'nor remove gym A''s placements');
+select results_eq($$ with c as (delete from public.gym_exercises where gym_id = 'd0000000-0000-4000-8000-00000000000a' returning 1) select count(*)::int from c $$, $$ values (0) $$, 'nor delete gym A''s exercise');
 select throws_ok($$ insert into public.gym_exercises (id, gym_id, section_id, name_en, sets, reps, rest_seconds, step, position) values ('gx_crossxx', 'd0000000-0000-4000-8000-00000000000b', '51000000-0000-4000-8000-0000000000a1', 'x', 3, 12, 90, 2.5, 1) $$, '22023', 'section_other_gym', 'a gym exercise in another gym''s section is refused');
 select throws_ok($$ insert into public.gym_exercise_sections (gym_id, parent_id, name_en, position) values ('d0000000-0000-4000-8000-00000000000b', '51000000-0000-4000-8000-0000000000a1', 'x', 1) $$, '22023', 'section_other_gym', 'a parent section of another gym is refused');
 select throws_ok($$ insert into public.gym_exercise_placement (gym_id, exercise_id, section_id) values ('d0000000-0000-4000-8000-00000000000b', 'abs', '51000000-0000-4000-8000-0000000000a1') $$, '22023', 'section_other_gym', 'a placement into another gym''s section is refused');
@@ -142,6 +146,7 @@ select throws_ok($$ insert into public.gym_exercise_placement (gym_id, exercise_
 select results_eq($$ with c as (update public.gym_exercise_sections set name_en = 'Hacked' returning 1) select count(*)::int from c $$, $$ values (0) $$, 'nor rename a section');
 select results_eq($$ with c as (delete from public.gym_exercise_sections returning 1) select count(*)::int from c $$, $$ values (0) $$, 'nor delete one');
 select results_eq($$ with c as (update public.gym_exercises set sets = 9 returning 1) select count(*)::int from c $$, $$ values (0) $$, 'nor change a gym exercise');
+select results_eq($$ with c as (delete from public.gym_exercises returning 1) select count(*)::int from c $$, $$ values (0) $$, 'nor delete a gym exercise');
 reset role;
 reset request.jwt.claims;
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { linkHandler, navigate, pathOf, type Route } from '../app/router';
+import { linkHandler, navigate, navigateNow, pathOf, type Route } from '../app/router';
 import type { Failure } from '../core/failure';
 import { cleanName } from '../core/text';
 import { asListed, isCustomId, isGymExerciseId, libraryExercise } from '../exercises/catalog';
@@ -109,6 +109,7 @@ export function ExercisePage({ gym, exerciseId, media, sections, cloudName, onli
         online={online}
         manage={manage}
         onChanged={gs.refresh}
+        onDeleted={() => { navigateNow(back); }}
         onRetry={() => void gs.reload()}
         onDirty={setSectionDirty}
       />

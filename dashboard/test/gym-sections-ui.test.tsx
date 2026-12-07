@@ -578,6 +578,44 @@ describe('ExercisePage: the Section card', () => {
       expect(f.archiveExercise).toHaveBeenCalledWith(GYM_ID, 'gx_rowing01');
     });
 
+    it('deletes after a confirmation, then goes back to the list', async () => {
+      const f = fakeSections(sampleData());
+      await page('gx_rowing01', f);
+      await click(button(en('gs.card.delete')));
+      expect(host.textContent).toContain(en('gs.card.deleteBody'));
+      await click(button(en('name.cancel')));
+      expect(f.deleteExercise).not.toHaveBeenCalled();
+      await click(button(en('gs.card.delete')));
+      await click(all('.dialog button.danger')[0] as HTMLElement);
+      expect(f.deleteExercise).toHaveBeenCalledWith(GYM_ID, 'gx_rowing01');
+      expect(window.location.pathname).toBe(`/g/${GYM_ID}/exercises`);
+    });
+
+    it('stays on the page and says why when the delete fails', async () => {
+      const f = fakeSections(sampleData(), { deleteExercise: vi.fn(() => Promise.resolve(failed({ kind: 'forbidden' }))) });
+      window.history.replaceState(null, '', `/g/${GYM_ID}/exercises/gx_rowing01`);
+      await page('gx_rowing01', f);
+      await click(button(en('gs.card.delete')));
+      await click(all('.dialog button.danger')[0] as HTMLElement);
+      expect(window.location.pathname).toBe(`/g/${GYM_ID}/exercises/gx_rowing01`);
+      expect(host.textContent).toContain(en('gs.errForbidden'));
+    });
+
+    it('can delete an archived one', async () => {
+      const data = sampleData();
+      data.exercises.push(gymEx('gx_archived1', SEC.glutes, 'Old move', { archived: true }));
+      const f = fakeSections(data);
+      await page('gx_archived1', f);
+      await click(button(en('gs.card.delete')));
+      await click(all('.dialog button.danger')[0] as HTMLElement);
+      expect(f.deleteExercise).toHaveBeenCalledWith(GYM_ID, 'gx_archived1');
+    });
+
+    it('has no delete while offline', async () => {
+      await page('gx_rowing01', fakeSections(sampleData()), { online: false });
+      expect(button(en('gs.card.delete')).disabled).toBe(true);
+    });
+
     it('an archived one is shown read-only with a note', async () => {
       const data = sampleData();
       data.exercises.push(gymEx('gx_archived1', SEC.glutes, 'Old move', { archived: true }));

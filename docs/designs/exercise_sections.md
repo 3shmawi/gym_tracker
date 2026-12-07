@@ -130,3 +130,17 @@ Data (migration, new tables, RLS + pgTAP):
 - An archived gym exercise page is read only, with a note.
 - If the gym's sections fail to load, the Exercises page shows the phase 1
   layout with a banner and **Try again**; New exercise is off.
+
+### Delete (migration 0033, 2026-12-07, asked by the owner)
+Archive alone was not enough: owners wanted a gym exercise gone, and a section
+whose exercises were all archived showed "0 exercises" yet could not be deleted.
+- The owner or a captain with `templates_exercises` may delete a gym exercise,
+  archived or not (delete grant + policy). Plans that use it keep it (a plan
+  stores the name and targets). An after-delete trigger deletes its pictures,
+  video and steps, with the activity log quiet.
+- Deleting a section first deletes its archived exercises (before-delete
+  trigger); live exercises, sub-sections and placements still block it.
+- "Ids are never reused" now rests on the id itself: a new `gx_` id carries the
+  time in milliseconds, so a deleted id does not come back.
+- Dashboard: **Delete** next to **Archive** on the exercise page (and alone on
+  an archived one), with a confirmation; on success it goes back to the list.
