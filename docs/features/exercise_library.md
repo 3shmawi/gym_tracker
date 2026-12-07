@@ -61,6 +61,10 @@ place of the library's built-in ones, with a small "From your gym" caption.
   fetch). A failure of the steps read alone (table not live yet, network) gives
   no steps: pictures and videos still load; the error goes to monitoring, never
   the text.
+- A gym's own exercises (`gx_` + 6-20 base36 characters, made in the dashboard,
+  `docs/designs/exercise_sections.md`) count as custom ids like `ex-...`:
+  `GymMedia.isCustomId` accepts them, so `/library/gx_...` shows the same gym
+  guide (pictures, video, steps) and "not in the library" without gym data.
 - Plan-written exercises (`ex-...` ids, not in the library): if the gym has
   steps, pictures or a video for the id, `/library/<id>` shows a guide with the
   name from the member's plan ("Exercise" if not found), the gym's pictures

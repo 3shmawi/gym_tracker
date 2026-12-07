@@ -90,6 +90,7 @@ export interface NewExercise {
   readonly reps?: number;
   readonly rest?: number;
   readonly step?: number;
+  readonly unit?: Unit;
 }
 
 export function addExercise(plan: Plan, dayId: string, ex: NewExercise): EditResult {
@@ -105,7 +106,7 @@ export function addExercise(plan: Plan, dayId: string, ex: NewExercise): EditRes
       rest: clamp(ex.rest ?? LIMITS.newRest, LIMITS.minRest, LIMITS.maxRest),
       step: ex.step !== undefined && Number.isFinite(ex.step) && ex.step > 0 && ex.step <= LIMITS.maxWeightStep ? ex.step : LIMITS.newWeightStep,
       superset: false,
-      unit: 'kg',
+      unit: ex.unit ?? 'kg',
     };
     return { ...day, exercises: [...day.exercises, exercise] };
   });

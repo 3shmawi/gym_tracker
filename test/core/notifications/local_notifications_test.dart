@@ -136,6 +136,32 @@ void main() {
       expect(methods(), contains('openAppNotificationSettings'));
     });
 
+    test("createRestChannels: the loud channel keeps today's settings, the "
+        'countdown channel is quiet', () async {
+      await LocalNotifications().createRestChannels(
+        overName: 'Rest timer',
+        runningName: 'Rest countdown',
+      );
+      final created = [
+        for (final c in calls)
+          if (c.method == 'createNotificationChannel')
+            c.arguments! as Map<Object?, Object?>,
+      ];
+      expect(created, hasLength(2));
+      final over = created.singleWhere((m) => m['id'] == 'rest_over');
+      expect(over['name'], 'Rest timer');
+      expect(over['importance'], Importance.max.value);
+      expect(over['playSound'], isTrue);
+      expect(over['enableVibration'], isTrue);
+      expect(over['vibrationPattern'], [0, 400, 200, 400, 200, 600]);
+      expect(over['showBadge'], isTrue);
+      final running = created.singleWhere((m) => m['id'] == 'rest_running');
+      expect(running['name'], 'Rest countdown');
+      expect(running['importance'], Importance.low.value);
+      expect(running['playSound'], isFalse);
+      expect(running['enableVibration'], isFalse);
+    });
+
     test('deleteChannels removes old channels', () async {
       await LocalNotifications().deleteChannels(['a', 'b']);
       final deleted = calls.where(
@@ -168,6 +194,14 @@ void main() {
 
   group('iOS', () {
     setUp(() => on(TargetPlatform.iOS));
+
+    test('rest channels: Android only', () async {
+      await LocalNotifications().createRestChannels(
+        overName: 'Rest timer',
+        runningName: 'Rest countdown',
+      );
+      expect(methods(), isNot(contains('createNotificationChannel')));
+    });
 
     test('asks for alert and sound, not badge', () async {
       expect(await LocalNotifications().requestPermission(), isTrue);

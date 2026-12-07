@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { isCustomId, isLibraryId } from '../exercises/catalog';
+import { isCustomId, isGymExerciseId, isLibraryId } from '../exercises/catalog';
 import { isGymId } from '../gyms/gyms';
 
 /** A quick action that opens its dialog as the plan page loads. */
@@ -18,11 +18,12 @@ export type Route =
   | { readonly name: 'exercises'; readonly gymId: string }
   | { readonly name: 'templates'; readonly gymId: string }
   | { readonly name: 'settings'; readonly gymId: string }
+  | { readonly name: 'exerciseSections'; readonly gymId: string }
   | { readonly name: 'activity'; readonly gymId: string }
   | { readonly name: 'exercise'; readonly gymId: string; readonly exerciseId: string }
   | { readonly name: 'not_found' };
 
-/** Paths are fixed strings; a gym id must be a UUID, an exercise id one of the library. Anything else is not found. */
+/** Paths are fixed strings; a gym id must be a UUID, an exercise id one of the library, a plan's or a gym's own. Anything else is not found. */
 export function parsePath(pathname: string): Route {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return { name: 'home' };
@@ -47,8 +48,11 @@ export function parsePath(pathname: string): Route {
   if (templates?.[1] && isGymId(templates[1])) return { name: 'templates', gymId: templates[1] };
   const exercises = /^\/g\/([^/]+)\/exercises$/.exec(path);
   if (exercises?.[1] && isGymId(exercises[1])) return { name: 'exercises', gymId: exercises[1] };
+  // Before the exercise page: "sections" is a page, never an exercise id.
+  const sections = /^\/g\/([^/]+)\/exercises\/sections$/.exec(path);
+  if (sections?.[1] && isGymId(sections[1])) return { name: 'exerciseSections', gymId: sections[1] };
   const exercise = /^\/g\/([^/]+)\/exercises\/([^/]+)$/.exec(path);
-  if (exercise?.[1] && exercise[2] && isGymId(exercise[1]) && (isLibraryId(exercise[2]) || isCustomId(exercise[2]))) return { name: 'exercise', gymId: exercise[1], exerciseId: exercise[2] };
+  if (exercise?.[1] && exercise[2] && isGymId(exercise[1]) && (isLibraryId(exercise[2]) || isCustomId(exercise[2]) || isGymExerciseId(exercise[2]))) return { name: 'exercise', gymId: exercise[1], exerciseId: exercise[2] };
   return { name: 'not_found' };
 }
 
@@ -70,6 +74,8 @@ export function pathOf(route: Route): string {
       return `/g/${route.gymId}/members/${route.role === 'captain' ? 'add-captain' : 'add'}`;
     case 'exercises':
       return `/g/${route.gymId}/exercises`;
+    case 'exerciseSections':
+      return `/g/${route.gymId}/exercises/sections`;
     case 'templates':
       return `/g/${route.gymId}/templates`;
     case 'settings':

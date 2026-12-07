@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/bootstrap.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
+import 'package:gym_tracker/core/notifications/rest_timer_channel.dart';
 import 'package:gym_tracker/core/router/app_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/not_found_page.dart';
@@ -47,6 +48,7 @@ import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/fake_rest_alarm.dart';
+import '../helpers/fake_rest_timer.dart';
 import '../helpers/gym_app.dart';
 import '../helpers/gym_fakes.dart' show anonymousSession;
 import '../helpers/memory_notes.dart';
@@ -639,7 +641,10 @@ void main() {
   });
 
   group('"Rest over" notification tapped after the app was killed', () {
-    tearDown(() => Dependencies.restAlarm = const SilentRestAlarm());
+    tearDown(() {
+      Dependencies.restAlarm = const SilentRestAlarm();
+      Dependencies.restTimer = const NoRestTimer();
+    });
 
     testWidgets('opens /workout only, and safely with no workout', (
       tester,
@@ -664,6 +669,22 @@ void main() {
       await openWorkoutFromRestAlarm();
       await tester.pumpAndSettle();
       expect(find.byType(NextWorkoutPage), findsOneWidget);
+    });
+
+    testWidgets('a tap while the app runs (Android service) opens /workout '
+        'only', (tester) async {
+      await pumpRouter(tester);
+      appRouter.go(AppRoutes.home);
+      final timer = FakeRestTimer();
+      Dependencies.restTimer = timer;
+      await followRestTimerTaps();
+      timer.tap();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        appRouter.routerDelegate.currentConfiguration.uri.path,
+        AppRoutes.workout,
+      );
     });
 
     test('the payload is never read', () {
@@ -799,6 +820,31 @@ void main() {
         'ex-${'a' * 2000}',
         'ex-abc123-99999',
         'ex-%00',
+      ]) {
+        appRouter.go('/library/$id');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: id);
+        expect(
+          find.text("This exercise isn't in the library."),
+          findsOneWidget,
+          reason: id,
+        );
+      }
+    });
+
+    testWidgets('/library/gx_<id>: no gym data means not in the library', (
+      tester,
+    ) async {
+      await pumpRouter(tester);
+      for (final id in [
+        'gx_abc123',
+        'gx_',
+        'gx_%3Cscript%3E',
+        "gx_x'%3B%20DROP%20TABLE%20plan%3B--",
+        'gx_${'a' * 2000}',
+        'gx_abc',
+        'gx_ABC123',
+        'gx_%00',
       ]) {
         appRouter.go('/library/$id');
         await tester.pumpAndSettle();

@@ -430,6 +430,17 @@
     }
   },
   "restChannelName": "Rest timer",
+  "restRunningText": "Rest · {next}",
+  "@restRunningText": {
+    "description": "Android: the countdown notification shown while a rest runs and the app is out of sight. {next} is the set after the rest, like 'Squat · set 2'.",
+    "placeholders": {
+      "next": {
+        "type": "String"
+      }
+    }
+  },
+  "restRunningChannel": "Rest countdown",
+  "@restRunningChannel": {"description": "Android notification channel name (Settings) of the rest countdown shown while the app is out of sight"},
   "restOnTimeTitle": "Ring when your rest is over?",
   "restOnTimeBody": "Without it, Android may ring up to an hour late. Turn on Alarms & reminders for Azm.",
   "restOnTimeOpen": "Open settings",

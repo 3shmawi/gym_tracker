@@ -304,6 +304,23 @@ The text is coaching content, not personal data, and is never logged; the
 dashboard shows it only as text. `supabase/tests/gym_exercise_steps_rls.test.sql`
 proves each rule.
 
+### Gym sections and gym exercises (migration 0032)
+Design `docs/designs/exercise_sections.md`. Three tables, `gym_exercise_sections`,
+`gym_exercises` and `gym_exercise_placement`, all with RLS on and the default
+grants of `anon` and `authenticated` removed. Read: the gym's active members and
+staff (`private.my_role_in`); write: the owner or a captain with
+`templates_exercises` (`private.can`); never `anon`, an ended member or another
+gym. Column-level grants: no update of `id`, `gym_id` or `parent_id`; `updated_by`
+and `archived_at` are stamped by guard triggers (security definer, empty
+`search_path`, a per-gym advisory lock for the counts). Limits in the database:
+50 sections (two levels), 500 gym exercises (archived count), 1000 placements per
+gym; names 1-40 characters, trimmed, no control characters. Gym exercises are
+archived, never deleted, and their `gx_` ids are never reused; deleting a section
+is refused while anything is in it (`on delete restrict`), yet deleting a gym
+cascades. Placement refuses `gx_` ids. The names are shown as text only. No
+personal data beyond `people.id`. pgTAP: `gym_exercise_sections_rls`,
+`gym_exercises_rls`, `gym_exercise_placement_rls`.
+
 ### Gym-chosen pictures in the app
 `CLOUDINARY_CLOUD_NAME` is publishable (it is in every picture URL) and goes
 in `env/<flavor>.json` like the other public keys; empty turns the feature
@@ -557,12 +574,25 @@ Spec: `docs/designs/move_games.md` §11. Checked in the built release APK
   `RECEIVE_BOOT_COMPLETED` and `FOREGROUND_SERVICE`. The app removes the
   microphone, both storage permissions and the boot permission
   (`tools:node="remove"`) and makes `camera.any` optional
-  (`tools:replace`). `WAKE_LOCK` and `FOREGROUND_SERVICE` stay: WorkManager
-  may need them; neither needs a Play declaration (no foreground service
-  *type* permission). WorkManager adds two exported components, both
+  (`tools:replace`). `WAKE_LOCK` and `FOREGROUND_SERVICE` stay, and since
+  2026-12-07 the app declares and uses them itself (rest timer service,
+  below), next to `FOREGROUND_SERVICE_SPECIAL_USE`. WorkManager adds two exported components, both
   callable by the system only: `SystemJobService`
   (`BIND_JOB_SERVICE`) and `DiagnosticsReceiver` (`DUMP`).
   `platform_config_test.dart` pins the removals.
+- **Rest timer service (2026-12-07, `docs/designs/rest_timer_service.md`):**
+  `RestTimerService` is a foreground service of type `specialUse`
+  (`FOREGROUND_SERVICE_SPECIAL_USE`, install-time, no prompt), declared with
+  `android:exported="false"` and the Play subtype property: only
+  `MainActivity` starts it, from `onStop`. It holds a partial wake lock until
+  the rest ends (timeout = rest + 10 s) and posts "Rest over"; all its text
+  comes from Dart, nothing leaves the phone. The notification tap puts one
+  boolean extra (`azm.rest_over`) on the launch intent and `MainActivity`
+  reads only that, so a notification can't steer the app anywhere but
+  `/workout`. `platform_config_test.dart` pins: not exported, type
+  `specialUse`, the subtype, no other `FOREGROUND_SERVICE_*` permission
+  or service type, and the boolean-only intent reading. Play Console needs
+  the foreground service declaration (docs/release.md → One-time setup).
 - **ML Kit sends usage metrics to Google** (device model and OS, app
   version, a per-install id, latency, image size and format, error codes;
   never the image or the result; ML Kit terms, 2025-05-14). This already

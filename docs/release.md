@@ -565,6 +565,17 @@ are pinned by hand — bump them here and in the kit together:
   like TestFlight: no draft, nothing to click. If Play still treats the app
   as a draft, `release.yml` uploads that build as a draft and says so in the
   run summary; rolling it out once ends that.
+- **Foreground service declaration (Play Console, Android "Rest over"):**
+  Play Console → the app → Policy and programs → **App content** →
+  **Foreground service permissions** → declare type **Special use**
+  (`FOREGROUND_SERVICE_SPECIAL_USE`). Description: "Workout rest timer that
+  rings when the rest between sets ends while the phone is locked." Add a
+  short screen recording (start a rest, lock the phone, the countdown on the
+  lock screen, "Rest over" rings). Texts are in
+  `store/play_app_content.json` (`foreground_service`, copy from
+  `store/tools/app_content.html`). Do this before the release with
+  `RestTimerService` goes to review (docs/designs/rest_timer_service.md §6).
+  If Play rejects `specialUse`, plan B is the `health` type (design §3).
 - **Export compliance (iOS):** `ios/Runner/Info.plist` sets
   `ITSAppUsesNonExemptEncryption` to `NO`, so App Store Connect no longer
   asks "App Encryption Documentation" for each build (staging and prod share

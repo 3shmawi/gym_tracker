@@ -1,7 +1,7 @@
 {
   "_about": "Answers for Play Console → Policy and programs → App content (محتوى التطبيق). These forms have no API: open store/tools/app_content.html to copy each answer. Update this file and store/privacy_forms.md when the app starts collecting new data or adds ads, sign-in, payments or health features.",
   "app": "Azm",
-  "checked": "2026-11-15",
+  "checked": "2026-12-07",
   "sections": [
     {
       "id": "privacy_policy",
@@ -292,6 +292,32 @@
       ],
       "notes": [
         "Workout logging and rep counting only: not a medical device, no health records, no disease management."
+      ]
+    },
+    {
+      "id": "foreground_service",
+      "title": "Foreground service permissions",
+      "title_ar": "أذونات الخدمات التي تعمل في المقدّمة",
+      "items": [
+        {
+          "q": "Foreground service type",
+          "q_ar": "نوع الخدمة التي تعمل في المقدّمة",
+          "a": "Special use",
+          "choice": true
+        },
+        {
+          "q": "Describe the use of this foreground service type in your app",
+          "q_ar": "وصف استخدام هذا النوع من الخدمات في تطبيقك",
+          "a": "Workout rest timer that rings when the rest between sets ends while the phone is locked"
+        },
+        {
+          "q": "Video link showing the feature",
+          "q_ar": "رابط فيديو يعرض الميزة",
+          "a": "A short screen recording: start a rest after a set, lock the phone, the countdown shows on the lock screen, \"Rest over\" rings at 0:00. Upload it (YouTube unlisted) and paste the link."
+        }
+      ],
+      "notes": [
+        "Permission in the manifest: FOREGROUND_SERVICE_SPECIAL_USE (docs/designs/rest_timer_service.md). Needed before the release with the rest timer service goes to review. Plan B if rejected: type Health."
       ]
     },
     {

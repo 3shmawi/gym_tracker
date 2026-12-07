@@ -58,6 +58,41 @@ void main() {
         ),
         isNotNull,
       );
+      // A gym's own exercise made in the dashboard.
+      expect(
+        GymExercisePicture.tryParse(
+          row('gx_abc123', 'exercises/ek-0055-tension', 1),
+        ),
+        isNotNull,
+      );
+    });
+
+    test('isCustomId: plan ids and gym exercise ids only', () {
+      for (final id in [
+        'ex-walk1',
+        'ex-m3k9w2a1b-2',
+        'gx_abc123',
+        'gx_${'a' * 20}',
+      ]) {
+        expect(GymMedia.isCustomId(id), isTrue, reason: id);
+      }
+      for (final id in [
+        'flat_db_press',
+        'ex-',
+        'gx_',
+        'gx_abc',
+        'gx_${'a' * 21}',
+        'gx_ABC123',
+        'gx_abc-123',
+        'gx_abc123 ',
+        'GX_abc123',
+        'gx-abc123',
+        'gx_abc123\n',
+        "gx_x'; drop--",
+        '',
+      ]) {
+        expect(GymMedia.isCustomId(id), isFalse, reason: id);
+      }
     });
 
     final hostile = <String, Object?>{

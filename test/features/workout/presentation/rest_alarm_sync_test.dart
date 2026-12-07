@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
 import 'package:gym_tracker/features/workout/presentation/rest_alarm_sync.dart';
 
 import '../../../helpers/fake_rest_alarm.dart';
 import '../../../helpers/fake_rest_chime.dart';
+import '../../../helpers/fake_rest_timer.dart';
 
 class _Failing extends FakeRestAlarm {
   @override
@@ -25,6 +27,8 @@ void main() {
         title: 'Rest over',
         body: body,
         channelName: 'Rest timer',
+        runningText: 'Rest · Squat · set 2',
+        runningChannelName: 'Rest countdown',
       );
 
   late FakeRestAlarm alarm;
@@ -93,6 +97,22 @@ void main() {
       await screen.idle;
       expect(alarm.scheduled, isNull);
       expect(chime.rings, 1);
+    });
+
+    test('skip in front removes it', () async {
+      var clock = now;
+      final screen =
+          RestAlarmSync(alarm, chime, now: () => clock, scheduleInFront: true)
+            ..lifecycle(AppLifecycleState.resumed)
+            ..rest(notice());
+      await screen.idle;
+      expect(alarm.scheduled, notice());
+      clock = now.add(const Duration(seconds: 20));
+      screen.rest(null);
+      await screen.idle;
+      expect(alarm.scheduled, isNull);
+      expect(alarm.calls.last, 'cancel');
+      expect(chime.rings, 0, reason: 'skipped early: silent');
     });
 
     test('closed: nothing waits', () async {
@@ -269,6 +289,209 @@ void main() {
     sync.rest(notice());
     await sync.idle;
     expect(alarm.scheduled, isNull, reason: 'closed for good');
+  });
+
+  group('Android: rest timer service', () {
+    late FakeRestTimer timer;
+    late DateTime clock;
+    late RestAlarmSync android;
+    setUp(() {
+      timer = FakeRestTimer();
+      clock = now;
+      android = RestAlarmSync(alarm, chime, now: () => clock, timer: timer);
+    });
+
+    test('arms in front on a rest, with the brand color', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice());
+      await android.idle;
+      expect(timer.armedUntil, notice().at);
+      expect(timer.title, 'Rest over');
+      expect(timer.body, 'Squat · set 2');
+      expect(timer.runningText, 'Rest · Squat · set 2');
+      expect(timer.color, AppColors.notificationAccent.toARGB32());
+      expect(alarm.scheduled, isNull);
+    });
+
+    test('channels are prepared once, before the first arm', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice())
+        ..rest(notice(seconds: 105))
+        ..rest(null)
+        ..rest(notice());
+      await android.idle;
+      expect(alarm.prepared, 1);
+    });
+
+    test('+15 s re-arms with the new time', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice())
+        ..rest(notice(seconds: 105));
+      await android.idle;
+      expect(timer.calls, ['arm', 'arm']);
+      expect(timer.armedUntil, notice(seconds: 105).at);
+    });
+
+    test('the same rest twice arms once', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice())
+        ..rest(notice());
+      await android.idle;
+      expect(timer.calls, ['arm']);
+    });
+
+    test('skip in front disarms and touches no plugin alarm', () async {
+      android.lifecycle(AppLifecycleState.resumed);
+      await android.idle;
+      alarm.calls.clear();
+      android.rest(notice());
+      clock = now.add(const Duration(seconds: 20));
+      android.rest(null);
+      await android.idle;
+      expect(timer.calls, ['arm', 'disarm']);
+      expect(timer.armedUntil, isNull);
+      expect(alarm.calls, isEmpty);
+      expect(chime.rings, 0);
+    });
+
+    test('going to the background schedules no plugin alarm', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice());
+      [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ].forEach(android.lifecycle);
+      await android.idle;
+      expect(alarm.calls, ['cancel'], reason: 'only the first update');
+      expect(alarm.scheduled, isNull);
+      expect(timer.calls, ['arm'], reason: 'native starts the service');
+    });
+
+    test('the shade (inactive) does not stop arming changes', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice())
+        ..lifecycle(AppLifecycleState.inactive)
+        ..rest(notice(seconds: 105));
+      await android.idle;
+      expect(timer.armedUntil, notice(seconds: 105).at);
+    });
+
+    test('the rest ending in the background calls no cancel', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice())
+        ..lifecycle(AppLifecycleState.paused);
+      await android.idle;
+      alarm.calls.clear();
+      timer.calls.clear();
+      clock = now.add(const Duration(seconds: 91));
+      android.rest(null);
+      await android.idle;
+      expect(alarm.calls, isEmpty);
+      expect(timer.calls, isEmpty);
+      expect(chime.rings, 0);
+    });
+
+    test('back in front: cancels the shown "Rest over", disarms', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice())
+        ..lifecycle(AppLifecycleState.paused);
+      await android.idle;
+      alarm.calls.clear();
+      clock = now.add(const Duration(seconds: 91));
+      android
+        ..rest(null)
+        ..lifecycle(AppLifecycleState.resumed);
+      await android.idle;
+      expect(alarm.calls, ['cancel']);
+      expect(timer.armedUntil, isNull);
+      expect(timer.calls.last, 'disarm');
+    });
+
+    test(
+      'refused in the background: the plugin alarm takes the rest',
+      () async {
+        android
+          ..lifecycle(AppLifecycleState.resumed)
+          ..rest(notice())
+          ..lifecycle(AppLifecycleState.paused);
+        await android.idle;
+        timer.refuse();
+        await Future<void>.delayed(Duration.zero);
+        await android.idle;
+        expect(alarm.scheduled, notice());
+
+        // It ends in the background: the fallback is not cancelled.
+        clock = now.add(const Duration(seconds: 91));
+        android.rest(null);
+        await android.idle;
+        expect(alarm.calls.last, 'schedule');
+
+        android.lifecycle(AppLifecycleState.resumed);
+        await android.idle;
+        expect(alarm.scheduled, isNull);
+      },
+    );
+
+    test('refused after coming back: nothing', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice())
+        ..lifecycle(AppLifecycleState.paused)
+        ..lifecycle(AppLifecycleState.resumed);
+      await android.idle;
+      timer.refuse();
+      await Future<void>.delayed(Duration.zero);
+      await android.idle;
+      expect(alarm.scheduled, isNull);
+      expect(alarm.calls, isNot(contains('schedule')));
+    });
+
+    test('refused with the rest already over: nothing', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice())
+        ..lifecycle(AppLifecycleState.paused);
+      clock = now.add(const Duration(seconds: 91));
+      timer.refuse();
+      await Future<void>.delayed(Duration.zero);
+      await android.idle;
+      expect(alarm.scheduled, isNull);
+    });
+
+    test('close disarms and cancels, even when away', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice())
+        ..lifecycle(AppLifecycleState.paused);
+      await android.close();
+      expect(timer.armedUntil, isNull);
+      expect(timer.calls.last, 'disarm');
+      expect(alarm.calls.last, 'cancel');
+
+      android.rest(notice());
+      await android.idle;
+      expect(timer.armedUntil, isNull, reason: 'closed for good');
+    });
+
+    test('a rest that runs out on screen still rings and disarms', () async {
+      android
+        ..lifecycle(AppLifecycleState.resumed)
+        ..rest(notice());
+      clock = now.add(const Duration(seconds: 90, milliseconds: 250));
+      android.rest(null);
+      await android.idle;
+      expect(chime.rings, 1);
+      expect(timer.armedUntil, isNull);
+    });
   });
 
   group('first rest of a workout', () {

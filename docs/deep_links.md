@@ -14,7 +14,7 @@ also a deep link.
 | `/plan/<dayId>` | One plan day's exercises (unknown ids: "This day isn't in your plan") |
 | `/plan/<dayId>/<exerciseId>` | An exercise's names and targets (unknown ids: "not in your plan") |
 | `/library?day=<dayId>` | The exercise library, picking an exercise for that plan day (no day or an unknown day: "This day isn't in your plan"; a gym that keeps exercises to the captain: no picker) |
-| `/library/<exerciseId>[?day=<dayId>]` | One library exercise: picture and steps (unknown ids: "isn't in the library"); with a valid day it offers *Add*, otherwise it only reads |
+| `/library/<exerciseId>[?day=<dayId>]` | One library exercise: picture and steps (`ex-...` and `gx_...` ids show the gym's own guide when the gym has one; other unknown ids: "isn't in the library"); with a valid day it offers *Add*, otherwise it only reads |
 | `/settings` | Settings |
 | `/move/check` | The pose check, **testers only**: a non-prod build with the `move_games_debug` flag; otherwise home. Opening it never starts the camera (a tap does). Comes before `/move/<exercise>`, so "check" is never an exercise |
 | `/move[?from=card\|menu]` | Move games hub, behind the `move_games` flag (off: home). `from` is for analytics only; anything else is "link" |

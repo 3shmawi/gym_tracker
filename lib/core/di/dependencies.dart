@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/backend/backend.dart';
 import 'package:gym_tracker/core/captcha/turnstile_captcha.dart';
@@ -9,6 +11,7 @@ import 'package:gym_tracker/core/legal/legal.dart';
 import 'package:gym_tracker/core/media/video_info.dart';
 import 'package:gym_tracker/core/monitoring/monitoring.dart';
 import 'package:gym_tracker/core/notifications/local_notifications.dart';
+import 'package:gym_tracker/core/notifications/rest_timer_channel.dart';
 import 'package:gym_tracker/core/screen_awake/screen_awake.dart';
 import 'package:gym_tracker/features/backup/data/in_memory_backup.dart';
 import 'package:gym_tracker/features/backup/data/prefs_backup_settings.dart';
@@ -168,6 +171,10 @@ abstract final class Dependencies {
   /// Silent until [init] runs (and in widget tests).
   static RestAlarm restAlarm = const SilentRestAlarm();
 
+  /// Android only: counts the rest down with the app out of sight. Does
+  /// nothing until [init] runs, elsewhere, and in widget tests.
+  static RestTimer restTimer = const NoRestTimer();
+
   /// Silent until [init] runs (and in widget tests).
   static RestChime Function() restChime = SilentRestChime.new;
 
@@ -208,7 +215,14 @@ abstract final class Dependencies {
     if (db != null && db.report.repaired && backupSettings.enabled) {
       await backupSettings.setNotesRestoreCursor(RestoreNotes.fromStart);
     }
-    restAlarm = NotificationRestAlarm(LocalNotifications(), prefs);
+    restTimer = defaultTargetPlatform == TargetPlatform.android
+        ? ChannelRestTimer()
+        : const NoRestTimer();
+    restAlarm = NotificationRestAlarm(
+      LocalNotifications(),
+      prefs,
+      timer: restTimer,
+    );
     restChime = FlameRestChime.new;
     gymLogoStore = FileGymLogoStore(prefs, getApplicationSupportDirectory);
     gymLocalRepository = PrefsGymLocalRepository(prefs, logos: gymLogoStore);

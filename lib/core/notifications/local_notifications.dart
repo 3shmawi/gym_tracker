@@ -104,6 +104,41 @@ class LocalNotifications {
     }
   }
 
+  /// The "Rest over" channel: today's loud settings, and the quiet one the
+  /// rest timer service's countdown uses. Android channels can't change
+  /// after creation, so Dart owns both (the service only posts to them).
+  static const restOverChannelId = 'rest_over';
+  static const restRunningChannelId = 'rest_running';
+
+  /// Android: creates both rest channels (names localized by the caller).
+  /// Safe to repeat: Android keeps the first settings. Does nothing
+  /// elsewhere.
+  Future<void> createRestChannels({
+    required String overName,
+    required String runningName,
+  }) async {
+    if (!_android || !await _init()) return;
+    final android = _androidPlugin;
+    if (android == null) return;
+    await android.createNotificationChannel(
+      AndroidNotificationChannel(
+        restOverChannelId,
+        overName,
+        importance: Importance.max,
+        vibrationPattern: Int64List.fromList(vibrationPattern),
+      ),
+    );
+    await android.createNotificationChannel(
+      AndroidNotificationChannel(
+        restRunningChannelId,
+        runningName,
+        importance: Importance.low,
+        playSound: false,
+        enableVibration: false,
+      ),
+    );
+  }
+
   /// Android 12+: exact alarms need "Alarms & reminders", off by default
   /// for new installs on Android 14+. An inexact alarm can be 10 minutes to
   /// an hour late (developer.android.com, "Schedule alarms"), too late for

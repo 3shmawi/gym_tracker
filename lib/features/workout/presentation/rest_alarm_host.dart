@@ -22,11 +22,14 @@ RestAlarmNotice? restAlarmNotice(
   final cursor = workout?.cursor;
   if (workout == null || ends == null || cursor == null) return null;
   final exercise = workout.day.exercises[cursor.exerciseIndex];
+  final body = l10n.restOverBody(exercise.name.of(lang), cursor.setNumber);
   return RestAlarmNotice(
     at: ends,
     title: l10n.restOverTitle,
-    body: l10n.restOverBody(exercise.name.of(lang), cursor.setNumber),
+    body: body,
     channelName: l10n.restChannelName,
+    runningText: l10n.restRunningText(body),
+    runningChannelName: l10n.restRunningChannel,
   );
 }
 

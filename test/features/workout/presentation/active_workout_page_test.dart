@@ -118,6 +118,8 @@ void main() {
         title: 'Rest over',
         body: 'Barbell Back Squat · set 2',
         channelName: 'Rest timer',
+        runningText: 'Rest · Barbell Back Squat · set 2',
+        runningChannelName: 'Rest countdown',
       ),
     );
 
