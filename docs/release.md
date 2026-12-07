@@ -375,7 +375,10 @@ doc §8; re-read both consoles' pages before submitting).
    Cron guide read 2026-11-02): run `select public.schedule_maintenance();` in
    the SQL editor as the project owner. It returns `scheduled`, or says that
    `pg_cron` is not enabled and does nothing. This also schedules the purge of
-   invite attempts older than 30 days.
+   invite attempts older than 30 days. After migration 0031 (the activity log)
+   deploys, run `select public.schedule_maintenance();` once more: it adds the
+   `purge-gym-activity` job (rows older than 365 days). A job with the same name
+   is replaced, so running it again is safe.
 
 #### App Review notes and screen recording (Guideline 2.1)
 The first submission (Nov 2026) came back with **Guideline 2.1 – Information

@@ -8,6 +8,7 @@ import { GymsRepository } from './gyms/gyms';
 import { loadLogo } from './invites/logo';
 import { GymSectionsRepository } from './exercises/gymSections';
 import { MediaRepository } from './exercises/media';
+import { ActivityRepository } from './activity/activity';
 import { CaptainInvitesRepository } from './members/captainInvites';
 import { MembersRepository } from './members/members';
 import { PlansRepository } from './plans/plans';
@@ -36,6 +37,7 @@ if (root) {
       templates: new TemplatesRepository(supabase),
       progress: new ProgressRepository(supabase),
       gymSettings: new GymSettingsRepository(supabase),
+      activity: new ActivityRepository(supabase),
     };
     render(<App services={services} />, root);
   } catch (error: unknown) {
