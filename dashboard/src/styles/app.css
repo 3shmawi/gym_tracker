@@ -216,12 +216,13 @@ table.t th{text-align:start;font-size:13px;font-weight:700;color:var(--t2);paddi
 table.t td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
 table.t tr:last-child td{border-bottom:0}
 table.t td.end{text-align:end}
-/* Row actions: one tidy line at the end, the column only as wide as its buttons. */
+/* Row actions: one tidy line at the end, the column only as wide as its buttons.
+   The grouped Plan / Template / Copy keep the 44px touch target (e2e a11y). */
 table.t td.num .cap{display:block;margin-top:2px}
 table.t td.acts{width:1%;white-space:nowrap}
 .row-actions{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:6px}
 .row-actions .quick{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:24px;background:var(--chip)}
-.row-actions .quick .btn{min-height:40px;border-color:transparent;background:transparent}
+.row-actions .quick .btn{min-height:44px;border-color:transparent;background:transparent}
 .row-actions .quick .btn:hover{background:var(--surface);border-color:var(--edge)}
 table.codes-t{min-width:480px}
 .who{display:flex;align-items:center;gap:12px;min-width:0}
