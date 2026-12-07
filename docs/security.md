@@ -304,7 +304,7 @@ The text is coaching content, not personal data, and is never logged; the
 dashboard shows it only as text. `supabase/tests/gym_exercise_steps_rls.test.sql`
 proves each rule.
 
-### Gym sections and gym exercises (migration 0031)
+### Gym sections and gym exercises (migration 0032)
 Design `docs/designs/exercise_sections.md`. Three tables, `gym_exercise_sections`,
 `gym_exercises` and `gym_exercise_placement`, all with RLS on and the default
 grants of `anon` and `authenticated` removed. Read: the gym's active members and

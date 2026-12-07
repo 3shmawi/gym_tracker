@@ -97,7 +97,7 @@ Data (migration, new tables, RLS + pgTAP):
   guide opens for it like for `ex-…` (pictures / video / steps). Q3's app
   picker comes later behind `Flags.gymExerciseSections`.
 
-### Data (migration 0031_gym_exercise_sections.sql)
+### Data (migration 0032_gym_exercise_sections.sql)
 - `gym_exercise_sections (id uuid pk, gym_id, parent_id uuid null → sections
   on delete restrict, name_ar, name_en, position int 1–1000, created_at,
   updated_at, updated_by)`. Trigger: parent in the same gym and top-level

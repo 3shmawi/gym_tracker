@@ -868,7 +868,7 @@ export const en = {
   'staff.captainsNoView': 'Cannot see trainees',
   'staff.captainToggle': 'Show to {name}',
   'staff.captainSaved': 'Saved.',
-  // ---- Phase 2: gym sections and exercises (migration 0031) ----
+  // ---- Phase 2: gym sections and exercises (migration 0032) ----
   'gs.newExercise': 'New exercise',
   'gs.manage': 'Manage sections',
   'gs.gymBadge': 'Gym exercise',

@@ -95,7 +95,7 @@ export interface FakeStepRow {
   text_en: string;
 }
 
-/** 0031: the gym's own sections, exercises and the placement of library exercises. */
+/** 0032: the gym's own sections, exercises and the placement of library exercises. */
 export interface FakeGymSection {
   id: string;
   gym_id: string;
@@ -315,7 +315,7 @@ export interface MockOptions {
   progress?: Record<string, FakeProgress>;
   /** D5: make the progress views fail with 500. */
   progressFails?: boolean;
-  /** 0031: the gyms' own sections, exercises and placements. Default: none. */
+  /** 0032: the gyms' own sections, exercises and placements. Default: none. */
   gymSections?: FakeGymSectionsData;
   /** Make the gym-sections reads fail with 500. */
   gymSectionsFail?: boolean;
@@ -353,7 +353,7 @@ export interface Mock {
   /** D2: the live gym_exercise_steps table (0029). */
   readonly steps: FakeStepRow[];
   readonly cdn: string[];
-  /** 0031: the live gym-sections tables. */
+  /** 0032: the live gym-sections tables. */
   readonly gx: { sections: FakeGymSection[]; exercises: FakeGymExercise[]; placements: FakePlacement[] };
   /** D3: the live plans table (membership id → row). */
   readonly plans: Record<string, FakePlan>;
@@ -896,7 +896,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     }
     // ---- D2: exercise media (0013, 0015, 0017) ----
     const isManager = (gymId: string) => can(gymId, 'templates_exercises');
-    // ---- 0031: gym sections, gym exercises, placement of library exercises ----
+    // ---- 0032: gym sections, gym exercises, placement of library exercises ----
     if (path === '/rest/v1/gym_exercise_sections' || path === '/rest/v1/gym_exercises' || path === '/rest/v1/gym_exercise_placement') {
       const table = path.replace('/rest/v1/', '') as 'gym_exercise_sections' | 'gym_exercises' | 'gym_exercise_placement';
       const store = { gym_exercise_sections: mock.gx.sections, gym_exercises: mock.gx.exercises, gym_exercise_placement: mock.gx.placements }[table] as unknown as Record<string, unknown>[];

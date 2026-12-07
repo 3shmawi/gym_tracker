@@ -7,7 +7,7 @@ import { isGymExerciseId } from './catalog';
 import { isExerciseId } from './media';
 import type { ExerciseLike } from './types';
 
-// A gym's own sections, exercises and placements (migration 0031, design
+// A gym's own sections, exercises and placements (migration 0032, design
 // docs/designs/exercise_sections.md "Phase 2 spec"):
 // - gym_exercise_sections: two levels (a section, a sub-section), at most 50;
 // - gym_exercises: gx_ ids, targets as the plan's limits, archived never

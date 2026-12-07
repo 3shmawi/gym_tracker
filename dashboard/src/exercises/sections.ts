@@ -119,7 +119,7 @@ export function groupIntoSections<T extends { readonly id: string }>(items: read
 }
 
 // ---------------------------------------------------------------------------
-// Phase 2 (migration 0031): the gym's own sections and moves on top of the
+// Phase 2 (migration 0032): the gym's own sections and moves on top of the
 // built-in ones. Pure: the page and the plan editor's picker both call it.
 // ---------------------------------------------------------------------------
 

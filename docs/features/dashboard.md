@@ -473,7 +473,7 @@ links or words is kept in the browser.
 
 ### Gym sections and exercises (phase 2)
 Design `docs/designs/exercise_sections.md` ("Phase 2 spec"); migration
-`0031_gym_exercise_sections.sql`. The owner and captains with
+`0032_gym_exercise_sections.sql`. The owner and captains with
 `templates_exercises` can:
 - **Manage sections** (`/g/<gym>/exercises/sections`, button "Manage sections"
   on the Exercises page): add a section or a sub-section (two levels, up to 50
