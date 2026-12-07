@@ -61,7 +61,7 @@ insert into public.gym_exercise_placement (gym_id, exercise_id, section_id, hidd
   ('d0000000-0000-4000-8000-00000000000a', 'plank', null, true),
   ('d0000000-0000-4000-8000-00000000000b', 'pec_deck', null, true);
 
-select plan(105);
+select plan(106);
 
 -- Shape ---------------------------------------------------------------------
 select ok((select relrowsecurity from pg_class where oid = 'public.gym_exercise_sections'::regclass), 'RLS is enabled on gym_exercise_sections');
@@ -196,7 +196,8 @@ select is((select updated_by from public.gym_exercise_sections where name_en = '
 select lives_ok($$ insert into public.gym_exercises (id, gym_id, section_id, name_en, sets, reps, rest_seconds, step, position) select 'gx_capt0001', 'd0000000-0000-4000-8000-00000000000a', id, 'Captain move', 3, 12, 90, 2.5, 1 from public.gym_exercise_sections where name_en = 'Captain section' $$, 'adds a gym exercise');
 select lives_ok($$ insert into public.gym_exercise_placement (gym_id, exercise_id, hidden) values ('d0000000-0000-4000-8000-00000000000a', 'face_pull', true) $$, 'hides an exercise');
 select lives_ok($$ update public.gym_exercises set archived_at = now() where id = 'gx_capt0001' $$, 'archives it');
-select throws_ok($$ delete from public.gym_exercise_sections where name_en = 'Captain section' $$, '23503', null, 'an archived exercise still holds its section');
+select lives_ok($$ delete from public.gym_exercise_sections where name_en = 'Captain section' $$, 'a section holding only an archived exercise can be deleted (0033)');
+select is((select count(*)::int from public.gym_exercises where id = 'gx_capt0001'), 0, 'and the archived exercise goes with it');
 select lives_ok($$ insert into public.gym_exercise_sections (gym_id, name_en, position) values ('d0000000-0000-4000-8000-00000000000a', 'Short-lived', 7) $$, 'a captain adds an empty section');
 select lives_ok($$ delete from public.gym_exercise_sections where name_en = 'Short-lived' $$, 'and deletes it');
 reset role;
