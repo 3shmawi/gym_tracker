@@ -52,7 +52,7 @@ export interface FakeInvite {
   revoked_at: string | null;
 }
 
-/** Migration 0029: an email invite of a pending captain (what captain_invites returns to the owner). */
+/** Migration 0030: an email invite of a pending captain (what captain_invites returns to the owner). */
 export interface FakeCaptainInvite {
   membership_id: string;
   gym_id: string;
@@ -61,7 +61,7 @@ export interface FakeCaptainInvite {
   expires_at: string;
 }
 
-/** Migration 0029: an invite addressed to the signed-in person (what my_captain_invites returns). */
+/** Migration 0030: an invite addressed to the signed-in person (what my_captain_invites returns). */
 export interface FakeMyInvite {
   membership_id: string;
   gym: { id: string; name: string };
@@ -224,7 +224,7 @@ export interface MockOptions {
   invites?: FakeInvite[];
   /** 1-based numbers of the memberships inserts that fail with a server error. */
   failInsertAt?: number[];
-  /** Migration 0029: invites addressed to the signed-in person (they have no gym until they accept). */
+  /** Migration 0030: invites addressed to the signed-in person (they have no gym until they accept). */
   myInvites?: FakeMyInvite[];
   /** What answer_captain_invite answers. */
   answerInvite?: 'ok' | 'invite_expired' | 'invite_not_found' | 'server_error';
@@ -232,7 +232,7 @@ export interface MockOptions {
   inviteCaptain?: 'ok' | 'already_member' | 'invite_rate_limited' | 'server_error';
   /** Email invites of the gyms' pending captains (the owner's captain_invites). */
   captainInvites?: FakeCaptainInvite[];
-  /** Answer as before migration 0029 (none of the six functions exist). */
+  /** Answer as before migration 0030 (none of the six functions exist). */
   noCaptainInvites?: boolean;
   /** What create_invite answers. */
   createInvite?: 'ok' | 'forbidden' | 'person_in_other_gym';
@@ -319,7 +319,7 @@ export interface Mock {
   readonly gymRows: Record<string, { name: string; logo_path: string | null; history_after_end: string; brand_color: string | null }>;
   readonly uploads: FakeUpload[];
   readonly removed: string[];
-  /** Migration 0029: the live email invites (owner side) and the ones waiting for the signed-in person. */
+  /** Migration 0030: the live email invites (owner side) and the ones waiting for the signed-in person. */
   readonly captainInvites: FakeCaptainInvite[];
   readonly myInvites: FakeMyInvite[];
   /** Changes failure options in the middle of a test. */
@@ -604,7 +604,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       mock.invites.push(invite);
       return json(route, 200, { invite_id: invite.id, code, expires_at: invite.expires_at });
     }
-    // ---- 0029: captain email invites ----
+    // ---- 0030: captain email invites ----
     if (path.startsWith('/rest/v1/rpc/') && ['invite_captain', 'captain_invites', 'resend_captain_invite', 'revoke_captain_invite', 'my_captain_invites', 'answer_captain_invite'].includes(path.slice('/rest/v1/rpc/'.length))) {
       const name = path.slice('/rest/v1/rpc/'.length);
       // Reads are not recorded: `rpcs` is what the page wrote, and specs prove "nothing was written" with it.

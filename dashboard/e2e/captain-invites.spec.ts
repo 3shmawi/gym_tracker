@@ -3,7 +3,7 @@ import { GYM_A, expect, test, type FakeMyInvite } from './fixtures/supabase';
 import { msg, type Lang, type Theme } from './fixtures/helpers';
 import { ADD_CAPTAIN_PATH, open, rowOf } from './fixtures/members';
 
-// Captain email invites (migration 0029): the owner adds a captain by email,
+// Captain email invites (migration 0030): the owner adds a captain by email,
 // the captain signs in and answers on the invites page.
 
 const en = (key: Parameters<typeof msg>[1], values?: Record<string, string | number>) => msg('en', key, values);
@@ -146,7 +146,7 @@ test.describe('invitee: sign in, then accept or decline', () => {
     await expect(page.getByTestId('captain-invites')).toHaveCount(0);
   });
 
-  test('before migration 0029 the dashboard still works (no invite function)', async ({ page }) => {
+  test('before migration 0030 the dashboard still works (no invite function)', async ({ page }) => {
     await open(page, { noCaptainInvites: true });
     await expect(page.getByRole('heading', { level: 1, name: en('members.title') })).toBeVisible();
     await expect(page.getByTestId('captain-invites')).toHaveCount(0);

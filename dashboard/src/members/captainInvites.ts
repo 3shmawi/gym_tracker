@@ -6,7 +6,7 @@ import { isGymId } from '../gyms/gyms';
 import { sorted, type Permission } from '../gyms/permissions';
 import { NAME_MAX, validName } from './members';
 
-// Captain email invites (migration 0029, design docs/designs/gym_staff_roles.md,
+// Captain email invites (migration 0030, design docs/designs/gym_staff_roles.md,
 // PR 2). Every rule lives in the RPCs; this file only asks and parses.
 // - owner: invite_captain, captain_invites, resend_captain_invite, revoke_captain_invite;
 // - the invitee (a confirmed, permanent email session): my_captain_invites, answer_captain_invite.

@@ -55,7 +55,7 @@ export function MemberPage({
   readonly members: MembersRepository;
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
   readonly progressDeps?: ProgressDeps;
-  /** Owner only: the invite panel of a pending captain (migration 0029). */
+  /** Owner only: the invite panel of a pending captain (migration 0030). */
   readonly captainInvites?: CaptainInvitesRepository;
 }) {
   const { t, lang } = useI18n();

@@ -19,7 +19,7 @@ interface Ready {
 }
 
 /**
- * Owner: "Add a captain" (migration 0029). The captain's name and email, what
+ * Owner: "Add a captain" (migration 0030). The captain's name and email, what
  * they can do and which trainees they see; saving makes a pending invite and
  * shows the message to send them. The captain signs in with that email and
  * accepts on their own screen.

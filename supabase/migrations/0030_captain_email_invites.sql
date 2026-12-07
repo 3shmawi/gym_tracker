@@ -1,5 +1,5 @@
 -- Captain email invites (design docs/designs/gym_staff_roles.md, "PR 2 -
--- 0029_captain_email_invites.sql", §3 "Adding a captain", §5 Tests).
+-- 0030_captain_email_invites.sql", §3 "Adding a captain", §5 Tests).
 --
 -- Until now an owner added a captain as a pending row with a printed code.
 -- Now the owner gives the captain's name + email (+ permissions + trainee

@@ -159,7 +159,7 @@ test.describe('add trainees (the demo)', () => {
     expect(mock.storage).toHaveLength(1);
   });
 
-  test('the captain page is the email invite form, not the codes flow (migration 0029)', async ({ page }) => {
+  test('the captain page is the email invite form, not the codes flow (migration 0030)', async ({ page }) => {
     const mock = await open(page, { path: `${MEMBERS_PATH}/add-captain` });
     await expect(page.getByRole('heading', { level: 1, name: en('add.titleCaptain') })).toBeVisible();
     await expect(page.getByTestId('add-captain-form')).toBeVisible();

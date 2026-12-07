@@ -198,7 +198,7 @@ stand-ins for Supabase's `auth`, `vault`, `storage`, `cron` schemas and the
 pgTAP functions used (all 21 pgTAP files pass there, 56/56 for this one); the
 real check is CI's `supabase test db`.
 
-### Captain email invites (migration 0029, PR 2 of gym_staff_roles)
+### Captain email invites (migration 0030, PR 2 of gym_staff_roles)
 
 Captains are added by email, not by a printed code. Owners only.
 
