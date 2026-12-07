@@ -985,6 +985,34 @@ proven by `auth.users`, never by a claim or a parameter. The insert policy now
 allows trainees only; `create_invite` refuses captain rows. Captains who joined
 with a code before the migration stay; pending ones can be revoked.
 
+## Activity (PR 3 of gym_staff_roles, migration 0031)
+
+- **Who sees it:** the gym's owner only (nav "Activity", `/g/<gym>/activity`,
+  `ActivityPage`). A captain has no link and the address is "not found"
+  (`routeAllowed`); the database refuses the read as well (RLS).
+- **What it shows:** changes made by the owner and captains, newest first, 50
+  at a time ("Load more"): who, what, to whom, when. Names come from the
+  members list (the log holds ids and counts only); a deleted member is "a
+  former member", a deleted actor "Someone who has left". Filters: person,
+  what changed (groups), member, from and to dates; changing one reloads from
+  the first page. States: loading, empty, no match (with Clear filters), error
+  with Retry, offline, and "The activity log turns on after the next update"
+  when the table is not deployed yet.
+- **What is logged:** only changes by an owner or captain. Not logged: reads,
+  a trainee changing their own plan, the nightly demo wipe, the demo gym,
+  service-role changes. Kept 365 days.
+- **Kinds:** `member_added`, `member_ended`, `member_renamed`,
+  `member_permissions_changed`, `member_role_changed`, `staff_access_changed`,
+  `captain_invited`, `captain_invite_resent`, `captain_invite_revoked`,
+  `captain_invite_declined`, `captain_joined`, `plan_saved`,
+  `plan_template_applied`, `template_created|updated|deleted`,
+  `exercise_pictures_saved`, `exercise_video_set|removed`,
+  `invite_created`, `invite_revoked`, `gym_settings_changed`.
+- **Code:** `src/activity/activity.ts` (`ActivityRepository.page`, keyset
+  paging, parsing that skips unknown kinds), `src/ui/activityText.ts`
+  (sentences in English and Arabic). Tests: `test/activity.test.ts`,
+  `test/activity-ui.test.tsx`, `e2e/activity.spec.ts` (with axe).
+
 ## Sign-in flow and session
 1. **Ask for a code.** `signInWithOtp({ email, options: { shouldCreateUser: true } })`
    (since migration 0030: a captain invited by email has no account yet). The

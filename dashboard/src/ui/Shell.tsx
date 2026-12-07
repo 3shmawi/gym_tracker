@@ -18,7 +18,7 @@ export interface ShellProps {
   readonly gym?: ManagedGym;
   readonly gyms?: readonly ManagedGym[];
   /** The page that is open; 'none' shows the menu with nothing marked (a page the person may not open). */
-  readonly nav?: 'members' | 'exercises' | 'templates' | 'settings' | 'none';
+  readonly nav?: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'none';
   readonly children: ComponentChildren;
 }
 
@@ -91,7 +91,7 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
       </a>
     ) : null;
 
-  const navLink = (key: 'members' | 'exercises' | 'templates' | 'settings') => {
+  const navLink = (key: 'members' | 'exercises' | 'templates' | 'settings' | 'activity') => {
     const route: Route = gym ? { name: key, gymId: gym.id } : { name: 'home' };
     const on = nav === key;
     return (
@@ -104,8 +104,8 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
           if (gym) linkHandler(route)(event);
         }}
       >
-        <Icon name={key === 'members' ? 'members' : key === 'exercises' ? 'dumbbell' : key === 'templates' ? 'copy' : 'gear'} />
-        {key === 'members' ? t('nav.members') : key === 'exercises' ? t('nav.exercises') : key === 'templates' ? t('nav.templates') : t('nav.settings')}
+        <Icon name={key === 'members' ? 'members' : key === 'exercises' ? 'dumbbell' : key === 'templates' ? 'copy' : key === 'activity' ? 'clock' : 'gear'} />
+        {key === 'members' ? t('nav.members') : key === 'exercises' ? t('nav.exercises') : key === 'templates' ? t('nav.templates') : key === 'activity' ? t('nav.activity') : t('nav.settings')}
       </a>
     );
   };
@@ -115,6 +115,7 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
       {!gym || can(gym, 'templates_exercises') ? navLink('exercises') : null}
       {!gym || canSeeTemplates(gym) ? navLink('templates') : null}
       {navLink('settings')}
+      {gym?.role === 'owner' ? navLink('activity') : null}
     </>
   );
 
