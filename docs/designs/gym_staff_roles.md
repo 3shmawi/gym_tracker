@@ -159,7 +159,7 @@ kind, member, date), empty/loading/error/offline, both languages. Kept 365 days.
 - Before merge: privacy policy and terms (captain emails, the activity log),
   `store_pages_test.dart` updated.
 
-### PR 3 — `<next free number>_gym_activity.sql` (0029–0031 are taken)
+### PR 3 — `0031_gym_activity.sql`
 - `gym_activity (id bigint identity, gym_id → gyms on delete cascade, at,
   actor_membership_id → memberships on delete set null, actor_role,
   kind text check in (...), target_membership_id → memberships on delete set
