@@ -47,7 +47,7 @@ export function statusOf(t: T, lang: Lang, member: Member, now: Date): StatusVie
 }
 
 /**
- * A pending captain, for an owner who has loaded the invites (migration 0029):
+ * A pending captain, for an owner who has loaded the invites (migration 0030):
  * "Invite sent · expires …", "Invite expired", or an old captain added with a
  * code. Null for everyone else (the plain status applies).
  */

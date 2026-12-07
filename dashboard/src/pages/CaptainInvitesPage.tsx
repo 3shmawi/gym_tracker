@@ -7,7 +7,7 @@ import { Icon } from '../ui/icons';
 import { failureText, formatDate } from '../ui/memberText';
 
 /**
- * "{gym} added you as a captain: Accept / Decline" (migration 0029). Shown
+ * "{gym} added you as a captain: Accept / Decline" (migration 0030). Shown
  * after sign-in while the person has invites waiting. The server decides who
  * the invite is for (the confirmed email of this session); this page only asks.
  */

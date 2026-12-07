@@ -288,7 +288,7 @@ trigger. `public.set_gym_exercise_images` is `security invoker` (RLS applies)
 and closed to `anon`. No secrets, no personal data beyond `people.id`.
 `supabase/tests/gym_exercise_images_rls.test.sql` proves each rule.
 
-### Gym-written exercise steps (migration 0029)
+### Gym-written exercise steps (migration 0030)
 Design `docs/designs/gym_exercise_steps.md`; patterns of 0015/0017 and 0028.
 `gym_exercise_steps` is readable by the gym's active members only and writable
 by its owner or a captain with `templates_exercises` (`private.can`); never by
@@ -455,7 +455,7 @@ Pages headers and Git integration. Feature doc:
   which is why there is no inline script and no HTML injection (text is always
   rendered as text).
 - **Sign-in leaks nothing.** `signInWithOtp` uses `shouldCreateUser: true`
-  (migration 0029: a captain invited by email has no account yet). The answer
+  (migration 0030: a captain invited by email has no account yet). The answer
   is the same for every address (an HTTP 422 `otp_disabled` shows the same
   "check your email" screen), the Turnstile CAPTCHA limits sign-ups, and an
   account with no membership and no invite sees "No gym" and reaches no gym
@@ -763,11 +763,11 @@ Docs read 2026-12-06 (Supabase RLS and column privileges). Design:
 - **Re-pointed policies and RPCs:** memberships (select, insert owner only,
   update), invites, `can_read_plan`, `save_plan`, `apply_plan_template`,
   `can_read_member_sessions` (and so the progress views), `plan_templates`,
-  `gym_exercise_images`, `gym_exercise_videos`, `set_gym_exercise_images`. (`gym_exercise_steps`, 0029, is built on `private.can` from the start.)
+  `gym_exercise_images`, `gym_exercise_videos`, `set_gym_exercise_images`. (`gym_exercise_steps`, 0030, is built on `private.can` from the start.)
   New: `add_trainee` (needs `members_manage`; a scoped captain's new trainee
   joins their list) and `gym_custom_exercises` (needs `templates_exercises`;
   returns only ids matching `^ex-...` and the two names, at most 200).
-- **`select *` on `memberships`** is refused since migration 0029 (the invite
+- **`select *` on `memberships`** is refused since migration 0030 (the invite
   columns are not granted); clients name their columns, as the dashboard does.
 - pgTAP: `supabase/tests/staff_permissions.test.sql` (shape, grants, helpers,
   a matrix over every re-pointed row, role changes, the recover rule),

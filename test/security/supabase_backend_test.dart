@@ -38,6 +38,23 @@ void main() {
     );
   });
 
+  // Supabase records a migration by its number: two files with the same
+  // number make `supabase db push` re-apply one of them and stop the deploy.
+  test('every migration has its own number', () {
+    final numbers = <String, List<String>>{};
+    for (final f in migrations) {
+      final name = f.uri.pathSegments.last;
+      final number = RegExp(r'^(\d+)_').firstMatch(name)?.group(1);
+      expect(number, isNotNull, reason: '$name has no number prefix');
+      (numbers[number!] ??= []).add(name);
+    }
+    final clashes = {
+      for (final e in numbers.entries)
+        if (e.value.length > 1) e.key: e.value,
+    };
+    expect(clashes, isEmpty, reason: 'two migrations share a number');
+  });
+
   test('every table has RLS enabled', () {
     for (final table in tables) {
       expect(

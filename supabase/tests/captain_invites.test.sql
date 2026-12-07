@@ -1,4 +1,4 @@
--- Captain email invites (pgTAP, migration 0029; design docs/designs/gym_staff_roles.md, PR 2).
+-- Captain email invites (pgTAP, migration 0030; design docs/designs/gym_staff_roles.md, PR 2).
 -- Run: supabase test db   (pgTAP; docs/security.md)
 --
 -- Covers: the hidden invite columns, owners can no longer insert captains,

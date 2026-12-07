@@ -12,7 +12,7 @@ export type FailureKind =
   | 'rate_limited' //       too many requests: wait
   | 'code_wrong' //         email code wrong
   | 'code_expired' //       email code expired
-  // Captain email invites (migration 0029): stable server reasons with their own message.
+  // Captain email invites (migration 0030): stable server reasons with their own message.
   | 'invalid_email'
   | 'already_invited'
   | 'already_member'
@@ -32,7 +32,7 @@ export interface Failure {
 
 const REASON = /^[a-z][a-z_]{2,40}$/;
 
-// Reasons of migration 0029 that are kinds of their own (the UI says something specific for each).
+// Reasons of migration 0030 that are kinds of their own (the UI says something specific for each).
 const INVITE_KINDS: ReadonlySet<string> = new Set(['invalid_email', 'already_invited', 'already_member', 'too_many_pending_invites', 'invite_rate_limited', 'invite_expired', 'invite_not_found']);
 
 function inviteKind(message: string): FailureKind | null {
