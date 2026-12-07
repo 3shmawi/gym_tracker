@@ -229,6 +229,12 @@ Move games' plank rounds save to it.
   never on the workout screen itself, which rings on its own). The first
   update after a launch always cancels, so a notification
   left by a killed app never rings over the screen.
+  - **Whole seconds (2026-12-06):** the time is sent rounded up to the
+    next whole second. The plugin sends it to iOS as ISO 8601 text, and
+    `DateTime.now()` on iOS carries microseconds (`.123456Z`); iOS's
+    `NSISO8601DateFormatter` reads fractions only to the millisecond, so the
+    date came out nil and the notice never rang with notifications allowed
+    (field test). Android parses it differently.
   - **iOS start-up fix (2026-12-06):** the plugin's `initialize` answers
     whether permission was granted, so with nothing asked at start-up it
     answers `false` on iOS. `LocalNotifications` read that as a failure and

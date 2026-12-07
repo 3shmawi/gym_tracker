@@ -135,7 +135,7 @@ class LocalNotifications {
   }) async {
     final onTime = await canRingOnTime();
     if (!await _init()) return false;
-    final when = tz.TZDateTime.from(at, tz.UTC);
+    final when = tz.TZDateTime.from(wholeSecond(at), tz.UTC);
     if (!when.isAfter(tz.TZDateTime.now(tz.UTC))) return false;
     await _plugin.zonedSchedule(
       id: id,
@@ -194,6 +194,20 @@ class LocalNotifications {
 
   /// Wait, buzz, wait, buzz, wait, buzz (milliseconds).
   static const vibrationPattern = <int>[0, 400, 200, 400, 200, 600];
+
+  /// [at] rounded up to the next whole second. The plugin sends the time to
+  /// iOS as ISO 8601 text, and `DateTime.now()` on iOS carries microseconds
+  /// (".123456Z"); iOS's `NSISO8601DateFormatter` reads fractions only to
+  /// the millisecond, so the date came out nil and the notice never rang
+  /// (field test 2026-12-06). The trigger is to the second anyway; rounding
+  /// up never rings early.
+  @visibleForTesting
+  static DateTime wholeSecond(DateTime at) {
+    final ms = at.toUtc().microsecondsSinceEpoch;
+    const perSecond = Duration.microsecondsPerSecond;
+    final up = (ms + perSecond - 1) ~/ perSecond * perSecond;
+    return DateTime.fromMicrosecondsSinceEpoch(up, isUtc: true);
+  }
 
   /// Removes notification [id], scheduled or already shown.
   Future<void> cancel(int id) async {
