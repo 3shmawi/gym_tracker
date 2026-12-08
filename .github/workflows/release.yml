@@ -174,12 +174,40 @@ jobs:
           status: ${{ steps.status.outputs.status }}
           whatsNewDirectory: distribution/whatsnew
 
+      # While Play reviews or has rejected an earlier change, it refuses to
+      # send a new edit for review by itself ("Changes cannot be sent for
+      # review automatically ... set changesNotSentForReview to true").
+      # Upload again with that set: the release waits in Publishing overview
+      # until the owner presses "Send changes for review".
+      - name: Upload to Google Play (changes not sent for review)
+        id: play_unsent
+        if: steps.play.outcome == 'failure'
+        continue-on-error: true   # a draft app gets the draft upload below
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0040 --disable-warning=DEP0169
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.mohager.azm
+          releaseFiles: build/app/outputs/bundle/prodRelease/app-prod-release.aab
+          tracks: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: ${{ steps.status.outputs.status }}
+          whatsNewDirectory: distribution/whatsnew
+          changesNotSentForReview: true
+
+      - name: Send the Play changes for review by hand
+        if: steps.play_unsent.outcome == 'success'
+        run: |
+          msg="Google Play would not send this release for review automatically (an earlier change is in review or was rejected), so it was uploaded without sending. In Play Console → Publishing overview, press Send changes for review."
+          echo "::warning title=Google Play::$msg"
+          { echo "### Google Play"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+
       # Play only takes draft releases while the app has never been rolled
       # out ("Only releases with status draft may be created on draft app").
       # Upload it as a draft then; rolling that one out by hand ends it.
       - name: Upload to Google Play (draft — app not rolled out yet)
         id: play_draft
-        if: steps.play.outcome == 'failure' && steps.status.outputs.status != 'draft'
+        if: steps.play.outcome == 'failure' && steps.play_unsent.outcome != 'success' && steps.status.outputs.status != 'draft'
         env:
           NODE_OPTIONS: --disable-warning=DEP0040 --disable-warning=DEP0169
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
@@ -199,7 +227,7 @@ jobs:
           { echo "### Google Play"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail if Google Play didn't take the build
-        if: steps.play.outcome == 'failure' && steps.play_draft.outcome != 'success'
+        if: steps.play.outcome == 'failure' && steps.play_unsent.outcome != 'success' && steps.play_draft.outcome != 'success'
         run: exit 1
 
       # Google requires an app's very first AAB to be uploaded by hand, so the

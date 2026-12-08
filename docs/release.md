@@ -485,6 +485,14 @@ Texts and images in `store/`, uploaded by Actions → **Store listing**
     After the first production release, check whether Store presence alone
     is enough and drop it.
   - Not needed: Admin, Release to production, financial data.
+- **"Changes cannot be sent for review automatically"** (Play, seen on
+  2026-12-08 while a review was pending): while Play reviews, or has rejected,
+  an earlier change, it won't send a new edit for review itself. Release and
+  Staging then upload again with `changesNotSentForReview: true` (Google's
+  `edits.commit` parameter; r0adkll/upload-google-play v1.1.5 input, both read
+  2026-12-08). The release then waits in Play Console → **Publishing
+  overview**: press **Send changes for review**. The run shows a warning when
+  this happened.
 
 ## Store requirements (check each year)
 | Store | Requirement | Where it's handled |

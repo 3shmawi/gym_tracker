@@ -147,6 +147,7 @@ jobs:
       - name: Upload to Google Play (staging app)
         id: play
         if: needs.version.outputs.play == 'true'
+        continue-on-error: true   # retried below without sending for review
         env:
           # Google's API libraries inside the action use two Node APIs that
           # Node now warns about (punycode, url.parse); harmless, not ours.
@@ -160,11 +161,38 @@ jobs:
           status: ${{ vars.PLAY_STAGING_RELEASE_STATUS || 'completed' }}
           whatsNewDirectory: distribution/whatsnew
 
+      # While Play reviews or has rejected an earlier change, it refuses to
+      # send a new edit for review by itself ("... set changesNotSentForReview
+      # to true"). Upload again with that set; the owner sends it from
+      # Publishing overview.
+      - name: Upload to Google Play (staging app, changes not sent for review)
+        id: play_unsent
+        if: steps.play.outcome == 'failure'
+        continue-on-error: true
+        env:
+          NODE_OPTIONS: --disable-warning=DEP0040 --disable-warning=DEP0169
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.mohager.azm.stg
+          releaseFiles: build/app/outputs/bundle/stagingRelease/app-staging-release.aab
+          tracks: ${{ vars.PLAY_STAGING_TRACK || 'internal' }}
+          status: ${{ vars.PLAY_STAGING_RELEASE_STATUS || 'completed' }}
+          whatsNewDirectory: distribution/whatsnew
+          changesNotSentForReview: true
+
+      - name: Send the Play staging changes for review by hand
+        if: steps.play_unsent.outcome == 'success'
+        run: |
+          msg="Google Play would not send this staging release for review automatically, so it was uploaded without sending. In Play Console (staging app) → Publishing overview, press Send changes for review."
+          echo "::warning title=Google Play::$msg"
+          { echo "### Google Play"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+
       # Google requires an app's very first AAB to be uploaded by hand, so the
       # first automatic upload fails ("Package not found"). Keep the signed AAB
       # so that one manual upload is a download away; later builds are automatic.
       - name: Keep the AAB for a manual upload
-        if: failure() && steps.play.outcome == 'failure'
+        if: steps.play.outcome == 'failure' && steps.play_unsent.outcome != 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: play-staging-aab-for-manual-upload
@@ -172,11 +200,12 @@ jobs:
           retention-days: 30
 
       - name: How to finish the first Play staging release
-        if: failure() && steps.play.outcome == 'failure'
+        if: steps.play.outcome == 'failure' && steps.play_unsent.outcome != 'success'
         run: |
           msg="Upload to Google Play (com.mohager.azm.stg) failed. First staging build on Play? Create the com.mohager.azm.stg app in Play Console, give the Play service account access to it, then download the 'play-staging-aab-for-manual-upload' artifact of this run and upload it by hand (Test and release → Internal testing). Every later staging build uploads automatically. To turn this off, set the repo variable ENABLE_PLAY_STAGING=false."
           echo "::error title=Google Play staging::$msg"
           { echo "### Google Play (staging)"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
   ios:
     name: iOS staging → TestFlight
