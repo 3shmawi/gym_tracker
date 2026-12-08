@@ -423,6 +423,13 @@ enabled = true
 enabled = true
 verify_jwt = true
 
+# Review sign-in (App Review): called before any session exists, so the JWT
+# check is off; the function caps the body size and the database throttles
+# wrong codes per IP hash and in total (docs/security.md).
+[functions.review_sign_in]
+enabled = true
+verify_jwt = false
+
 # Account deletion (Apple 5.1.1(v), Google Play): a signed-in user deletes
 # themselves. JWT verified by the platform and again by the function.
 [functions.delete-account]

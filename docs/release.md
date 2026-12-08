@@ -380,6 +380,30 @@ doc §8; re-read both consoles' pages before submitting).
    `purge-gym-activity` job (rows older than 365 days). A job with the same name
    is replaced, so running it again is safe.
 
+#### Review sign-in for App Review (migration 0034, `review_sign_in`)
+Play and Apple also test **Back up my training**, which signs in with an
+emailed code they cannot read. The review account has a reusable code instead
+(design: `docs/designs/review_sign_in.md`; how it is protected:
+`docs/security.md` → "Review sign-in"). The code is a secret: it lives only in
+Play Console → App content → App access and App Store Connect → App Review
+notes (re-read both pages before submitting), never in the repo, a PR, a chat
+or a log.
+1. **Once per environment (staging, then prod):**
+   - Authentication → Users → *Add user* with a real-looking email (for
+     example the address the store notes will show), *Auto Confirm User* on.
+   - Make it a **trainee** of `Azm Demo Gym` (join with the demo code once,
+     or add the membership); never an owner or captain.
+   - In the SQL editor insert the row (the code stays off, `code_hmac` null):
+     `insert into public.review_sign_in (user_id, gym_id, email) values
+     ('<auth user id>', '<demo gym id>', lower('<email>'));`
+2. **Each submission:** sign in to the dashboard as the demo gym's owner →
+   Settings → *Review sign-in* → **New code** (copy it once; the old code, the
+   review account's sessions and its backup data are gone). Paste the email and
+   the code in the two consoles. Test it on a fresh install first.
+3. **When no review is pending:** *Turn off* in the same section (or
+   `select public.admin_disable_review_code('<demo gym id>');` as the owner).
+   With no code set the app sends the normal email code for every address.
+
 #### App Review notes and screen recording (Guideline 2.1)
 The first submission (Nov 2026) came back with **Guideline 2.1 – Information
 Needed**: Apple wants six answers in App Review → Notes.
