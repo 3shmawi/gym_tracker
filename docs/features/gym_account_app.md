@@ -7,10 +7,19 @@
 > app behaves exactly as before and every new path opens home.
 
 ## What it does
-- **First screen** (`/welcome`, design board 1, last phone): "How do you want to
-  start?" — *Join your gym* / *Train on my own* / "I have a code". Asked once,
-  and never to someone who already has a plan or an account. No account is made
-  by any of the three: the account is made only when a code is redeemed.
+- **First screen** (`/welcome`, design: https://claude.ai/artifact/7Vrnv2SzbzXTzxwYtQZ27x).
+  It always wears the dark theme, as in the design, whatever the phone's
+  mode (with the gym's colour when one is set):
+  four intro slides (Azm, your next workout, beat your last weight, train with
+  your gym; the pictures are decorative previews) with page dots (`AppPageDots`),
+  **Next** / **Get started** and **Skip** (Skip jumps to the choice page), then
+  the choice page: "How do you want to start?" — *Join your gym* / *Train on my
+  own*, each card listing its perks, then "I have a code" and "I already have an
+  account" and the consent line. The choice page has no dots, dock or Skip. A
+  language pill (English ⇄ العربية) at the start of the top bar opens a language
+  sheet on every step; the pick applies at once. Asked once, and never to
+  someone who already has a plan or an account. No account is made by any of the
+  choices: the account is made only when a code is redeemed.
 - **Scanner** (`/join/scan`, boards 2a/2b): the camera reads the QR and joins at
   once (the person deliberately scanned). It accepts only
   `https://azmm.pages.dev/join/<code>`, `azm://join/<code>` or the bare code
@@ -233,6 +242,8 @@ behind the flag `gym_history_restore`.
 ## Analytics (no personal data)
 | Event | Properties |
 |---|---|
+| `welcome_language_changed` | `language`: `en` \| `ar` |
+| `welcome_intro_skipped` | `slide`: `1`–`4` (the slide Skip was tapped on) |
 | `gym_join_started` | `via`: `scan` \| `link` \| `code` |
 | `gym_joined` | `via` |
 | `gym_join_failed` | `reason`: `invalid` \| `expired` \| `used` \| `conflict` \| `throttled` \| `offline` \| `error` |

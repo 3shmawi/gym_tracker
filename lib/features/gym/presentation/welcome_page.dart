@@ -3,14 +3,17 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/legal/consent_gate.dart';
 import 'package:gym_tracker/core/legal/legal.dart';
 import 'package:gym_tracker/core/legal/legal_links_row.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_brand.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/welcome_view.dart';
+import 'package:gym_tracker/features/settings/presentation/settings_controller.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// Override in tests.
@@ -31,6 +34,18 @@ class WelcomePage extends ConsumerWidget {
         unawaited(acceptTerms(ref.read(consentStoreProvider), via: 'welcome'));
     void open(Uri url) => unawaited(openLegalPage(url));
     return WelcomeView(
+      gymColor: ref.watch(activeBrandColorProvider),
+      onLocaleChanged: (locale) {
+        ref.read(settingsControllerProvider.notifier).setLocale(locale);
+        unawaited(
+          Analytics.capture('welcome_language_changed', {
+            'language': locale.languageCode,
+          }),
+        );
+      },
+      onIntroSkipped: (slide) => unawaited(
+        Analytics.capture('welcome_intro_skipped', {'slide': slide + 1}),
+      ),
       onJoin: () {
         agree();
         unawaited(context.push<void>(AppRoutes.joinScan));

@@ -114,4 +114,36 @@ abstract final class AdaptiveIcons {
 
   static IconData close(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.xmark : Icons.close;
+
+  /// The language switch (first screens).
+  static IconData language(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.globe : Icons.language;
+
+  /// The "next workout" picture of the intro.
+  static IconData nextWorkout(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.calendar_today
+      : Icons.event_available_outlined;
+
+  /// The "progress" picture of the intro.
+  static IconData progress(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.chart_bar_alt_fill
+      : Icons.trending_up;
+
+  /// Scan a gym's QR code.
+  static IconData scanQr(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.qrcode_viewfinder
+      : Icons.qr_code_scanner;
+
+  /// Train on my own.
+  static IconData person(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.person : Icons.person_outline;
+
+  /// A forward chevron; give the [Icon] `textDirection` so it mirrors in RTL.
+  static IconData forward(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.chevron_forward
+      : Icons.chevron_right;
+
+  /// A rise (the weight went up).
+  static IconData trendUp(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.arrow_up : Icons.arrow_upward;
 }

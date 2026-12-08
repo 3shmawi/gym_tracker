@@ -288,6 +288,8 @@ void main() {
       await app.pump(tester);
       expect(find.byType(WelcomeView), findsOneWidget);
 
+      await tester.tap(find.byKey(const Key('welcome_skip')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('welcome_solo')));
       await tester.pumpAndSettle();
       expect(find.byType(NextWorkoutPage), findsOneWidget);
@@ -299,6 +301,8 @@ void main() {
     ) async {
       final app = GymApp(withPlan: false, onboardingDone: false);
       await app.pump(tester);
+      await tester.tap(find.byKey(const Key('welcome_skip')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('welcome_join')));
       await tester.pumpAndSettle();
       expect(find.byType(ScannerView), findsOneWidget);

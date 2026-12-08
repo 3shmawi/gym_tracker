@@ -329,10 +329,13 @@ enum AppTone { up, keep, down, fresh, neutral }
 
 /// Small label for a trend or status: "↑ Increase", "First time".
 class AppBadge extends StatelessWidget {
-  const new({required this.label, required this.tone, super.key});
+  const new({required this.label, required this.tone, this.icon, super.key});
 
   final String label;
   final AppTone tone;
+
+  /// Shown before the label (e.g. an up arrow).
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -354,13 +357,23 @@ class AppBadge extends StatelessWidget {
           horizontal: AppDimens.sm + 1,
           vertical: AppDimens.xs,
         ),
-        child: Text(
-          label,
-          style: AppTextStyles.caption.copyWith(
-            color: color,
-            fontWeight: FontWeight.w700,
-            height: 1.2,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppDimens.xs,
+          children: [
+            if (icon != null)
+              Icon(icon, size: AppDimens.scaled(14), color: color),
+            Flexible(
+              child: Text(
+                label,
+                style: AppTextStyles.caption.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1242,6 +1255,55 @@ class AppMenuRow extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Page dots for a short pager (the intro): the page you are on is a longer
+/// brand pill, the others small dots. Mirrors in RTL; the width animates
+/// unless Reduce Motion is on.
+class AppPageDots extends StatelessWidget {
+  const new({
+    required this.count,
+    required this.index,
+    required this.semanticLabel,
+    super.key,
+  });
+
+  final int count;
+  final int index;
+
+  /// e.g. "Step 2 of 5".
+  final String semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    return Semantics(
+      label: semanticLabel,
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            for (var i = 0; i < count; i++)
+              AnimatedContainer(
+                duration: duration,
+                width: i == index ? 22 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3),
+                  color: i == index
+                      ? palette.brand
+                      : palette.textTertiary.withValues(alpha: 0.45),
+                ),
+              ),
+          ],
         ),
       ),
     );

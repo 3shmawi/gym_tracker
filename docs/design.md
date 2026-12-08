@@ -15,6 +15,7 @@ built to match. Code never invents its own look.
 | Exercise pictures on the home screen and the workout screen, the "How to do it" button, the floating workout pill (start / resume / rest / go, edge tab, with the video mini player), the settings layout, the plan fix for days 4 and 5 (boards 1–7, approved by the owner Nov 2026; the pill also showed on the home screen; changed 2026-11-11 by the owner: no pill on home, whose button says "Continue workout" during a workout) | https://claude.ai/artifact/6x6HnGjjC3BomfkW6fC9KU |
 | Gym brand colours (D6, approved Nov 2026): dashboard settings with the colour picker, readability check and live phone preview; the app in a light and a dark gym colour, light and dark mode. Spec: `docs/designs/gym_brand_colours.md` | https://claude.ai/artifact/JwA9PRhZnLeYfYkvDWsjh2 |
 | Move games (approved 2026-11-12, concept A · Stack): Move card on Today, hub, form tip, why-camera, denied, unsupported, placement with live checks, three game concepts in play, pause, body lost, results and saving, manual counter (boards 1–6). Bodies are drawn like the exercise pictures, never as stick figures (owner, 2026-11-12). Spec: `docs/designs/move_games.md` | https://claude.ai/artifact/V6dWNvw3rFaUKBtMoaeJ26 |
+| Onboarding: 4 intro pages, choose how to start (en and ar), language sheet (approved Dec 2026) | https://claude.ai/artifact/7Vrnv2SzbzXTzxwYtQZ27x |
 | App icon (logo directions, 1b chosen) | https://claude.ai/artifact/26UTiBL3xuXEB8pKjCjn3L |
 
 ## Tokens → code
@@ -24,7 +25,7 @@ built to match. Code never invents its own look.
 | Brand colour (the green) | Widgets never read it from `AppColors`: fills use `context.palette.brand` / `onBrand` / `brandTint` / `brandDeep`, coloured text and icons use `colorScheme.primary`, the background uses `palette.glowStart` / `glowEnd`. `BrandColors` (`brand_colors.dart`) feeds `AppTheme.of(brightness, gymColor:)`; `brand_color_rule.dart` is the rule for a gym's colour (spec: `docs/designs/gym_brand_colours.md`). `test/core/theme/brand_color_usage_test.dart` fails on a direct use outside `lib/core/theme/`. Themes are cached per brightness, colour and screen scale. |
 | Type scale, font family | `lib/core/theme/app_text_styles.dart` |
 | Spacing, radius, sizes | `lib/core/theme/app_dimens.dart` |
-| Components | `lib/core/ui/app_controls.dart` (exported by `app_ui.dart`): `AppPrimaryButton`, `AppSecondaryButton`, `AppStepper`, `AppBadge` (`AppTone`), `AppSetChip` (`AppSetState`). Showcase + tests: `test/core/ui/app_controls_test.dart` |
+| Components | `lib/core/ui/app_controls.dart` (exported by `app_ui.dart`): `AppPrimaryButton`, `AppSecondaryButton`, `AppStepper`, `AppBadge` (`AppTone`), `AppSetChip` (`AppSetState`), `AppPageDots` (page dots for a short pager: the current page is a 22-wide brand pill, the others 6 px dots; animated, mirrors in RTL), `AppBadge(icon:)`. Showcase + tests: `test/core/ui/app_controls_test.dart` |
 
 More components (plan editor): `AppDangerButton`, `AppTextField` (label,
 helper/error, "n/40" counter, fixed direction), `AppSwitchRow` (adaptive
@@ -34,7 +35,7 @@ and `EmptyView(detail:)` for a second line under an empty state's title.
 Gym account screens add `lib/core/ui/app_gym_controls.dart` (exported by
 `app_ui.dart`): `AppLogoTile`, `AppOrb`, `AppListRow`, `AppRadioMark`,
 `AppBanner`, `AppSectionLabel`, `AppViewfinder`, `AppCameraBackdrop`,
-`AppChoiceCard`; and `AppDangerButton(style: tinted | outlined | solid)`.
+`AppChoiceCard` (optional `perks`: check-marked lines under the detail, read out in its label; a highlighted card has a 2 px primary border); and `AppDangerButton(style: tinted | outlined | solid)`.
 Their deviations from the board are listed in `features/gym_account_app.md`.
 
 When the Design System changes, update these files first, then screens.
