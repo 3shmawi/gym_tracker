@@ -5,6 +5,7 @@ import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
@@ -149,7 +150,7 @@ class AccountActions {
     if (result is Success<void>) {
       unawaited(Analytics.capture('account_signed_out'));
       // Analytics.reset() makes a new anonymous id for the next person.
-      unawaited(Analytics.reset());
+      unawaited(_resetAnalytics());
       _ref.invalidate(gymControllerProvider);
     }
     return result;
@@ -167,10 +168,18 @@ class AccountActions {
     )(eraseLocalWorkouts: eraseLocalWorkouts);
     if (result is Success<void>) {
       unawaited(Analytics.capture('account_deleted'));
-      unawaited(Analytics.reset());
+      unawaited(_resetAnalytics());
       _ref.invalidate(gymControllerProvider);
       if (eraseLocalWorkouts) _ref.invalidate(nextWorkoutControllerProvider);
     }
     return result;
+  }
+
+  /// The reset clears the flags with the old id: once they are loaded for
+  /// the new one, backup is asked again, so Settings still offers "Back up
+  /// my training" to sign in again (it read off in between).
+  Future<void> _resetAnalytics() async {
+    await Analytics.reset();
+    if (_ref.mounted) _ref.invalidate(trainingBackupEnabledProvider);
   }
 }

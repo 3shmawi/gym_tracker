@@ -50,7 +50,10 @@ abstract final class Analytics {
     'environment': flavor.name,
   };
 
-  static Future<void> _tag(Map<String, String> tags) async {
+  static Future<void> _tag(
+    Map<String, String> tags, {
+    bool waitForFlags = false,
+  }) async {
     final posthog = Posthog();
     for (final MapEntry(:key, :value) in tags.entries) {
       await posthog.register(key, value);
@@ -58,7 +61,12 @@ abstract final class Analytics {
     await posthog.setPersonProperties(userPropertiesToSet: tags);
     // Flags are evaluated with these at once (no wait for the person
     // update); the reload runs in the background, start-up doesn't wait.
-    unawaited(posthog.setPersonPropertiesForFlags(tags));
+    final flags = posthog.setPersonPropertiesForFlags(tags);
+    if (waitForFlags) {
+      await flags;
+    } else {
+      unawaited(flags);
+    }
   }
 
   /// Why PostHog can't receive events with this [apiKey] and [host], or
@@ -93,11 +101,14 @@ abstract final class Analytics {
     await Posthog().identify(userId: userId);
   }
 
+  /// A new anonymous id for the next person. Completes once the flags are
+  /// loaded again for it, so callers can re-read them (a flag read in
+  /// between answers off: reset() clears them with the tags).
   static Future<void> reset() async {
     if (!_enabled) return;
     await Posthog().reset();
     // reset() also clears the app/environment tags.
-    await _tag(tagsFor(AppFlavor.current));
+    await _tag(tagsFor(AppFlavor.current), waitForFlags: true);
   }
 
   /// Records screen views automatically.

@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
@@ -398,6 +401,31 @@ void main() {
       expect(find.byType(NextWorkoutPage), findsOneWidget);
       expect(app.local.workspace, const SoloWorkspace());
       expect(app.local.memberships, isEmpty);
+    });
+
+    testWidgets('sign out asks for the backup flag again', (tester) async {
+      // The analytics reset clears the flags with the old id: once they are
+      // back, Settings must still offer "Back up my training".
+      final app = GymApp(session: anonymousSession);
+      app.local.memberships = [member()];
+      app.gyms.membershipsResult = Success([member()]);
+      FeatureFlags.overrides[Flags.trainingBackup] = false;
+      await app.pump(tester, at: '/profile');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ProfileView)),
+      );
+      expect(container.read(trainingBackupEnabledProvider), isFalse);
+
+      FeatureFlags.overrides[Flags.trainingBackup] = true;
+      await tester.tap(find.byKey(const Key('profile_sign_out')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sign_out_confirm')));
+      await tester.pumpAndSettle();
+      expect(app.account.signOuts, 1);
+      // Read again (Settings listens): it asks PostHog once more.
+      container.read(trainingBackupEnabledProvider);
+      await tester.pumpAndSettle();
+      expect(container.read(trainingBackupEnabledProvider), isTrue);
     });
 
     testWidgets('a session ended elsewhere leaves a protected screen', (
