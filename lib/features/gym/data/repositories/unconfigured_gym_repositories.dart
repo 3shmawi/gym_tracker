@@ -46,5 +46,8 @@ class UnconfiguredAccountRepository implements AccountRepository {
       const Failed(NetworkFailure());
 
   @override
+  bool isReviewEmail(String email) => false;
+
+  @override
   Future<Result<void>> deleteAccount() async => const Failed(NetworkFailure());
 }

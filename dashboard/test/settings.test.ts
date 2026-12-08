@@ -147,3 +147,48 @@ describe('GymSettingsRepository', () => {
     expect(await new GymSettingsRepository(hidden.client).setBrandColor(GYM, '#facc15')).toMatchObject({ ok: false, failure: { kind: 'forbidden' } });
   });
 });
+
+describe('review sign-in (RPCs)', () => {
+  function rpcFake(answer: { data?: unknown; error?: unknown }) {
+    const calls: { name: string; args: unknown }[] = [];
+    const client = { rpc: (name: string, args: unknown) => (calls.push({ name, args }), Promise.resolve({ data: answer.data ?? null, error: answer.error ?? null })) } as unknown as SupabaseClient;
+    return { repo: new GymSettingsRepository(client), calls };
+  }
+
+  it('status: null means hidden; a row is read as the email, the date and on/off', async () => {
+    expect(await rpcFake({ data: null }).repo.reviewSignInStatus(GYM)).toEqual({ ok: true, value: null });
+    const { repo, calls } = rpcFake({ data: { email: 'r@example.com', rotated_at: '2026-12-01T10:00:00Z', enabled: true } });
+    expect(await repo.reviewSignInStatus(GYM)).toEqual({ ok: true, value: { email: 'r@example.com', rotatedAt: new Date('2026-12-01T10:00:00Z'), enabled: true } });
+    expect(calls).toEqual([{ name: 'review_sign_in_status', args: { p_gym_id: GYM } }]);
+    const never = await rpcFake({ data: { email: 'r@example.com', rotated_at: null, enabled: false } }).repo.reviewSignInStatus(GYM);
+    expect(never).toEqual({ ok: true, value: { email: 'r@example.com', rotatedAt: null, enabled: false } });
+  });
+
+  it('status: an odd answer or an error is a failure, never a crash', async () => {
+    expect((await rpcFake({ data: { email: 1 } }).repo.reviewSignInStatus(GYM)).ok).toBe(false);
+    expect((await rpcFake({ data: 'x' }).repo.reviewSignInStatus(GYM)).ok).toBe(false);
+    expect((await rpcFake({ error: { code: '42501', message: 'no' } }).repo.reviewSignInStatus(GYM)).ok).toBe(false);
+  });
+
+  it('rotate returns the code the server made; disable sends only the gym id', async () => {
+    const rotate = rpcFake({ data: 'ABCDEFGH2345' });
+    expect(await rotate.repo.rotateReviewCode(GYM)).toEqual({ ok: true, value: 'ABCDEFGH2345' });
+    expect(rotate.calls).toEqual([{ name: 'admin_rotate_review_code', args: { p_gym_id: GYM } }]);
+    expect((await rpcFake({ data: '' }).repo.rotateReviewCode(GYM)).ok).toBe(false);
+    expect((await rpcFake({ data: 42 }).repo.rotateReviewCode(GYM)).ok).toBe(false);
+    const disable = rpcFake({});
+    expect((await disable.repo.disableReviewCode(GYM)).ok).toBe(true);
+    expect(disable.calls).toEqual([{ name: 'admin_disable_review_code', args: { p_gym_id: GYM } }]);
+  });
+
+  it('a crafted gym id is refused before any request; a server refusal is forbidden', async () => {
+    const { repo, calls } = rpcFake({});
+    for (const bad of ["x' or 1=1", '', GYM.toUpperCase()]) {
+      expect((await repo.reviewSignInStatus(bad)).ok).toBe(false);
+      expect((await repo.rotateReviewCode(bad)).ok).toBe(false);
+      expect((await repo.disableReviewCode(bad)).ok).toBe(false);
+    }
+    expect(calls).toHaveLength(0);
+    expect(await rpcFake({ error: { code: '42501', message: 'forbidden' } }).repo.rotateReviewCode(GYM)).toMatchObject({ ok: false, failure: { kind: 'forbidden' } });
+  });
+});

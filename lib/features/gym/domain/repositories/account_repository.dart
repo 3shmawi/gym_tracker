@@ -29,7 +29,19 @@ abstract interface class AccountRepository {
   /// `UnauthorizedFailure` (its cause says which; see `CodeProblem`).
   Future<Result<void>> verifyCode(String email, String code);
 
+  /// True when [email] is the App Review account the server recognised in
+  /// the last `sendCode`: its code is checked by the server, not mailed.
+  bool isReviewEmail(String email);
+
   /// Deletes the account on the server (`delete-account`). A sole owner of a
   /// gym with members gets a `LastOwnerFailure`.
   Future<Result<void>> deleteAccount();
+}
+
+/// The `cause` of a failure from the review sign-in path: only a result word
+/// (`wrong` | `off` | `throttled` | `error`), never an email, code or token.
+class ReviewSignInCause implements Exception {
+  const new(this.result);
+
+  final String result;
 }

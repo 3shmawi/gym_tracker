@@ -8,6 +8,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_account_repository.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
+import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -283,6 +284,256 @@ void main() {
         );
       },
     );
+  });
+
+  group('review sign-in', () {
+    void startAnswers(Object? data, {int status = 200}) {
+      when(
+        () => functions.invoke(
+          'review_sign_in',
+          body: any(named: 'body', that: containsPair('action', 'start')),
+        ),
+      ).thenAnswer((_) async => FunctionResponse(data: data, status: status));
+    }
+
+    void startThrows(Object error) => when(
+      () => functions.invoke(
+        'review_sign_in',
+        body: any(named: 'body', that: containsPair('action', 'start')),
+      ),
+    ).thenThrow(error);
+
+    void verifyAnswers(Future<FunctionResponse> Function() answer) => when(
+      () => functions.invoke(
+        'review_sign_in',
+        body: any(named: 'body', that: containsPair('action', 'verify')),
+      ),
+    ).thenAnswer((_) => answer());
+
+    void otpWorks() => when(
+      () => auth.signInWithOtp(
+        email: any(named: 'email'),
+        shouldCreateUser: any(named: 'shouldCreateUser'),
+        captchaToken: any(named: 'captchaToken'),
+      ),
+    ).thenAnswer((_) async {});
+
+    void verifyOtpWorks() => when(
+      () => auth.verifyOTP(
+        email: any(named: 'email'),
+        token: any(named: 'token'),
+        type: any(named: 'type'),
+      ),
+    ).thenAnswer((_) async => AuthResponse());
+
+    Future<AppFailure> verifyFailure(
+      SupabaseAccountRepository repository,
+    ) async => ((await repository.verifyCode(
+      'rev@example.com',
+      '123456',
+    )) as Failed<void>).failure;
+
+    Future<SupabaseAccountRepository> reviewRepo() async {
+      startAnswers({'ok': true, 'review': true});
+      final repository = repo();
+      await repository.sendCode('Rev@Example.com ');
+      return repository;
+    }
+
+    test('review:false: the normal email code is sent', () async {
+      startAnswers({'ok': true, 'review': false});
+      otpWorks();
+      final repository = repo();
+      expect(await repository.sendCode('me@example.com'), isA<Success<void>>());
+      verify(
+        () => auth.signInWithOtp(
+          email: 'me@example.com',
+          shouldCreateUser: true,
+          captchaToken: any(named: 'captchaToken'),
+        ),
+      ).called(1);
+      expect(repository.isReviewEmail('me@example.com'), isFalse);
+    });
+
+    test('review:true: no email is sent; verify calls the function then sets the session', () async {
+      verifyAnswers(
+        () async => const FunctionResponse(
+          data: {'ok': true, 'access_token': 'a', 'refresh_token': 'r'},
+          status: 200,
+        ),
+      );
+      when(() => auth.setSession(any()))
+          .thenAnswer((_) async => AuthResponse());
+      final repository = await reviewRepo();
+      verifyNever(
+        () => auth.signInWithOtp(
+          email: any(named: 'email'),
+          shouldCreateUser: any(named: 'shouldCreateUser'),
+          captchaToken: any(named: 'captchaToken'),
+        ),
+      );
+      expect(repository.isReviewEmail(' REV@example.com'), isTrue);
+      final result = await repository.verifyCode(
+        'rev@example.com ',
+        ' 123456 ',
+      );
+      expect(result, isA<Success<void>>());
+      verify(
+        () => functions.invoke(
+          'review_sign_in',
+          body: {
+            'action': 'verify',
+            'email': 'rev@example.com',
+            'code': '123456',
+          },
+        ),
+      ).called(1);
+      verify(() => auth.setSession('r')).called(1);
+      verifyNever(
+        () => auth.verifyOTP(
+          email: any(named: 'email'),
+          token: any(named: 'token'),
+          type: any(named: 'type'),
+        ),
+      );
+    });
+
+    test('the review check comes before the anonymous branch', () async {
+      current = _session();
+      await reviewRepo();
+      verifyNever(() => auth.updateUser(any()));
+    });
+
+    test(
+      'an unreachable or odd start answer: the normal path, review cleared',
+      () async {
+        otpWorks();
+        for (final broken in <void Function()>[
+          () => startThrows(const FunctionsFetchException(details: 'down')),
+          () => startThrows(const FunctionsHttpException(status: 500)),
+          () => startThrows(StateError('x')),
+          () => startAnswers('not json'),
+          () => startAnswers(null),
+          () => startAnswers({'ok': true, 'review': 'yes'}),
+          () => startAnswers({'ok': false, 'review': true}),
+          () => startAnswers({'ok': true, 'review': true}, status: 202),
+        ]) {
+          final repository = await reviewRepo();
+          expect(repository.isReviewEmail('rev@example.com'), isTrue);
+          broken();
+          clearInteractions(auth);
+          expect(
+            await repository.sendCode('rev@example.com'),
+            isA<Success<void>>(),
+          );
+          expect(repository.isReviewEmail('rev@example.com'), isFalse);
+          verify(
+            () => auth.signInWithOtp(
+              email: 'rev@example.com',
+              shouldCreateUser: true,
+              captchaToken: any(named: 'captchaToken'),
+            ),
+          ).called(1);
+        }
+      },
+    );
+
+    test('hostile emails go through the normal path', () async {
+      otpWorks();
+      startAnswers({'ok': true, 'review': false});
+      for (final email in [
+        '',
+        '${'a' * 300}@example.com',
+        "x'; drop table review_sign_in; --@example.com",
+      ]) {
+        final repository = repo();
+        expect(await repository.sendCode(email), isA<Success<void>>());
+        expect(repository.isReviewEmail(email), isFalse);
+      }
+    });
+
+    test(
+      'another email still uses the email code after a review start',
+      () async {
+        verifyOtpWorks();
+        final repository = await reviewRepo();
+        await repository.verifyCode('other@example.com', '123456');
+        verify(
+          () => auth.verifyOTP(
+            email: 'other@example.com',
+            token: '123456',
+            type: OtpType.email,
+          ),
+        ).called(1);
+      },
+    );
+
+    test('wrong and off read as a wrong email code', () async {
+      final repository = await reviewRepo();
+      for (final word in ['wrong', 'off']) {
+        verifyAnswers(
+          () async => throw FunctionsHttpException(
+            status: 401,
+            details: {'ok': false, 'error': word},
+          ),
+        );
+        final failure = await verifyFailure(repository);
+        expect(
+          failure,
+          isA<AuthCodeFailure>().having(
+            (f) => f.problem,
+            'problem',
+            AuthCodeProblem.wrongOrExpired,
+          ),
+        );
+        expect((failure.cause! as ReviewSignInCause).result, word);
+      }
+      verifyNever(() => auth.setSession(any()));
+    });
+
+    test('throttled reads as too many tries', () async {
+      final repository = await reviewRepo();
+      verifyAnswers(
+        () async => throw const FunctionsHttpException(
+          status: 429,
+          details: {'ok': false, 'error': 'throttled'},
+        ),
+      );
+      final failure = await verifyFailure(repository);
+      expect(
+        failure,
+        isA<AuthCodeFailure>().having(
+          (f) => f.problem,
+          'problem',
+          AuthCodeProblem.tooMany,
+        ),
+      );
+      expect((failure.cause! as ReviewSignInCause).result, 'throttled');
+    });
+
+    test('other answers go through the usual mapping', () async {
+      final repository = await reviewRepo();
+      verifyAnswers(
+        () async => throw const FunctionsHttpException(
+          status: 400,
+          details: {'ok': false, 'error': 'invalid'},
+        ),
+      );
+      expect(await verifyFailure(repository), isA<UnknownFailure>());
+      verifyAnswers(
+        () async => throw const FunctionsHttpException(status: 500),
+      );
+      expect(await verifyFailure(repository), isA<ServerFailure>());
+      verifyAnswers(
+        () async => throw const FunctionsFetchException(details: 'down'),
+      );
+      expect(await verifyFailure(repository), isA<NetworkFailure>());
+      verifyAnswers(
+        () async => const FunctionResponse(data: {'ok': true}, status: 200),
+      );
+      expect(await verifyFailure(repository), isA<UnknownFailure>());
+      verifyNever(() => auth.setSession(any()));
+    });
   });
 
   group('deleteAccount', () {
