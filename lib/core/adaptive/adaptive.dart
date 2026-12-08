@@ -137,4 +137,13 @@ abstract final class AdaptiveIcons {
   /// Train on my own.
   static IconData person(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.person : Icons.person_outline;
+
+  /// A forward chevron; give the [Icon] `textDirection` so it mirrors in RTL.
+  static IconData forward(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.chevron_forward
+      : Icons.chevron_right;
+
+  /// A rise (the weight went up).
+  static IconData trendUp(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.arrow_up : Icons.arrow_upward;
 }

@@ -218,5 +218,44 @@ void main() {
     expect(find.text('Log 55 × 11'), findsOneWidget);
   });
 
+  group(AppPageDots, () {
+    testWidgets('one longer pill for the current page, with a label', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpApp(
+        const Center(
+          child: AppPageDots(count: 5, index: 1, semanticLabel: 'Step 2 of 5'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final widths = [
+        for (final e in tester.widgetList<AnimatedContainer>(
+          find.byType(AnimatedContainer),
+        ))
+          e.constraints?.maxWidth,
+      ];
+      expect(widths, [6, 22, 6, 6, 6]);
+      expect(find.bySemanticsLabel('Step 2 of 5'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('the long pill follows the page and mirrors in RTL', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        const Center(
+          child: AppPageDots(count: 3, index: 0, semanticLabel: 'x'),
+        ),
+        locale: const Locale('ar'),
+      );
+      await tester.pumpAndSettle();
+      final first = tester.getRect(find.byType(AnimatedContainer).first);
+      final last = tester.getRect(find.byType(AnimatedContainer).last);
+      expect(first.left, greaterThan(last.left));
+      expect(first.width, 22);
+    });
+  });
+
   screenUiTests('log_dock', () => const _LogDockShowcase());
 }

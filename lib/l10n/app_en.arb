@@ -701,16 +701,69 @@
   "welcomeTitle": "How do you want to start?",
   "welcomeSubtitle": "You can change this any time in Settings.",
   "welcomeJoinTitle": "Join your gym",
-  "welcomeJoinBody": "Scan the QR code your captain gave you, or type the code.",
+  "welcomeJoinBody": "Scan the QR code from your captain.",
   "welcomeSoloTitle": "Train on my own",
-  "welcomeSoloBody": "No account. Everything stays on your phone.",
+  "welcomeSoloBody": "No account needed.",
   "welcomeHaveCode": "I have a code. Type it here",
+  "intro4Title": "Train with your gym",
+  "intro4Body": "Your captain sends your plan straight to the app and sees your progress. Or train on your own — your choice.",
+  "welcomeJoinPerkPlan": "Your captain sends your plan",
+  "welcomeJoinPerkMedia": "Your gym's exercise pictures and videos",
+  "welcomeSoloPerkPhone": "Everything stays on your phone",
+  "welcomeSoloPerkPlan": "Pick a ready plan or build your own",
+  "previewToday": "TODAY · DAY {day}",
+  "@previewToday": {
+    "placeholders": {
+      "day": {"type": "int"}
+    }
+  },
+  "previewDayName": "Push",
+  "previewBench": "Bench press",
+  "previewShoulder": "Shoulder press",
+  "previewIncline": "Incline dumbbell press",
+  "previewTriceps": "Triceps pushdown",
+  "previewSets": "{sets} × {reps}",
+  "@previewSets": {
+    "placeholders": {
+      "sets": {"type": "int"},
+      "reps": {"type": "int"}
+    }
+  },
+  "previewSetOf": "{exercise} · Set {set}",
+  "@previewSetOf": {
+    "placeholders": {
+      "exercise": {"type": "String"},
+      "set": {"type": "int"}
+    }
+  },
+  "previewLastTime": "Last time",
+  "previewWeightReps": "{weight} kg × {reps}",
+  "@previewWeightReps": {
+    "placeholders": {
+      "weight": {"type": "String"},
+      "reps": {"type": "int"}
+    }
+  },
+  "previewLogSet": "Log set",
+  "previewUp": "+{weight} kg on last week",
+  "@previewUp": {
+    "placeholders": {
+      "weight": {"type": "String"}
+    }
+  },
+  "previewGymName": "Power Fit Gym",
+  "previewGymInitials": "PF",
+  "previewCaptain": "Captain Ahmed · your coach",
+  "previewPlanUpdated": "Plan updated",
+  "previewPlanUpdatedBody": "Your captain added Romanian deadlift to Day 3.",
+  "previewChipPictures": "Gym's exercise pictures",
+  "previewChipVideos": "How-to videos",
   "introWelcomeTitle": "Train with a plan, not a guess",
   "introWelcomeBody": "Azm keeps your plan, your weights and your progress in one place.",
   "introNextTitle": "Your next workout, ready",
   "introNextBody": "Open the app and find today's exercises in order, right where you stopped.",
   "introLastTitle": "Beat your last weight",
-  "introLastBody": "Every set shows what you lifted last time, so you know what to aim for. Log it in one tap.",
+  "introLastBody": "Every set shows what you lifted last time. Log it in one tap — the rest timer starts by itself.",
   "introNext": "Next",
   "introSkip": "Skip",
   "introGetStarted": "Get started",

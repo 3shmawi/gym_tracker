@@ -10,6 +10,7 @@ import 'package:gym_tracker/core/legal/legal.dart';
 import 'package:gym_tracker/core/legal/legal_links_row.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_brand.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/welcome_view.dart';
 import 'package:gym_tracker/features/settings/presentation/settings_controller.dart';
@@ -33,6 +34,7 @@ class WelcomePage extends ConsumerWidget {
         unawaited(acceptTerms(ref.read(consentStoreProvider), via: 'welcome'));
     void open(Uri url) => unawaited(openLegalPage(url));
     return WelcomeView(
+      gymColor: ref.watch(activeBrandColorProvider),
       onLocaleChanged: (locale) {
         ref.read(settingsControllerProvider.notifier).setLocale(locale);
         unawaited(

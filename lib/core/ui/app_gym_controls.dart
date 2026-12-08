@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_fonts.dart';
@@ -549,6 +550,7 @@ class AppChoiceCard extends StatelessWidget {
     required this.detail,
     required this.onTap,
     this.highlighted = false,
+    this.perks = const [],
     super.key,
   });
 
@@ -558,6 +560,9 @@ class AppChoiceCard extends StatelessWidget {
   final VoidCallback onTap;
   final bool highlighted;
 
+  /// Short benefits listed under the detail, each with a check mark.
+  final List<String> perks;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -565,7 +570,7 @@ class AppChoiceCard extends StatelessWidget {
     final tile = AppDimens.scaled(56);
     return Semantics(
       button: true,
-      label: '$title. $detail',
+      label: [title, detail, ...perks].join('. '),
       child: ExcludeSemantics(
         child: InkWell(
           onTap: onTap,
@@ -574,9 +579,7 @@ class AppChoiceCard extends StatelessWidget {
             position: DecorationPosition.foreground,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-              border: highlighted
-                  ? Border.all(color: primary.withValues(alpha: 0.55))
-                  : null,
+              border: highlighted ? Border.all(color: primary, width: 2) : null,
             ),
             child: AppCard(
               child: ConstrainedBox(
@@ -622,6 +625,40 @@ class AppChoiceCard extends StatelessWidget {
                               height: 1.45,
                             ),
                           ),
+                          if (perks.isNotEmpty)
+                            Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                top: AppDimens.xs,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: AppDimens.xs,
+                                children: [
+                                  for (final perk in perks)
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      spacing: AppDimens.xs,
+                                      children: [
+                                        Icon(
+                                          AdaptiveIcons.check(context),
+                                          size: AppDimens.scaled(16),
+                                          color: primary,
+                                        ),
+                                        Expanded(
+                                          child: Text(
+                                            perk,
+                                            style: AppTextStyles.caption
+                                                .copyWith(
+                                                  color: palette.textSecondary,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                            ),
                         ],
                       ),
                     ),

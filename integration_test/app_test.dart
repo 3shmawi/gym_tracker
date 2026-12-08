@@ -134,20 +134,20 @@ void main() {
     expect(find.byKey(const Key('welcome_next')), findsOneWidget);
     await beat(tester, 1500);
 
-    // The language switch is in the top bar: the screen turns Arabic.
+    // The language pill opens a sheet: picking Arabic turns the screen.
     await tester.tap(find.byKey(const Key('welcome_language')));
+    await tester.pumpAndSettle();
+    await beat(tester);
+    await tester.tap(find.byKey(const Key('settings_choice_1')));
     await tester.pumpAndSettle();
     await beat(tester, 1500);
 
-    await tester.tap(find.byKey(const Key('welcome_next')));
-    await tester.pumpAndSettle();
-    await beat(tester);
-    await tester.tap(find.byKey(const Key('welcome_next')));
-    await tester.pumpAndSettle();
-    await beat(tester);
-    await tester.tap(find.byKey(const Key('welcome_next')));
-    await tester.pumpAndSettle();
-    await beat(tester, 1500);
+    // Next, Next, Next, then "Get started" on the fourth slide.
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.byKey(const Key('welcome_next')));
+      await tester.pumpAndSettle();
+      await beat(tester, i == 3 ? 1500 : 900);
+    }
 
     // The choice: train alone lands on home.
     await tester.tap(find.byKey(const Key('welcome_solo')));
