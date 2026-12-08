@@ -7,8 +7,12 @@
 > app behaves exactly as before and every new path opens home.
 
 ## What it does
-- **First screen** (`/welcome`, design board 1, last phone): "How do you want to
-  start?" — *Join your gym* / *Train on my own* / "I have a code". Asked once,
+- **First screen** (`/welcome`): three short intro slides (Azm, the next
+  workout, beat your last weight) with a progress bar, **Next** and **Skip**,
+  ending on the choice page (design board 1, last phone): "How do you want to
+  start?" — *Join your gym* / *Train on my own* / "I have a code". A language
+  switch (English ⇄ العربية) sits in the top bar on every step and applies at
+  once. The intro follows the Design System (no separate board). Asked once,
   and never to someone who already has a plan or an account. No account is made
   by any of the three: the account is made only when a code is redeemed.
 - **Scanner** (`/join/scan`, boards 2a/2b): the camera reads the QR and joins at
@@ -233,6 +237,8 @@ behind the flag `gym_history_restore`.
 ## Analytics (no personal data)
 | Event | Properties |
 |---|---|
+| `welcome_language_changed` | `language`: `en` \| `ar` |
+| `welcome_intro_skipped` | `slide`: `1`–`3` (the slide Skip was tapped on) |
 | `gym_join_started` | `via`: `scan` \| `link` \| `code` |
 | `gym_joined` | `via` |
 | `gym_join_failed` | `reason`: `invalid` \| `expired` \| `used` \| `conflict` \| `throttled` \| `offline` \| `error` |

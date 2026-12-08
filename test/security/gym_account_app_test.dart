@@ -90,6 +90,9 @@ void main() {
       'gym_history_restored',
       // A plan edit made offline was sent later, or dropped (captain won).
       'gym_plan_offline_edit_synced',
+      // The first screen: the language picked, the intro slide skipped.
+      'welcome_language_changed',
+      'welcome_intro_skipped',
     });
     // `via`: scan | link | code. `reason`: a word. `to`: solo | gym. Never a
     // code, a name, an id or an email. Sync: booleans and counts only.
@@ -109,6 +112,9 @@ void main() {
       'skipped',
       // `result`: uploaded | dropped.
       'result',
+      // `language`: en | ar. `slide`: 1-3.
+      'language',
+      'slide',
     });
   });
 

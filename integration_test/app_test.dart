@@ -120,6 +120,42 @@ void main() {
     await beat(tester, 1500);
   });
 
+  testWidgets('first screen: swipe the intro in Arabic, then train on my own', (
+    tester,
+  ) async {
+    await freshInstall(tester);
+    await app.main();
+    useFakeRestAlarm();
+    await tester.pumpAndSettle();
+    await beat(tester, 1200);
+
+    // Slide 1 of the intro, in English.
+    expect(find.byType(WelcomeView), findsOneWidget);
+    expect(find.byKey(const Key('welcome_next')), findsOneWidget);
+    await beat(tester, 1500);
+
+    // The language switch is in the top bar: the screen turns Arabic.
+    await tester.tap(find.byKey(const Key('welcome_language')));
+    await tester.pumpAndSettle();
+    await beat(tester, 1500);
+
+    await tester.tap(find.byKey(const Key('welcome_next')));
+    await tester.pumpAndSettle();
+    await beat(tester);
+    await tester.tap(find.byKey(const Key('welcome_next')));
+    await tester.pumpAndSettle();
+    await beat(tester);
+    await tester.tap(find.byKey(const Key('welcome_next')));
+    await tester.pumpAndSettle();
+    await beat(tester, 1500);
+
+    // The choice: train alone lands on home.
+    await tester.tap(find.byKey(const Key('welcome_solo')));
+    await tester.pumpAndSettle();
+    expect(find.byType(NextWorkoutPage), findsOneWidget);
+    await beat(tester, 1500);
+  });
+
   testWidgets('build your plan: two exercises, a target, start', (
     tester,
   ) async {
@@ -460,6 +496,8 @@ void main() {
     // A new install asks once how to start.
     expect(find.byType(WelcomeView), findsOneWidget);
     await beat(tester, 1500);
+    await tester.tap(find.byKey(const Key('welcome_skip')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('welcome_join')));
     await tester.pumpAndSettle();
     expect(find.byType(ScannerView), findsOneWidget);
@@ -598,6 +636,8 @@ void main() {
 
     // The first screen: "I already have an account".
     expect(find.byType(WelcomeView), findsOneWidget);
+    await tester.tap(find.byKey(const Key('welcome_skip')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('welcome_have_account')));
     await tester.pumpAndSettle();
     await beat(tester);
@@ -658,6 +698,8 @@ void main() {
     expect(find.byType(WelcomeView), findsOneWidget);
     expect(brandAt(find.byType(WelcomeView)), AppColors.primary);
     await beat(tester, 1500);
+    await tester.tap(find.byKey(const Key('welcome_skip')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('welcome_join')));
     await tester.pumpAndSettle();
     await beat(tester, 1500);
@@ -733,6 +775,8 @@ void main() {
       }
     }
 
+    await tester.tap(find.byKey(const Key('welcome_skip')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('welcome_join')));
     await tester.pumpAndSettle();
     await beat(tester, 1500);
@@ -807,6 +851,8 @@ void main() {
     await beat(tester, 1200);
 
     // A fresh install: the welcome screen, then the captain's recovery QR.
+    await tester.tap(find.byKey(const Key('welcome_skip')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('welcome_join')));
     await tester.pumpAndSettle();
     await beat(tester, 1500);
@@ -866,6 +912,8 @@ void main() {
     Dependencies.gymPlanStore = MemoryPlanStore();
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('welcome_skip')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('welcome_join')));
     await tester.pumpAndSettle();
     camera.scan('https://azmm.pages.dev/join/K7M2QX');

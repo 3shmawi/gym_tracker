@@ -705,6 +705,24 @@
   "welcomeSoloTitle": "Train on my own",
   "welcomeSoloBody": "No account. Everything stays on your phone.",
   "welcomeHaveCode": "I have a code. Type it here",
+  "introWelcomeTitle": "Train with a plan, not a guess",
+  "introWelcomeBody": "Azm keeps your plan, your weights and your progress in one place.",
+  "introNextTitle": "Your next workout, ready",
+  "introNextBody": "Open the app and find today's exercises in order, right where you stopped.",
+  "introLastTitle": "Beat your last weight",
+  "introLastBody": "Every set shows what you lifted last time, so you know what to aim for. Log it in one tap.",
+  "introNext": "Next",
+  "introSkip": "Skip",
+  "introGetStarted": "Get started",
+  "introStep": "Step {current} of {total}",
+  "@introStep": {
+    "description": "Spoken label of the intro progress bar.",
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "welcomeLanguageHint": "Change language",
   "scanTitle": "Scan your gym's code",
   "scanHint": "Point the camera at the QR code your captain gave you",
   "scanTypeInstead": "Type the code instead",
