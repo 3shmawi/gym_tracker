@@ -122,7 +122,10 @@ carries nothing and a link sends nothing.
 
 ### Review sign-in (App Review, spec [`../designs/review_sign_in.md`](../designs/review_sign_in.md))
 Store reviewers can't open our inbox, so one account has a reusable code. The
-screens don't change; only `SupabaseAccountRepository` does:
+screens stay the same, except the code field: for the review email it is a
+plain field that takes the 12 letters and digits of the review code
+(`EmailRules.reviewCode`, upper-cased, spaces and dashes dropped) instead of
+the six digit boxes. `SupabaseAccountRepository` does the rest:
 - `sendCode` first calls the Edge Function `review_sign_in` with
   `{action: 'start', email}` (before the anonymous-member branch). `review:true`
   means no email is sent and the screen moves on to the code field; the

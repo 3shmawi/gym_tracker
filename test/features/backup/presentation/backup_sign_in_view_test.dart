@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/backup/domain/entities/restore.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_controller.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_view.dart';
@@ -25,7 +26,9 @@ BackupSignInView view({
   VoidCallback? onMergeNo,
   VoidCallback? onRetryRestore,
   ValueChanged<PlanChoice>? onChoosePlan,
+  bool reviewCode = false,
 }) => BackupSignInView(
+  reviewCode: reviewCode,
   step: step,
   email: email,
   busy: busy,
@@ -152,6 +155,34 @@ void main() {
         expect(resent, 1);
       },
     );
+
+    testWidgets('the App Review account types a 12-character code', (
+      tester,
+    ) async {
+      final sent = <String>[];
+      await tester.pumpApp(
+        view(
+          step: BackupStep.code,
+          email: 'review@example.com',
+          reviewCode: true,
+          onSubmitCode: sent.add,
+        ),
+      );
+      expect(find.byType(AppCodeField), findsNothing);
+      await tester.enterText(find.byKey(const Key('backup_code')), 'abcd-efgh');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('backup_verify')));
+      expect(sent, isEmpty, reason: 'too short: the button waits');
+      await tester.enterText(
+        find.byKey(const Key('backup_code')),
+        'abcd-efgh-2345',
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('backup_verify')));
+      await tester.tap(find.byKey(const Key('backup_verify')));
+      expect(sent, ['abcd-efgh-2345']);
+      await tester.expectAccessible();
+    });
 
     testWidgets('a wrong code says so under the boxes', (tester) async {
       await tester.pumpApp(

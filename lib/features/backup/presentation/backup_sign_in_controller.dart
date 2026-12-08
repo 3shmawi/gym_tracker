@@ -151,8 +151,11 @@ class BackupSignInController extends Notifier<BackupSignInState> {
 
   Future<void> submitCode(String raw) async {
     if (state.busy) return;
-    final code = EmailRules.code(raw);
-    if (!EmailRules.isCode(code)) {
+    final review = ref
+        .read(accountRepositoryProvider)
+        .isReviewEmail(state.email);
+    final code = review ? EmailRules.reviewCode(raw) : EmailRules.code(raw);
+    if (!(review ? EmailRules.isReviewCode(code) : EmailRules.isCode(code))) {
       state = state.copyWith(problem: () => BackupProblem.invalidCode);
       return;
     }

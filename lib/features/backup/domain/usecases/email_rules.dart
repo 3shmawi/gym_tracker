@@ -46,4 +46,18 @@ abstract final class EmailRules {
   }
 
   static bool isCode(String input) => RegExp(r'^[0-9]{6}$').hasMatch(input);
+
+  /// The App Review code (docs/designs/review_sign_in.md): 12 letters and
+  /// digits. Spaces, dashes and case a paste may bring are dropped.
+  static const reviewCodeLength = 12;
+
+  static String reviewCode(String input) {
+    final kept = input.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+    return kept.length > reviewCodeLength
+        ? kept.substring(0, reviewCodeLength)
+        : kept;
+  }
+
+  static bool isReviewCode(String input) =>
+      RegExp('^[A-Z0-9]{$reviewCodeLength}\$').hasMatch(input);
 }
