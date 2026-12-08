@@ -827,6 +827,59 @@ Docs read 2026-12-06 (PostgreSQL 16 CREATE TRIGGER, Supabase Cron). Design:
   `schedule_maintenance()` (service role only). The privacy policy says so.
 - Tests: `supabase/tests/gym_activity_rls.test.sql`.
 
+### Review sign-in (migration 0034, `review_sign_in` Edge Function)
+Store reviewers cannot read an emailed code, and Supabase cannot pin a fixed
+code for an email (docs read 2026-12-08: "Test auth flows", fixed codes are for
+test phone numbers only). So one **review account** has a reusable code that
+the app sends to the `review_sign_in` Edge Function instead of Supabase Auth.
+Design: `docs/designs/review_sign_in.md`.
+- **Endpoint:** `POST /functions/v1/review_sign_in`, `verify_jwt = false`
+  (it runs before any session exists, so it is public on purpose). The body is
+  at most 1 KiB, email at most 254 and code at most 64 characters; anything
+  else is `400 invalid` before any database call. Answers: `200` with
+  `review: true|false` (`start`), `200` with the two tokens, `401 wrong`,
+  `401 off`, `429 throttled` (with `retry-after: 600`), `400 invalid`,
+  `500 error`.
+- **Where the check lives:** `public.review_sign_in_check` (security definer,
+  `service_role` only). The code is compared as an HMAC keyed with the
+  database-side pepper (`private.hash_invite_code`); the pepper never leaves
+  the database. Only after a match does the function look the user up **by id**
+  and mint a session (`getUserById` → `generateLink` → `verifyOtp`). No path
+  reaches the minting without a match (Deno test and
+  `test/security/supabase_backend_test.dart`).
+- **Throttle (SQL, same transaction as the check):** 5 wrong codes per hour per
+  IP hash and 100 wrong codes per hour in total. Only failures count, and a
+  throttled call records nothing, so the real reviewer is never locked out. A
+  set code with somebody else's email counts as a failure. Rows in
+  `review_sign_in_attempts` are purged after 30 days by
+  `purge_invite_attempts()` (the same nightly job as the invite attempts).
+- **Tables:** `review_sign_in` (one row: user, demo gym, email, code HMAC) and
+  `review_sign_in_attempts`; RLS on, no policies, no grants for `anon` or
+  `authenticated`. Rotate / turn off / status are `admin_rotate_review_code`,
+  `admin_disable_review_code`, `review_sign_in_status`: only the **owner** of
+  the demo gym (never a captain, never the review account itself). Rotate and
+  turn off also delete the review user's `auth.sessions` and
+  `auth.refresh_tokens` and its personal backup data. If that ever fails on
+  Supabase, the fallback is `auth.admin.signOut(user_id, 'global')` in the
+  function.
+- **Secrets map:**
+
+| Item | Lives in | Never in |
+|---|---|---|
+| Review code (plain) | the dashboard screen once, Play Console, App Store Connect | repo, logs, analytics, Sentry, chat, PRs |
+| Code HMAC and pepper | the database only | the function, the app, logs |
+| Review email | `review_sign_in`, the two store consoles | the app binary |
+| Session tokens | the response → the app's session storage | logs, analytics, Sentry |
+| Service role key | Edge Function env, set by Supabase | app, repo, CI logs |
+| IP | `review_sign_in_attempts` as a hash, 30 days | anywhere in plain form |
+
+- The function logs one word per call: `ok`, `wrong`, `off`, `throttled`,
+  `invalid` or `error`. A weekly look at the Supabase function logs for a rise
+  in `throttled` is the alarm.
+- pgTAP: `supabase/tests/review_sign_in_rls.test.sql` and
+  `review_sign_in_attempts_rls.test.sql`; Deno: `handler.test.ts`,
+  `validate.test.ts`.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.

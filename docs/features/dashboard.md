@@ -1266,3 +1266,29 @@ values (
 All planned phases (D0–D6) are built. Open items are listed in each phase's
 "Open points" / "Needs a backend step" and in
 [`../designs/plan_templates.md`](../designs/plan_templates.md).
+
+## Review sign-in (Settings, owner of the demo gym)
+Spec: [`../designs/review_sign_in.md`](../designs/review_sign_in.md) §5. The
+store reviewers sign in to the app's backup with one email and a reusable code;
+this section makes that code.
+
+- `src/ui/ReviewSignInPanel.tsx`, shown in Settings for owners **only when
+  `review_sign_in_status(p_gym_id)` returns a row** (null, or any error, hides
+  it: no placeholder, no message). It shows the review email, the date the code
+  last changed (or "Off"), and:
+  - **New code** → a confirm box (the old code stops, review sessions are signed
+    out, the review account's backup data is erased) → `admin_rotate_review_code`
+    → the code appears once in a read-only box with **Copy** and "it won't be
+    shown again".
+  - **Turn off** → confirm → `admin_disable_review_code`.
+- Contracts (migration 0034, `GymSettingsRepository`): `reviewSignInStatus`,
+  `rotateReviewCode`, `disableReviewCode`; each refuses a crafted gym id before
+  any request.
+- The code lives only in the component's state: never logged, never in
+  analytics, a URL or storage; it is dropped on Hide, on the next change and
+  when the owner leaves the page.
+- Strings `rev.*` in `en.ts` and `ar.ts`; the same panel, dialog and button
+  styles as the rest of Settings.
+- Tests: `test/settings.test.ts` (wrappers), `test/review-sign-in-ui.test.tsx`
+  (hidden when null, code once, copy, turn off, offline), and the e2e specs in
+  `e2e/progress-settings.spec.ts` (the mock answers the three RPCs).

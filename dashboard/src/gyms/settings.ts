@@ -53,6 +53,13 @@ export function logoPath(gymId: string, type: LogoType): string | null {
   return LOGO_PATH.test(path) ? path : null;
 }
 
+/** What the owner sees of the App Review sign-in (migration 0034); never the code. */
+export interface ReviewSignInStatus {
+  readonly email: string;
+  readonly rotatedAt: Date | null;
+  readonly enabled: boolean;
+}
+
 const refuse = (code: string, reason: string) => new CodedError(code, reason);
 
 export class GymSettingsRepository {
@@ -90,6 +97,39 @@ export class GymSettingsRepository {
       if (!isGymId(gymId) || (hex !== null && value === null)) throw refuse('22023', 'invalid_color');
       await this.update(gymId, { brand_color: value });
       return value;
+    });
+  }
+
+  /**
+   * The App Review sign-in of this gym, or null when this person may not see
+   * it (only the owner of the demo gym can): then the section is hidden.
+   */
+  async reviewSignInStatus(gymId: string): Promise<Result<ReviewSignInStatus | null>> {
+    return guard(async () => {
+      if (!isGymId(gymId)) throw refuse('22023', 'invalid_gym');
+      const data = unwrap(await this.supabase.rpc('review_sign_in_status', { p_gym_id: gymId })) as unknown;
+      if (data === null || data === undefined) return null;
+      const row = data as { email?: unknown; rotated_at?: unknown; enabled?: unknown };
+      if (typeof row !== 'object' || typeof row.email !== 'string' || typeof row.enabled !== 'boolean') throw refuse('22023', 'bad_status');
+      const at = typeof row.rotated_at === 'string' ? new Date(row.rotated_at) : null;
+      return { email: row.email, rotatedAt: at && !Number.isNaN(at.getTime()) ? at : null, enabled: row.enabled };
+    });
+  }
+
+  /** Makes a new review code, ending the old one and the review sessions. The code is returned once; the caller must not store it. */
+  async rotateReviewCode(gymId: string): Promise<Result<string>> {
+    return guard(async () => {
+      if (!isGymId(gymId)) throw refuse('22023', 'invalid_gym');
+      const code = unwrap(await this.supabase.rpc('admin_rotate_review_code', { p_gym_id: gymId })) as unknown;
+      if (typeof code !== 'string' || code === '' || code.length > 64) throw refuse('22023', 'bad_code');
+      return code;
+    });
+  }
+
+  async disableReviewCode(gymId: string): Promise<Result<void>> {
+    return guard(async () => {
+      if (!isGymId(gymId)) throw refuse('22023', 'invalid_gym');
+      unwrap(await this.supabase.rpc('admin_disable_review_code', { p_gym_id: gymId }));
     });
   }
 

@@ -8,6 +8,7 @@ import 'package:gym_tracker/features/backup/domain/entities/restore.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/email_rules.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/run_restore.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
@@ -150,18 +151,34 @@ class BackupSignInController extends Notifier<BackupSignInState> {
 
   Future<void> submitCode(String raw) async {
     if (state.busy) return;
-    final code = EmailRules.code(raw);
-    if (!EmailRules.isCode(code)) {
+    final review = ref
+        .read(accountRepositoryProvider)
+        .isReviewEmail(state.email);
+    final code = review ? EmailRules.reviewCode(raw) : EmailRules.code(raw);
+    if (!(review ? EmailRules.isReviewCode(code) : EmailRules.isCode(code))) {
       state = state.copyWith(problem: () => BackupProblem.invalidCode);
       return;
     }
     state = state.copyWith(busy: true, problem: () => null);
     // A gym trainee keeps the same account: there is nothing to put together.
     final sameAccount = ref.read(accountSessionProvider).isAnonymous;
-    final result = await ref
-        .read(accountRepositoryProvider)
-        .verifyCode(state.email, code);
+    final accounts = ref.read(accountRepositoryProvider);
+    final isReview = accounts.isReviewEmail(state.email);
+    final result = await accounts.verifyCode(state.email, code);
     if (!ref.mounted) return;
+    if (isReview) {
+      // One word (ok, wrong, throttled, off, error), never the email or code.
+      final word = switch (result) {
+        Success() => 'ok',
+        Failed(:final failure) =>
+          failure.cause is ReviewSignInCause
+              ? (failure.cause! as ReviewSignInCause).result
+              : 'error',
+      };
+      unawaited(
+        Analytics.capture('review_sign_in_attempted', {'result': word}),
+      );
+    }
     switch (result) {
       case Success():
         await _afterSignIn(sameAccount: sameAccount);

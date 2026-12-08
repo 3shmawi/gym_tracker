@@ -35,10 +35,21 @@
           "q": "Any other information",
           "q_ar": "أي معلومات أخرى",
           "a": "No account is needed: on the first screen tap \"Train on my own\", then \"Pick a ready plan\". To try gym features, tap \"I have a code. Type it here\" and enter this invite code: <CODE>"
+        },
+        {
+          "q": "Instruction name (second set)",
+          "q_ar": "اسم التعليمات (المجموعة الثانية)",
+          "a": "Back up my training (optional sign-in)"
+        },
+        {
+          "q": "Any other information (second set)",
+          "q_ar": "أي معلومات أخرى (المجموعة الثانية)",
+          "a": "Settings → Back up my training → email <REVIEW_EMAIL> → code <REVIEW_CODE>. The code works many times."
         }
       ],
       "notes": [
         "Replace <CODE>: create a test gym in the captain dashboard (https://azmm-dash.pages.dev), add a trainee and copy the code. A code works once: make a new one for each review and keep the test gym.",
+        "Replace <REVIEW_EMAIL> and <REVIEW_CODE> only in Play Console, never in this repo: make a new code in the dashboard (Settings → Review sign-in → New code) before each submission and turn it off when no review is pending (docs/designs/review_sign_in.md).",
         "Username and password stay empty."
       ]
     },

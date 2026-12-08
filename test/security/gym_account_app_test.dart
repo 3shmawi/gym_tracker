@@ -227,4 +227,20 @@ void main() {
       isNot(contains('challenges.cloudflare.com')),
     );
   });
+
+  test('the app reaches the review sign-in only through its function', () {
+    for (final file in dartFiles('lib')) {
+      final text = file.readAsStringSync();
+      expect(
+        text,
+        isNot(contains('review_sign_in_attempts')),
+        reason: '${file.path}: the attempts table is never read by the app',
+      );
+      expect(
+        RegExp(r"\.from\(\s*'review_sign_in").hasMatch(text),
+        isFalse,
+        reason: '${file.path}: only functions.invoke reaches review_sign_in',
+      );
+    }
+  });
 }

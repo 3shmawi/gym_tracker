@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_controller.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_view.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 
 /// `/backup`: turns backup on (email, code, done). Behind the
 /// `training_backup` flag (the router sends everyone home while it is off).
@@ -52,6 +53,9 @@ class _BackupSignInPageState extends ConsumerState<BackupSignInPage> {
       busy: state.busy,
       problem: state.problem,
       resendIn: controller.resendIn(),
+      reviewCode: ref
+          .read(accountRepositoryProvider)
+          .isReviewEmail(state.email),
       onSubmitEmail: (email) => unawaited(controller.submitEmail(email)),
       onSubmitCode: (code) => unawaited(controller.submitCode(code)),
       onResend: () => unawaited(controller.resend()),

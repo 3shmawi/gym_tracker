@@ -28,6 +28,7 @@ void main() {
     expect(events, {
       'backup_sign_in_started',
       'backup_code_failed',
+      'review_sign_in_attempted',
       'restore_done',
       'backup_enabled',
       'backup_synced',
@@ -40,7 +41,8 @@ void main() {
     });
     // One word: network | signin | refused, or the kind of code problem.
     // Never an email, a code, an id, a name, a workout or a count.
-    expect(properties, {'reason', 'place'});
+    // `result` (review sign-in): ok | wrong | throttled | off | error.
+    expect(properties, {'reason', 'place', 'result'});
   });
 
   test('nothing logs or prints, and no secret is kept in preferences', () {

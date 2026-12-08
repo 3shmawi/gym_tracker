@@ -361,6 +361,8 @@ export interface MockOptions {
   activity?: FakeActivityRow[];
   /** Answer as before migration 0031 (no gym_activity table). */
   noActivity?: boolean;
+  /** Migration 0034: the review sign-in of the demo gym. Absent = the caller may not see it (null). */
+  review?: { email: string; rotated_at: string | null; enabled: boolean };
 }
 
 export interface Mock {
@@ -852,6 +854,16 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       mock.rpcs.push({ name: 'revoke_invite', body: record });
       const invite = mock.invites.find((i) => i.id === record.p_invite_id);
       if (invite) invite.revoked_at = new Date().toISOString();
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    // ---- Migration 0034: review sign-in (the code is made once and never recorded here) ----
+    if (path === '/rest/v1/rpc/review_sign_in_status') return json(route, 200, options.review ?? null);
+    if (path === '/rest/v1/rpc/admin_rotate_review_code') {
+      mock.rpcs.push({ name: 'admin_rotate_review_code', body: record });
+      return json(route, 200, 'E2ECODE2345');
+    }
+    if (path === '/rest/v1/rpc/admin_disable_review_code') {
+      mock.rpcs.push({ name: 'admin_disable_review_code', body: record });
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
     }
     // ---- Migration 0031: the activity log (owner read only) ----

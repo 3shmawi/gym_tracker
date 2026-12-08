@@ -5,6 +5,7 @@ import { checkLogoFile, GYM_NAME_MAX, reencodeLogo, validGymName, type GymSettin
 import { useI18n, type MessageKey } from '../i18n';
 import { cleanName } from '../core/text';
 import { BrandColourPanel } from '../ui/BrandColour';
+import { ReviewSignInPanel } from '../ui/ReviewSignInPanel';
 import { Icon } from '../ui/icons';
 
 // Gym settings (D5, design board 12): name, logo, what a former member can
@@ -236,6 +237,7 @@ export function SettingsPage({ gym, settings, loadLogo, online, onChanged }: {
           {shown('history')}
         </section>
         <BrandColourPanel gym={gym} settings={settings} online={online} onChanged={onChanged} />
+        <ReviewSignInPanel gym={gym} settings={settings} online={online} />
       </div>
     </section>
   );

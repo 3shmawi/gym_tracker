@@ -152,6 +152,12 @@ class FakeAccountRepository implements AccountRepository {
     return verifyCodeResult;
   }
 
+  /// Emails the fake treats as the App Review account.
+  final Set<String> reviewEmails = {};
+
+  @override
+  bool isReviewEmail(String email) => reviewEmails.contains(email);
+
   @override
   Future<Result<void>> deleteAccount() async {
     deletes++;

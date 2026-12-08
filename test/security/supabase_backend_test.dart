@@ -214,6 +214,90 @@ void main() {
     });
   }
 
+  // review_sign_in is public on purpose (verify_jwt = false: it runs before
+  // any session exists), so it gets its own guards instead of the JWT ones.
+  group('Edge Function review_sign_in', () {
+    final dir = Directory('supabase/functions/review_sign_in');
+    final sources =
+        [
+              ...dir.listSync().whereType<File>(),
+              ...Directory('supabase/functions/_shared')
+                  .listSync()
+                  .whereType<File>(),
+            ]
+            .where(
+              (f) => f.path.endsWith('.ts') && !f.path.endsWith('.test.ts'),
+            )
+            .toList();
+
+    test('is public by design and registered in config.toml', () {
+      final config = File('supabase/config.toml').readAsStringSync();
+      expect(
+        config,
+        matches(
+          RegExp(r'\[functions\.review_sign_in\][^\[]*verify_jwt = false'),
+        ),
+      );
+    });
+
+    test('logs only fixed result words, never request data', () {
+      const words = 'ok|wrong|off|throttled|invalid|error';
+      for (final file in sources) {
+        final text = file.readAsStringSync();
+        expect(
+          RegExp(r'console\.(info|debug|warn|trace|dir|error)').hasMatch(text),
+          isFalse,
+          reason: '${file.path} writes to the log',
+        );
+        for (final m in RegExp(r'console\.log\(([^)]*)\)').allMatches(text)) {
+          expect(
+            m.group(1),
+            matches(RegExp('^(word|"($words)")\$')),
+            reason: '${file.path}: console.log must print a result word only',
+          );
+        }
+      }
+    });
+
+    test('reads no secret itself and does not widen access', () {
+      for (final file in sources) {
+        final text = file.readAsStringSync();
+        expect(text, isNot(contains('Deno.env')), reason: file.path);
+        expect(text, isNot(contains('Access-Control-Allow-Origin')));
+        expect(text, isNot(contains('service_role')), reason: file.path);
+      }
+    });
+
+    test('only the database match can reach the session minting', () {
+      final handler = File('${dir.path}/handler.ts').readAsStringSync();
+      expect(RegExp(r'deps\.mint\(').allMatches(handler).length, 1);
+      expect(handler, contains('case "ok":'));
+    });
+
+    test('keeps its dependencies pinned and locked', () {
+      final deno = File('${dir.path}/deno.json').readAsStringSync();
+      expect(deno, matches(RegExp(r'npm:@supabase/server@\d+\.\d+\.\d+"')));
+      expect(deno, matches(RegExp(r'jsr:@std/assert@\d+\.\d+\.\d+"')));
+      expect(File('${dir.path}/deno.lock').existsSync(), isTrue);
+    });
+  });
+
+  test('the review sign-in tables only open to the secret-key functions', () {
+    final migration = File('supabase/migrations/0034_review_sign_in.sql')
+        .readAsStringSync();
+    expect(tables, containsAll(['review_sign_in', 'review_sign_in_attempts']));
+    expect(migration, isNot(contains('create policy')));
+    expect(
+      migration,
+      contains(
+        'grant execute on function public.review_sign_in_start(text),\n'
+        '  public.review_sign_in_check(text, text, text) to service_role;',
+      ),
+    );
+    // The code itself is never a column: only its HMAC.
+    expect(RegExp(r'\bcode text\b').hasMatch(migration), isFalse);
+  });
+
   test('invite cards and function secrets cannot be committed by accident', () {
     final ignore = File('.gitignore').readAsStringSync();
     expect(ignore, contains('invites-*.pdf'));

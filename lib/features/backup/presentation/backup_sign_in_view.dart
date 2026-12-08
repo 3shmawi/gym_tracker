@@ -26,6 +26,7 @@ class BackupSignInView extends StatefulWidget {
     this.problem,
     this.resendIn = 0,
     this.restored = 0,
+    this.reviewCode = false,
     this.onMergeYes,
     this.onMergeNo,
     this.onRetryRestore,
@@ -51,6 +52,10 @@ class BackupSignInView extends StatefulWidget {
 
   /// Workouts that came back so far (restoring) or in all (done).
   final int restored;
+
+  /// The App Review account: its code is 12 letters and digits, not six
+  /// digits (docs/designs/review_sign_in.md).
+  final bool reviewCode;
 
   /// "Add this phone's training to your account?".
   final VoidCallback? onMergeYes;
@@ -237,19 +242,33 @@ class _BackupSignInViewState extends State<BackupSignInView> {
         widget.problem == BackupProblem.wrongOrExpired ||
         widget.problem == BackupProblem.invalidCode;
     return [
-      AppCodeField(
-        key: const Key('backup_code'),
-        label: l10n.backupCodeLabel,
-        controller: _code,
-        length: 6,
-        clean: EmailRules.code,
-        hasError: wrong,
-        autofocus: true,
-        keyboardType: TextInputType.number,
-        autofillHints: const [AutofillHints.oneTimeCode],
-        onChanged: (_) => setState(() {}),
-        onSubmitted: widget.busy ? null : widget.onSubmitCode,
-      ),
+      if (widget.reviewCode)
+        AppTextField(
+          key: const Key('backup_code'),
+          label: l10n.backupCodeLabel,
+          controller: _code,
+          maxLength: EmailRules.reviewCodeLength,
+          textDirection: TextDirection.ltr,
+          autofocus: true,
+          keyboardType: TextInputType.visiblePassword,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: widget.busy ? null : widget.onSubmitCode,
+        )
+      else
+        AppCodeField(
+          key: const Key('backup_code'),
+          label: l10n.backupCodeLabel,
+          controller: _code,
+          length: 6,
+          clean: EmailRules.code,
+          hasError: wrong,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          onChanged: (_) => setState(() {}),
+          onSubmitted: widget.busy ? null : widget.onSubmitCode,
+        ),
       if (problem != null) ...[
         SizedBox(height: AppDimens.sm),
         AppBanner(
@@ -265,7 +284,11 @@ class _BackupSignInViewState extends State<BackupSignInView> {
       AppPrimaryButton(
         key: const Key('backup_verify'),
         label: l10n.backupVerify,
-        onPressed: widget.busy || !EmailRules.isCode(_code.text)
+        onPressed:
+            widget.busy ||
+                !(widget.reviewCode
+                    ? EmailRules.isReviewCode(EmailRules.reviewCode(_code.text))
+                    : EmailRules.isCode(_code.text))
             ? null
             : () => widget.onSubmitCode(_code.text),
       ),

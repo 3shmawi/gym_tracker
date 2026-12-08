@@ -194,6 +194,32 @@ void main() {
     expect(account.codesTried, isEmpty);
   });
 
+  test(
+    'the App Review email takes its 12-character code, not six digits',
+    () async {
+      account.reviewEmails.add('review@example.com');
+      final c = await app();
+      final controller = c.read(backupSignInProvider.notifier);
+      await controller.submitEmail('review@example.com');
+      await controller.submitCode('abcd-efgh-2345');
+      expect(account.codesTried, [('review@example.com', 'ABCDEFGH2345')]);
+      expect(c.read(backupSignInProvider).step, BackupStep.done);
+    },
+  );
+
+  test(
+    'the App Review email refuses a six-digit code before sending it',
+    () async {
+      account.reviewEmails.add('review@example.com');
+      final c = await app();
+      final controller = c.read(backupSignInProvider.notifier);
+      await controller.submitEmail('review@example.com');
+      await controller.submitCode('123456');
+      expect(c.read(backupSignInProvider).problem, BackupProblem.invalidCode);
+      expect(account.codesTried, isEmpty);
+    },
+  );
+
   test('a new code can be asked for only after 60 seconds', () async {
     final c = await app();
     final controller = c.read(backupSignInProvider.notifier);

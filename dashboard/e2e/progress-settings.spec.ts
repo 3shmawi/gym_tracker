@@ -164,4 +164,32 @@ test.describe('gym settings', () => {
     await context.setOffline(false);
     await expect(page.getByRole('radio', { name: new RegExp(en('set.locked')) })).toBeEnabled();
   });
+
+  test('review sign-in: hidden unless the server says the owner may see it', async ({ page }) => {
+    await open(page, { path: SETTINGS });
+    await expect(page.getByRole('heading', { level: 1, name: en('set.title') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: en('rev.title') })).toHaveCount(0);
+  });
+
+  test('review sign-in: the owner of the demo gym makes a code once and turns it off', async ({ page }) => {
+    const mock = await open(page, { path: SETTINGS, review: { email: 'review@example.com', rotated_at: '2026-12-01T10:00:00Z', enabled: true } });
+    const panel = page.getByRole('region', { name: en('rev.title') });
+    await expect(panel).toContainText('review@example.com');
+    await panel.getByRole('button', { name: en('rev.newCode') }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(en('rev.rotateBody'));
+    await dialog.getByRole('button', { name: en('rev.newCode') }).click();
+    await expect(panel.getByLabel(en('rev.codeLabel'))).toHaveValue('E2ECODE2345');
+    await expect(panel.getByText(en('rev.once'))).toBeVisible();
+    expect(mock.rpcs.filter((r) => r.name === 'admin_rotate_review_code')).toHaveLength(1);
+    // The code is on the screen only: not in the address, not in the page's storage.
+    expect(page.url()).not.toContain('E2ECODE2345');
+    expect(await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]))).not.toContain('E2ECODE2345');
+
+    await panel.getByRole('button', { name: en('rev.turnOff') }).click();
+    await page.getByRole('dialog').getByRole('button', { name: en('rev.turnOff') }).click();
+    await expect(panel.getByText(en('rev.disabled'))).toBeVisible();
+    await expect(panel.getByLabel(en('rev.codeLabel'))).toHaveCount(0);
+    expect(mock.rpcs.filter((r) => r.name === 'admin_disable_review_code')).toHaveLength(1);
+  });
 });

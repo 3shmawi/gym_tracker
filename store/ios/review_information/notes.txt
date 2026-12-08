@@ -13,6 +13,7 @@ No account is needed for the main features.
 - Join a gym (creates an account with no email or password): first screen → "Join your gym" → "I have a code. Type it here" → type the demo code below (or scan the QR). This joins "Azm Demo Gym" as a member. Demo data is reset every night.
 - Account deletion: Settings → "My account" → "Delete account" → "Delete my account for good". The account, its memberships and its server data are deleted. Web page: https://azmm.pages.dev/delete-account.html
 - Backup (optional): Settings → "Back up my training" signs in with a 6-digit code sent to any email address you own; no password. Delete it the same way, from "My account".
+- Review account (optional sign-in): Settings → "Back up my training" → email <REVIEW_EMAIL> → code <REVIEW_CODE>. The code works many times; no inbox is needed.
 There is no user-generated content shared between users: no feed, chat or public profiles. Only a gym's owner and coaches see the workouts of that gym's members. There are no purchases, subscriptions or ads.
 
 4. EXTERNAL SERVICES

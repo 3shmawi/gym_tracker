@@ -79,4 +79,21 @@ void main() {
       expect(EmailRules.isCode('12345a'), isFalse);
     });
   });
+
+  group('EmailRules.reviewCode', () {
+    test('keeps letters and digits, upper case, at most twelve', () {
+      expect(EmailRules.reviewCode('abcd-efgh 2345'), 'ABCDEFGH2345');
+      expect(EmailRules.reviewCode('ABCDEFGH23456789'), 'ABCDEFGH2345');
+      expect(EmailRules.reviewCode("x'; DROP TABLE y;--"), 'XDROPTABLEY');
+      expect(EmailRules.reviewCode(''), '');
+    });
+
+    test('a review code is exactly twelve letters or digits', () {
+      expect(EmailRules.isReviewCode('ABCDEFGH2345'), isTrue);
+      expect(EmailRules.isReviewCode('ABCDEFGH234'), isFalse);
+      expect(EmailRules.isReviewCode('ABCDEFGH23456'), isFalse);
+      expect(EmailRules.isReviewCode('abcdefgh2345'), isFalse);
+      expect(EmailRules.isReviewCode('123456'), isFalse);
+    });
+  });
 }

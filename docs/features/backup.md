@@ -116,8 +116,38 @@ the 3rd workout and the sign-out choices.
   sends the whole history.
 
 Events (a word only): `backup_sign_in_started`, `backup_code_failed {reason}`,
+`review_sign_in_attempted {result}` (see "Review sign-in" below),
 plus the four above. Deep link: `/backup` (docs/deep_links.md): the address
 carries nothing and a link sends nothing.
+
+### Review sign-in (App Review, spec [`../designs/review_sign_in.md`](../designs/review_sign_in.md))
+Store reviewers can't open our inbox, so one account has a reusable code. The
+screens stay the same, except the code field: for the review email it is a
+plain field that takes the 12 letters and digits of the review code
+(`EmailRules.reviewCode`, upper-cased, spaces and dashes dropped) instead of
+the six digit boxes. `SupabaseAccountRepository` does the rest:
+- `sendCode` first calls the Edge Function `review_sign_in` with
+  `{action: 'start', email}` (before the anonymous-member branch). `review:true`
+  means no email is sent and the screen moves on to the code field; the
+  repository remembers the normalized email (trim + lower case). Anything else,
+  including an unreachable function or an odd answer, clears it and the normal
+  `signInWithOtp` runs unchanged, so a normal person is never blocked.
+- `verifyCode` for that email calls `{action: 'verify', email, code}` instead of
+  `verifyOTP`; on 200 it calls `auth.setSession(refresh_token)`. `401 wrong|off`
+  show the wrong-code message (`AuthCodeProblem.wrongOrExpired`), `429` the
+  "too many tries" one (`tooMany`); the rest goes through `guard` as before.
+  After sign-in everything (restore, backup on, delete account) is the normal
+  path.
+- Event `review_sign_in_attempted {result}`: `ok | wrong | throttled | off |
+  error`, captured by `BackupSignInController` only for the review email. Never
+  the email, the code or a token. The failure's `cause` is a
+  `ReviewSignInCause` holding that one word.
+- The app reaches the server only through the function name (nothing in `lib/`
+  reads `review_sign_in_attempts` or `.from('review_sign_in…')`;
+  `test/security/gym_account_app_test.dart`). The owner rotates the code in the
+  dashboard (docs/features/dashboard.md, "Review sign-in").
+- Tests: `supabase_account_repository_test` ("review sign-in"), the allow-list
+  in `test/security/backup_test.dart`.
 
 Tests: `email_rules_test`, `backup_sign_in_controller_test`,
 `backup_sign_in_view_test` and `backup_card_test` (each ends with
