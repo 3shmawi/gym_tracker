@@ -263,6 +263,13 @@ and the whole training comes back" (a demo).
   untouched and a restore brings it back). Something not backed up yet → no
   remove button, and the note says it stays on the phone. The default is
   always to keep the training.
+- **Signing in again:** after sign-out (or deleting the account), Settings
+  → Backup → "Back up my training" signs in with the same email and code.
+  Sign-out resets the PostHog id, which clears the flags with it, so
+  `AccountActions` waits for `Analytics.reset()` (it now completes once the
+  flags are loaded for the new id) and then re-asks `training_backup`.
+  Before this, the flag read off until the app was restarted and Settings
+  showed only "Join your gym".
 - **The other plan:** the plan that lost a conflict is kept 30 days
   (`BackupSync.keptPlan`). While it exists the Settings card shows "Use my
   other plan instead": it swaps the two (so the choice can be undone) and the
