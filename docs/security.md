@@ -450,6 +450,42 @@ plugin (https://v2.tauri.app/plugin/sql/). Feature doc:
 - **Tests**: `test/security/desk_test.dart` (config, capabilities, pins),
   `dashboard/test/deskCsp.test.ts`, `check_dist.mjs --desk`.
 
+#### Desk sync server (W1a-1, migration 0035, `desk_api`)
+Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
+- **Desk key**: 32 random bytes (43 base64url characters) made by `pair`, sent
+  in the header `x-desk-key`. The database stores only its SHA-256 (hex) in
+  `gym_desks.key_hash`; the key is never stored, logged or echoed (tests
+  check responses and logs). On the PC it lives in Windows Credential Manager
+  (W1a-2). A revoked key dies at once; a retired one may only `push` (held)
+  and `status`, for 30 days.
+- **`verify_jwt = false`** for `desk_api`: the desk has no Supabase session.
+  The function checks the key on every route but `pair`, which is protected
+  by the single-use 10-minute code (HMAC with the invite pepper) and the
+  throttle: 10 failures per IP hash per hour and 500 in total
+  (`desk_pairing_attempts`, a throttled call records nothing).
+- **Functions**: everything `desk_api` calls (`desk_pair`, `desk_auth`,
+  `desk_status`, `desk_rate_check`, `desk_apply_batch`, `desk_pull`,
+  `desk_backup_keys`) is executable by `service_role` only. The five owner
+  RPCs check `private.i_own` inside. All set `search_path = ''`.
+- **Tables**: RLS on, no policies, nothing granted to `anon` or
+  `authenticated`, including the 16 mirror tables; pgTAP proves it.
+  The desk key can never read members, plans or another gym.
+- **Backup keys** (`private.gym_backup_keys`): a trigger refuses deletes while
+  the gym exists; they rotate when a desk is retired or revoked. Only the
+  active desk is sent the keyring.
+- **Buckets** `desk-snapshots` and `desk-photos`: private, no storage
+  policies; only signed URLs (upload: one path, 50 MB / 5 MB bucket limits;
+  download: 10 minutes) made by the function with the secret key.
+- **CORS**: only `http://tauri.localhost` and `tauri://localhost`; headers
+  `content-type, x-desk-key`.
+- **Limits**: bodies 1 MB for `push`, 4 KB elsewhere (413); `push` 30 calls a
+  minute per desk (429 + `Retry-After`); at most 500 txs and 5000 ops per tx.
+- **Hostile input**: `_shared/desk/rules.ts` and `validate.ts` tests cover
+  empty, huge, injection-like, wrongly typed, extra-column and negative-money
+  input; SQL only ever uses table names that match `private.desk_tables()`.
+- **Alerts and logs**: alerts hold ids and counters only; a failed apply logs
+  the SQLSTATE only, never row data.
+
 ### Captain dashboard (`dashboard/`, azmm-dash.pages.dev)
 Docs read 2026-11-04: Supabase email OTP
 (https://supabase.com/docs/guides/auth/auth-email-passwordless), Cloudflare

@@ -1,0 +1,838 @@
+import { assert, assertEquals, assertNotEquals } from "@std/assert";
+import {
+  GENESIS,
+  opHash,
+  payloadHash,
+  sha256Hex,
+} from "../_shared/desk/hash.ts";
+import {
+  type ApplyResult,
+  type Deps,
+  type DeskAuth,
+  DeskGoneError,
+  handleDesk,
+  type PairResult,
+  type PullResult,
+  type StatusResult,
+} from "./handler.ts";
+
+const NOW = Date.parse("2026-12-09T12:00:00Z");
+const KEY = "K".repeat(43);
+const DESK = "0194a1b2-0000-7000-8000-0000000000d1";
+const GYM = "0194a1b2-0000-7000-8000-0000000000a1";
+const TX = "0194a1b2-0000-7000-8000-000000000001";
+const U = (n: number) =>
+  `0194a1b2-0000-7000-8000-${n.toString(16).padStart(12, "0")}`;
+const ORIGIN = "http://tauri.localhost";
+
+const ACTIVE: DeskAuth = {
+  desk_id: DESK,
+  gym_id: GYM,
+  status: "active",
+  retired_at: null,
+};
+
+type Opts = {
+  auth?: DeskAuth | null;
+  rateOk?: boolean;
+  cloudUntil?: string | null;
+  pair?: PairResult;
+  apply?: () => Promise<ApplyResult>;
+  latest?: string | null;
+  signed?: string | null;
+  throwIn?: string;
+};
+
+function setup(opts: Opts = {}) {
+  const calls = {
+    pair: [] as {
+      code: string;
+      deviceName: string;
+      ip: string;
+      keyHash: string;
+    }[],
+    auth: [] as string[],
+    rate: [] as string[],
+    status: [] as string[],
+    apply: [] as { deskId: string; batch: Record<string, unknown> }[],
+    pull: [] as unknown[],
+    upload: [] as { bucket: string; path: string }[],
+    signed: [] as { bucket: string; path: string; seconds: number }[],
+  };
+  const boom = (name: string) => {
+    if (opts.throwIn === name) throw new Error("secret detail: " + KEY);
+  };
+  const deps: Deps = {
+    now: () => NOW,
+    randomBytes: (n) => new Uint8Array(n).fill(7),
+    pair: (input) => {
+      boom("pair");
+      calls.pair.push(input);
+      return Promise.resolve(
+        opts.pair ?? {
+          result: "ok",
+          desk_id: DESK,
+          gym_id: GYM,
+          gym_name: "Gym One",
+          keys: [{ key_id: U(9), key: "a2V5" }],
+          has_snapshot: true,
+        },
+      );
+    },
+    auth: (hash) => {
+      boom("auth");
+      calls.auth.push(hash);
+      return Promise.resolve(opts.auth === undefined ? ACTIVE : opts.auth);
+    },
+    rateCheck: (id) => {
+      calls.rate.push(id);
+      return Promise.resolve(opts.rateOk ?? true);
+    },
+    status: (id) => {
+      calls.status.push(id);
+      const s: StatusResult = {
+        desk_state: "active",
+        license: "perpetual",
+        cloud_until: opts.cloudUntil ?? null,
+        needs_full_upload: false,
+        keys: [{ key_id: U(9), key: "a2V5" }],
+        server_time: NOW,
+        unseen_alerts: 2,
+      };
+      return Promise.resolve(s);
+    },
+    apply: (deskId, batch) => {
+      boom("apply");
+      calls.apply.push({ deskId, batch: batch as Record<string, unknown> });
+      return (opts.apply ?? (() =>
+        Promise.resolve({
+          chain_seq: 2,
+          results: [{ tx_id: TX, status: "applied" }],
+          extra: [],
+        })))();
+    },
+    pull: (_id, input) => {
+      calls.pull.push(input);
+      const r: PullResult = {
+        rows: [{ table: "customers", row: { id: "c" } }],
+        through: 9,
+      };
+      return Promise.resolve(r);
+    },
+    signedUploadUrl: (bucket, path) => {
+      calls.upload.push({ bucket, path });
+      return Promise.resolve(
+        opts.signed === undefined ? "https://up.example/x" : opts.signed,
+      );
+    },
+    signedUrl: (bucket, path, seconds) => {
+      calls.signed.push({ bucket, path, seconds });
+      return Promise.resolve(
+        opts.signed === undefined ? "https://get.example/x" : opts.signed,
+      );
+    },
+    latestSnapshot: () =>
+      Promise.resolve(
+        opts.latest === undefined ? `${GYM}/${DESK}/5.bin` : opts.latest,
+      ),
+  };
+  return { deps, calls };
+}
+
+function request(
+  route: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+  method = "POST",
+) {
+  return new Request(`https://x.supabase.co/functions/v1/desk_api/${route}`, {
+    method,
+    headers: { "content-type": "application/json", ...headers },
+    body: method === "POST"
+      ? (typeof body === "string" ? body : JSON.stringify(body))
+      : undefined,
+  });
+}
+
+const withKey = (extra: Record<string, string> = {}) => ({
+  "x-desk-key": KEY,
+  ...extra,
+});
+
+async function call(
+  route: string,
+  body: unknown,
+  opts: Opts = {},
+  headers: Record<string, string> = withKey(),
+) {
+  const { deps, calls } = setup(opts);
+  const res = await handleDesk(request(route, body, headers), deps);
+  const json = res.status === 204 ? null : await res.json();
+  return { res, json, calls };
+}
+
+/** A real chained tx, so the hashes check out. */
+async function chainedTx(
+  seq: number,
+  prev: string,
+  over: Record<string, unknown> = {},
+) {
+  const row = {
+    id: U(100 + seq),
+    created_at: NOW,
+    staff_id: U(1),
+    tx_id: TX,
+    check_in_id: U(5),
+    reason: "wrong person",
+  };
+  const hash = await opHash(prev, {
+    tx_id: TX,
+    seq,
+    table: "check_in_voids",
+    action: "insert",
+    row,
+  });
+  return {
+    tx_id: TX,
+    resend: false,
+    ops: [{
+      seq,
+      prev_hash: prev,
+      hash,
+      table: "check_in_voids",
+      action: "insert",
+      row,
+    }],
+    ...over,
+  };
+}
+
+const pushBody = (txs: unknown[], over: Record<string, unknown> = {}) => ({
+  desk_id: DESK,
+  client_time: NOW,
+  local_restore: null,
+  txs,
+  ...over,
+});
+
+// ---- pair ----------------------------------------------------------------
+
+Deno.test("pair: ok returns the key once and the keyring", async () => {
+  const { res, json, calls } = await call(
+    "pair",
+    { code: "abcd-efgh", device_name: " Front PC " },
+    {},
+    {},
+  );
+  assertEquals(res.status, 200);
+  assertEquals(json.ok, true);
+  assertEquals(json.desk_id, DESK);
+  assertEquals(json.gym, { id: GYM, name: "Gym One" });
+  assertEquals(json.keys, [{ key_id: U(9), key: "a2V5" }]);
+  assertEquals(json.has_snapshot, true);
+  assertEquals(json.desk_key.length, 43);
+  assert(/^[A-Za-z0-9_-]{43}$/.test(json.desk_key));
+  // the database gets the normalized code and a hash of the key, never the key
+  assertEquals(calls.pair.length, 1);
+  assertEquals(calls.pair[0].code, "ABCDEFGH");
+  assertEquals(calls.pair[0].deviceName, "Front PC");
+  assertEquals(calls.pair[0].keyHash, await sha256Hex(json.desk_key));
+  assertNotEquals(calls.pair[0].keyHash, json.desk_key);
+  assertEquals(calls.auth.length, 0);
+});
+
+Deno.test("pair: results map to HTTP statuses", async () => {
+  const table: [string, number, string][] = [
+    ["code_unknown", 404, "code_unknown"],
+    ["code_expired", 410, "code_expired"],
+    ["code_used", 410, "code_used"],
+    ["throttled", 429, "throttled"],
+    ["bad_request", 400, "bad_request"],
+    ["something_else", 500, "error"],
+  ];
+  for (const [result, status, error] of table) {
+    const { res, json } = await call(
+      "pair",
+      { code: "ABCDEFGH", device_name: "PC" },
+      { pair: { result } },
+      {},
+    );
+    assertEquals(res.status, status, result);
+    assertEquals(json, { ok: false, error }, result);
+    if (result === "throttled") {
+      assertEquals(res.headers.get("retry-after"), "600");
+    }
+    assert(!("desk_key" in json));
+  }
+});
+
+Deno.test("pair: bad bodies never reach the database", async () => {
+  for (
+    const body of [
+      {},
+      { code: "ABC", device_name: "PC" },
+      { code: "ABCDEFGH", device_name: "" },
+      { code: "ABCDEFGH", device_name: "x".repeat(81) },
+      { code: 12345678, device_name: "PC" },
+      [],
+      "x",
+    ]
+  ) {
+    const { res, json, calls } = await call("pair", body, {}, {});
+    assertEquals(res.status, 400);
+    assertEquals(json, { ok: false, error: "bad_request" });
+    assertEquals(calls.pair.length, 0);
+  }
+  const { res, json } = await call("pair", "{not json", {}, {});
+  assertEquals(res.status, 400);
+  assertEquals(json.error, "bad_request");
+});
+
+Deno.test("pair: the client address is passed on", async () => {
+  const { deps, calls } = setup();
+  await handleDesk(
+    request("pair", { code: "ABCDEFGH", device_name: "PC" }, {
+      "cf-connecting-ip": "5.6.7.8",
+    }),
+    deps,
+  );
+  assertEquals(calls.pair[0].ip, "5.6.7.8");
+});
+
+Deno.test("pair: a body over 4 KB is 413", async () => {
+  const { res, json, calls } = await call(
+    "pair",
+    { code: "ABCDEFGH", device_name: "x".repeat(5000) },
+    {},
+    {},
+  );
+  assertEquals(res.status, 413);
+  assertEquals(json.error, "too_large");
+  assertEquals(calls.pair.length, 0);
+});
+
+Deno.test("pair: a database failure is a plain 500 without details", async () => {
+  const { res, json } = await call(
+    "pair",
+    { code: "ABCDEFGH", device_name: "PC" },
+    { throwIn: "pair" },
+    {},
+  );
+  assertEquals(res.status, 500);
+  assertEquals(json, { ok: false, error: "error" });
+});
+
+// ---- auth and desk states --------------------------------------------------------------
+
+Deno.test("auth: missing, malformed or unknown keys are 401 desk_key_invalid", async () => {
+  for (
+    const route of [
+      "push",
+      "pull",
+      "status",
+      "snapshot_get_url",
+      "photo_get_url",
+    ]
+  ) {
+    for (
+      const headers of [
+        {} as Record<string, string>,
+        { "x-desk-key": "short" },
+        { "x-desk-key": "K".repeat(44) },
+      ]
+    ) {
+      const { res, json, calls } = await call(route, {}, {}, headers);
+      assertEquals(res.status, 401, route);
+      assertEquals(json, { ok: false, error: "desk_key_invalid" });
+      assertEquals(calls.auth.length, 0);
+    }
+    const unknown = await call(route, {}, { auth: null });
+    assertEquals(unknown.res.status, 401, route);
+    assertEquals(unknown.json.error, "desk_key_invalid");
+  }
+});
+
+Deno.test("auth: the database gets SHA-256 of the key text", async () => {
+  const { calls } = await call("status", {});
+  assertEquals(calls.auth, [await sha256Hex(KEY)]);
+});
+
+Deno.test("auth: revoked, or retired more than 30 days, is 401 desk_revoked", async () => {
+  const revoked: DeskAuth = { ...ACTIVE, status: "revoked" };
+  const old: DeskAuth = {
+    ...ACTIVE,
+    status: "retired",
+    retired_at: new Date(NOW - 31 * 86_400_000).toISOString(),
+  };
+  const noDate: DeskAuth = { ...ACTIVE, status: "retired", retired_at: null };
+  for (const auth of [revoked, old, noDate]) {
+    for (
+      const route of [
+        "push",
+        "pull",
+        "status",
+        "snapshot_put_url",
+        "photo_get_url",
+      ]
+    ) {
+      const { res, json } = await call(route, {}, { auth });
+      assertEquals(res.status, 401, `${auth.status} ${route}`);
+      assertEquals(json.error, "desk_revoked");
+    }
+  }
+});
+
+Deno.test("state table: a retired desk may push and ask for its status only", async () => {
+  const retired: DeskAuth = {
+    ...ACTIVE,
+    status: "retired",
+    retired_at: new Date(NOW - 86_400_000).toISOString(),
+  };
+  const push = await call("push", pushBody([await chainedTx(1, GENESIS)]), {
+    auth: retired,
+  });
+  assertEquals(push.res.status, 200);
+  assertEquals((await call("status", {}, { auth: retired })).res.status, 200);
+  for (
+    const [route, body] of [
+      ["pull", { after_server_seq: 0 }],
+      ["snapshot_put_url", { bytes: 10 }],
+      ["snapshot_get_url", {}],
+      ["photo_put_url", { photo_id: U(3) }],
+      ["photo_get_url", { photo_id: U(3) }],
+    ] as [string, unknown][]
+  ) {
+    const { res, json } = await call(route, body, { auth: retired });
+    assertEquals(res.status, 403, route);
+    assertEquals(json, { ok: false, error: "not_active" });
+  }
+});
+
+Deno.test("the body's desk_id must be the key's desk", async () => {
+  const other = U(0xbad);
+  const push = await call("push", pushBody([], { desk_id: other }));
+  assertEquals(push.res.status, 401);
+  assertEquals(push.json.error, "desk_key_invalid");
+  assertEquals(push.calls.apply.length, 0);
+  const pull = await call("pull", { after_server_seq: 0, desk_id: other });
+  assertEquals(pull.res.status, 401);
+  const status = await call("status", { desk_id: other });
+  assertEquals(status.res.status, 401);
+  assertEquals(
+    (await call("push", pushBody([], { desk_id: DESK.toUpperCase() }))).res
+      .status,
+    200,
+  );
+});
+
+// ---- push ---------------------------------------------------------------------------
+
+Deno.test("push: the server recomputes hashes and sends the batch to the database", async () => {
+  const tx = await chainedTx(1, GENESIS);
+  const { res, json, calls } = await call("push", pushBody([tx]));
+  assertEquals(res.status, 200);
+  assertEquals(json.ok, true);
+  assertEquals(json.server_time, NOW);
+  assertEquals(json.chain_seq, 2);
+  assertEquals(json.results, [{ tx_id: TX, status: "applied" }]);
+
+  assertEquals(calls.rate, [DESK]);
+  assertEquals(calls.apply.length, 1);
+  assertEquals(calls.apply[0].deskId, DESK);
+  const batch = calls.apply[0].batch as {
+    client_time: number;
+    local_restore: unknown;
+    txs: {
+      tx_id: string;
+      resend: boolean;
+      payload_hash: string;
+      invalid_code: unknown;
+      ops: Record<string, unknown>[];
+    }[];
+  };
+  assertEquals(batch.client_time, NOW);
+  assertEquals(batch.local_restore, null);
+  assertEquals(
+    batch.txs[0].payload_hash,
+    await payloadHash({ tx_id: TX, ops: tx.ops }),
+  );
+  assertEquals(batch.txs[0].invalid_code, null);
+  assertEquals(batch.txs[0].ops[0].hash_ok, true);
+  assertEquals(batch.txs[0].resend, false);
+});
+
+Deno.test("push: a wrong hash is flagged, not refused", async () => {
+  const tx = await chainedTx(1, GENESIS);
+  tx.ops[0].hash = "f".repeat(64);
+  const { res, calls } = await call("push", pushBody([tx]));
+  assertEquals(res.status, 200);
+  const ops =
+    (calls.apply[0].batch.txs as { ops: { hash_ok: boolean }[] }[])[0].ops;
+  assertEquals(ops[0].hash_ok, false);
+});
+
+Deno.test("push: a row that breaks the rules gets an invalid_code", async () => {
+  const tx = await chainedTx(1, GENESIS);
+  (tx.ops[0].row as Record<string, unknown>).reason = "x".repeat(201);
+  const { calls } = await call("push", pushBody([tx]));
+  const sent = (calls.apply[0].batch.txs as { invalid_code: string }[])[0];
+  assertEquals(sent.invalid_code, "text_too_long");
+});
+
+Deno.test("push: local_restore and resend are passed on; extra releases are merged as applied", async () => {
+  const tx = await chainedTx(1, GENESIS, { resend: true });
+  const { json, calls } = await call(
+    "push",
+    pushBody([tx], { local_restore: { at: 5, copy_seq: 3 } }),
+    {
+      apply: () =>
+        Promise.resolve({
+          chain_seq: 1,
+          results: [{ tx_id: TX, status: "applied" }, {
+            tx_id: "b",
+            status: "blocked",
+            blocked_by: "a",
+          }],
+          extra: ["c1", "c2"],
+        }),
+    },
+  );
+  assertEquals(calls.apply[0].batch.local_restore, { at: 5, copy_seq: 3 });
+  assertEquals(
+    (calls.apply[0].batch.txs as { resend: boolean }[])[0].resend,
+    true,
+  );
+  assertEquals(json.results, [
+    { tx_id: TX, status: "applied" },
+    { tx_id: "b", status: "blocked", blocked_by: "a" },
+    { tx_id: "c1", status: "applied" },
+    { tx_id: "c2", status: "applied" },
+  ]);
+});
+
+Deno.test("push: rate limited -> 429 with Retry-After", async () => {
+  const { res, json, calls } = await call("push", pushBody([]), {
+    rateOk: false,
+  });
+  assertEquals(res.status, 429);
+  assertEquals(json, { ok: false, error: "rate_limited" });
+  assertEquals(res.headers.get("retry-after"), "60");
+  assertEquals(calls.apply.length, 0);
+});
+
+Deno.test("push: Cloud expired -> 402; open-ended or future Cloud passes", async () => {
+  const expired = await call("push", pushBody([]), {
+    cloudUntil: "2026-12-01T00:00:00Z",
+  });
+  assertEquals(expired.res.status, 402);
+  assertEquals(expired.json, { ok: false, error: "cloud_expired" });
+  assertEquals(expired.calls.apply.length, 0);
+  assertEquals(
+    (await call("push", pushBody([]), { cloudUntil: "2027-01-01T00:00:00Z" }))
+      .res.status,
+    200,
+  );
+  assertEquals(
+    (await call("push", pushBody([]), { cloudUntil: null })).res.status,
+    200,
+  );
+});
+
+Deno.test("push: bad requests and sizes", async () => {
+  for (
+    const body of [
+      {},
+      { ...pushBody([]), txs: "x" },
+      pushBody([{ tx_id: "t", ops: [] }]),
+      {
+        ...pushBody([]),
+        client_time: "now",
+      },
+    ]
+  ) {
+    const { res, json, calls } = await call("push", body);
+    assertEquals(res.status, 400);
+    assertEquals(json.error, "bad_request");
+    assertEquals(calls.apply.length, 0);
+  }
+  const big = await call(
+    "push",
+    pushBody([], { pad: "x".repeat(1024 * 1024 + 10) }),
+  );
+  assertEquals(big.res.status, 413);
+  assertEquals(big.json.error, "too_large");
+  // a number JSON can hold but JCS cannot hash
+  const tx = await chainedTx(1, GENESIS);
+  const text = JSON.stringify(pushBody([tx])).replace(
+    '"created_at":' + NOW,
+    '"created_at":1e999',
+  );
+  const res = await handleDesk(request("push", text, withKey()), setup().deps);
+  assertEquals(res.status, 400);
+});
+
+Deno.test("push: the desk being refused mid-way is 401 desk_revoked", async () => {
+  const { res, json } = await call(
+    "push",
+    pushBody([await chainedTx(1, GENESIS)]),
+    {
+      apply: () => Promise.reject(new DeskGoneError()),
+    },
+  );
+  assertEquals(res.status, 401);
+  assertEquals(json.error, "desk_revoked");
+});
+
+Deno.test("push: a database failure is a plain 500 and leaks nothing", async () => {
+  const { res, json } = await call(
+    "push",
+    pushBody([await chainedTx(1, GENESIS)]),
+    { throwIn: "apply" },
+  );
+  assertEquals(res.status, 500);
+  assertEquals(json, { ok: false, error: "error" });
+  assert(!JSON.stringify(json).includes(KEY));
+});
+
+// ---- pull, status ---------------------------------------------------------------------
+
+Deno.test("pull: passes the cursor and returns rows and through", async () => {
+  const { res, json, calls } = await call("pull", {
+    after_server_seq: 5,
+    include_own: true,
+    limit: 50,
+  });
+  assertEquals(res.status, 200);
+  assertEquals(json.through, 9);
+  assertEquals(json.rows.length, 1);
+  assertEquals(calls.pull, [{
+    deskId: null,
+    after: 5,
+    includeOwn: true,
+    limit: 50,
+  }]);
+  for (
+    const bad of [{}, { after_server_seq: -1 }, {
+      after_server_seq: 0,
+      limit: 5000,
+    }]
+  ) {
+    assertEquals((await call("pull", bad)).res.status, 400);
+  }
+});
+
+Deno.test("status: returns the state and the keyring", async () => {
+  const { res, json } = await call("status", {});
+  assertEquals(res.status, 200);
+  assertEquals(json.desk_state, "active");
+  assertEquals(json.license, "perpetual");
+  assertEquals(json.keys, [{ key_id: U(9), key: "a2V5" }]);
+  assertEquals(json.unseen_alerts, 2);
+  assertEquals(json.server_time, NOW);
+  assertEquals((await call("status", [])).res.status, 400);
+});
+
+// ---- snapshots and photos -----------------------------------------------------------------
+
+Deno.test("snapshot_put_url: a signed upload URL under the gym and desk", async () => {
+  const { res, json, calls } = await call("snapshot_put_url", { bytes: 1000 });
+  assertEquals(res.status, 200);
+  assertEquals(json.url, "https://up.example/x");
+  assertEquals(json.path, `${GYM}/${DESK}/${NOW}.bin`);
+  assertEquals(calls.upload, [{
+    bucket: "desk-snapshots",
+    path: `${GYM}/${DESK}/${NOW}.bin`,
+  }]);
+  assertEquals(
+    (await call("snapshot_put_url", { bytes: 60 * 1024 * 1024 })).res.status,
+    400,
+  );
+  assertEquals((await call("snapshot_put_url", { bytes: 0 })).res.status, 400);
+  assertEquals(
+    (await call("snapshot_put_url", { bytes: 10 }, {
+      cloudUntil: "2026-01-01T00:00:00Z",
+    })).res.status,
+    402,
+  );
+  assertEquals(
+    (await call("snapshot_put_url", { bytes: 10 }, { signed: null })).res
+      .status,
+    500,
+  );
+});
+
+Deno.test("snapshot_get_url: the newest snapshot, or 404 none", async () => {
+  const { res, json, calls } = await call("snapshot_get_url", {});
+  assertEquals(res.status, 200);
+  assertEquals(json.url, "https://get.example/x");
+  assertEquals(json.path, `${GYM}/${DESK}/5.bin`);
+  assertEquals(calls.signed, [{
+    bucket: "desk-snapshots",
+    path: `${GYM}/${DESK}/5.bin`,
+    seconds: 600,
+  }]);
+  const none = await call("snapshot_get_url", {}, { latest: null });
+  assertEquals(none.res.status, 404);
+  assertEquals(none.json, { ok: false, error: "none" });
+});
+
+Deno.test("photos: paths are the gym and a UUID", async () => {
+  const photo = U(0x77);
+  const put = await call("photo_put_url", { photo_id: photo });
+  assertEquals(put.res.status, 200);
+  assertEquals(put.calls.upload, [{
+    bucket: "desk-photos",
+    path: `${GYM}/${photo}.jpg`,
+  }]);
+  const get = await call("photo_get_url", { photo_id: photo });
+  assertEquals(get.res.status, 200);
+  assertEquals(get.calls.signed[0].path, `${GYM}/${photo}.jpg`);
+  assertEquals(
+    (await call("photo_get_url", { photo_id: photo }, { signed: null })).res
+      .status,
+    404,
+  );
+  for (
+    const bad of [{}, { photo_id: "../x" }, { photo_id: `${photo}/../../y` }, {
+      photo_id: 5,
+    }]
+  ) {
+    assertEquals((await call("photo_put_url", bad)).res.status, 400);
+    assertEquals((await call("photo_get_url", bad)).res.status, 400);
+  }
+  assertEquals(
+    (await call("photo_put_url", { photo_id: photo }, {
+      cloudUntil: "2026-01-01T00:00:00Z",
+    })).res.status,
+    402,
+  );
+});
+
+// ---- HTTP details ----------------------------------------------------------------------
+
+Deno.test("only POST (and OPTIONS); unknown routes are 404", async () => {
+  const { deps } = setup();
+  for (const method of ["GET", "PUT", "DELETE", "PATCH"]) {
+    const res = await handleDesk(request("push", {}, withKey(), method), deps);
+    assertEquals(res.status, 405, method);
+    assertEquals(res.headers.get("allow"), "POST, OPTIONS");
+  }
+  const none = await handleDesk(request("nope", {}, withKey()), deps);
+  assertEquals(none.status, 404);
+  const root = await handleDesk(
+    new Request("https://x.supabase.co/functions/v1/desk_api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    }),
+    deps,
+  );
+  assertEquals(root.status, 404);
+  const text = await handleDesk(
+    request("push", {}, { ...withKey(), "content-type": "text/plain" }),
+    deps,
+  );
+  assertEquals(text.status, 415);
+});
+
+Deno.test("CORS: only the Tauri origins; preflight answers", async () => {
+  const { deps } = setup();
+  for (const origin of ["http://tauri.localhost", "tauri://localhost"]) {
+    const pre = await handleDesk(
+      new Request("https://x.supabase.co/functions/v1/desk_api/push", {
+        method: "OPTIONS",
+        headers: { origin, "access-control-request-method": "POST" },
+      }),
+      deps,
+    );
+    assertEquals(pre.status, 204);
+    assertEquals(pre.headers.get("access-control-allow-origin"), origin);
+    assertEquals(
+      pre.headers.get("access-control-allow-headers"),
+      "content-type, x-desk-key",
+    );
+    assertEquals(
+      pre.headers.get("access-control-allow-methods"),
+      "POST, OPTIONS",
+    );
+    assertEquals(pre.headers.get("vary"), "origin");
+  }
+  for (
+    const origin of [
+      "https://evil.example",
+      "http://tauri.localhost.evil.example",
+      "null",
+      "",
+    ]
+  ) {
+    const pre = await handleDesk(
+      new Request("https://x.supabase.co/functions/v1/desk_api/push", {
+        method: "OPTIONS",
+        headers: { origin },
+      }),
+      deps,
+    );
+    assertEquals(pre.status, 403, origin);
+    assertEquals(pre.headers.get("access-control-allow-origin"), null);
+  }
+  const noOrigin = await handleDesk(
+    new Request("https://x.supabase.co/functions/v1/desk_api/push", {
+      method: "OPTIONS",
+    }),
+    deps,
+  );
+  assertEquals(noOrigin.status, 403);
+
+  // real responses carry the header for an allowed origin only
+  const ok = await handleDesk(
+    request("status", {}, withKey({ origin: ORIGIN })),
+    deps,
+  );
+  assertEquals(ok.headers.get("access-control-allow-origin"), ORIGIN);
+  const err = await handleDesk(request("status", {}, { origin: ORIGIN }), deps);
+  assertEquals(err.status, 401);
+  assertEquals(err.headers.get("access-control-allow-origin"), ORIGIN);
+  const evil = await handleDesk(
+    request("status", {}, withKey({ origin: "https://evil.example" })),
+    deps,
+  );
+  assertEquals(evil.headers.get("access-control-allow-origin"), null);
+});
+
+Deno.test("responses are not cached and never carry the key or the code", async () => {
+  const logs: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  try {
+    const bodies: string[] = [];
+    for (
+      const [route, body, headers] of [
+        ["pair", { code: "ABCDEFGH", device_name: "PC" }, {}],
+        ["push", pushBody([await chainedTx(1, GENESIS)]), withKey()],
+        ["status", {}, withKey()],
+        ["pull", { after_server_seq: 0 }, withKey()],
+        ["push", pushBody([]), { "x-desk-key": "bad" }],
+      ] as [string, unknown, Record<string, string>][]
+    ) {
+      const { deps } = setup();
+      const res = await handleDesk(request(route, body, headers), deps);
+      assertEquals(res.headers.get("cache-control"), "no-store");
+      assertEquals(res.headers.get("x-content-type-options"), "nosniff");
+      bodies.push(await res.text());
+    }
+    const { deps } = setup({ throwIn: "apply" });
+    await handleDesk(
+      request("push", pushBody([await chainedTx(1, GENESIS)]), withKey()),
+      deps,
+    );
+    const all = bodies.join("\n") + logs.join("\n");
+    assert(!all.includes(KEY), "the desk key is never echoed or logged");
+    assert(
+      !all.includes("ABCDEFGH"),
+      "the pairing code is never echoed or logged",
+    );
+    assert(!logs.some((l) => l.length > 40), "logs are single words");
+  } finally {
+    console.log = original;
+  }
+});
