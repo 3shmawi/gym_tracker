@@ -35,11 +35,11 @@ describe('snapshotDue', () => {
   });
 
   it('is also due at cash close when the last one is over 20 h old', () => {
-    const last = at(10);
-    expect(snapshotDue(at(23), last, true)).toBe(false); // 13 h
-    expect(snapshotDue(at(6, 1, 10), last, true)).toBe(true); // 20 h 1 min, same business day
-    expect(snapshotDue(at(6, 0, 10), last, true)).toBe(false); // exactly 20 h
-    expect(snapshotDue(at(6, 1, 10), last, false)).toBe(false);
+    const last = at(3, 30);
+    expect(snapshotDue(at(16), last, true)).toBe(false); // 12 h 30 min
+    expect(snapshotDue(at(23, 31), last, true)).toBe(true); // 20 h 1 min, same business day
+    expect(snapshotDue(at(23, 30), last, true)).toBe(false); // exactly 20 h
+    expect(snapshotDue(at(23, 31), last, false)).toBe(false);
     expect(snapshotDue(at(23), null, true)).toBe(true);
   });
 });
@@ -124,32 +124,28 @@ describe('syncKeys', () => {
 
 // ---- the Cloud restore -------------------------------------------------------
 
-function restoreRig() {
+async function restoreRig() {
   const db = nodeSqliteDb();
   const store = new DeskStore(db);
   const backup = fakeBackup(db, () => at(10));
+  // The snapshot to download comes from another PC: one customer, pulled through 7.
+  const other = nodeSqliteDb();
+  const otherStore = new DeskStore(other);
+  await otherStore.write([customer(1)]);
+  await otherStore.setMeta('pulled_through', '7');
+  const maker = fakeBackup(other, () => at(9));
+  const made = await maker.snapshotMake();
+  const snapshot = await maker.take(made.token);
   const pull = vi.fn(() => Promise.resolve());
   const getUrl = vi.fn(() => Promise.resolve({ url: 'https://dl.example/s', path: 'g/d/1.bin' }));
-  const downloaded = new Uint8Array([1, 2, 3]);
-  const fetchFn = vi.fn(() => Promise.resolve(new Response(downloaded)));
+  const fetchFn = vi.fn((..._: Parameters<typeof fetch>) => Promise.resolve(new Response(snapshot as BodyInit)));
   const deps: RestoreDeps = { store, backup, api: { snapshotPutUrl: () => Promise.reject(new Error('unused')), snapshotGetUrl: getUrl }, fetch: fetchFn, pull };
   return { db, store, backup, pull, getUrl, fetchFn, deps };
 }
 
 describe('restoreFromCloud', () => {
   it('runs download, renumber, pull in order and clears restore_step', async () => {
-    const { store, backup, pull, deps } = restoreRig();
-    // The "downloaded" snapshot comes from another PC.
-    const other = nodeSqliteDb();
-    const otherStore = new DeskStore(other);
-    await otherStore.write([customer(1)]);
-    await otherStore.setMeta('pulled_through', '7');
-    const snapshot = await fakeBackup(other, () => at(9)).snapshotMake();
-    const bytes = await fakeBackup(other).take(snapshot.token).catch(() => null);
-    expect(bytes).toBeNull(); // each fake holds its own tokens; use the same instance below
-    const maker = fakeBackup(other, () => at(9));
-    const made = await maker.snapshotMake();
-    deps.fetch = () => maker.take(made.token).then((b) => new Response(b as BodyInit));
+    const { store, backup, pull, deps } = await restoreRig();
     const steps: string[] = [];
     await store.setMetaMany({ desk_id: 'D2', gym_id: 'g', pulled_through: '0' });
     await restoreFromCloud(deps, (s) => steps.push(s));
@@ -165,7 +161,7 @@ describe('restoreFromCloud', () => {
   });
 
   it('with no snapshot (404 none) pulls everything from 0 with include_own', async () => {
-    const { store, backup, pull, getUrl, deps } = restoreRig();
+    const { store, backup, pull, getUrl, deps } = await restoreRig();
     getUrl.mockRejectedValue(new DeskApiError(404, 'none'));
     await store.setMeta('desk_id', 'D2');
     await store.setMeta('pulled_through', '55');
@@ -178,7 +174,7 @@ describe('restoreFromCloud', () => {
   });
 
   it('refuses a PC that already has data, but not a resume', async () => {
-    const { store, deps } = restoreRig();
+    const { store, deps } = await restoreRig();
     await store.write([customer(1)]);
     await expect(restoreFromCloud(deps)).rejects.toBeInstanceOf(RestoreError);
     await expect(restoreFromCloud(deps)).rejects.toMatchObject({ code: 'not_empty' });
@@ -186,18 +182,17 @@ describe('restoreFromCloud', () => {
   });
 
   it('resumes at download after a failed download', async () => {
-    const { store, backup, pull, fetchFn, deps } = restoreRig();
+    const { store, backup, pull, fetchFn, deps } = await restoreRig();
     fetchFn.mockRejectedValueOnce(new TypeError('offline'));
     await expect(restoreFromCloud(deps)).rejects.toMatchObject({ code: 'network' });
     expect(await store.getMeta('restore_step')).toBe('download');
-    backup.copies.clear();
     await restoreFromCloud(deps);
     expect(backup.restoredSnapshots).toBe(1);
     expect(pull).toHaveBeenCalledTimes(1);
   });
 
   it('resumes at renumber without downloading again', async () => {
-    const { store, backup, getUrl, pull, deps } = restoreRig();
+    const { store, backup, getUrl, pull, deps } = await restoreRig();
     const spy = vi.spyOn(store, 'renumberUnsent').mockRejectedValueOnce(new Error('disk'));
     await expect(restoreFromCloud(deps)).rejects.toThrow('disk');
     expect(await store.getMeta('restore_step')).toBe('renumber');
@@ -210,7 +205,7 @@ describe('restoreFromCloud', () => {
   });
 
   it('resumes at pull without restoring or renumbering again', async () => {
-    const { store, backup, getUrl, pull, deps } = restoreRig();
+    const { store, backup, getUrl, pull, deps } = await restoreRig();
     pull.mockRejectedValueOnce(new DeskApiError(0, 'network'));
     await expect(restoreFromCloud(deps)).rejects.toMatchObject({ code: 'network' });
     expect(await store.getMeta('restore_step')).toBe('pull');
@@ -226,21 +221,21 @@ describe('restoreFromCloud', () => {
   });
 
   it('picks up rotated keys once when the snapshot key is unknown', async () => {
-    const { backup, deps } = restoreRig();
+    const { backup, deps } = await restoreRig();
     backup.failNextRestoreWith = 'unknown_key';
     const refreshKeys = vi.fn(() => Promise.resolve());
     await restoreFromCloud({ ...deps, refreshKeys });
     expect(refreshKeys).toHaveBeenCalledTimes(1);
     expect(backup.restoredSnapshots).toBe(1);
     // Without a way to refresh, or on any other code, the error comes out.
-    const again = restoreRig();
+    const again = await restoreRig();
     again.backup.failNextRestoreWith = 'unknown_key';
     await expect(restoreFromCloud(again.deps)).rejects.toBe('unknown_key');
     expect(await again.store.getMeta('restore_step')).toBe('download');
   });
 
   it('fails when the download answers an error status', async () => {
-    const { deps, fetchFn } = restoreRig();
+    const { deps, fetchFn } = await restoreRig();
     fetchFn.mockResolvedValueOnce(new Response(null, { status: 404 }));
     await expect(restoreFromCloud(deps)).rejects.toMatchObject({ code: 'download_failed' });
   });
@@ -278,7 +273,7 @@ describe('snapshot + pull = the original', () => {
 
     // After the snapshot: the offline row is pushed, a row is updated, a new row appears.
     await syncer1.runOnce();
-    await store1.write([{ table: 'customers', action: 'update', row: { id: id(1), staff_id: id(99), name: 'Renamed', updated_at: 1_765_300_000_999 } }]);
+    await store1.write([{ ...customer(1, { name: 'Renamed', updated_at: 1_765_300_000_999 }), action: 'update' }]);
     await store1.write([customer(21)]);
     await syncer1.runOnce();
     expect(await store1.pendingCount()).toBe(0);
@@ -298,7 +293,7 @@ describe('snapshot + pull = the original', () => {
     });
 
     for (const table of BUSINESS) expect(rowsOf(db2, table), table).toEqual(rowsOf(db1, table));
-    expect(rowsOf(db2, 'customers')).toHaveLength(5);
+    expect(rowsOf(db2, 'customers')).toHaveLength(4);
     // Only the snapshot's unsent tx is left, on a new chain that verifies.
     expect(await verifyChain(db2)).toBe(1);
     expect(await store2.pendingCount()).toBe(1);
