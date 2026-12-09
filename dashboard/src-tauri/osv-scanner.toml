@@ -1,0 +1,10 @@
+# Known advisories we accept for a short time, for dashboard/src-tauri/Cargo.lock.
+# Read by OSV-Scanner (CI security job; a config next to the lockfile applies
+# to it). Every entry needs a reason and an ignoreUntil date at most ~30 days
+# ahead; on that date the check fails again and the entry must be re-checked.
+# docs/security.md → "Azm Desk (Windows)".
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-01-08
+reason = "chrono is unmaintained (informational, no vulnerability). It is in Cargo.lock only as an optional dependency of serde_with (via tauri-utils) that no feature turns on: cargo tree -i chrono --target all prints nothing and it is never compiled (checked 2026-12-09). Remove when serde_with drops it."

@@ -439,7 +439,9 @@ plugin (https://v2.tauri.app/plugin/sql/). Feature doc:
   plugin.
 - **Pinned crates**: every dependency in `Cargo.toml` is `=x.y.z`;
   `Cargo.lock` is committed, builds use `--locked`, OSV-Scanner scans it and
-  Dependabot updates it.
+  Dependabot updates it. Accepted advisories (reason + expiry date, ~30 days
+  at most) are in `dashboard/src-tauri/osv-scanner.toml`; today only
+  RUSTSEC-2026-0543 (chrono unmaintained, locked but never compiled).
 - **No secrets**: the desk bundle holds the publishable Supabase values only
   (`check_dist.mjs --desk` walks it for secret shapes). W0's installer is built
   with placeholders and is unsigned (docs/release.md → "Desk builds").
