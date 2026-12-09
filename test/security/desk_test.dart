@@ -158,7 +158,7 @@ void main() {
     expect(workflow, contains('permissions:\n  contents: read'));
     expect(workflow, contains('issues: write'));
     expect(workflow, isNot(contains('actions/checkout')));
-    expect(workflow, contains('::add-mask::\$DESK_ADMIN_TOKEN'));
+    expect(workflow, contains(r'::add-mask::$DESK_ADMIN_TOKEN'));
     expect(workflow, isNot(contains(r'${{ secrets.DESK_ADMIN_TOKEN }}"')));
     final handler = read('supabase/functions/desk_api/handler.ts');
     expect(handler, contains('ADMIN_TOKEN_MIN = 32'));
