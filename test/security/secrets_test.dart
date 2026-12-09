@@ -27,6 +27,8 @@ void main() {
     'gen',
     'node_modules',
     'dist',
+    'dist-desk',
+    'target',
     'test-results',
     'playwright-report',
   };

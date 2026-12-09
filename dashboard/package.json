@@ -11,6 +11,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:desk": "vite build --mode desk",
+    "tauri": "tauri",
+    "desk:dev": "tauri dev",
+    "desk:build": "vite build --mode desk && tauri build --bundles nsis --config src-tauri/desk.gen.conf.json -- --locked",
     "preview": "vite preview --strictPort --port 4173",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
@@ -31,6 +35,7 @@
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.1",
     "@preact/preset-vite": "2.10.6",
+    "@tauri-apps/cli": "2.13.0",
     "@types/node": "22.20.7",
     "eslint": "10.15.0",
     "jsdom": "31.0.1",

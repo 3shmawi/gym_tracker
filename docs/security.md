@@ -60,7 +60,7 @@ holds a one-time code, so it only **displays** it:
 
 ## 2. CI `security` job
 - **gitleaks** — scans the whole git history for committed secrets.
-- **OSV-Scanner** — checks `pubspec.lock` and `dashboard/package-lock.json`
+- **OSV-Scanner** — checks `pubspec.lock`, `dashboard/package-lock.json` and `dashboard/src-tauri/Cargo.lock`
   against known vulnerabilities (accepted advisories: `dashboard/osv-scanner.toml`,
   section "Captain dashboard" → "Accepted advisories").
 - **zizmor** — audits `.github/workflows/`: actions pinned to a commit,
@@ -423,6 +423,32 @@ does not trust the stored value either: it parses it again and makes its own
 colours with a guaranteed contrast, so a bad value can only mean Azm's
 colours (`docs/designs/gym_brand_colours.md`). pgTAP:
 `supabase/tests/gym_brand_color.test.sql`.
+
+### Azm Desk (Windows, `dashboard/src-tauri/`)
+Docs read 2026-12-09: Tauri CSP (https://v2.tauri.app/security/csp/), SQL
+plugin (https://v2.tauri.app/plugin/sql/). Feature doc:
+[features/desk.md](features/desk.md).
+- **CSP** is in `tauri.conf.json` (base: only the Tauri bridge, for dev) and is
+  generated per build by `dashboard/build/deskCsp.ts` into
+  `src-tauri/desk.gen.conf.json`: `default-src 'self'`, no `unsafe-`, no
+  wildcard, `connect-src` only `ipc:`, `http://ipc.localhost` and our Supabase
+  project's `/functions/v1/` and `/storage/v1/object/` paths. `freezePrototype`
+  is on and `withGlobalTauri` is off.
+- **Capabilities**: one file, window `main`, permissions `core:default`,
+  `sql:default`, `sql:allow-execute`. No remote URLs. No shell, updater or http
+  plugin.
+- **Pinned crates**: every dependency in `Cargo.toml` is `=x.y.z`;
+  `Cargo.lock` is committed, builds use `--locked`, OSV-Scanner scans it and
+  Dependabot updates it. Accepted advisories (reason + expiry date, ~30 days
+  at most) are in `dashboard/src-tauri/osv-scanner.toml`; today only
+  RUSTSEC-2026-0543 (chrono unmaintained, locked but never compiled).
+- **No secrets**: the desk bundle holds the publishable Supabase values only
+  (`check_dist.mjs --desk` walks it for secret shapes). W0's installer is built
+  with placeholders and is unsigned (docs/release.md → "Desk builds").
+- **Smoke test**: `azm-desk --smoke` (CI, on the built binary) proves the
+  migrations apply to a throw-away SQLite file.
+- **Tests**: `test/security/desk_test.dart` (config, capabilities, pins),
+  `dashboard/test/deskCsp.test.ts`, `check_dist.mjs --desk`.
 
 ### Captain dashboard (`dashboard/`, azmm-dash.pages.dev)
 Docs read 2026-11-04: Supabase email OTP

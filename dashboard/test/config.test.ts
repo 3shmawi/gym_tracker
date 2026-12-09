@@ -67,4 +67,17 @@ describe('parseConfig', () => {
       }
     });
   });
+
+  describe('desk shell', () => {
+    const base = { VITE_SUPABASE_URL: URL, VITE_SUPABASE_PUBLISHABLE_KEY: KEY };
+    it('has no Turnstile and no Cloudinary', () => {
+      expect(parseConfig({ ...base, VITE_CLOUDINARY_CLOUD_NAME: 'demo' }, 'desk')).toEqual({ supabaseUrl: URL, supabaseKey: KEY, turnstileSiteKey: null, cloudinaryCloudName: null });
+    });
+    it('refuses a Turnstile key', () => {
+      expect(() => parseConfig({ ...base, VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA' }, 'desk')).toThrow(ConfigError);
+    });
+    it('still validates the Supabase settings', () => {
+      expect(() => parseConfig({}, 'desk')).toThrow(ConfigError);
+    });
+  });
 });

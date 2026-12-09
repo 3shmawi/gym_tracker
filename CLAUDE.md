@@ -26,6 +26,7 @@ this project. Read it fully before changing code. Feature details live in
 | Localization | English + Arabic (RTL), ARB files in `lib/l10n/` |
 | Lints | very_good_analysis (strict) |
 | CI/CD | GitHub Actions — merge to `main` releases to both stores |
+| Desk (Windows) | Tauri 2 shell of `dashboard/` (`dashboard/src-tauri/`), SQLite — docs/designs/gym_desk.md |
 | Website | `website/` — landing, privacy policy, terms, delete account (Cloudflare Pages, https://azmm.pages.dev) |
 
 ## Commands

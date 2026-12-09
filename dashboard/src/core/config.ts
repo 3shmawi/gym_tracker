@@ -30,12 +30,14 @@ const TURNSTILE_SITE_KEY = /^[0-3]x[A-Za-z0-9_-]{10,64}$/;
 // Same rule as the app (lib/core/media/cloudinary_url.dart).
 const CLOUD_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
+export type Shell = 'web' | 'desk';
+
 export class ConfigError extends Error {
   override name = 'ConfigError';
 }
 
 /** Validates raw env values. Throws ConfigError with a reason that never echoes the value. */
-export function parseConfig(env: Record<string, unknown>): AppConfig {
+export function parseConfig(env: Record<string, unknown>, shell: Shell = 'web'): AppConfig {
   const url = typeof env.VITE_SUPABASE_URL === 'string' ? env.VITE_SUPABASE_URL.trim().replace(/\/+$/, '') : '';
   const key = typeof env.VITE_SUPABASE_PUBLISHABLE_KEY === 'string' ? env.VITE_SUPABASE_PUBLISHABLE_KEY.trim() : '';
   if (!SUPABASE_URL.test(url)) {
@@ -46,6 +48,13 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
   }
   if (!PUBLISHABLE_KEY.test(key)) {
     throw new ConfigError('VITE_SUPABASE_PUBLISHABLE_KEY must be a publishable key (sb_publishable_…).');
+  }
+  if (shell === 'desk') {
+    // The desk never signs in by email, so no CAPTCHA and no picture library.
+    if (typeof env.VITE_TURNSTILE_SITE_KEY === 'string' && env.VITE_TURNSTILE_SITE_KEY.trim() !== '') {
+      throw new ConfigError('The desk build never signs in by email: remove VITE_TURNSTILE_SITE_KEY.');
+    }
+    return { supabaseUrl: url, supabaseKey: key, turnstileSiteKey: null, cloudinaryCloudName: null };
   }
   const rawTurnstile = typeof env.VITE_TURNSTILE_SITE_KEY === 'string' ? env.VITE_TURNSTILE_SITE_KEY.trim() : '';
   if (rawTurnstile && !TURNSTILE_SITE_KEY.test(rawTurnstile)) {
