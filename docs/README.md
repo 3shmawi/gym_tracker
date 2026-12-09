@@ -28,7 +28,7 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Gym-chosen exercise pictures](features/gym_exercise_images.md) (table, RLS, limits, the dashboard contract; app side next)
 - [How-to videos](features/exercise_videos.md) (YouTube: link parser and shared vectors, library videos, the card and the player, privacy)
 - [Captain web dashboard](features/dashboard.md) (`dashboard/`, own origin `azmm-dash.pages.dev`; D0: email-code sign-in, my gyms; D1: members, invite codes, QR cards, names from Excel; deploy, owner bootstrap)
-- [Azm Desk](features/desk.md) (Windows front desk app: Tauri 2 shell of the dashboard, SQLite; W0 = shell, W1a-1 = sync server; spec: [designs/gym_desk.md](designs/gym_desk.md), decision: [decisions/gym_desk.md](decisions/gym_desk.md))
+- [Azm Desk](features/desk.md) (Windows front desk app: Tauri 2 shell of the dashboard, SQLite; W0 = shell, W1a-1 = sync server, W1a-2 = local data and the sync client; spec: [designs/gym_desk.md](designs/gym_desk.md), decision: [decisions/gym_desk.md](decisions/gym_desk.md))
 - [Trainee dashboard data](features/trainee_dashboard_data.md) (SQL views the captain's dashboard will read; privacy)
 - [Gym accounts — the app](features/gym_account_app.md) (first screen, scanner, join, switcher, profile, delete account, solo data import, gym logos, workouts back after a recovery code; specs: [designs/gym_logo.md](designs/gym_logo.md), [designs/gym_history_restore.md](designs/gym_history_restore.md))
 - [Gym brand colours](features/gym_brand_colours.md) (a gym's members see the colour its owner chose; the contrast rule, the flag, how it reaches the phone)

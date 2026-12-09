@@ -1,0 +1,441 @@
+//! The desk database: one SQLite file, one connection (a single writer), and
+//! two commands for the webview. `db_tx` runs every statement of a desk tx in
+//! ONE transaction, which is why this is our own code and not a plugin (a
+//! pooled plugin cannot hold a transaction across calls). Errors are short
+//! codes: they never carry SQL parameters or row data.
+
+use crate::migrations::MIGRATIONS;
+use serde::Deserialize;
+use serde_json::{Map, Value};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
+use sqlx::{Column, Row, SqlitePool};
+use std::path::Path;
+use std::time::Duration;
+
+pub type Rows = Vec<Map<String, Value>>;
+
+/// Managed Tauri state.
+pub struct Db(pub SqlitePool);
+
+#[derive(Deserialize)]
+pub struct Stmt {
+    pub sql: String,
+    #[serde(default)]
+    pub params: Vec<Value>,
+}
+
+/// Opens (and creates) the database file: WAL, foreign keys on, 5 s busy wait.
+pub async fn open(path: &Path) -> Result<SqlitePool, String> {
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .foreign_keys(true)
+        .busy_timeout(Duration::from_secs(5));
+    SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+        .map_err(|_| "open".to_string())
+}
+
+/// Applies every pending migration, each in its own transaction. Safe to run
+/// again: applied versions are recorded in `_migrations`.
+pub async fn migrate(pool: &SqlitePool) -> Result<(), String> {
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS _migrations \
+         (version INTEGER PRIMARY KEY NOT NULL, applied_at INTEGER NOT NULL) STRICT",
+    )
+    .execute(pool)
+    .await
+    .map_err(|_| "migrate".to_string())?;
+    for &(version, _, sql) in MIGRATIONS {
+        let done: Option<i64> =
+            sqlx::query_scalar("SELECT version FROM _migrations WHERE version = ?")
+                .bind(version)
+                .fetch_optional(pool)
+                .await
+                .map_err(|_| "migrate".to_string())?;
+        if done.is_some() {
+            continue;
+        }
+        let mut tx = pool.begin().await.map_err(|_| "migrate".to_string())?;
+        // A database made by the W0 build (tauri-plugin-sql) already has
+        // desk_meta: record version 1 without running it again.
+        let had_meta = version == 1
+            && sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'desk_meta'",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| "migrate".to_string())?
+                > 0;
+        if !had_meta {
+            sqlx::raw_sql(sql)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| "migrate".to_string())?;
+        }
+        sqlx::query("INSERT INTO _migrations (version, applied_at) VALUES (?, unixepoch() * 1000)")
+            .bind(version)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| "migrate".to_string())?;
+        tx.commit().await.map_err(|_| "migrate".to_string())?;
+    }
+    Ok(())
+}
+
+/// True for a statement that starts with SELECT or WITH (after spaces and
+/// comments). Everything else is a write and goes through `db_tx`.
+pub fn is_read_only(sql: &str) -> bool {
+    let mut rest = sql.trim_start();
+    loop {
+        if let Some(after) = rest.strip_prefix("--") {
+            rest = after
+                .split_once('\n')
+                .map_or("", |(_, tail)| tail)
+                .trim_start();
+        } else if let Some(after) = rest.strip_prefix("/*") {
+            rest = after
+                .split_once("*/")
+                .map_or("", |(_, tail)| tail)
+                .trim_start();
+        } else {
+            break;
+        }
+    }
+    let word: String = rest
+        .chars()
+        .take_while(char::is_ascii_alphabetic)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    word == "select" || word == "with"
+}
+
+type Query<'q> = sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments>;
+
+fn bind_all<'q>(mut query: Query<'q>, params: &'q [Value]) -> Result<Query<'q>, String> {
+    for value in params {
+        query = match value {
+            Value::Null => query.bind(None::<i64>),
+            Value::Bool(b) => query.bind(i64::from(*b)),
+            Value::Number(n) => match (n.as_i64(), n.as_f64()) {
+                (Some(i), _) => query.bind(i),
+                (None, Some(f)) if !n.is_u64() => query.bind(f),
+                _ => return Err("bad_param".to_string()),
+            },
+            Value::String(s) => query.bind(s.clone()),
+            Value::Array(_) | Value::Object(_) => return Err("bad_param".to_string()),
+        };
+    }
+    Ok(query)
+}
+
+fn db_error(error: &sqlx::Error) -> String {
+    match error.as_database_error() {
+        Some(d) if d.is_unique_violation() => "unique",
+        Some(d) if d.is_foreign_key_violation() => "foreign_key",
+        Some(d) if d.is_check_violation() => "check",
+        _ => "db_error",
+    }
+    .to_string()
+}
+
+fn cell(row: &sqlx::sqlite::SqliteRow, index: usize) -> Result<Value, String> {
+    if let Ok(v) = row.try_get::<Option<i64>, _>(index) {
+        return Ok(v.map_or(Value::Null, Value::from));
+    }
+    if let Ok(v) = row.try_get::<Option<f64>, _>(index) {
+        return Ok(v.map_or(Value::Null, Value::from));
+    }
+    if let Ok(v) = row.try_get::<Option<String>, _>(index) {
+        return Ok(v.map_or(Value::Null, Value::from));
+    }
+    Err("unsupported_type".to_string())
+}
+
+/// Runs one read-only statement.
+pub async fn query(pool: &SqlitePool, sql: &str, params: &[Value]) -> Result<Rows, String> {
+    if !is_read_only(sql) {
+        return Err("read_only".to_string());
+    }
+    // The keyword check is a first filter; SQLite itself enforces read-only
+    // on this connection (a `WITH … DELETE` or a second statement after `;`
+    // fails with SQLITE_READONLY). query_only is switched off again on every
+    // path before the connection goes back to the pool.
+    let mut conn = pool.acquire().await.map_err(|e| db_error(&e))?;
+    sqlx::query("PRAGMA query_only = ON")
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| db_error(&e))?;
+    let fetched = match bind_all(sqlx::query(sqlx::AssertSqlSafe(sql.to_owned())), params) {
+        Ok(q) => q.fetch_all(&mut *conn).await.map_err(|e| db_error(&e)),
+        Err(e) => Err(e),
+    };
+    sqlx::query("PRAGMA query_only = OFF")
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| db_error(&e))?;
+    let rows = fetched?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let mut object = Map::new();
+        for (index, column) in row.columns().iter().enumerate() {
+            object.insert(column.name().to_string(), cell(row, index)?);
+        }
+        out.push(object);
+    }
+    Ok(out)
+}
+
+/// Runs the statements in ONE transaction; any error rolls everything back.
+/// Returns the rows affected by each statement.
+pub async fn run_tx(pool: &SqlitePool, stmts: &[Stmt]) -> Result<Vec<u64>, String> {
+    let mut tx = pool.begin().await.map_err(|e| db_error(&e))?;
+    let mut affected = Vec::with_capacity(stmts.len());
+    for stmt in stmts {
+        let result = bind_all(
+            sqlx::query(sqlx::AssertSqlSafe(stmt.sql.clone())),
+            &stmt.params,
+        )?
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| db_error(&e))?;
+        affected.push(result.rows_affected());
+    }
+    tx.commit().await.map_err(|e| db_error(&e))?;
+    Ok(affected)
+}
+
+#[tauri::command]
+pub async fn db_query(
+    state: tauri::State<'_, Db>,
+    sql: String,
+    params: Vec<Value>,
+) -> Result<Rows, String> {
+    query(&state.0, &sql, &params).await
+}
+
+#[tauri::command]
+pub async fn db_tx(state: tauri::State<'_, Db>, stmts: Vec<Stmt>) -> Result<Vec<u64>, String> {
+    run_tx(&state.0, &stmts).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    async fn memory_pool() -> SqlitePool {
+        let dir = std::env::temp_dir().join(format!(
+            "azm-desk-db-{}-{}",
+            std::process::id(),
+            uuid_like()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        open(&dir.join("t.db")).await.unwrap()
+    }
+
+    fn uuid_like() -> u128 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    }
+
+    fn stmt(sql: &str, params: Vec<Value>) -> Stmt {
+        Stmt {
+            sql: sql.to_string(),
+            params,
+        }
+    }
+
+    #[test]
+    fn migrations_are_idempotent() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            migrate(&pool).await.unwrap();
+            let rows = query(
+                &pool,
+                "SELECT version FROM _migrations ORDER BY version",
+                &[],
+            )
+            .await
+            .unwrap();
+            assert_eq!(rows.len(), MIGRATIONS.len());
+            let tables = query(
+                &pool,
+                "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('customers','outbox','desk_meta','staff_pins','settings','staff_events')",
+                &[],
+            )
+            .await
+            .unwrap();
+            assert_eq!(tables[0]["n"], json!(6));
+        });
+    }
+
+    #[test]
+    fn a_database_from_w0_is_adopted() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            sqlx::raw_sql(MIGRATIONS[0].2).execute(&pool).await.unwrap();
+            migrate(&pool).await.unwrap();
+            assert_eq!(
+                query(&pool, "SELECT count(*) AS n FROM _migrations", &[])
+                    .await
+                    .unwrap()[0]["n"],
+                json!(MIGRATIONS.len())
+            );
+        });
+    }
+
+    #[test]
+    fn tx_rolls_back_on_error_without_leaking_values() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            let secret = "super-secret-value";
+            let stmts = [
+                stmt(
+                    "INSERT INTO desk_meta (key, value) VALUES (?, ?)",
+                    vec![json!("a"), json!(secret)],
+                ),
+                stmt(
+                    "INSERT INTO desk_meta (key, value) VALUES (?, ?)",
+                    vec![json!("a"), json!(secret)],
+                ),
+            ];
+            let error = run_tx(&pool, &stmts).await.unwrap_err();
+            assert_eq!(error, "unique");
+            assert!(!error.contains(secret));
+            let rows = query(&pool, "SELECT * FROM desk_meta", &[]).await.unwrap();
+            assert!(rows.is_empty(), "nothing is written");
+            // The pool still works afterwards.
+            let ok = run_tx(
+                &pool,
+                &[stmt(
+                    "INSERT INTO desk_meta (key, value) VALUES (?, ?)",
+                    vec![json!("b"), json!("c")],
+                )],
+            )
+            .await
+            .unwrap();
+            assert_eq!(ok, vec![1]);
+        });
+    }
+
+    #[test]
+    fn deferred_foreign_keys_are_checked_at_commit() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            let bad = stmt(
+                "INSERT INTO check_in_voids (id, created_at, tx_id, check_in_id, reason) VALUES ('v', 1, 't', 'missing', 'r')",
+                vec![],
+            );
+            assert_eq!(run_tx(&pool, &[bad]).await.unwrap_err(), "foreign_key");
+            assert!(query(&pool, "SELECT 1 FROM check_in_voids", &[])
+                .await
+                .unwrap()
+                .is_empty());
+        });
+    }
+
+    #[test]
+    fn query_rejects_writes() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            for sql in [
+                "INSERT INTO desk_meta (key, value) VALUES ('a', 'b')",
+                "DELETE FROM desk_meta",
+                "PRAGMA writable_schema = 1",
+                "  -- select\n DROP TABLE desk_meta",
+                "/* select */ UPDATE desk_meta SET value = 'x'",
+                "",
+            ] {
+                assert_eq!(
+                    query(&pool, sql, &[]).await.unwrap_err(),
+                    "read_only",
+                    "{sql}"
+                );
+            }
+            assert!(is_read_only("  SeLeCt 1"));
+            assert!(is_read_only("-- c\nWITH x AS (SELECT 1) SELECT * FROM x"));
+        });
+    }
+
+    #[test]
+    fn query_only_blocks_writes_hidden_behind_select_or_with() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            run_tx(
+                &pool,
+                &[stmt(
+                    "INSERT INTO desk_meta (key, value) VALUES ('keep', 'me')",
+                    vec![],
+                )],
+            )
+            .await
+            .unwrap();
+            for sql in [
+                "WITH x AS (SELECT 1) DELETE FROM desk_meta",
+                "SELECT 1; DELETE FROM desk_meta",
+            ] {
+                assert!(query(&pool, sql, &[]).await.is_err(), "{sql}");
+            }
+            let rows = query(&pool, "SELECT value FROM desk_meta WHERE key = 'keep'", &[])
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 1);
+            // query_only is off again: normal writes still work afterwards.
+            run_tx(
+                &pool,
+                &[stmt(
+                    "INSERT INTO desk_meta (key, value) VALUES ('after', 'ok')",
+                    vec![],
+                )],
+            )
+            .await
+            .unwrap();
+        });
+    }
+
+    #[test]
+    fn values_round_trip_with_their_types() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            let hostile = "x'); DROP TABLE desk_meta; --";
+            run_tx(
+                &pool,
+                &[stmt(
+                    "INSERT INTO desk_meta (key, value) VALUES (?, ?)",
+                    vec![json!("k"), json!(hostile)],
+                )],
+            )
+            .await
+            .unwrap();
+            let rows = query(
+                &pool,
+                "SELECT value, 7 AS i, 1.5 AS r, NULL AS n FROM desk_meta WHERE key = ?",
+                &[json!("k")],
+            )
+            .await
+            .unwrap();
+            assert_eq!(rows[0]["value"], json!(hostile));
+            assert_eq!(rows[0]["i"], json!(7));
+            assert_eq!(rows[0]["r"], json!(1.5));
+            assert_eq!(rows[0]["n"], Value::Null);
+            let blob = query(&pool, "SELECT x'00' AS b", &[]).await.unwrap_err();
+            assert_eq!(blob, "unsupported_type");
+            assert_eq!(
+                query(&pool, "SELECT ?", &[json!([1])]).await.unwrap_err(),
+                "bad_param"
+            );
+        });
+    }
+}

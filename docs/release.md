@@ -747,9 +747,11 @@ Turnstile widget's Domains and set `VITE_TURNSTILE_SITE_KEY` (site key,
 publishable) in the Pages project, then redeploy (feature doc → Deploy → C).
 
 ## Desk builds
-Azm Desk ([features/desk.md](features/desk.md)) phase W0 builds an **unsigned
+Azm Desk ([features/desk.md](features/desk.md)) builds an **unsigned
 NSIS installer** as the CI artifact `azm-desk-nsis-unsigned` on pull requests
-that touch `dashboard/`. It uses placeholder Supabase values and is **not a
+that touch `dashboard/` or `supabase/functions/_shared/desk/`. The job
+(**Desk (Windows)**) lives in its own workflow, `.github/workflows/desk.yml`,
+so a desk-only PR does not start the iOS and Android jobs of `ci.yml`. It uses placeholder Supabase values and is **not a
 release**: nothing is published or signed. Code signing, the real config and
 distribution come in later phases (spec [designs/gym_desk.md](designs/gym_desk.md)
 §6.12). Dashboard-only commits still do not make a store release.

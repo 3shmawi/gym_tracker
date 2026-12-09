@@ -1,0 +1,270 @@
+// DeskStore: the desk's local writes. Every business write is ONE database
+// transaction holding the rows, the outbox ops (with their hash chain) and
+// the new chain tip (docs/designs/gym_desk.md §6.3, §6.5).
+import { GENESIS, opHash } from '@desk-shared/hash';
+import { TABLES, validateTx } from '@desk-shared/rules';
+import type { DeskDb, Param, Stmt } from './db';
+import { uuidv7 } from './ids';
+
+export type Row = Record<string, unknown>;
+
+export interface WriteOp {
+  table: string;
+  action: 'insert' | 'update';
+  row: Row;
+}
+
+export interface PendingOp {
+  seq: number;
+  tx_id: string;
+  table: string;
+  action: string;
+  row: Row;
+  prev_hash: string;
+  hash: string;
+}
+
+export interface PendingTx {
+  tx_id: string;
+  ops: PendingOp[];
+}
+
+/** One tx's answer from `push`. */
+export interface TxResult {
+  tx_id: string;
+  status: string;
+  code?: string | undefined;
+}
+
+export interface PulledRow {
+  table: string;
+  row: Row;
+}
+
+/** A tx the rules refuse; nothing was written. `code` is an Appendix B code. */
+export class DeskRuleError extends Error {
+  readonly code: string;
+  constructor(code: string) {
+    super(code);
+    this.name = 'DeskRuleError';
+    this.code = code;
+  }
+}
+
+const COMMON = ['id', 'created_at', 'staff_id', 'tx_id'] as const;
+
+function columnsOf(table: string): ReadonlySet<string> {
+  const def = Object.hasOwn(TABLES, table) ? TABLES[table] : undefined;
+  if (def === undefined) throw new DeskRuleError('bad_shape');
+  return new Set<string>([...COMMON, ...Object.keys(def.cols)]);
+}
+
+/** Quoted identifier from the allow-list; never interpolates an unchecked name. */
+function ident(allowed: ReadonlySet<string>, name: string): string {
+  if (!allowed.has(name)) throw new DeskRuleError('bad_shape');
+  return `"${name}"`;
+}
+
+function param(value: unknown): Param {
+  if (value === null || typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  throw new DeskRuleError('bad_type');
+}
+
+const jsonColumns = (table: string): string[] =>
+  Object.entries(TABLES[table]?.cols ?? {})
+    .filter(([, col]) => col.t === 'json')
+    .map(([name]) => name);
+
+export class DeskStore {
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    private readonly db: DeskDb,
+    private readonly clock: () => number = Date.now,
+    private readonly newId: () => string = uuidv7,
+  ) {}
+
+  /** Runs [job] after every earlier job (one writer at a time in this process). */
+  private exclusive<T>(job: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(job, job);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  async getMeta(key: string): Promise<string | null> {
+    const rows = await this.db.query<{ value: string }>('SELECT value FROM desk_meta WHERE key = ?', [key]);
+    return rows[0]?.value ?? null;
+  }
+
+  async setMeta(key: string, value: string): Promise<void> {
+    await this.db.tx([this.metaStmt(key, value)]);
+  }
+
+  private metaStmt(key: string, value: string): Stmt {
+    return {
+      sql: 'INSERT INTO desk_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      params: [key, value],
+    };
+  }
+
+  /** The last op's seq and hash (0 / GENESIS before the first write). */
+  async tip(): Promise<{ seq: number; hash: string }> {
+    const rows = await this.db.query<{ key: string; value: string }>(
+      "SELECT key, value FROM desk_meta WHERE key IN ('chain_seq', 'chain_hash')",
+    );
+    const get = (key: string) => rows.find((r) => r.key === key)?.value;
+    const seq = Number(get('chain_seq') ?? '0');
+    return { seq: Number.isSafeInteger(seq) && seq >= 0 ? seq : 0, hash: get('chain_hash') ?? GENESIS };
+  }
+
+  /**
+   * One business tx: validates, then writes rows + outbox + chain tip
+   * atomically. `meta` entries (for example a counter) go in the same
+   * transaction. Throws DeskRuleError (nothing written) for a bad tx.
+   */
+  write(ops: WriteOp[], extra: { meta?: Record<string, string> } = {}): Promise<{ tx_id: string; seqs: number[] }> {
+    return this.exclusive(async () => {
+      const txId = this.newId();
+      const now = this.clock();
+      const rows: WriteOp[] = ops.map((op) => ({ ...op, row: { created_at: now, ...op.row, tx_id: txId } }));
+
+      const verdict = validateTx({
+        tx_id: txId,
+        ops: rows.map((op) => ({ table: op.table, action: op.action, row: op.row })),
+      });
+      if (!verdict.ok) throw new DeskRuleError(verdict.code);
+
+      // An update needs an existing row (the server would say unknown_row).
+      for (const op of rows) {
+        if (op.action !== 'update') continue;
+        columnsOf(op.table); // the table is in the allow-list
+        const found = await this.db.query<{ n: number }>(`SELECT count(*) AS n FROM "${op.table}" WHERE id = ?`, [param(op.row.id)]);
+        if (found[0]?.n !== 1) throw new DeskRuleError('unknown_row');
+      }
+
+      const tip = await this.tip();
+      const stmts: Stmt[] = [];
+      let prev = tip.hash;
+      let seq = tip.seq;
+      const seqs: number[] = [];
+      for (const op of rows) {
+        seq += 1;
+        seqs.push(seq);
+        stmts.push(rowStmt(op));
+        const hash = await opHash(prev, { tx_id: txId, seq, table: op.table, action: op.action, row: op.row });
+        stmts.push({
+          sql: 'INSERT INTO outbox (seq, tx_id, "table", action, "row", prev_hash, hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          params: [seq, txId, op.table, op.action, JSON.stringify(op.row), prev, hash, now],
+        });
+        prev = hash;
+      }
+      stmts.push(this.metaStmt('chain_seq', String(seq)), this.metaStmt('chain_hash', prev));
+      for (const [key, value] of Object.entries(extra.meta ?? {})) stmts.push(this.metaStmt(key, value));
+      await this.db.tx(stmts);
+      return { tx_id: txId, seqs };
+    });
+  }
+
+  /** Unsent ops (status null), whole txs only, in seq order. [limit] is a soft bound on ops scanned. */
+  async pendingTxs(limit: number): Promise<PendingTx[]> {
+    const select = 'SELECT seq, tx_id, "table" AS tbl, action, "row" AS body, prev_hash, hash FROM outbox';
+    let raw = await this.db.query<RawOp>(`${select} WHERE status IS NULL ORDER BY seq LIMIT ?`, [limit]);
+    const last = raw.at(-1);
+    if (raw.length === limit && last !== undefined) {
+      // The cut may be inside the last tx: fetch the rest of it.
+      const rest = await this.db.query<RawOp>(`${select} WHERE status IS NULL AND tx_id = ? AND seq > ? ORDER BY seq`, [last.tx_id, last.seq]);
+      raw = [...raw, ...rest];
+    }
+    const txs: PendingTx[] = [];
+    for (const r of raw) {
+      const op: PendingOp = {
+        seq: r.seq,
+        tx_id: r.tx_id,
+        table: r.tbl,
+        action: r.action,
+        row: JSON.parse(r.body) as Row,
+        prev_hash: r.prev_hash,
+        hash: r.hash,
+      };
+      const tail = txs.at(-1);
+      if (tail?.tx_id === r.tx_id) tail.ops.push(op);
+      else txs.push({ tx_id: r.tx_id, ops: [op] });
+    }
+    return txs;
+  }
+
+  async pendingCount(): Promise<number> {
+    const rows = await this.db.query<{ n: number }>('SELECT count(*) AS n FROM outbox WHERE status IS NULL');
+    return rows[0]?.n ?? 0;
+  }
+
+  /** Records the server's answers. Every answered tx gets `sent_at`: it is never resent by itself. */
+  async markResults(results: TxResult[]): Promise<void> {
+    if (results.length === 0) return;
+    const now = this.clock();
+    await this.db.tx(
+      results.map((r) => ({
+        sql: 'UPDATE outbox SET sent_at = ?, status = ?, code = ? WHERE tx_id = ? AND (status IS NULL OR status = \'blocked\')',
+        params: [now, r.status, r.code ?? null, r.tx_id],
+      })),
+    );
+  }
+
+  /**
+   * Upserts rows pulled from the server by primary key: known tables and
+   * columns only; `server_seq`, `gym_id`... are ignored. Never writes the outbox.
+   */
+  async applyPulled(rows: PulledRow[]): Promise<number> {
+    return this.exclusive(async () => {
+      const stmts: Stmt[] = [];
+      for (const { table, row } of rows) {
+        if (!Object.hasOwn(TABLES, table) || typeof row.id !== 'string') continue;
+        const allowed = columnsOf(table);
+        const jsons = jsonColumns(table);
+        const names = Object.keys(row).filter((k) => allowed.has(k));
+        const values = names.map((k) => {
+          const v = row[k];
+          // jsonb columns come back as JSON values; locally they are TEXT.
+          return param(jsons.includes(k) && v !== null && typeof v !== 'string' ? JSON.stringify(v) : v);
+        });
+        const quoted = names.map((n) => ident(allowed, n));
+        const update = quoted.filter((q) => q !== '"id"').map((q) => `${q} = excluded.${q}`);
+        const sql = `INSERT INTO "${table}" (${quoted.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`;
+        stmts.push({
+          sql: update.length === 0 ? `${sql} ON CONFLICT("id") DO NOTHING` : `${sql} ON CONFLICT("id") DO UPDATE SET ${update.join(', ')}`,
+          params: values,
+        });
+      }
+      if (stmts.length === 0) return 0;
+      await this.db.tx(stmts);
+      return stmts.length;
+    });
+  }
+}
+
+interface RawOp {
+  seq: number;
+  tx_id: string;
+  tbl: string;
+  action: string;
+  body: string;
+  prev_hash: string;
+  hash: string;
+}
+
+function rowStmt(op: { table: string; action: string; row: Row }): Stmt {
+  const allowed = columnsOf(op.table);
+  const table = `"${op.table}"`;
+  const names = Object.keys(op.row);
+  const params = names.map((n) => param(op.row[n]));
+  if (op.action === 'insert') {
+    const cols = names.map((n) => ident(allowed, n)).join(', ');
+    return { sql: `INSERT INTO ${table} (${cols}) VALUES (${names.map(() => '?').join(', ')})`, params };
+  }
+  const sets = names.filter((n) => n !== 'id');
+  return {
+    sql: `UPDATE ${table} SET ${sets.map((n) => `${ident(allowed, n)} = ?`).join(', ')} WHERE "id" = ?`,
+    params: [...sets.map((n) => param(op.row[n])), param(op.row.id)],
+  };
+}
