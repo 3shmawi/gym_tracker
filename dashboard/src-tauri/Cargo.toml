@@ -21,6 +21,10 @@ serde_json = "=1.0.157"
 serde = { version = "=1.0.230", features = ["derive"] }
 keyring-core = "=1.1.0"
 sha2 = "=0.11.3"
+zstd = { version = "=0.14.5", default-features = false }
+chacha20poly1305 = "=0.11.0"
+getrandom = "=0.4.4"
+base64 = "=0.23.1"
 
 # Windows Credential Manager only: the desk ships on Windows. The generic
 # `keyring` crate would also pull the Linux Secret Service stack (zbus).

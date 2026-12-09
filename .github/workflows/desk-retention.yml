@@ -1,0 +1,93 @@
+# Azm Desk snapshot retention and the developer health check
+# (docs/designs/gym_desk.md §6.4, docs/features/desk.md → "W1a-3").
+# Every day it calls the desk_api admin route `admin_retention`, which deletes
+# the snapshot files the retention rule no longer keeps (7 daily + the Friday
+# of each of the last 4 weeks). If the call fails (project paused or
+# unreachable, function down, wrong token), one GitHub issue
+# "Desk backend health check failed" is opened, or commented on if it is
+# already open, and the run fails.
+# Needs two repository secrets: ENV_PROD_JSON (its SUPABASE_URL) and
+# DESK_ADMIN_TOKEN (the same value the Supabase deploy sets as a function
+# secret). Without them it only warns. The token reaches the script through
+# env: only and is masked; the request carries it in a header that never
+# appears on a command line.
+name: Desk snapshot retention
+
+on:
+  schedule:
+    - cron: '41 2 * * *'   # every day, 02:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retention:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      failed: ${{ steps.call.outputs.failed }}
+      code: ${{ steps.call.outputs.code }}
+    steps:
+      - name: Call admin_retention
+        id: call
+        shell: bash
+        env:
+          ENV_PROD_JSON: ${{ secrets.ENV_PROD_JSON }}
+          DESK_ADMIN_TOKEN: ${{ secrets.DESK_ADMIN_TOKEN }}
+        run: |
+          echo "failed=false" >> "$GITHUB_OUTPUT"
+          if [ -z "$ENV_PROD_JSON" ] || [ -z "$DESK_ADMIN_TOKEN" ]; then
+            echo "::warning::ENV_PROD_JSON or DESK_ADMIN_TOKEN is not set: snapshot retention skipped (docs/features/desk.md → W1a-3)."
+            exit 0
+          fi
+          echo "::add-mask::$DESK_ADMIN_TOKEN"
+          url=$(printf '%s' "$ENV_PROD_JSON" | jq -r '.SUPABASE_URL // empty')
+          if [ -z "$url" ]; then
+            echo "::warning::SUPABASE_URL is missing in ENV_PROD_JSON: snapshot retention skipped."
+            exit 0
+          fi
+          # -H @<(...) reads the header from a pipe: the token is never in argv.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 90 \
+            -X POST "${url%/}/functions/v1/desk_api/admin_retention" \
+            -H 'content-type: application/json' \
+            -H @<(printf 'x-desk-admin: %s\n' "$DESK_ADMIN_TOKEN") \
+            --data '{}') || true
+          case "$code" in
+            2??) echo "Retention answered HTTP $code" ;;
+            *)
+              echo "failed=true" >> "$GITHUB_OUTPUT"
+              echo "code=${code:-unreachable}" >> "$GITHUB_OUTPUT"
+              echo "::error::Retention answered HTTP ${code:-none}: is the project paused, or the function or its token wrong?"
+              exit 1
+              ;;
+          esac
+
+  report:
+    needs: retention
+    if: ${{ always() && needs.retention.outputs.failed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write   # open or comment on the health-check issue
+    steps:
+      - name: Open or update the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HTTP_CODE: ${{ needs.retention.outputs.code }}
+        run: |
+          case "$HTTP_CODE" in
+            [0-9][0-9][0-9]|unreachable) ;;
+            *) HTTP_CODE=unknown ;;
+          esac
+          title="Desk backend health check failed"
+          body="The daily desk snapshot retention call answered HTTP $HTTP_CODE on $(date -u +%Y-%m-%d). The Supabase project may be paused or unreachable, the desk_api function may be down, or DESK_ADMIN_TOKEN may differ from the function secret. See docs/features/desk.md (W1a-3)."
+          number=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+            --jq "[.[] | select(.pull_request == null and .title == \"$title\")][0].number // empty")
+          if [ -n "$number" ]; then
+            gh api -X POST "repos/$REPO/issues/$number/comments" -f body="$body" >/dev/null
+          else
+            gh api -X POST "repos/$REPO/issues" -f title="$title" -f body="$body" >/dev/null
+          fi

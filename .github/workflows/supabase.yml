@@ -2,6 +2,8 @@
 # deployed — migrations (`supabase db push`) and Edge Functions.
 # Secrets (tool/setup_secrets.sh): SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD
 # and ENV_PROD_JSON (the project ref is read from its SUPABASE_URL).
+# Optional: DESK_ADMIN_TOKEN, set as the desk_api function secret of the same
+# name (the desk retention workflow sends it; docs/features/desk.md → W1a-3).
 # Keep migrations backward compatible: the live app keeps running while the
 # store review of the new version is pending.
 name: Supabase deploy
@@ -64,3 +66,20 @@ jobs:
       - name: Deploy Edge Functions
         if: steps.ref.outputs.ready == 'true' && hashFiles('supabase/functions/**') != ''
         run: supabase functions deploy --project-ref "$PROJECT_REF"
+
+      # The token goes through a private file, never a command line or the log.
+      - name: Set the desk admin token
+        if: steps.ref.outputs.ready == 'true'
+        env:
+          DESK_ADMIN_TOKEN: ${{ secrets.DESK_ADMIN_TOKEN }}
+        run: |
+          if [ -z "$DESK_ADMIN_TOKEN" ]; then
+            echo "::warning::DESK_ADMIN_TOKEN is not set: the desk_api admin_retention route stays off (docs/features/desk.md → W1a-3)."
+            exit 0
+          fi
+          umask 077
+          envfile="$RUNNER_TEMP/desk_admin.env"
+          trap 'rm -f "$envfile"' EXIT
+          printf 'DESK_ADMIN_TOKEN=%s\n' "$DESK_ADMIN_TOKEN" > "$envfile"
+          ./scripts/mask_secrets.sh "$envfile"
+          supabase secrets set --env-file "$envfile" --project-ref "$PROJECT_REF"

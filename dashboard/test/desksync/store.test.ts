@@ -175,3 +175,65 @@ describe('pending, results and pulled rows', () => {
     expect(await store.getMeta('k')).toBe('w');
   });
 });
+
+describe('DeskStore.renumberUnsent', () => {
+  async function withSentAndUnsent() {
+    const { db, store } = setup();
+    const sent = [(await store.write([customer(1)])).tx_id, (await store.write([product(4)])).tx_id];
+    const unsent = [(await store.write([customer(3)])).tx_id, (await store.write(saleOps(10, id(1), id(4)))).tx_id];
+    await store.markResults(sent.map((tx_id) => ({ tx_id, status: 'applied' })));
+    return { db, store, sent, unsent };
+  }
+
+  it('drops sent ops and renumbers the unsent ones from 1 on a chain that verifies', async () => {
+    const { db, store, unsent } = await withSentAndUnsent();
+    expect(await count(db, 'outbox')).toBe(2 + 1 + 4);
+    const before = await db.query<{ tx_id: string; row: string; created_at: number }>('SELECT tx_id, "row", created_at FROM outbox WHERE sent_at IS NULL ORDER BY seq');
+    expect(await store.renumberUnsent()).toEqual({ kept: 5 });
+    const after = await db.query<{ seq: number; tx_id: string; table: string; row: string; created_at: number }>('SELECT seq, tx_id, "table", "row", created_at FROM outbox ORDER BY seq');
+    expect(after.map((r) => r.seq)).toEqual([1, 2, 3, 4, 5]);
+    // Same tx ids, rows and times, in the same order.
+    expect(after.map(({ tx_id, row, created_at }) => ({ tx_id, row, created_at }))).toEqual(before);
+    expect(new Set(after.map((r) => r.tx_id))).toEqual(new Set(unsent));
+    expect(await verifyChain(db)).toBe(5);
+    const tip = await store.tip();
+    expect(tip.seq).toBe(5);
+    expect(tip.hash).not.toBe(GENESIS);
+    expect(await store.getMeta('restore_step')).toBe('pull');
+    // Nothing is marked sent any more: all five are pending.
+    expect(await store.pendingCount()).toBe(5);
+    // The business rows are untouched.
+    expect(await count(db, 'customers')).toBe(2);
+  });
+
+  it('is idempotent', async () => {
+    const { db, store } = await withSentAndUnsent();
+    await store.renumberUnsent();
+    const once = await db.query('SELECT * FROM outbox ORDER BY seq');
+    const tipOnce = await store.tip();
+    await store.renumberUnsent();
+    expect(await db.query('SELECT * FROM outbox ORDER BY seq')).toEqual(once);
+    expect(await store.tip()).toEqual(tipOnce);
+  });
+
+  it('with nothing unsent leaves an empty outbox and the genesis tip', async () => {
+    const { db, store } = setup();
+    const { tx_id } = await store.write([customer(1)]);
+    await store.markResults([{ tx_id, status: 'applied' }]);
+    expect(await store.renumberUnsent()).toEqual({ kept: 0 });
+    expect(await count(db, 'outbox')).toBe(0);
+    expect(await store.tip()).toEqual({ seq: 0, hash: GENESIS });
+    // New writes continue the new chain from seq 1.
+    const next = await store.write([customer(2)]);
+    expect(next.seqs).toEqual([1]);
+    expect(await verifyChain(db)).toBe(1);
+  });
+
+  it('a later write continues after the renumbered chain', async () => {
+    const { db, store } = await withSentAndUnsent();
+    await store.renumberUnsent();
+    const next = await store.write([customer(4)]);
+    expect(next.seqs).toEqual([6]);
+    expect(await verifyChain(db)).toBe(6);
+  });
+});

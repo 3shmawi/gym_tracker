@@ -41,6 +41,8 @@ type Opts = {
   latest?: string | null;
   signed?: string | null;
   throwIn?: string;
+  adminToken?: string;
+  snapshots?: { gym: string; paths: string[] }[];
 };
 
 function setup(opts: Opts = {}) {
@@ -58,6 +60,7 @@ function setup(opts: Opts = {}) {
     pull: [] as unknown[],
     upload: [] as { bucket: string; path: string }[],
     signed: [] as { bucket: string; path: string; seconds: number }[],
+    removed: [] as string[][],
   };
   const boom = (name: string) => {
     if (opts.throwIn === name) throw new Error("secret detail: " + KEY);
@@ -135,6 +138,12 @@ function setup(opts: Opts = {}) {
       Promise.resolve(
         opts.latest === undefined ? `${GYM}/${DESK}/5.bin` : opts.latest,
       ),
+    adminToken: () => opts.adminToken,
+    listSnapshots: () => Promise.resolve(opts.snapshots ?? []),
+    removeSnapshots: (paths) => {
+      calls.removed.push(paths);
+      return Promise.resolve();
+    },
   };
   return { deps, calls };
 }
@@ -835,4 +844,145 @@ Deno.test("responses are not cached and never carry the key or the code", async 
   } finally {
     console.log = original;
   }
+});
+
+// ---- admin_retention -----------------------------------------------------------------------
+
+const ADMIN = "a".repeat(40);
+const adminHeaders = (token = ADMIN) => ({ "x-desk-admin": token });
+const snap = (gym: string, iso: string, desk = "d1") =>
+  `${gym}/${desk}/${Date.parse(iso)}.bin`;
+
+Deno.test("admin_retention: the route does not exist without a long enough token", async () => {
+  for (const adminToken of [undefined, "", "short", "a".repeat(31)]) {
+    const { res, json, calls } = await call(
+      "admin_retention",
+      {},
+      { adminToken },
+      adminHeaders("a".repeat(31)),
+    );
+    assertEquals(res.status, 404);
+    assertEquals(json, { ok: false, error: "not_found" });
+    assertEquals(calls.removed, []);
+  }
+});
+
+Deno.test("admin_retention: a wrong or missing token is 401 with the same body", async () => {
+  const wrong = await call("admin_retention", {}, { adminToken: ADMIN }, {
+    "x-desk-admin": "b".repeat(40),
+  });
+  const missing = await call("admin_retention", {}, { adminToken: ADMIN }, {});
+  const deskKey = await call("admin_retention", {}, { adminToken: ADMIN }, {
+    "x-desk-key": KEY,
+  });
+  for (const r of [wrong, missing, deskKey]) {
+    assertEquals(r.res.status, 401);
+    assertEquals(r.json, { ok: false, error: "unauthorized" });
+    assertEquals(r.calls.removed, []);
+  }
+});
+
+Deno.test("admin_retention: a request with an Origin is refused, even with the token", async () => {
+  const { res, json, calls } = await call(
+    "admin_retention",
+    {},
+    { adminToken: ADMIN },
+    { ...adminHeaders(), origin: ORIGIN },
+  );
+  assertEquals(res.status, 403);
+  assertEquals(json, { ok: false, error: "forbidden_origin" });
+  assertEquals(calls.removed, []);
+  // No CORS headers either.
+  assertEquals(res.headers.get("access-control-allow-origin"), null);
+});
+
+Deno.test("admin_retention: deletes what the rule drops, per gym, in chunks of 100", async () => {
+  const keepGym = "gym-keep";
+  const oldGym = "gym-old";
+  // 150 old files in one day: 149 go (the newest of the day stays).
+  const many = Array.from(
+    { length: 150 },
+    (_, i) =>
+      `${oldGym}/d1/${Date.parse("2026-05-01T00:00:00Z") + i * 1000}.bin`,
+  );
+  const { res, json, calls } = await call(
+    "admin_retention",
+    {},
+    {
+      adminToken: ADMIN,
+      snapshots: [
+        { gym: keepGym, paths: [snap(keepGym, "2026-12-09T03:00:00Z")] },
+        { gym: oldGym, paths: [...many, `${oldGym}/d1/notes.txt`] },
+      ],
+    },
+    adminHeaders(),
+  );
+  assertEquals(res.status, 200);
+  assertEquals(json, { ok: true, gyms: 2, deleted: 149 });
+  assertEquals(calls.removed.map((c) => c.length), [100, 49]);
+  const removed = calls.removed.flat();
+  assertEquals(removed.includes(many[149]), false); // the newest stays
+  assertEquals(removed.includes(`${oldGym}/d1/notes.txt`), false);
+  // Counts only: nothing identifying in the answer.
+  assertEquals(JSON.stringify(json).includes(oldGym), false);
+});
+
+Deno.test("admin_retention: never deletes a path outside the gym's own folder", async () => {
+  const { json, calls } = await call(
+    "admin_retention",
+    {},
+    {
+      adminToken: ADMIN,
+      snapshots: [{
+        gym: "g1",
+        paths: [
+          snap("g2", "2020-01-01T03:00:00Z"),
+          snap("g2", "2020-01-01T05:00:00Z"),
+          snap("g1", "2020-01-01T05:00:00Z"),
+        ],
+      }],
+    },
+    adminHeaders(),
+  );
+  assertEquals(json, { ok: true, gyms: 1, deleted: 0 });
+  assertEquals(calls.removed, []);
+});
+
+Deno.test("admin_retention: needs a JSON body of {} and POST", async () => {
+  const opts = { adminToken: ADMIN };
+  assertEquals(
+    (await call("admin_retention", { x: 1 }, opts, adminHeaders())).res.status,
+    400,
+  );
+  assertEquals(
+    (await call("admin_retention", "not json", opts, adminHeaders())).res
+      .status,
+    400,
+  );
+  const { deps } = setup(opts);
+  const get = await handleDesk(
+    request("admin_retention", {}, adminHeaders(), "GET"),
+    deps,
+  );
+  assertEquals(get.status, 405);
+  const text = await handleDesk(
+    new Request("https://x.supabase.co/functions/v1/desk_api/admin_retention", {
+      method: "POST",
+      headers: { "content-type": "text/plain", ...adminHeaders() },
+      body: "{}",
+    }),
+    deps,
+  );
+  assertEquals(text.status, 415);
+});
+
+Deno.test("admin_retention: a storage failure is a plain 500 without details", async () => {
+  const { deps } = setup({ adminToken: ADMIN });
+  deps.listSnapshots = () => Promise.reject(new Error("secret " + ADMIN));
+  const res = await handleDesk(
+    request("admin_retention", {}, adminHeaders()),
+    deps,
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await res.json(), { ok: false, error: "error" });
 });

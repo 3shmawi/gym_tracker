@@ -74,6 +74,12 @@ export interface StatusResult {
   unseen_alerts: number;
 }
 
+/** `snapshot_put_url` / `snapshot_get_url`: a signed Storage URL and its object path. The server does not know the file's `key_id`: it is in the file's header. */
+export interface SnapshotUrl {
+  url: string;
+  path: string;
+}
+
 export interface DeskApiOptions {
   /** Project URL, e.g. https://xxxx.supabase.co */
   supabaseUrl: string;
@@ -105,6 +111,15 @@ export class DeskApi {
 
   status(deskId: string): Promise<StatusResult> {
     return this.call<StatusResult>('status', { desk_id: deskId }, true);
+  }
+
+  snapshotPutUrl(request: { bytes: number }): Promise<SnapshotUrl> {
+    return this.call<SnapshotUrl>('snapshot_put_url', request, true);
+  }
+
+  /** 404 `none` when the gym has no snapshot yet. */
+  snapshotGetUrl(): Promise<SnapshotUrl> {
+    return this.call<SnapshotUrl>('snapshot_get_url', {}, true);
   }
 
   private async call<T>(route: string, body: unknown, authed: boolean): Promise<T> {

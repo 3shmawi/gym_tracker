@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useI18n, type MessageKey } from '../i18n';
 import { DeskApiError } from '../desksync/api';
+import { makeLocalCopy, restoreFromLocal, RestoreError, type BackupCommands, type LocalCopy, type RestoreStep } from '../desksync/backup';
 import { writeTestCustomer } from '../desksync/debug';
 import { PairingError } from '../desksync/pairing';
 import type { DeskStore } from '../desksync/store';
@@ -10,6 +11,9 @@ export interface DeskDeps {
   store: DeskStore;
   syncer: Syncer;
   pair: (code: string, deviceName: string) => Promise<void>;
+  backup: BackupCommands;
+  /** The Cloud restore of a new PC (`restoreFromCloud`), resumable. */
+  restoreCloud: (onProgress: (step: RestoreStep) => void) => Promise<void>;
 }
 
 const STATE_KEY: Record<SyncState, MessageKey> = {
@@ -29,6 +33,7 @@ const ERROR_KEY: Record<string, MessageKey> = {
   network: 'desk.err.network',
   bad_request: 'desk.err.bad_request',
   already_paired: 'desk.err.already_paired',
+  not_empty: 'desk.err.not_empty',
 };
 
 interface Info {
@@ -77,7 +82,7 @@ export function DeskApp({ deps }: { deps: DeskDeps }) {
 }
 
 function errorText(error: unknown, t: (key: MessageKey) => string): string {
-  const code = error instanceof DeskApiError || error instanceof PairingError ? error.code : '';
+  const code = error instanceof DeskApiError || error instanceof PairingError || error instanceof RestoreError ? error.code : '';
   return t(ERROR_KEY[code] ?? 'desk.err.other');
 }
 
@@ -137,19 +142,41 @@ function Paired({ deps, status, info }: { deps: DeskDeps; status: SyncStatus; in
   const { t, lang } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copies, setCopies] = useState<LocalCopy[]>([]);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [step, setStep] = useState<RestoreStep | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const when = (ms: number | null) => (ms === null ? t('desk.never') : new Date(ms).toLocaleString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en'));
 
-  async function run(job: () => Promise<unknown>): Promise<void> {
-    setBusy(true);
-    setError(null);
+  async function loadCopies(): Promise<void> {
     try {
-      await job();
+      setCopies(await deps.backup.localList());
     } catch {
-      setError(t('desk.err.other'));
-    } finally {
-      setBusy(false);
+      setCopies([]);
     }
   }
+
+  useEffect(() => {
+    void loadCopies();
+  }, [deps.backup]);
+
+  async function run(job: () => Promise<unknown>, failure: MessageKey = 'desk.err.other'): Promise<void> {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await job();
+    } catch (caught: unknown) {
+      setError(caught instanceof RestoreError ? errorText(caught, t) : t(failure));
+    } finally {
+      setBusy(false);
+      setStep(null);
+    }
+  }
+
+  const unfinished = status.restoreStep !== null;
+  // A new PC: nothing written, nothing queued, nothing pulled yet.
+  const canRestoreCloud = unfinished || (status.chainSeq === 0 && status.pending === 0 && info.pulledThrough === '0');
 
   return (
     <div class="stack">
@@ -168,8 +195,18 @@ function Paired({ deps, status, info }: { deps: DeskDeps; status: SyncStatus; in
         <dd>{when(status.lastPushAt)}</dd>
         <dt>{t('desk.lastPull')}</dt>
         <dd>{when(status.lastPullAt)}</dd>
+        <dt>{t('desk.lastSnapshot')}</dt>
+        <dd>{when(status.lastSnapshotAt)}</dd>
+        <dt>{t('desk.lastLocalCopy')}</dt>
+        <dd>{when(status.lastLocalCopyAt)}</dd>
+        {unfinished ? (
+          <>
+            <dt>{t('desk.restoreStep')}</dt>
+            <dd>{status.restoreStep}</dd>
+          </>
+        ) : null}
         <dt>{t('desk.lastError')}</dt>
-        <dd>{status.lastError ?? t('desk.none')}</dd>
+        <dd>{[status.lastError, status.lastSnapshotError, status.lastLocalError].filter((c) => c !== null).join(' · ') || t('desk.none')}</dd>
       </dl>
       {error === null ? null : (
         <p class="errt" role="alert">
@@ -196,6 +233,98 @@ function Paired({ deps, status, info }: { deps: DeskDeps; status: SyncStatus; in
           {t('desk.writeTest')}
         </button>
       </div>
+      {notice === null ? null : <p class="sub">{notice}</p>}
+      {step === null ? null : (
+        <p class="sub" role="status">
+          {t('desk.restoring')} {t(`desk.step.${step}` as MessageKey)}
+        </p>
+      )}
+      <div class="stack-sm">
+        <h2 class="h3">{t('desk.localCopies')}</h2>
+        <button
+          class="btn"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            void run(async () => {
+              const made = await makeLocalCopy(deps);
+              if (made.extra_failed) setNotice(t('desk.extraFailed'));
+              await deps.syncer.refresh();
+              await loadCopies();
+            });
+          }}
+        >
+          {t('desk.makeLocal')}
+        </button>
+        {copies.length === 0 ? <p class="sub">{t('desk.noCopies')}</p> : null}
+        <ul class="list">
+          {copies.map((copy) => (
+            <li key={copy.name} class="row-between">
+              <span>{when(copy.at)}</span>
+              <button
+                class="btn"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setConfirming(copy.name);
+                }}
+              >
+                {t('desk.restore')}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {confirming === null ? null : (
+          <div role="alertdialog" aria-label={t('desk.restore')} class="stack-sm">
+            <p>{t('desk.restoreConfirm')}</p>
+            <div class="row-between">
+              <button
+                class="btn pri"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const name = confirming;
+                  setConfirming(null);
+                  void run(async () => {
+                    await restoreFromLocal(deps.backup, name);
+                    await deps.syncer.refresh();
+                    await loadCopies();
+                    void deps.syncer.syncNow();
+                  });
+                }}
+              >
+                {t('desk.restoreYes')}
+              </button>
+              <button
+                class="btn"
+                type="button"
+                onClick={() => {
+                  setConfirming(null);
+                }}
+              >
+                {t('desk.cancel')}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      {canRestoreCloud ? (
+        <button
+          class="btn"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            void run(async () => {
+              await deps.restoreCloud(setStep);
+              await deps.syncer.refresh();
+              setNotice(t('desk.restoreDone'));
+              void deps.syncer.syncNow();
+            }, 'desk.err.restore');
+          }}
+        >
+          {unfinished ? t('desk.restoreContinue') : t('desk.restoreCloud')}
+        </button>
+      ) : null}
     </div>
   );
 }

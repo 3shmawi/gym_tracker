@@ -505,6 +505,31 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
 - **Alerts and logs**: alerts hold ids and counters only; a failed apply logs
   the SQLSTATE only, never row data.
 
+#### Desk backups (W1a-3)
+- **Crypto**: every snapshot and local copy is zstd, then XChaCha20-Poly1305
+  (`chacha20poly1305` 0.11.0) with a random 24-byte nonce; the **header is the
+  associated data**, so changing the key id, version or nonce fails to open.
+  Decompression is bounded (512 MiB). The keyring is read inside Rust from
+  Credential Manager and never crosses into the webview; commands return
+  sealed bytes and short codes only (never paths with user names, keys or
+  row data). Honest limit: this protects copies outside the PC and our
+  bucket, not against our own service role; the live database is not encrypted.
+- **Names**: `backup_local_restore` takes a file name that must match
+  `^\d{13}\.azmbak$` (tests: `..\x`, `/etc/passwd`, `a.azmbak`); the webview
+  never sends a path. Temp files are in an app folder and always deleted; the
+  old database is kept as `broken-*.db`.
+- **Admin route** `desk_api/admin_retention`: header `x-desk-admin` vs the
+  function secret `DESK_ADMIN_TOKEN` (constant time over SHA-256 of both); the
+  route is 404 when the secret is unset or under 32 characters; any request
+  with an `Origin` is 403 and no CORS header is ever sent. It deletes only
+  files named `<gym>/<desk>/<ms>.bin` under the listed gym and returns counts.
+- **Workflow** `desk-retention.yml`: `permissions: contents: read`; the issue
+  job alone has `issues: write`; no checkout; the token comes only through
+  `env:`, is masked, and goes in a header read from a pipe (never on a
+  command line). `supabase.yml` writes the token to a `umask 077` file, runs
+  `scripts/mask_secrets.sh`, calls `supabase secrets set --env-file` and
+  deletes the file.
+
 ### Captain dashboard (`dashboard/`, azmm-dash.pages.dev)
 Docs read 2026-11-04: Supabase email OTP
 (https://supabase.com/docs/guides/auth/auth-email-passwordless), Cloudflare

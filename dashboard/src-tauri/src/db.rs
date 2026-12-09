@@ -9,13 +9,173 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{Column, Row, SqlitePool};
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub type Rows = Vec<Map<String, Value>>;
 
-/// Managed Tauri state.
-pub struct Db(pub SqlitePool);
+/// Managed Tauri state: the live pool (swapped by a restore), the database
+/// file and the folder it lives in.
+pub struct Db {
+    pool: RwLock<SqlitePool>,
+    path: PathBuf,
+    dir: PathBuf,
+}
+
+impl Db {
+    pub fn new(pool: SqlitePool, path: PathBuf, dir: PathBuf) -> Self {
+        Self {
+            pool: RwLock::new(pool),
+            path,
+            dir,
+        }
+    }
+
+    /// The live pool (a cheap clone, taken under the read lock).
+    pub fn pool(&self) -> SqlitePool {
+        self.pool
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The folder holding the database (and `broken-*.db` files, `tmp/`).
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Where a restored file is staged before it replaces the live one.
+    pub fn part_path(&self) -> PathBuf {
+        with_suffix(&self.path, ".part")
+    }
+
+    fn set_pool(&self, pool: SqlitePool) {
+        *self
+            .pool
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = pool;
+    }
+
+    /// Replaces the live database with the staged file `fresh` (in the same
+    /// folder): closes the old pool, keeps the old file as
+    /// `broken-<yyyymmdd-hhmmss>.db` (never deleted), moves `fresh` into
+    /// place, opens and migrates it, and swaps the pool. If anything fails
+    /// after the old file moved, the old file is put back and reopened.
+    pub async fn swap_in(&self, fresh: &Path) -> Result<(), String> {
+        self.pool().close().await;
+        let broken = self.broken_path();
+        if let Err(code) = move_db(&self.path, &broken) {
+            // Nothing moved: reopen the old file as it was.
+            self.reopen_old().await;
+            let _ = std::fs::remove_file(fresh);
+            return Err(code);
+        }
+        let installed = async {
+            std::fs::rename(fresh, &self.path).map_err(|_| "io".to_string())?;
+            let pool = open(&self.path).await?;
+            if let Err(code) = migrate(&pool).await {
+                pool.close().await;
+                return Err(code);
+            }
+            Ok(pool)
+        }
+        .await;
+        match installed {
+            Ok(pool) => {
+                self.set_pool(pool);
+                Ok(())
+            }
+            Err(_) => {
+                // Put the old database back.
+                for file in with_sidecars(&self.path) {
+                    let _ = std::fs::remove_file(file);
+                }
+                let _ = std::fs::remove_file(fresh);
+                let _ = move_db(&broken, &self.path);
+                self.reopen_old().await;
+                Err("restore_failed".to_string())
+            }
+        }
+    }
+
+    async fn reopen_old(&self) {
+        if let Ok(pool) = open(&self.path).await {
+            self.set_pool(pool);
+        }
+    }
+
+    fn broken_path(&self) -> PathBuf {
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+        let stamp = utc_stamp(secs);
+        let mut candidate = self.dir.join(format!("broken-{stamp}.db"));
+        let mut n = 2;
+        while candidate.exists() {
+            candidate = self.dir.join(format!("broken-{stamp}-{n}.db"));
+            n += 1;
+        }
+        candidate
+    }
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+fn with_sidecars(path: &Path) -> [PathBuf; 3] {
+    [
+        path.to_path_buf(),
+        with_suffix(path, "-wal"),
+        with_suffix(path, "-shm"),
+    ]
+}
+
+/// Renames a database file and its `-wal` / `-shm` side files; on a failure
+/// the files already moved go back.
+fn move_db(from: &Path, to: &Path) -> Result<(), String> {
+    let pairs: Vec<(PathBuf, PathBuf)> = with_sidecars(from)
+        .into_iter()
+        .zip(with_sidecars(to))
+        .filter(|(source, _)| source.exists())
+        .collect();
+    let mut done: Vec<&(PathBuf, PathBuf)> = Vec::new();
+    for pair in &pairs {
+        if std::fs::rename(&pair.0, &pair.1).is_err() {
+            for (source, target) in done.into_iter().rev() {
+                let _ = std::fs::rename(target, source);
+            }
+            return Err("io".to_string());
+        }
+        done.push(pair);
+    }
+    Ok(())
+}
+
+/// `yyyymmdd-hhmmss` in UTC for a Unix time in seconds.
+fn utc_stamp(secs: i64) -> String {
+    let days = secs.div_euclid(86_400);
+    let rest = secs.rem_euclid(86_400);
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}{month:02}{day:02}-{:02}{:02}{:02}",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
 
 #[derive(Deserialize)]
 pub struct Stmt {
@@ -214,12 +374,12 @@ pub async fn db_query(
     sql: String,
     params: Vec<Value>,
 ) -> Result<Rows, String> {
-    query(&state.0, &sql, &params).await
+    query(&state.pool(), &sql, &params).await
 }
 
 #[tauri::command]
 pub async fn db_tx(state: tauri::State<'_, Db>, stmts: Vec<Stmt>) -> Result<Vec<u64>, String> {
-    run_tx(&state.0, &stmts).await
+    run_tx(&state.pool(), &stmts).await
 }
 
 #[cfg(test)]
@@ -249,6 +409,14 @@ mod tests {
             sql: sql.to_string(),
             params,
         }
+    }
+
+    #[test]
+    fn utc_stamps_are_calendar_correct() {
+        assert_eq!(utc_stamp(0), "19700101-000000");
+        assert_eq!(utc_stamp(1_765_300_000), "20251209-170640");
+        assert_eq!(utc_stamp(951_782_400), "20000229-000000");
+        assert_eq!(utc_stamp(1_798_761_599), "20261231-235959");
     }
 
     #[test]

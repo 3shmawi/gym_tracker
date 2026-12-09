@@ -653,6 +653,7 @@ doesn't stop the run halfway; re-running the script is always safe.
 | `APPLE_TEAM_ID` | Team ID |
 | `ENV_PROD_JSON` | contents of `env/prod.json` (re-upload after changing a key; the release run warns about empty keys — `scripts/check_env.sh`) |
 | `KIT_SYNC_TOKEN` | optional, see "Kit sync" below |
+| `DESK_ADMIN_TOKEN` | Azm Desk snapshot retention: `openssl rand -hex 32 \| gh secret set DESK_ADMIN_TOKEN`, then re-run **Supabase deploy**, which sets it as the `desk_api` function secret (a file under `umask 077`, masked, deleted); the daily **Desk snapshot retention** workflow sends it. Without it both only warn |
 | `APP_REVIEW_FIRST_NAME`, `APP_REVIEW_LAST_NAME`, `APP_REVIEW_EMAIL`, `APP_REVIEW_PHONE` | App Review contact for Store listing (phone as `+<country> …`); without them the review notes aren't uploaded |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Social posts: Claude writes them on your Pro/Max plan (`claude setup-token`, valid a year); without it, templates write them |
 | `FB_PAGE_ID`, `FB_PAGE_TOKEN` | Social posts: Facebook Page (long-lived Page token; for Instagram it also needs `instagram_basic` and `instagram_content_publish`) |
