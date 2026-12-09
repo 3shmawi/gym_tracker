@@ -1,0 +1,125 @@
+{
+  "genesis": "0000000000000000000000000000000000000000000000000000000000000000",
+  "vectors": [
+    {
+      "name": "two ops: a customer and a payment",
+      "tx": {
+        "tx_id": "0194a1b2-0000-7000-8000-000000000001",
+        "ops": [
+          {
+            "table": "customers",
+            "action": "insert",
+            "row": {
+              "id": "0194a1b2-0000-7000-8000-0000000000c1",
+              "created_at": 1765300000000,
+              "staff_id": "0194a1b2-0000-7000-8000-0000000000a1",
+              "tx_id": "0194a1b2-0000-7000-8000-000000000001",
+              "name": "Mona",
+              "phone": null,
+              "barcode": "A00000001",
+              "source": "desk",
+              "updated_at": 1765300000000
+            }
+          },
+          {
+            "table": "payments",
+            "action": "insert",
+            "row": {
+              "id": "0194a1b2-0000-7000-8000-0000000000d1",
+              "created_at": 1765300000001,
+              "staff_id": "0194a1b2-0000-7000-8000-0000000000a1",
+              "tx_id": "0194a1b2-0000-7000-8000-000000000001",
+              "kind": "payment",
+              "amount": 50000,
+              "method": "cash",
+              "business_date": "2026-12-09",
+              "source": "desk"
+            }
+          }
+        ]
+      },
+      "ops": [
+        {
+          "seq": 1,
+          "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "bfed45218e29f7959f5b33f3db2622b0a4cd2a4e87987b0e2fb9d43a3545711f",
+          "jcs": "{\"action\":\"insert\",\"row\":{\"barcode\":\"A00000001\",\"created_at\":1765300000000,\"id\":\"0194a1b2-0000-7000-8000-0000000000c1\",\"name\":\"Mona\",\"phone\":null,\"source\":\"desk\",\"staff_id\":\"0194a1b2-0000-7000-8000-0000000000a1\",\"tx_id\":\"0194a1b2-0000-7000-8000-000000000001\",\"updated_at\":1765300000000},\"seq\":1,\"table\":\"customers\",\"tx_id\":\"0194a1b2-0000-7000-8000-000000000001\"}"
+        },
+        {
+          "seq": 2,
+          "prev_hash": "bfed45218e29f7959f5b33f3db2622b0a4cd2a4e87987b0e2fb9d43a3545711f",
+          "hash": "b53eb93179a06a9a1d3abfecd8190092ec002eaec91f4d0c027fdd812010df4f",
+          "jcs": "{\"action\":\"insert\",\"row\":{\"amount\":50000,\"business_date\":\"2026-12-09\",\"created_at\":1765300000001,\"id\":\"0194a1b2-0000-7000-8000-0000000000d1\",\"kind\":\"payment\",\"method\":\"cash\",\"source\":\"desk\",\"staff_id\":\"0194a1b2-0000-7000-8000-0000000000a1\",\"tx_id\":\"0194a1b2-0000-7000-8000-000000000001\"},\"seq\":2,\"table\":\"payments\",\"tx_id\":\"0194a1b2-0000-7000-8000-000000000001\"}"
+        }
+      ],
+      "payload_hash": "af9ec845ed1c0fc107e25dae5bbda7635d29f83014083fc4801a52c0cc2e65a4",
+      "payload_jcs": "{\"ops\":[{\"action\":\"insert\",\"row\":{\"barcode\":\"A00000001\",\"created_at\":1765300000000,\"id\":\"0194a1b2-0000-7000-8000-0000000000c1\",\"name\":\"Mona\",\"phone\":null,\"source\":\"desk\",\"staff_id\":\"0194a1b2-0000-7000-8000-0000000000a1\",\"tx_id\":\"0194a1b2-0000-7000-8000-000000000001\",\"updated_at\":1765300000000},\"table\":\"customers\"},{\"action\":\"insert\",\"row\":{\"amount\":50000,\"business_date\":\"2026-12-09\",\"created_at\":1765300000001,\"id\":\"0194a1b2-0000-7000-8000-0000000000d1\",\"kind\":\"payment\",\"method\":\"cash\",\"source\":\"desk\",\"staff_id\":\"0194a1b2-0000-7000-8000-0000000000a1\",\"tx_id\":\"0194a1b2-0000-7000-8000-000000000001\"},\"table\":\"payments\"}],\"tx_id\":\"0194a1b2-0000-7000-8000-000000000001\"}"
+    },
+    {
+      "name": "one op: key order, nesting, escapes",
+      "tx": {
+        "tx_id": "0194a1b2-0000-7000-8000-000000000002",
+        "ops": [
+          {
+            "table": "settings",
+            "action": "update",
+            "row": {
+              "z": true,
+              "a": [
+                3,
+                2,
+                1,
+                {
+                  "b": 0,
+                  "a": -5
+                }
+              ],
+              "id": "gym",
+              "note": "he said \"hi\"\n\t\\ <&>",
+              "empty": {},
+              "list": [],
+              "neg": -12,
+              "big": 9007199254740991
+            }
+          }
+        ]
+      },
+      "ops": [
+        {
+          "seq": 3,
+          "prev_hash": "b53eb93179a06a9a1d3abfecd8190092ec002eaec91f4d0c027fdd812010df4f",
+          "hash": "530eae20c074f923c3419dc1534ce197e8b107503c8d14eba8fd7b3ea0ad5b30",
+          "jcs": "{\"action\":\"update\",\"row\":{\"a\":[3,2,1,{\"a\":-5,\"b\":0}],\"big\":9007199254740991,\"empty\":{},\"id\":\"gym\",\"list\":[],\"neg\":-12,\"note\":\"he said \\\"hi\\\"\\n\\t\\\\ <&>\",\"z\":true},\"seq\":3,\"table\":\"settings\",\"tx_id\":\"0194a1b2-0000-7000-8000-000000000002\"}"
+        }
+      ],
+      "payload_hash": "a2bea67103848abd6db256cec800417db7e05b639a005264da1973b1ab28a954",
+      "payload_jcs": "{\"ops\":[{\"action\":\"update\",\"row\":{\"a\":[3,2,1,{\"a\":-5,\"b\":0}],\"big\":9007199254740991,\"empty\":{},\"id\":\"gym\",\"list\":[],\"neg\":-12,\"note\":\"he said \\\"hi\\\"\\n\\t\\\\ <&>\",\"z\":true},\"table\":\"settings\"}],\"tx_id\":\"0194a1b2-0000-7000-8000-000000000002\"}"
+    },
+    {
+      "name": "mid-chain op",
+      "tx": {
+        "tx_id": "tx-3",
+        "ops": [
+          {
+            "table": "customers",
+            "action": "insert",
+            "row": {
+              "id": "c",
+              "name": "x"
+            }
+          }
+        ]
+      },
+      "ops": [
+        {
+          "seq": 77,
+          "prev_hash": "19b25856e1c150ca834cffc8b59b23adbd0ec0389e58eb22b3b64768098d002b",
+          "hash": "1b46c18242e31ef80464840b275d3eda99f31eb23d1f8984e5a0033d82ead469",
+          "jcs": "{\"action\":\"insert\",\"row\":{\"id\":\"c\",\"name\":\"x\"},\"seq\":77,\"table\":\"customers\",\"tx_id\":\"tx-3\"}"
+        }
+      ],
+      "payload_hash": "e764bffda12fbf4c61a3c2803b164f2433bc48184aa0e35cb5076f5810c271a6",
+      "payload_jcs": "{\"ops\":[{\"action\":\"insert\",\"row\":{\"id\":\"c\",\"name\":\"x\"},\"table\":\"customers\"}],\"tx_id\":\"tx-3\"}"
+    }
+  ]
+}

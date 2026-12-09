@@ -430,6 +430,14 @@ verify_jwt = true
 enabled = true
 verify_jwt = false
 
+# Azm Desk sync (docs/designs/gym_desk.md §6.4): the desk PC has no Supabase
+# session, so the JWT check is off. The function authenticates every route but
+# `pair` itself (SHA-256 of the x-desk-key header against gym_desks.key_hash),
+# caps body sizes, rate-limits `push`, and the database throttles `pair`.
+[functions.desk_api]
+enabled = true
+verify_jwt = false
+
 # Account deletion (Apple 5.1.1(v), Google Play): a signed-in user deletes
 # themselves. JWT verified by the platform and again by the function.
 [functions.delete-account]

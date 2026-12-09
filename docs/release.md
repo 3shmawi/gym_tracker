@@ -378,7 +378,11 @@ doc §8; re-read both consoles' pages before submitting).
    invite attempts older than 30 days. After migration 0031 (the activity log)
    deploys, run `select public.schedule_maintenance();` once more: it adds the
    `purge-gym-activity` job (rows older than 365 days). A job with the same name
-   is replaced, so running it again is safe.
+   is replaced, so running it again is safe. Migration 0035 (Azm Desk sync)
+   itself ends with `select public.schedule_maintenance();`, so after it
+   deploys (and `pg_cron` is on) the `desk-silent-check` (hourly) and
+   `desk-purge` (daily) jobs exist without a manual step; the deploy workflow
+   needs no change.
 
 #### Review sign-in for App Review (migration 0034, `review_sign_in`)
 Play and Apple also test **Back up my training**, which signs in with an

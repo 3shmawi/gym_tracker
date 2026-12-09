@@ -1,0 +1,498 @@
+// HTTP layer of desk_api, with its dependencies injected so it can be tested
+// without a network or a database (docs/designs/gym_desk.md §6.2, §6.5,
+// Appendix B).
+//
+// Routes (POST only, the last path segment): pair, push, pull, status,
+// snapshot_put_url, snapshot_get_url, photo_put_url, photo_get_url.
+//
+// Auth (every route but `pair`): the header `x-desk-key` holds the desk key
+// (43 base64url characters). The database stores only SHA-256 of that text
+// (hex). The key and the pairing code are never logged or echoed; the only
+// thing logged is one result word.
+import { opHash, payloadHash, sha256Hex } from "../_shared/desk/hash.ts";
+import { validateTx } from "../_shared/desk/rules.ts";
+import {
+  clientIp,
+  parseDeskKey,
+  parseEmptyBody,
+  parsePairBody,
+  parsePhotoBody,
+  parsePullBody,
+  parsePushBody,
+  parseSnapshotPutBody,
+  PUSH_MAX_BYTES,
+  readJsonBody,
+  SMALL_MAX_BYTES,
+} from "./validate.ts";
+
+export type DeskState = "active" | "retired" | "revoked";
+
+export type DeskAuth = {
+  desk_id: string;
+  gym_id: string;
+  status: DeskState;
+  retired_at: string | null;
+};
+
+export type PairResult = {
+  result: string;
+  desk_id?: string;
+  gym_id?: string;
+  gym_name?: string;
+  keys?: { key_id: string; key: string }[];
+  has_snapshot?: boolean;
+};
+
+export type StatusResult = {
+  desk_state: string;
+  license: string | null;
+  cloud_until: string | null;
+  needs_full_upload: boolean;
+  keys: { key_id: string; key: string }[];
+  server_time: number;
+  unseen_alerts: number;
+};
+
+export type ApplyResult = {
+  chain_seq: number;
+  results: Record<string, unknown>[];
+  /** tx ids of blocked txs that this push released (applied) */
+  extra: string[];
+};
+
+export type PullResult = { rows: unknown[]; through: number };
+
+/** The database refused because the desk is no longer allowed (28000). */
+export class DeskGoneError extends Error {
+  constructor() {
+    super("desk gone");
+    this.name = "DeskGoneError";
+  }
+}
+
+export type Deps = {
+  now(): number;
+  /** 32 random bytes for a new desk key. */
+  randomBytes(length: number): Uint8Array;
+  /** public.desk_pair */
+  pair(input: {
+    code: string;
+    deviceName: string;
+    ip: string;
+    keyHash: string;
+  }): Promise<PairResult>;
+  /** public.desk_auth: null for an unknown key. */
+  auth(keyHash: string): Promise<DeskAuth | null>;
+  /** public.desk_rate_check: false when over 30 calls a minute. */
+  rateCheck(deskId: string): Promise<boolean>;
+  /** public.desk_status */
+  status(deskId: string): Promise<StatusResult>;
+  /** public.desk_apply_batch; throws DeskGoneError when the desk is refused. */
+  apply(deskId: string, batch: unknown): Promise<ApplyResult>;
+  /** public.desk_pull */
+  pull(
+    deskId: string,
+    input: { after: number; includeOwn: boolean; limit: number },
+  ): Promise<PullResult>;
+  signedUploadUrl(bucket: string, path: string): Promise<string | null>;
+  signedUrl(
+    bucket: string,
+    path: string,
+    seconds: number,
+  ): Promise<string | null>;
+  /** Newest object path under `desk-snapshots/<gym>/`, or null. */
+  latestSnapshot(gymId: string): Promise<string | null>;
+};
+
+export const SNAPSHOT_BUCKET = "desk-snapshots";
+export const PHOTO_BUCKET = "desk-photos";
+const SIGNED_SECONDS = 600;
+const RETIRED_DAYS = 30;
+
+/** Only the desk shell (Tauri on Windows / macOS-Linux dev) may call from a webview. */
+export const ALLOWED_ORIGINS: readonly string[] = [
+  "http://tauri.localhost",
+  "tauri://localhost",
+];
+
+const HEADERS = {
+  "content-type": "application/json",
+  "cache-control": "no-store",
+  "x-content-type-options": "nosniff",
+};
+
+type Env = { cors: Record<string, string> };
+
+function reply(
+  env: Env,
+  body: unknown,
+  status: number,
+  extra: Record<string, string> = {},
+) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...HEADERS, ...env.cors, ...extra },
+  });
+}
+
+/** One result word in the log, nothing else; an `{ok:false,error}` answer. */
+function failure(
+  env: Env,
+  error: string,
+  status: number,
+  extra: Record<string, string> = {},
+) {
+  console.log(error);
+  return reply(env, { ok: false, error }, status, extra);
+}
+
+function corsFor(origin: string | null): Record<string, string> {
+  if (origin === null || !ALLOWED_ORIGINS.includes(origin)) return {};
+  return { "access-control-allow-origin": origin, vary: "origin" };
+}
+
+function base64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll(
+    "=",
+    "",
+  );
+}
+
+function route(req: Request): string {
+  const parts = new URL(req.url).pathname.split("/").filter((p) => p !== "");
+  return parts.at(-1) ?? "";
+}
+
+const ROUTES = [
+  "pair",
+  "push",
+  "pull",
+  "status",
+  "snapshot_put_url",
+  "snapshot_get_url",
+  "photo_put_url",
+  "photo_get_url",
+] as const;
+type Route = (typeof ROUTES)[number];
+
+/** Routes a retired desk may call (docs/designs/gym_desk.md §6.2). */
+const RETIRED_ROUTES: readonly Route[] = ["push", "status"];
+function cloudExpired(status: StatusResult, now: number): boolean {
+  if (status.cloud_until === null || status.cloud_until === undefined) {
+    return false;
+  }
+  const until = Date.parse(status.cloud_until);
+  return Number.isFinite(until) && until < now;
+}
+
+export async function handleDesk(req: Request, deps: Deps): Promise<Response> {
+  const origin = req.headers.get("origin");
+  const env: Env = { cors: corsFor(origin) };
+
+  if (req.method === "OPTIONS") {
+    if (
+      origin === null || env.cors["access-control-allow-origin"] === undefined
+    ) {
+      return reply(env, { ok: false, error: "forbidden_origin" }, 403);
+    }
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...env.cors,
+        "access-control-allow-methods": "POST, OPTIONS",
+        "access-control-allow-headers": "content-type, x-desk-key",
+        "access-control-max-age": "600",
+      },
+    });
+  }
+  if (req.method !== "POST") {
+    return reply(env, { ok: false, error: "method_not_allowed" }, 405, {
+      allow: "POST, OPTIONS",
+    });
+  }
+
+  const name = route(req);
+  if (!(ROUTES as readonly string[]).includes(name)) {
+    return reply(env, { ok: false, error: "not_found" }, 404);
+  }
+  const which = name as Route;
+
+  if (
+    !(req.headers.get("content-type") ?? "").toLowerCase().startsWith(
+      "application/json",
+    )
+  ) {
+    return reply(env, { ok: false, error: "unsupported_media_type" }, 415);
+  }
+
+  try {
+    if (which === "pair") return await pair(req, deps, env);
+    return await authed(which, req, deps, env);
+  } catch (error) {
+    if (error instanceof DeskGoneError) {
+      return failure(env, "desk_revoked", 401);
+    }
+    return failure(env, "error", 500);
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+async function pair(req: Request, deps: Deps, env: Env): Promise<Response> {
+  const body = await readJsonBody(req, SMALL_MAX_BYTES);
+  if (!body.ok) {
+    return body.reason === "too_large"
+      ? failure(env, "too_large", 413)
+      : failure(env, "bad_request", 400);
+  }
+  const parsed = parsePairBody(body.value);
+  if (!parsed.ok) return failure(env, "bad_request", 400);
+
+  const deskKey = base64Url(deps.randomBytes(32));
+  const result = await deps.pair({
+    code: parsed.value.code,
+    deviceName: parsed.value.deviceName,
+    ip: clientIp(req.headers),
+    keyHash: await sha256Hex(deskKey),
+  });
+
+  switch (result.result) {
+    case "ok":
+      break;
+    case "bad_request":
+      return failure(env, "bad_request", 400);
+    case "code_unknown":
+      return failure(env, "code_unknown", 404);
+    case "code_expired":
+      return failure(env, "code_expired", 410);
+    case "code_used":
+      return failure(env, "code_used", 410);
+    case "throttled":
+      return failure(env, "throttled", 429, { "retry-after": "600" });
+    default:
+      return failure(env, "error", 500);
+  }
+  if (
+    typeof result.desk_id !== "string" || typeof result.gym_id !== "string" ||
+    !Array.isArray(result.keys)
+  ) {
+    return failure(env, "error", 500);
+  }
+  console.log("paired");
+  return reply(env, {
+    ok: true,
+    desk_id: result.desk_id,
+    desk_key: deskKey,
+    keys: result.keys,
+    gym: { id: result.gym_id, name: result.gym_name ?? "" },
+    has_snapshot: result.has_snapshot === true,
+  }, 200);
+}
+
+async function authed(
+  which: Exclude<Route, "pair">,
+  req: Request,
+  deps: Deps,
+  env: Env,
+): Promise<Response> {
+  const key = parseDeskKey(req.headers.get("x-desk-key"));
+  if (key === null) return failure(env, "desk_key_invalid", 401);
+  const auth = await deps.auth(await sha256Hex(key));
+  if (auth === null) return failure(env, "desk_key_invalid", 401);
+
+  // State table of §6.2.
+  const now = deps.now();
+  if (auth.status === "revoked") return failure(env, "desk_revoked", 401);
+  if (auth.status === "retired") {
+    const since = auth.retired_at === null ? NaN : Date.parse(auth.retired_at);
+    if (!Number.isFinite(since) || now - since > RETIRED_DAYS * 86_400_000) {
+      return failure(env, "desk_revoked", 401);
+    }
+    if (!RETIRED_ROUTES.includes(which)) return failure(env, "not_active", 403);
+  } else if (auth.status !== "active") {
+    return failure(env, "desk_key_invalid", 401);
+  }
+
+  const body = await readJsonBody(
+    req,
+    which === "push" ? PUSH_MAX_BYTES : SMALL_MAX_BYTES,
+  );
+  if (!body.ok) {
+    return body.reason === "too_large"
+      ? failure(env, "too_large", 413)
+      : failure(env, "bad_request", 400);
+  }
+
+  // Every route that names a desk must name the one the key belongs to.
+  const sameDesk = (id: string | null) =>
+    id === null || id.toLowerCase() === auth.desk_id.toLowerCase();
+
+  switch (which) {
+    case "push":
+      return await push(body.value, auth, deps, env, now);
+    case "pull": {
+      const parsed = parsePullBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      if (!sameDesk(parsed.value.deskId)) {
+        return failure(env, "desk_key_invalid", 401);
+      }
+      const pulled = await deps.pull(auth.desk_id, parsed.value);
+      return reply(env, {
+        ok: true,
+        rows: pulled.rows,
+        through: pulled.through,
+      }, 200);
+    }
+    case "status": {
+      const parsed = parseEmptyBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      if (!sameDesk(parsed.value.deskId)) {
+        return failure(env, "desk_key_invalid", 401);
+      }
+      const s = await deps.status(auth.desk_id);
+      return reply(env, {
+        ok: true,
+        desk_state: s.desk_state,
+        license: s.license,
+        cloud_until: s.cloud_until,
+        needs_full_upload: s.needs_full_upload,
+        // every backup key the gym has; the desk keeps the ones it lacks
+        keys: s.keys,
+        server_time: s.server_time,
+        unseen_alerts: s.unseen_alerts,
+      }, 200);
+    }
+    case "snapshot_put_url": {
+      const parsed = parseSnapshotPutBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      if (await expired(auth, deps, now)) {
+        return failure(env, "cloud_expired", 402);
+      }
+      const path = `${auth.gym_id}/${auth.desk_id}/${deps.now()}.bin`;
+      const url = await deps.signedUploadUrl(SNAPSHOT_BUCKET, path);
+      if (url === null) return failure(env, "error", 500);
+      return reply(env, { ok: true, url, path }, 200);
+    }
+    case "snapshot_get_url": {
+      const parsed = parseEmptyBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      const path = await deps.latestSnapshot(auth.gym_id);
+      if (path === null) return failure(env, "none", 404);
+      const url = await deps.signedUrl(SNAPSHOT_BUCKET, path, SIGNED_SECONDS);
+      if (url === null) return failure(env, "none", 404);
+      // The snapshot's key_id and snapshot_pulled_through are in the file's
+      // header (docs/features/desk.md), not known to the server.
+      return reply(env, { ok: true, url, path }, 200);
+    }
+    case "photo_put_url": {
+      const parsed = parsePhotoBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      if (await expired(auth, deps, now)) {
+        return failure(env, "cloud_expired", 402);
+      }
+      const path = `${auth.gym_id}/${parsed.value.photoId}.jpg`;
+      const url = await deps.signedUploadUrl(PHOTO_BUCKET, path);
+      if (url === null) return failure(env, "error", 500);
+      return reply(env, { ok: true, url, path }, 200);
+    }
+    case "photo_get_url": {
+      const parsed = parsePhotoBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      const path = `${auth.gym_id}/${parsed.value.photoId}.jpg`;
+      const url = await deps.signedUrl(PHOTO_BUCKET, path, SIGNED_SECONDS);
+      if (url === null) return failure(env, "none", 404);
+      return reply(env, { ok: true, url, path }, 200);
+    }
+  }
+}
+
+async function expired(
+  auth: DeskAuth,
+  deps: Deps,
+  now: number,
+): Promise<boolean> {
+  return cloudExpired(await deps.status(auth.desk_id), now);
+}
+
+async function push(
+  raw: unknown,
+  auth: DeskAuth,
+  deps: Deps,
+  env: Env,
+  now: number,
+): Promise<Response> {
+  const parsed = parsePushBody(raw);
+  if (!parsed.ok) return failure(env, "bad_request", 400);
+  const input = parsed.value;
+  if (input.deskId.toLowerCase() !== auth.desk_id.toLowerCase()) {
+    return failure(env, "desk_key_invalid", 401);
+  }
+  if (!(await deps.rateCheck(auth.desk_id))) {
+    return failure(env, "rate_limited", 429, { "retry-after": "60" });
+  }
+  if (await expired(auth, deps, now)) {
+    return failure(env, "cloud_expired", 402);
+  }
+
+  // The server recomputes every hash and runs the rules (R2, R4); the
+  // database decides what to do with the answers.
+  const txs: unknown[] = [];
+  try {
+    for (const tx of input.txs) {
+      const verdict = validateTx({
+        tx_id: tx.tx_id,
+        ops: tx.ops.map((o) => ({
+          table: o.table,
+          action: o.action,
+          row: o.row,
+        })),
+      });
+      const ops = [];
+      for (const o of tx.ops) {
+        const expected = await opHash(o.prev_hash, {
+          tx_id: tx.tx_id,
+          seq: o.seq,
+          table: o.table,
+          action: o.action,
+          row: o.row,
+        });
+        ops.push({ ...o, hash_ok: expected === o.hash });
+      }
+      txs.push({
+        tx_id: tx.tx_id,
+        resend: tx.resend,
+        payload_hash: await payloadHash({
+          tx_id: tx.tx_id,
+          ops: tx.ops.map((o) => ({
+            table: o.table,
+            action: o.action,
+            row: o.row,
+          })),
+        }),
+        invalid_code: verdict.ok ? null : verdict.code,
+        ops,
+      });
+    }
+  } catch {
+    // A value JSON text can carry but JCS cannot hash (1e999).
+    return failure(env, "bad_request", 400);
+  }
+
+  const applied = await deps.apply(auth.desk_id, {
+    client_time: input.clientTime,
+    local_restore: input.localRestore,
+    txs,
+  });
+  const results = [
+    ...applied.results,
+    ...applied.extra.map((txId) => ({ tx_id: txId, status: "applied" })),
+  ];
+  return reply(env, {
+    ok: true,
+    server_time: deps.now(),
+    chain_seq: applied.chain_seq,
+    results,
+  }, 200);
+}
