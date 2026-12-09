@@ -1,7 +1,9 @@
 // The pusher and the puller (docs/designs/gym_desk.md §6.5, R7, R9, R10).
 // A run is a push followed by a pull. Runs at start, every 60 s, when the
 // network comes back and on "Sync now"; only one run at a time.
-import { DeskApiError, type DeskApi, type PushOpWire } from './api';
+import { DeskApiError, type DeskApi, type PushOpWire, type PushRequest } from './api';
+import { localCopyDue, makeLocalCopy, RETRY_AFTER_MS, snapshotDue, syncKeys, uploadSnapshot, type BackupCommands } from './backup';
+import type { Secrets } from './secrets';
 import type { DeskStore, PendingTx, TxResult } from './store';
 
 export type SyncState = 'unpaired' | 'idle' | 'syncing' | 'offline' | 'revoked' | 'cloud_expired';
@@ -15,7 +17,16 @@ export interface SyncStatus {
   chainSeq: number;
   /** A short code (never data), or null. */
   lastError: string | null;
+  lastSnapshotAt: number | null;
+  lastLocalCopyAt: number | null;
+  /** `download` / `renumber` / `pull` while a Cloud restore is unfinished, else null. */
+  restoreStep: string | null;
+  /** Short codes of the last failed snapshot / local copy (null after a success). */
+  lastSnapshotError: string | null;
+  lastLocalError: string | null;
 }
+
+type LocalRestore = NonNullable<PushRequest['local_restore']>;
 
 export const MAX_BATCH_OPS = 500;
 /** R7 says 1 MB; the server's limit is 1 MiB, this keeps headroom for the envelope. */
@@ -26,9 +37,14 @@ const MAX_BACKOFF_S = 300;
 
 export interface SyncerDeps {
   store: DeskStore;
-  api: Pick<DeskApi, 'push' | 'pull' | 'status'>;
+  api: Pick<DeskApi, 'push' | 'pull' | 'status'> & Partial<Pick<DeskApi, 'snapshotPutUrl' | 'snapshotGetUrl'>>;
   clock?: () => number;
   appVersion?: string;
+  /** Snapshots and local copies; without it the syncer only syncs. */
+  backup?: BackupCommands;
+  /** Where new backup keys from `status` are kept (needed with `backup`). */
+  secrets?: Secrets;
+  fetch?: typeof fetch;
 }
 
 const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
@@ -64,7 +80,19 @@ export function makeBatches(txs: PendingTx[]): PendingTx[][] {
 }
 
 export class Syncer {
-  private status: SyncStatus = { state: 'idle', lastPushAt: null, lastPullAt: null, pending: 0, chainSeq: 0, lastError: null };
+  private status: SyncStatus = {
+    state: 'idle',
+    lastPushAt: null,
+    lastPullAt: null,
+    pending: 0,
+    chainSeq: 0,
+    lastError: null,
+    lastSnapshotAt: null,
+    lastLocalCopyAt: null,
+    restoreStep: null,
+    lastSnapshotError: null,
+    lastLocalError: null,
+  };
   private readonly listeners = new Set<(status: SyncStatus) => void>();
   private inFlight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,6 +100,8 @@ export class Syncer {
   private cloudExpired = false;
   private backoffSeconds = 0;
   private delayMs = RUN_EVERY_MS;
+  private snapshotRetryAt = 0;
+  private localRetryAt = 0;
   private readonly clock: () => number;
 
   constructor(private readonly deps: SyncerDeps) {
@@ -131,21 +161,47 @@ export class Syncer {
     const tip = await store.tip();
     const lastPush = await store.getMeta('last_push_at');
     const lastPull = await store.getMeta('last_pull_at');
+    const lastSnapshot = await store.getMeta('last_snapshot_at');
+    const lastLocal = await store.getMeta('last_local_copy_at');
     this.set({
       pending: await store.pendingCount(),
       chainSeq: tip.seq,
       lastPushAt: lastPush === null ? null : Number(lastPush),
       lastPullAt: lastPull === null ? null : Number(lastPull),
+      lastSnapshotAt: lastSnapshot === null ? null : Number(lastSnapshot),
+      lastLocalCopyAt: lastLocal === null ? null : Number(lastLocal),
+      restoreStep: await store.getMeta('restore_step'),
     });
   }
 
-  /** One push then one pull. Never throws: the outcome is in the status. */
+  /**
+   * The pull of a Cloud restore: the same pager as a sync run (it reads
+   * `pull_include_own`), without a push. Throws when it fails, so the restore
+   * can resume from its step.
+   */
+  async pullForRestore(): Promise<void> {
+    const deskId = await this.deps.store.getMeta('desk_id');
+    if (deskId === null) throw new DeskApiError(401, 'desk_key_invalid');
+    await this.pull(deskId);
+    await this.refresh();
+  }
+
+  /** One push then one pull, then the backups. Never throws: the outcome is in the status. */
   async runOnce(): Promise<void> {
     if (this.status.state === 'revoked') return;
+    let deskId: string | null = null;
+    let synced = false;
     try {
-      const deskId = await this.deps.store.getMeta('desk_id');
+      deskId = await this.deps.store.getMeta('desk_id');
       if (deskId === null) {
         this.set({ state: 'unpaired' });
+        return;
+      }
+      const step = await this.deps.store.getMeta('restore_step');
+      if (step !== null) {
+        // A Cloud restore is unfinished: pushing now would send ops of the old
+        // chain. The restore continues from its step (backup.ts).
+        this.set({ state: 'idle', restoreStep: step });
         return;
       }
       this.set({ state: 'syncing' });
@@ -156,10 +212,69 @@ export class Syncer {
       this.delayMs = RUN_EVERY_MS;
       await this.refresh();
       this.set({ state: this.cloudExpired ? 'cloud_expired' : 'idle', lastError: this.cloudExpired ? 'cloud_expired' : null });
+      synced = true;
     } catch (error: unknown) {
       this.fail(error);
       await this.refresh().catch(() => undefined);
     }
+    if (deskId !== null) await this.runBackups(deskId, synced).catch(() => undefined);
+  }
+
+  /**
+   * Local copies run even offline and when Cloud has expired; the snapshot
+   * only after a good sync, while Cloud is active. A failure is a short code in
+   * the status and a pause of 10 minutes; it never reaches the loop.
+   */
+  private async runBackups(deskId: string, synced: boolean): Promise<void> {
+    const { backup, store } = this.deps;
+    if (backup === undefined || (await store.getMeta('restore_step')) !== null) return;
+    const now = this.clock();
+    const number = async (key: string) => {
+      const value = await store.getMeta(key);
+      return value === null ? null : Number(value);
+    };
+
+    if (now >= this.localRetryAt && localCopyDue(now, await number('last_local_copy_at'))) {
+      try {
+        await makeLocalCopy({ store, backup });
+        this.set({ lastLocalError: null });
+      } catch (error: unknown) {
+        this.localRetryAt = now + RETRY_AFTER_MS;
+        this.set({ lastLocalError: errorCode(error) });
+      }
+    }
+
+    const { api, secrets } = this.deps;
+    if (!synced || this.cloudExpired || now < this.snapshotRetryAt || api.snapshotPutUrl === undefined || api.snapshotGetUrl === undefined) return;
+    if (!snapshotDue(now, await number('last_snapshot_at'))) return;
+    try {
+      if (secrets !== undefined) {
+        const status = await syncKeys(api, secrets, deskId);
+        const until = status.cloud_until === null ? null : Date.parse(status.cloud_until);
+        if (until !== null && Number.isFinite(until) && until < status.server_time) {
+          this.cloudExpired = true;
+          this.set({ state: 'cloud_expired', lastError: 'cloud_expired' });
+          return;
+        }
+      }
+      const result = await uploadSnapshot({
+        store,
+        backup,
+        api: { snapshotPutUrl: api.snapshotPutUrl, snapshotGetUrl: api.snapshotGetUrl },
+        clock: this.clock,
+        ...(this.deps.fetch === undefined ? {} : { fetch: this.deps.fetch }),
+      });
+      if (result === 'cloud_expired') {
+        this.cloudExpired = true;
+        this.set({ state: 'cloud_expired', lastError: 'cloud_expired' });
+      } else {
+        this.set({ lastSnapshotError: null });
+      }
+    } catch (error: unknown) {
+      this.snapshotRetryAt = now + RETRY_AFTER_MS;
+      this.set({ lastSnapshotError: errorCode(error) });
+    }
+    await this.refresh().catch(() => undefined);
   }
 
   private fail(error: unknown): void {
@@ -201,13 +316,18 @@ export class Syncer {
 
   private async push(deskId: string): Promise<void> {
     const { store } = this.deps;
+    const restore: { value: LocalRestore | null } = { value: await this.readLocalRestore() };
     for (;;) {
       const txs = await store.pendingTxs(2000);
-      if (txs.length === 0) return;
+      if (txs.length === 0) {
+        // Nothing to send, but the server must still hear of a local restore.
+        if (restore.value !== null) await this.sendBatch(deskId, [], restore).catch(this.on402);
+        return;
+      }
       let answered = 0;
       for (const batch of makeBatches(txs)) {
         try {
-          answered += await this.sendBatch(deskId, batch);
+          answered += await this.sendBatch(deskId, batch, restore);
         } catch (error: unknown) {
           if (error instanceof DeskApiError && error.status === 402) {
             this.cloudExpired = true;
@@ -221,17 +341,49 @@ export class Syncer {
     }
   }
 
-  /** Returns how many of the batch's txs the server answered. */
-  private async sendBatch(deskId: string, batch: PendingTx[]): Promise<number> {
+  private readonly on402 = (error: unknown): void => {
+    if (error instanceof DeskApiError && error.status === 402) {
+      this.cloudExpired = true;
+      return;
+    }
+    throw error;
+  };
+
+  /** `meta.local_restore` (`{at, copy_seq}`); a malformed value is dropped. */
+  private async readLocalRestore(): Promise<LocalRestore | null> {
+    const { store } = this.deps;
+    const text = await store.getMeta('local_restore');
+    if (text === null) return null;
+    try {
+      const value: unknown = JSON.parse(text);
+      if (typeof value === 'object' && value !== null) {
+        const { at, copy_seq: copySeq } = value as Record<string, unknown>;
+        if (typeof at === 'number' && Number.isSafeInteger(at) && at >= 0 && typeof copySeq === 'number' && Number.isSafeInteger(copySeq) && copySeq >= 0) {
+          return { at, copy_seq: copySeq };
+        }
+      }
+    } catch {
+      // fall through: not JSON
+    }
+    await store.deleteMeta('local_restore');
+    return null;
+  }
+
+  /** Returns how many of the batch's txs the server answered. `local_restore` rides on the first push and is cleared once the server answered it. */
+  private async sendBatch(deskId: string, batch: PendingTx[], restore: { value: LocalRestore | null }): Promise<number> {
     const { store, api } = this.deps;
     try {
       const response = await api.push({
         desk_id: deskId,
         client_time: this.clock(),
         app_version: this.deps.appVersion ?? '0.1.0',
-        local_restore: null,
+        local_restore: restore.value,
         txs: batch.map(wire),
       });
+      if (restore.value !== null) {
+        await store.deleteMeta('local_restore');
+        restore.value = null;
+      }
       const ids = new Set(batch.map((t) => t.tx_id));
       // Answers for earlier blocked txs that this push released come too.
       const results: TxResult[] = response.results.map((r) => ({ tx_id: r.tx_id, status: r.status, code: r.code }));
@@ -245,22 +397,33 @@ export class Syncer {
         return 1;
       }
       const middle = Math.ceil(batch.length / 2);
-      return (await this.sendBatch(deskId, batch.slice(0, middle))) + (await this.sendBatch(deskId, batch.slice(middle)));
+      return (await this.sendBatch(deskId, batch.slice(0, middle), restore)) + (await this.sendBatch(deskId, batch.slice(middle), restore));
     }
   }
 
   private async pull(deskId: string): Promise<void> {
     const { store, api } = this.deps;
     let after = Number((await store.getMeta('pulled_through')) ?? '0');
+    // After a restore the server's rows written by this desk come back too.
+    const includeOwn = (await store.getMeta('pull_include_own')) === '1';
     for (;;) {
-      const page = await api.pull({ desk_id: deskId, after_server_seq: after, include_own: false, limit: PULL_LIMIT });
+      const page = await api.pull({ desk_id: deskId, after_server_seq: after, include_own: includeOwn, limit: PULL_LIMIT });
       await store.applyPulled(page.rows);
       const through = Math.max(after, page.through);
       await store.setMeta('pulled_through', String(through));
       await store.setMeta('last_pull_at', String(this.clock()));
       const moved = through > after;
       after = through;
-      if (page.rows.length < PULL_LIMIT || !moved) return;
+      if (page.rows.length < PULL_LIMIT) {
+        if (includeOwn) await store.deleteMeta('pull_include_own');
+        return;
+      }
+      if (!moved) return;
     }
   }
 }
+
+const errorCode = (error: unknown): string => {
+  if (error instanceof DeskApiError) return error.code;
+  return typeof error === 'string' && /^[a-z_]{1,40}$/.test(error) ? error : 'local_error';
+};

@@ -5,10 +5,12 @@
 //! (or 1). CI runs it on the built binary; it opens no window and touches no
 //! real data.
 
+use crate::backup::{self, Keyring};
 use crate::chain::{op_hash, GENESIS};
-use crate::db::{self, Stmt};
+use crate::db::{self, Db, Stmt};
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
+use std::path::Path;
 
 const TX: &str = "0194a1b2-0000-7000-8000-0000000000f1";
 const STAFF: &str = "0194a1b2-0000-7000-8000-0000000000a1";
@@ -17,7 +19,7 @@ pub fn run() -> i32 {
     let dir = std::env::temp_dir().join(format!("azm-desk-smoke-{}", std::process::id()));
     let result = std::fs::create_dir_all(&dir)
         .map_err(|e| format!("io: {:?}", e.kind()))
-        .and_then(|()| tauri::async_runtime::block_on(check(&dir.join("smoke.db"))));
+        .and_then(|()| tauri::async_runtime::block_on(check(&dir)));
     let _ = std::fs::remove_dir_all(&dir);
     match result {
         Ok(()) => 0,
@@ -138,9 +140,16 @@ async fn count(pool: &SqlitePool, table: &str) -> Result<i64, String> {
     rows[0]["n"].as_i64().ok_or_else(|| "count".to_string())
 }
 
-async fn check(path: &std::path::Path) -> Result<(), String> {
+async fn new_db(path: &Path, dir: &Path) -> Result<Db, String> {
     let pool = db::open(path).await?;
     db::migrate(&pool).await?;
+    Ok(Db::new(pool, path.to_path_buf(), dir.to_path_buf()))
+}
+
+async fn check(dir: &Path) -> Result<(), String> {
+    let path = dir.join("smoke.db");
+    let live = new_db(&path, dir).await?;
+    let pool = live.pool();
     db::migrate(&pool).await?; // idempotent
 
     let ops = sale_ops();
@@ -201,7 +210,76 @@ async fn check(path: &std::path::Path) -> Result<(), String> {
     if db::run_tx(&pool, &bad).await.is_ok() || count(&pool, "check_in_voids").await? != 0 {
         return Err("rollback".to_string());
     }
-    pool.close().await;
+
+    backup_round_trip(&live, dir).await?;
+    live.pool().close().await;
+    Ok(())
+}
+
+/// Meta keys a copy or a restore adds or changes on purpose.
+fn skipped(key: &str, snapshot: bool) -> bool {
+    key.starts_with("snapshot_")
+        || matches!(key, "local_restore" | "pulled_through" | "pull_include_own")
+        || (snapshot && matches!(key, "restore_step" | "chain_seq" | "chain_hash"))
+}
+
+/// Every table of `pool` as sorted, serialized rows (desk_meta without the
+/// keys a copy changes).
+async fn dump(pool: &SqlitePool, snapshot: bool) -> Result<Vec<(String, Vec<String>)>, String> {
+    let tables = db::query(
+        pool,
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        &[],
+    )
+    .await?;
+    let mut out = Vec::new();
+    for table in &tables {
+        let name = table["name"].as_str().ok_or("table name")?;
+        let rows = db::query(pool, &format!("SELECT * FROM \"{name}\""), &[]).await?;
+        let mut lines: Vec<String> = rows
+            .iter()
+            .filter(|row| {
+                name != "desk_meta" || !skipped(row["key"].as_str().unwrap_or_default(), snapshot)
+            })
+            .map(|row| Value::Object(row.clone()).to_string())
+            .collect();
+        lines.sort();
+        out.push((name.to_string(), lines));
+    }
+    Ok(out)
+}
+
+/// Makes a copy with a fixed test key and restores it into a second
+/// database through the same code as the app, in both restore modes; every
+/// table must come back row by row.
+async fn backup_round_trip(live: &Db, dir: &Path) -> Result<(), String> {
+    let keys = Keyring::from_pairs(vec![("smoke-key".to_string(), [42_u8; 32])]);
+    let (sealed, info) = backup::make_copy(live, &keys).await?;
+    if info.snapshot_seq != 6 || info.key_id != "smoke-key" {
+        return Err("copy info".to_string());
+    }
+    let expected_local = dump(&live.pool(), false).await?;
+    let expected_snapshot = dump(&live.pool(), true).await?;
+    for (mode, expected) in [("local", expected_local), ("snapshot", expected_snapshot)] {
+        let sub = dir.join(format!("restore-{mode}"));
+        std::fs::create_dir_all(&sub).map_err(|_| "io")?;
+        let target = new_db(&sub.join("smoke.db"), &sub).await?;
+        let restored = if mode == "local" {
+            let backups = sub.join("backups");
+            std::fs::create_dir_all(&backups).map_err(|_| "io")?;
+            std::fs::write(backups.join("1765300000000.azmbak"), &sealed).map_err(|_| "io")?;
+            backup::restore_local(&target, &backups, "1765300000000.azmbak", &keys).await?
+        } else {
+            backup::restore_snapshot(&target, &sealed, &keys).await?
+        };
+        if restored.snapshot_seq != 6 {
+            return Err(format!("restore info: {mode}"));
+        }
+        if dump(&target.pool(), mode == "snapshot").await? != expected {
+            return Err(format!("restore differs: {mode}"));
+        }
+        target.pool().close().await;
+    }
     Ok(())
 }
 

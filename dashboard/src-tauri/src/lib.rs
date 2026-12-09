@@ -1,5 +1,6 @@
 //! Azm Desk: the Tauri shell of the captain dashboard (docs/features/desk.md).
 
+pub mod backup;
 pub mod chain;
 pub mod db;
 pub mod migrations;
@@ -13,12 +14,15 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            backup::clean_tmp(&dir);
+            let path = dir.join("azm_desk.db");
             let pool = tauri::async_runtime::block_on(async {
-                let pool = db::open(&dir.join("azm_desk.db")).await?;
+                let pool = db::open(&path).await?;
                 db::migrate(&pool).await?;
                 Ok::<_, String>(pool)
             })?;
-            app.manage(db::Db(pool));
+            app.manage(db::Db::new(pool, path, dir));
+            app.manage(backup::Held::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -27,6 +31,12 @@ pub fn run() {
             secrets::secret_get,
             secrets::secret_set,
             secrets::secret_delete,
+            backup::backup_snapshot_make,
+            backup::backup_take,
+            backup::backup_restore_snapshot,
+            backup::backup_local_make,
+            backup::backup_local_list,
+            backup::backup_local_restore,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Azm Desk");

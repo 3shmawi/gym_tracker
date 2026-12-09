@@ -101,6 +101,15 @@ export class DeskStore {
     await this.db.tx([this.metaStmt(key, value)]);
   }
 
+  /** Several meta keys in ONE transaction. */
+  async setMetaMany(values: Record<string, string>): Promise<void> {
+    await this.db.tx(Object.entries(values).map(([key, value]) => this.metaStmt(key, value)));
+  }
+
+  async deleteMeta(key: string): Promise<void> {
+    await this.db.tx([{ sql: 'DELETE FROM desk_meta WHERE key = ?', params: [key] }]);
+  }
+
   private metaStmt(key: string, value: string): Stmt {
     return {
       sql: 'INSERT INTO desk_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
@@ -192,6 +201,36 @@ export class DeskStore {
       else txs.push({ tx_id: r.tx_id, ops: [op] });
     }
     return txs;
+  }
+
+  /**
+   * Starts a new chain for a restored snapshot (§6.7 step 4), in ONE
+   * transaction: ops the old desk already sent are dropped, the unsent ones are
+   * renumbered from seq 1 and re-hashed from GENESIS, keeping their `tx_id`s,
+   * rows and times, and the chain tip follows. Sets `restore_step` = `pull`.
+   * Running it twice gives the same result.
+   */
+  renumberUnsent(): Promise<{ kept: number }> {
+    return this.exclusive(async () => {
+      const rows = await this.db.query<RawOp & { created_at: number }>(
+        'SELECT seq, tx_id, "table" AS tbl, action, "row" AS body, prev_hash, hash, created_at FROM outbox WHERE sent_at IS NULL ORDER BY seq',
+      );
+      const stmts: Stmt[] = [{ sql: 'DELETE FROM outbox', params: [] }];
+      let prev = GENESIS;
+      let seq = 0;
+      for (const r of rows) {
+        seq += 1;
+        const hash = await opHash(prev, { tx_id: r.tx_id, seq, table: r.tbl, action: r.action, row: JSON.parse(r.body) as Row });
+        stmts.push({
+          sql: 'INSERT INTO outbox (seq, tx_id, "table", action, "row", prev_hash, hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          params: [seq, r.tx_id, r.tbl, r.action, r.body, prev, hash, r.created_at],
+        });
+        prev = hash;
+      }
+      stmts.push(this.metaStmt('chain_seq', String(seq)), this.metaStmt('chain_hash', prev), this.metaStmt('restore_step', 'pull'));
+      await this.db.tx(stmts);
+      return { kept: seq };
+    });
   }
 
   async pendingCount(): Promise<number> {
