@@ -9,9 +9,10 @@
 // docs/security.md → "Captain dashboard".
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const desk = process.argv.includes('--desk');
-const dist = new URL(desk ? '../dist-desk/' : '../dist/', import.meta.url).pathname;
+const dist = fileURLToPath(new URL(desk ? '../dist-desk/' : '../dist/', import.meta.url));
 const problems = [];
 const fail = (message) => problems.push(message);
 
@@ -26,7 +27,7 @@ if (/\son[a-z]+=/i.test(html)) fail('index.html has an inline event handler');
 
 if (desk) {
   if (existsSync(join(dist, '_headers'))) fail('dist-desk/ has a _headers file (the desk app gets its CSP from Tauri)');
-  const confPath = new URL('../src-tauri/desk.gen.conf.json', import.meta.url).pathname;
+  const confPath = fileURLToPath(new URL('../src-tauri/desk.gen.conf.json', import.meta.url));
   if (!existsSync(confPath)) {
     fail('src-tauri/desk.gen.conf.json is missing');
   } else {
