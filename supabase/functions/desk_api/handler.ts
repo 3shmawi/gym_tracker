@@ -4,12 +4,15 @@
 //
 // Routes (POST only, the last path segment): pair, push, pull, status,
 // snapshot_put_url, snapshot_get_url, photo_put_url, photo_get_url.
+// A separate admin route, `admin_retention`, is for the retention workflow
+// only (see `adminRetention` below).
 //
 // Auth (every route but `pair`): the header `x-desk-key` holds the desk key
 // (43 base64url characters). The database stores only SHA-256 of that text
 // (hex). The key and the pairing code are never logged or echoed; the only
 // thing logged is one result word.
 import { opHash, payloadHash, sha256Hex } from "../_shared/desk/hash.ts";
+import { toDelete } from "./retention.ts";
 import { validateTx } from "../_shared/desk/rules.ts";
 import {
   clientIp,
@@ -102,6 +105,12 @@ export type Deps = {
   ): Promise<string | null>;
   /** Newest object path under `desk-snapshots/<gym>/`, or null. */
   latestSnapshot(gymId: string): Promise<string | null>;
+  /** The secret `DESK_ADMIN_TOKEN` (undefined when not set: the admin route is off). */
+  adminToken(): string | undefined;
+  /** Every snapshot object path of every gym, grouped by gym (`<gym>/<desk>/<ms>.bin`). */
+  listSnapshots(): Promise<{ gym: string; paths: string[] }[]>;
+  /** Deletes snapshot objects (at most 100 per call). */
+  removeSnapshots(paths: string[]): Promise<void>;
 };
 
 export const SNAPSHOT_BUCKET = "desk-snapshots";
@@ -214,6 +223,14 @@ export async function handleDesk(req: Request, deps: Deps): Promise<Response> {
   }
 
   const name = route(req);
+  if (name === "admin_retention") {
+    try {
+      // Never any CORS headers: this route is not for browsers.
+      return await adminRetention(req, deps, { cors: {} });
+    } catch {
+      return failure(env, "error", 500);
+    }
+  }
   if (!(ROUTES as readonly string[]).includes(name)) {
     return reply(env, { ok: false, error: "not_found" }, 404);
   }
@@ -239,6 +256,76 @@ export async function handleDesk(req: Request, deps: Deps): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------
+
+/** The token is at least this long, or the admin route does not exist. */
+const ADMIN_TOKEN_MIN = 32;
+const REMOVE_CHUNK = 100;
+
+/** Compares two secrets without leaking where they differ: both are hashed to equal length first. */
+async function sameSecret(given: string, expected: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(given)),
+    crypto.subtle.digest("SHA-256", enc.encode(expected)),
+  ]);
+  const x = new Uint8Array(a);
+  const y = new Uint8Array(b);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+/**
+ * `POST admin_retention` (header `x-desk-admin`): deletes the snapshot files
+ * that the retention rule (retention.ts) no longer keeps. For the scheduled
+ * workflow only: no desk key, no browser (a request with an Origin is
+ * refused), and it does not exist at all without DESK_ADMIN_TOKEN (32+
+ * characters). The answer has counts only: no paths, no gym ids.
+ */
+async function adminRetention(
+  req: Request,
+  deps: Deps,
+  env: Env,
+): Promise<Response> {
+  const token = deps.adminToken();
+  if (token === undefined || token.length < ADMIN_TOKEN_MIN) {
+    return failure(env, "not_found", 404);
+  }
+  if (req.headers.get("origin") !== null) {
+    return failure(env, "forbidden_origin", 403);
+  }
+  const given = req.headers.get("x-desk-admin") ?? "";
+  if (!(await sameSecret(given, token))) {
+    return failure(env, "unauthorized", 401);
+  }
+  if (
+    !(req.headers.get("content-type") ?? "").toLowerCase().startsWith(
+      "application/json",
+    )
+  ) {
+    return failure(env, "unsupported_media_type", 415);
+  }
+  const body = await readJsonBody(req, SMALL_MAX_BYTES);
+  if (!body.ok) return failure(env, "bad_request", 400);
+  if (
+    body.value === null || typeof body.value !== "object" ||
+    Array.isArray(body.value) || Object.keys(body.value).length !== 0
+  ) return failure(env, "bad_request", 400);
+
+  const now = deps.now();
+  const gyms = await deps.listSnapshots();
+  let deleted = 0;
+  for (const gym of gyms) {
+    // Only files under this gym's own folder, whatever the listing returned.
+    const own = gym.paths.filter((path) => path.startsWith(`${gym.gym}/`));
+    const doomed = toDelete(own, now);
+    for (let i = 0; i < doomed.length; i += REMOVE_CHUNK) {
+      await deps.removeSnapshots(doomed.slice(i, i + REMOVE_CHUNK));
+    }
+    deleted += doomed.length;
+  }
+  return reply(env, { ok: true, gyms: gyms.length, deleted }, 200);
+}
 
 async function pair(req: Request, deps: Deps, env: Env): Promise<Response> {
   const body = await readJsonBody(req, SMALL_MAX_BYTES);

@@ -89,8 +89,14 @@ secrets. Dependabot watches the crates (`cargo`, `/dashboard/src-tauri`).
 `sqlx` 0.9.1 (direct dependency; `tauri-plugin-sql` was dropped in W1a-2),
 `keyring-core` 1.1.0 + `windows-native-keyring-store` 1.1.0 (Windows only),
 `sha2` 0.11.3, `@tauri-apps/api` 2.13.0, Rust 1.97.0.
+W1a-3: `zstd` 0.14.5 (no default features), `chacha20poly1305` 0.11.0,
+`getrandom` 0.4.4, `base64` 0.23.1, Deno 2.9.6.
 - https://docs.rs/keyring-core/1.1.0/
 - https://docs.rs/windows-native-keyring-store/1.1.0/
+- https://docs.rs/zstd/0.14.5/
+- https://docs.rs/chacha20poly1305/0.11.0/
+- https://docs.rs/getrandom/0.4.4/
+- https://docs.rs/base64/0.23.1/
 - https://v2.tauri.app/distribute/windows-installer/
 - https://v2.tauri.app/security/csp/
 
@@ -246,8 +252,106 @@ WebView and a real Supabase project in `VITE_SUPABASE_URL`; the desk bundle
 CSP only allows that project). Tests: `npm test`, `cargo test --locked
 --manifest-path src-tauri/Cargo.toml`.
 
-**Not in W1a-2**: snapshots, photos, `status` keys merge, unpair, "no longer
+**Not in W1a-2** (snapshots and `status` keys came in W1a-3): photos, unpair, "no longer
 the desk" screen, banners, PINs, front desk screens.
+
+## W1a-3 Snapshots, local copies, both restores, retention
+Spec: [designs/gym_desk.md](../designs/gym_desk.md) §6.7, §6.4, §6.5 (R2, R3).
+Docs read 2026-12-09 (docs.rs links above; the Supabase CLI page for
+`secrets set` could not be fetched in full, so the deploy step uses the same
+`--project-ref` flag as the existing CLI steps; check `supabase secrets set
+--help` if the CLI is upgraded).
+
+**File format** (`.azmbak`, snapshots and local copies alike, `src-tauri/src/backup.rs`):
+`"AZMDESK\0"` (8 bytes), version `1`, `key_id` length (1 to 64) and the
+`key_id` text, a 24-byte random nonce, then XChaCha20-Poly1305 of
+`zstd(level 10)` of the SQLite file. The **associated data is every header
+byte** before the ciphertext, so a changed key id, version or nonce fails to
+open. Errors are short codes: `bad_format`, `unknown_key`, `decrypt_failed`,
+`too_large` (more than 512 MiB after decompression: a bounded decoder).
+
+**Keys**: the keyring is the `backup_keys` secret, `[{key_id, key}]` with
+`key` the base64 of 32 bytes, **oldest first** as the server's
+`desk_keyring` returns it. The wire format has no "current" flag, so the
+current key is the **last** one. Keys are read inside Rust from Credential
+Manager; the webview only gets sealed bytes and result structs. `status`
+keys are merged into the secret before each snapshot (`syncKeys`), so a
+rotation (a desk retired or revoked) is picked up; old keys stay, so every
+old file still opens.
+
+**Making a copy**: `VACUUM INTO` a temp file in `<app_data>/tmp/`, then
+`snapshot_seq` (the chain tip), `snapshot_pulled_through` and `snapshot_at`
+are written into the **copy's** `desk_meta` (never the live one), and
+`local_restore` and `restore_step` are removed from the copy. The temp file
+is deleted on every path (and the folder is cleaned at start).
+
+**Schedule** (`backup.ts`, run by the syncer after each run):
+- Snapshot: once per business day at the first run after 03:00 local time,
+  only after a good sync while Cloud is active. At cash close it is also due
+  when the last one is over 20 h old (`snapshotDue(now, last, atCashClose)`;
+  cash close itself comes in W3). It asks `snapshot_put_url`, then PUTs the
+  bytes to the signed URL the way supabase-js `uploadToSignedUrl` does (raw
+  body; `x-upsert`, `cache-control`, `content-type`). A 402 skips quietly.
+- Local copy: once per local day, even offline and with Cloud expired, to
+  `%LOCALAPPDATA%\com.mohager.azm.desk\backups` (Tauri
+  `app_local_data_dir()/backups`) and to `desk_meta.backup_extra_dir` when
+  that is an absolute existing folder (USB or a cloud-drive folder; a failing
+  extra folder is `extra_failed`, not an error). Each folder keeps the newest
+  7 files named `^\d{13}\.azmbak$`; other files are never touched.
+- A failure records `lastSnapshotError` / `lastLocalError` (a code) and pauses
+  that backup for 10 minutes; it never stops the sync loop.
+
+**Restore from the Cloud (new PC)**, after pairing; resumable through
+`desk_meta.restore_step` (`download` → `renumber` → `pull` → done):
+1. `snapshot_get_url` (404 `none`: pull everything from 0 with `include_own`),
+   download, `backup_restore_snapshot`. Rust decrypts, keeps this PC's
+   `desk_id`, gym, name, `paired_at` and device name, drops the old chain
+   (`chain_seq`, `chain_hash`, `local_restore`), sets `pulled_through` to the
+   snapshot's, `pull_include_own = 1` and `restore_step = renumber`. The old
+   file becomes `broken-<yyyymmdd-hhmmss>.db` (never deleted).
+2. `renumberUnsent()`: in one transaction the sent ops are dropped and the
+   unsent ones renumbered from seq 1 and re-hashed from GENESIS, keeping
+   `tx_id`s. If the old PC sends them too, the server says `duplicate`.
+3. Pull with `include_own` until a short page; then `restore_step` is
+   deleted and the next sync pushes the renumbered outbox. While a restore is
+   unfinished the syncer neither pushes nor pulls; the debug screen shows
+   "Continue the restore".
+An unknown key id refreshes the keys from `status` once and retries.
+
+**Restore from a local copy (same PC)**: `backup_local_restore(name)` accepts
+only `^\d{13}\.azmbak$` (`bad_name` otherwise; never a path). The live file
+is kept as `broken-*.db`, the copy opens with `local_restore =
+{at, copy_seq}`, `pulled_through` = the copy's, `pull_include_own = 1`; its
+own `desk_id` and chain stay. The next push sends `local_restore` (even with
+nothing to push) and clears it only after the server answered; the pull then
+uses `include_own` and clears the flag on the first short page.
+
+**Retention** (server): `desk_api` route `admin_retention`, header
+`x-desk-admin` compared in constant time (both SHA-256 hashed first) with the
+function secret `DESK_ADMIN_TOKEN`. It does not exist (404) when the secret is
+unset or shorter than 32 characters, refuses any request with an `Origin`
+(403) and answers counts only. Rule (`retention.ts`, per gym): keep the
+newest file overall, every file under 24 h, the newest file of each of the 7
+most recent UTC days that have files, and the newest file of each Friday (UTC)
+within 28 days; names that do not parse are never deleted. Workflow
+`desk-retention.yml` runs daily (02:41 UTC): a non-2xx answer or an
+unreachable project opens (or comments on) the issue "Desk backend health
+check failed" and fails the run.
+
+**Owner step** (once): `openssl rand -hex 32 | gh secret set DESK_ADMIN_TOKEN`,
+then re-run **Supabase deploy** (it sets the function secret). Until then the
+workflows only warn.
+
+**Not in W1a-3**: photos (they come with the customer screen, W2), cash close,
+the install guide's BitLocker advice screen.
+
+**Tests**: Rust in `src/backup.rs` (format, tamper, bomb, names, retention of
+7, copy meta, swap keeps `broken-*`, failed restore puts the old file back)
+and `--smoke` (copy and restore into a second database, row by row);
+`dashboard/test/desksync/backup.test.ts`, `sync-backup.test.ts`,
+`store.test.ts` (renumber), `test/desk-ui.test.tsx`; Deno
+`desk_api/retention.test.ts` and `handler.test.ts`;
+`test/security/desk_test.dart`.
 
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).

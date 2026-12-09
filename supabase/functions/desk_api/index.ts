@@ -27,6 +27,32 @@ function asObject<T>(data: unknown): T {
 function makeDeps(admin: Admin): Deps {
   return {
     now: () => Date.now(),
+    adminToken: () => Deno.env.get("DESK_ADMIN_TOKEN"),
+    async listSnapshots() {
+      // desk-snapshots/<gym>/<desk>/<ms>.bin
+      const bucket = admin.storage.from(SNAPSHOT_BUCKET);
+      const gyms: { gym: string; paths: string[] }[] = [];
+      for (const gym of await listAll(bucket, "")) {
+        if (gym.id !== null) continue; // a stray file at the top
+        const paths: string[] = [];
+        for (const desk of await listAll(bucket, gym.name)) {
+          if (desk.id !== null) continue;
+          for (
+            const file of await listAll(bucket, `${gym.name}/${desk.name}`)
+          ) {
+            if (file.id !== null) {
+              paths.push(`${gym.name}/${desk.name}/${file.name}`);
+            }
+          }
+        }
+        gyms.push({ gym: gym.name, paths });
+      }
+      return gyms;
+    },
+    async removeSnapshots(paths) {
+      const { error } = await admin.storage.from(SNAPSHOT_BUCKET).remove(paths);
+      if (error) throw new Error("remove failed");
+    },
     randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
     async pair({ code, deviceName, ip, keyHash }) {
       const { data, error } = await admin.rpc("desk_pair", {
@@ -114,6 +140,26 @@ function makeDeps(admin: Admin): Deps {
       return best === null ? null : best.path;
     },
   };
+}
+
+const SNAPSHOT_BUCKET = "desk-snapshots";
+const PAGE = 100;
+
+type Bucket = ReturnType<Admin["storage"]["from"]>;
+
+/** Every entry under [prefix]: folders have `id === null`. Pages of 100. */
+async function listAll(bucket: Bucket, prefix: string) {
+  const out: { name: string; id: string | null }[] = [];
+  for (let offset = 0;; offset += PAGE) {
+    const { data, error } = await bucket.list(prefix, {
+      limit: PAGE,
+      offset,
+      sortBy: { column: "name", order: "asc" },
+    });
+    if (error) throw new Error("list failed");
+    out.push(...(data ?? []));
+    if ((data ?? []).length < PAGE) return out;
+  }
 }
 
 export default {

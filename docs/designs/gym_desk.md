@@ -712,7 +712,7 @@ can't read. The defences are:
 |---|---|---|---|
 | Ops | within ~60 s when online | mirrors | while Cloud lasts, plus 12 months (§6.10) |
 | Snapshot | once per business day, at the first start after 03:00 gym time, and at cash close if more than 20 h since the last one | `desk-snapshots/<gym>/<desk>/<ts>.bin` | 7 daily + the Friday snapshot of each of the last 4 weeks |
-| Local copy | daily | `%LOCALAPPDATA%\Azm Desk\backups\`, plus an optional extra folder (USB or a Google Drive folder) | 7 daily |
+| Local copy | daily | `%LOCALAPPDATA%\com.mohager.azm.desk\backups\` (Tauri `app_local_data_dir()/backups`), plus an optional extra folder (USB or a Google Drive folder) | 7 daily |
 
 **Snapshot and local copy format**:
 
@@ -724,7 +724,7 @@ can't read. The defences are:
 4. A header with the format version and `key_id`.
 
 Photos go in a zip next to local copies, and to `desk-photos` through
-signed URLs.
+signed URLs. Photos: W2 (with the customer screen).
 
 **Backup keys**:
 

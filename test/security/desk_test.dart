@@ -115,6 +115,60 @@ void main() {
     expect(config.containsKey('plugins'), isFalse);
   });
 
+  test('backups: sealed with an authenticated header, keys stay in Rust, '
+      'the webview names no path', () {
+    final backup = read('$tauriDir/src/backup.rs');
+    expect(backup, contains('aad'));
+    expect(backup, contains(r'^\d{13}\.azmbak$'));
+    expect(backup, contains('XChaCha20Poly1305'));
+    expect(backup, contains('decrypt_failed'));
+    expect(backup, contains('MAX_PLAIN_BYTES'));
+    final lib = read('$tauriDir/src/lib.rs');
+    for (final command in [
+      'backup_snapshot_make',
+      'backup_take',
+      'backup_restore_snapshot',
+      'backup_local_make',
+      'backup_local_list',
+      'backup_local_restore',
+    ]) {
+      expect(lib, contains('backup::$command'), reason: command);
+    }
+    // The restore command takes a validated name, never a path.
+    final restore = RegExp(
+      r'pub async fn backup_local_restore\((?:.|\n)*?\n\}',
+    ).firstMatch(backup)!;
+    expect(restore[0], contains('valid_name'));
+    expect(restore[0], contains('name: String'));
+    expect(restore[0], isNot(contains('PathBuf')));
+    // No backup command hands a key or a path to the webview.
+    expect(backup, isNot(contains('pub fn backup_keys')));
+    final toml = read('$tauriDir/Cargo.toml');
+    for (final crate in ['zstd', 'chacha20poly1305', 'getrandom', 'base64']) {
+      final pinned = RegExp(
+        '^$crate\\s*=\\s*(\\{[^}]*version\\s*=\\s*)?"=',
+        multiLine: true,
+      );
+      expect(toml, matches(pinned), reason: crate);
+    }
+  });
+
+  test('the retention workflow is read-only, masks its token and the admin '
+      'route is off without one', () {
+    final workflow = read('.github/workflows/desk-retention.yml');
+    expect(workflow, contains('permissions:\n  contents: read'));
+    expect(workflow, contains('issues: write'));
+    expect(workflow, isNot(contains('actions/checkout')));
+    expect(workflow, contains('::add-mask::\$DESK_ADMIN_TOKEN'));
+    expect(workflow, isNot(contains(r'${{ secrets.DESK_ADMIN_TOKEN }}"')));
+    final handler = read('supabase/functions/desk_api/handler.ts');
+    expect(handler, contains('ADMIN_TOKEN_MIN = 32'));
+    expect(handler, contains('forbidden_origin'));
+    final deploy = read('.github/workflows/supabase.yml');
+    expect(deploy, contains('scripts/mask_secrets.sh'));
+    expect(deploy, contains('umask 077'));
+  });
+
   test('the desk CSP builder has no wildcard and no unsafe source', () {
     final lines = read('dashboard/build/deskCsp.ts').split('\n');
     final policy = lines.where((line) {

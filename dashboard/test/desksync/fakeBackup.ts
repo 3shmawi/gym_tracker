@@ -21,11 +21,11 @@ export function fakeBackup(db: Db, clock: () => number = Date.now, keyId = 'k1')
   const decode = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes)) as { tables: Tables };
 
   const tableNames = (): string[] =>
-    (db.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != '_migrations' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+    db.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != '_migrations' ORDER BY name").all().map((r) => String(r.name));
 
   function dump(): Tables {
     const out: Tables = {};
-    for (const name of tableNames()) out[name] = db.raw.prepare(`SELECT * FROM "${name}"`).all() as Record<string, unknown>[];
+    for (const name of tableNames()) out[name] = db.raw.prepare(`SELECT * FROM "${name}"`).all();
     return out;
   }
 
@@ -96,6 +96,8 @@ export function fakeBackup(db: Db, clock: () => number = Date.now, keyId = 'k1')
       if (fake.failNextRestoreWith !== null) {
         const code = fake.failNextRestoreWith;
         fake.failNextRestoreWith = null;
+        // Tauri rejects with the Rust error code, a plain string.
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
         return Promise.reject(code);
       }
       fake.restoredSnapshots += 1;
@@ -112,6 +114,7 @@ export function fakeBackup(db: Db, clock: () => number = Date.now, keyId = 'k1')
     },
     localRestore(name) {
       const bytes = fake.copies.get(name);
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
       return bytes === undefined ? Promise.reject('not_found') : Promise.resolve(install(bytes, 'local'));
     },
   };

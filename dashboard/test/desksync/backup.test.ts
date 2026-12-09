@@ -58,8 +58,8 @@ function backupDeps(over: Partial<BackupDeps> = {}) {
   const db = nodeSqliteDb();
   const store = new DeskStore(db);
   const backup = fakeBackup(db, () => at(10));
-  const put = vi.fn((_: { bytes: number }) => Promise.resolve({ url: 'https://abc.supabase.co/storage/v1/object/upload/sign/desk-snapshots/g/d/1.bin?token=t', path: 'g/d/1.bin' }));
-  const fetchFn = vi.fn((..._: Parameters<typeof fetch>) => Promise.resolve(new Response(null, { status: 200 })));
+  const put = vi.fn<(request: { bytes: number }) => Promise<{ url: string; path: string }>>(() => Promise.resolve({ url: 'https://abc.supabase.co/storage/v1/object/upload/sign/desk-snapshots/g/d/1.bin?token=t', path: 'g/d/1.bin' }));
+  const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 200 })));
   const deps: BackupDeps = { store, backup, api: { snapshotPutUrl: put, snapshotGetUrl: () => Promise.reject(new Error('unused')) }, fetch: fetchFn, clock: () => at(10), ...over };
   return { db, store, backup, put, fetchFn, deps };
 }
@@ -138,7 +138,7 @@ async function restoreRig() {
   const snapshot = await maker.take(made.token);
   const pull = vi.fn(() => Promise.resolve());
   const getUrl = vi.fn(() => Promise.resolve({ url: 'https://dl.example/s', path: 'g/d/1.bin' }));
-  const fetchFn = vi.fn((..._: Parameters<typeof fetch>) => Promise.resolve(new Response(snapshot as BodyInit)));
+  const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response(snapshot as BodyInit)));
   const deps: RestoreDeps = { store, backup, api: { snapshotPutUrl: () => Promise.reject(new Error('unused')), snapshotGetUrl: getUrl }, fetch: fetchFn, pull };
   return { db, store, backup, pull, getUrl, fetchFn, deps };
 }

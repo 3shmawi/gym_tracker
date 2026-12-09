@@ -213,7 +213,6 @@ export async function restoreFromCloud(deps: RestoreDeps, onProgress: (step: Res
   if (step === 'renumber') {
     onProgress('renumber');
     await store.renumberUnsent(); // sets restore_step = pull
-    step = 'pull';
   }
   onProgress('pull');
   await deps.pull();
