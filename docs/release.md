@@ -742,6 +742,14 @@ dashboard's sign-in too. Before turning it on, add `azmm-dash.pages.dev` to the
 Turnstile widget's Domains and set `VITE_TURNSTILE_SITE_KEY` (site key,
 publishable) in the Pages project, then redeploy (feature doc → Deploy → C).
 
+## Desk builds
+Azm Desk ([features/desk.md](features/desk.md)) phase W0 builds an **unsigned
+NSIS installer** as the CI artifact `azm-desk-nsis-unsigned` on pull requests
+that touch `dashboard/`. It uses placeholder Supabase values and is **not a
+release**: nothing is published or signed. Code signing, the real config and
+distribution come in later phases (spec [designs/gym_desk.md](designs/gym_desk.md)
+§6.12). Dashboard-only commits still do not make a store release.
+
 ## Universal Links / App Links (manual store steps)
 Host `azmm.pages.dev`, path `/join/*` (see `docs/deep_links.md`). Do once,
 after the first Play upload and before relying on the links:

@@ -7,6 +7,8 @@
 > pictures and videos), **D3** (a member's plan, copy a plan), **D4** (gym plan
 > templates) and **D5** (trainee progress, gym settings) are built.
 
+The same code also builds the Windows front desk app (`vite build --mode desk`): see [desk.md](desk.md).
+
 ## Scope
 
 | Phase | What | State |

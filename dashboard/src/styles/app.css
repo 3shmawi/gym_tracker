@@ -92,6 +92,7 @@ h1:focus,h2:focus{outline:none}
 .page-center{width:100%;max-width:440px;margin-inline:auto;margin-block:auto;padding-block:24px}
 .page-center.wide{max-width:560px}
 .card.roomy{padding:32px;gap:20px}
+.card.desk-ready{align-items:center;text-align:center}
 
 /* controls */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--edge);background:var(--surface);color:var(--t1);font-family:inherit;font-size:15px;font-weight:700;line-height:1.2;cursor:pointer;text-decoration:none}

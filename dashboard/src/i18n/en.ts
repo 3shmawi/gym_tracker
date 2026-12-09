@@ -1075,6 +1075,8 @@ export const en = {
   'rev.rotateBody': "The old code stops working, the review account is signed out everywhere, and the training it backed up is erased. The new code is shown once.",
   'rev.disableTitle': 'Turn off review sign-in?',
   'rev.disableBody': "The code stops working, the review account is signed out everywhere, and the training it backed up is erased. Make a new code to turn it on again.",
+  'desk.title': 'Azm Desk',
+  'desk.body': 'Getting the front desk ready.',
 } as const;
 
 export type MessageKey = keyof typeof en;

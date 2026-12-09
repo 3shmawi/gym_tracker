@@ -41,6 +41,19 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
+  # Azm Desk's Rust crates (dashboard/src-tauri/, pinned with "=" in Cargo.toml).
+  - package-ecosystem: cargo
+    directory: /dashboard/src-tauri
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -1,6 +1,8 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { parseConfig } from './src/core/config';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { deskCsp } from './build/deskCsp';
 import { headersFile } from './build/headers';
 
 // Writes dist/_headers with a CSP that allows only our Supabase project (and,
@@ -16,12 +18,31 @@ function securityHeaders(supabaseUrl: string, turnstile: boolean, cloudinaryClou
   };
 }
 
+// Desk build: Tauri reads the per-build CSP from this generated file
+// (`tauri build --config src-tauri/desk.gen.conf.json`). It is git-ignored.
+function deskConfig(supabaseUrl: string): Plugin {
+  return {
+    name: 'azm-desk-config',
+    apply: 'build',
+    closeBundle() {
+      mkdirSync('src-tauri', { recursive: true });
+      writeFileSync('src-tauri/desk.gen.conf.json', `${JSON.stringify({ app: { security: { csp: deskCsp(supabaseUrl) } } }, null, 2)}\n`);
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...pick(process.env) };
-  const config = parseConfig(env);
+  const shell = mode === 'desk' ? 'desk' : 'web';
+  const config = parseConfig(env, shell);
   return {
-    plugins: [preact(), securityHeaders(config.supabaseUrl, config.turnstileSiteKey !== null, config.cloudinaryCloudName)],
+    plugins: [
+      preact(),
+      shell === 'desk' ? deskConfig(config.supabaseUrl) : securityHeaders(config.supabaseUrl, config.turnstileSiteKey !== null, config.cloudinaryCloudName),
+    ],
+    define: { 'import.meta.env.VITE_SHELL': JSON.stringify(shell) },
     build: {
+      outDir: shell === 'desk' ? 'dist-desk' : 'dist',
       // No inline script: the CSP has no 'unsafe-inline'.
       modulePreload: { polyfill: false },
       // No data: URIs (img-src/font-src are 'self' only).
