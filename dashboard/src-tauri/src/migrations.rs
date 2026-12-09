@@ -1,26 +1,20 @@
-//! The desk database's schema, applied in order. Add a new numbered file in
-//! `migrations/` and list it here; never edit a migration that has shipped.
-
-use tauri_plugin_sql::{Migration, MigrationKind};
+//! The desk database's schema, applied in order by `db::migrate`. Add a new
+//! numbered file in `migrations/` and list it here; never edit a migration
+//! that has shipped.
 
 /// `(version, description, sql)`.
-pub const MIGRATIONS: &[(i64, &str, &str)] = &[(
-    1,
-    "desk_meta",
-    include_str!("../migrations/0001_desk_meta.sql"),
-)];
-
-pub fn plugin_migrations() -> Vec<Migration> {
-    MIGRATIONS
-        .iter()
-        .map(|&(version, description, sql)| Migration {
-            version,
-            description,
-            sql,
-            kind: MigrationKind::Up,
-        })
-        .collect()
-}
+pub const MIGRATIONS: &[(i64, &str, &str)] = &[
+    (
+        1,
+        "desk_meta",
+        include_str!("../migrations/0001_desk_meta.sql"),
+    ),
+    (
+        2,
+        "desk_tables",
+        include_str!("../migrations/0002_desk_tables.sql"),
+    ),
+];
 
 #[cfg(test)]
 mod tests {
@@ -35,10 +29,5 @@ mod tests {
             previous = version;
         }
         assert_eq!(MIGRATIONS[0].0, 1);
-    }
-
-    #[test]
-    fn plugin_gets_every_migration() {
-        assert_eq!(plugin_migrations().len(), MIGRATIONS.len());
     }
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Azm Desk main window: the SQLite database and nothing else.",
+  "description": "Azm Desk main window: core only. The database and the secrets are our own commands (src/db.rs, src/secrets.rs).",
   "windows": ["main"],
-  "permissions": ["core:default", "sql:default", "sql:allow-execute"]
+  "permissions": ["core:default"]
 }

@@ -11,12 +11,13 @@
 |---|---|---|
 | **W0** | The shell only: build flag, a placeholder desk page, the Tauri project with the SQL plugin and one migration, a strict CSP and capabilities, `--smoke`, a Windows CI job that builds an unsigned NSIS installer | **built (this doc)** |
 | **W1a-1** | Server side of sync: migration 0035, the `desk_api` Edge Function, shared hash/rules modules, pgTAP and Deno tests (no desk code) | **built (see "W1a-1 Server")** |
-| W1a-2 and later | Front desk screens, local data, the desk's sync client, signing | not started (spec §8) |
+| **W1a-2** | The desk side of sync: local schema, `DeskStore` (outbox + hash chain), the `desk_api` client, pairing, pusher/puller, secrets in Credential Manager, a bare debug screen, a stronger `--smoke`, the desk CI in its own workflow | **built (see "W1a-2 Local data and sync")** |
+| W1a-3 and later | Snapshots and photos, front desk screens, signing | not started (spec §8) |
 
 ## Design
-No screens yet: W0 shows one centred card ("عزم — الريسبشن" and one line,
-Arabic and English strings in the dashboard's i18n files). Real screens come
-with W1a and need their own boards (docs/design.md).
+No real screens yet: the desk shows one centred card, the **sync debug
+screen** (W1a-2, below). Real screens come with W1a-3+ and need their own
+boards (docs/design.md).
 
 ## How it is built
 - **Build flag**: `import.meta.env.VITE_SHELL` is `web` (default) or `desk`
@@ -33,12 +34,16 @@ with W1a and need their own boards (docs/design.md).
   merges over `tauri.conf.json` (whose CSP is the base one, for `tauri dev`).
 - **Rust**: `src-tauri/` (`Cargo.toml` with exact `=` pins, `Cargo.lock`
   committed, toolchain 1.97.0 in `rust-toolchain.toml`). `src/migrations.rs`
-  lists the SQL files in `migrations/`; the SQL plugin applies them to
-  `azm_desk.db` at start. `capabilities/default.json` allows
-  `core:default`, `sql:default`, `sql:allow-execute` for the main window only.
+  lists the SQL files in `migrations/`; `src/db.rs` applies them to
+  `azm_desk.db` at start (own runner, table `_migrations`).
+  `capabilities/default.json` allows exactly `core:default` for the main
+  window.
 - **Smoke**: `azm-desk --smoke` opens a throw-away SQLite file in the temp
-  folder, applies every migration, writes and reads one row, and exits 0 (1 on
-  any error). No window, no real data. CI runs it on the release binary.
+  folder, applies every migration (twice: idempotent), writes one sale tx
+  (customer, product, sale, sale line, stock move, payment) with its outbox ops
+  and hash chain, verifies the chain from GENESIS and the row counts, checks a
+  bad tx rolls back, and exits 0 (1 on any error). No window, no real data. CI
+  runs it on the release binary.
 
 ## Run and build
 Needs Node 22, Rust (rustup picks 1.97.0) and the WebView: WebView2 on Windows
@@ -61,7 +66,8 @@ The installer lands in `src-tauri/target/release/bundle/nsis/`. It is unsigned.
 ## Layout
 ```
 dashboard/
-  src/desk/            main.tsx (start), DeskApp.tsx (placeholder)
+  src/desk/            main.tsx (start, wiring), DeskApp.tsx (debug screen)
+  src/desksync/        db, store, api, pairing, sync, secrets, ids, debug
   src/app/webMain.tsx  the web dashboard's entry
   build/deskCsp.ts     the desk CSP
   src-tauri/           Tauri project: Cargo.toml, tauri.conf.json,
@@ -69,8 +75,10 @@ dashboard/
 ```
 
 ## CI
-Job **Desk (Windows)** in `.github/workflows/ci.yml` (runs when a PR touches
-`dashboard/` or `ci.yml`): `npm ci`, `cargo test --locked`, `npm run desk:build`,
+Job **Desk (Windows)** in its own workflow, `.github/workflows/desk.yml`
+(runs when a PR touches `dashboard/`, `supabase/functions/_shared/desk/` or the
+workflow itself; a separate file so desk-only PRs do not start the iOS and
+Android jobs of `ci.yml`): `npm ci`, `cargo test --locked`, `npm run desk:build`,
 the smoke test, `check_dist.mjs --desk`, and uploads the unsigned installer as
 the artifact `azm-desk-nsis-unsigned` (14 days). The `dashboard` job also builds
 the desk bundle and runs `check_dist.mjs --desk`. Placeholder config, no
@@ -78,9 +86,11 @@ secrets. Dependabot watches the crates (`cargo`, `/dashboard/src-tauri`).
 
 ## Versions checked (2026-12-09)
 `@tauri-apps/cli` 2.13.0, `tauri` 2.13.0, `tauri-build` 2.8.0,
-`tauri-plugin-sql` 2.7.0 (sqlite, uses `sqlx` 0.9.1, pinned to the same
-version; MSRV 1.94), Rust 1.97.0.
-- https://v2.tauri.app/plugin/sql/
+`sqlx` 0.9.1 (direct dependency; `tauri-plugin-sql` was dropped in W1a-2),
+`keyring-core` 1.1.0 + `windows-native-keyring-store` 1.1.0 (Windows only),
+`sha2` 0.11.3, `@tauri-apps/api` 2.13.0, Rust 1.97.0.
+- https://docs.rs/keyring-core/1.1.0/
+- https://docs.rs/windows-native-keyring-store/1.1.0/
 - https://v2.tauri.app/distribute/windows-installer/
 - https://v2.tauri.app/security/csp/
 
@@ -88,8 +98,9 @@ version; MSRV 1.94), Rust 1.97.0.
 - Approved spec: [designs/gym_desk.md](../designs/gym_desk.md).
 - `tauri build` needs `src-tauri/desk.gen.conf.json`, so run
   `vite build --mode desk` first (`npm run desk:build` does both).
-- Only the SQL plugin is added; no shell, updater or http plugin
-  (`test/security/desk_test.dart`).
+- No Tauri plugin at all (W1a-2 dropped the SQL plugin:
+  [decision update](../decisions/gym_desk.md)); no shell, updater or http
+  plugin (`test/security/desk_test.dart`).
 
 ## W1a-1 Server (migration 0035, `supabase/functions/desk_api/`)
 Docs read 2026-12-09: Supabase Edge Functions, Storage signed URLs
@@ -160,12 +171,92 @@ cd supabase/functions
 for d in desk_api _shared/desk; do (cd $d && deno lint && deno fmt --check && deno test --frozen --no-prompt); done
 ```
 
+## W1a-2 Local data and sync (`src-tauri/`, `src/desksync/`)
+Docs read 2026-12-09: `keyring-core` 1.1.0 with `windows-native-keyring-store`
+1.1.0 as the default store, Windows only (the generic `keyring` 4.2.0 also
+pulls the Linux Secret Service stack, `zbus`, which has unmaintained
+advisories; on other OSes the secret commands answer `secret_store`),
+`sqlx` 0.9.1 (dynamic SQL needs `AssertSqlSafe`: the commands wrap the
+statements the desk's own code builds), Tauri 2 commands.
+
+**Local schema** (`migrations/0002_desk_tables.sql`, `STRICT`): the 16 synced
+tables of Appendix A with the same CHECKs as the server mirrors
+(`supabase/migrations/0035_gym_desk.sql`). Foreign keys are
+`DEFERRABLE INITIALLY DEFERRED`: a tx's rows may be written in any order and
+are checked at COMMIT. `customers.barcode` is unique. JSON columns
+(`desk_staff.permissions`, `settings.wa_templates`, `staff_events.details`)
+are TEXT. Local only: `outbox`, `staff_pins`, and `desk_meta` (from 0001) as
+THE meta table (keys: `desk_id`, `gym_id`, `gym_name`, `pulled_through`,
+`paired_at`, `chain_seq`, `chain_hash`, `next_barcode`, `last_push_at`,
+`last_pull_at`).
+
+**Database commands** (`src/db.rs`): `db_query(sql, params)` (read-only) and
+`db_tx(stmts)` (one transaction; rolls back on any error), one SQLite
+connection, WAL, foreign keys on. See [security.md](../security.md#azm-desk-windows-dashboardsrc-tauri).
+`DeskDb` (`src/desksync/db.ts`) is the TypeScript interface; tests use
+`node:sqlite` with the same migration files (`test/desksync/nodeDb.ts`).
+
+**`DeskStore.write(ops)`** (`src/desksync/store.ts`): one in-process queue (one
+writer at a time); makes the tx id (UUID v7, `ids.ts`); stamps `tx_id` and a
+missing `created_at`; validates with the shared `rules.validateTx` (a bad tx
+throws `DeskRuleError(code)` and nothing is written); reads the chain tip from
+meta; computes each op's hash with the shared `opHash` (seq = tip + 1...); then
+ONE `db_tx` with the row inserts or updates, the outbox rows and the new tip.
+Column names come from the rules' table allow-list; values are parameters.
+`pendingTxs`, `markResults`, `applyPulled` (upsert by id, known tables and
+columns only, never the outbox) and `getMeta` / `setMeta` live there too.
+
+**Shared code**: the desk bundles `supabase/functions/_shared/desk/{jcs,hash,rules}.ts`
+(not copied) through the alias `@desk-shared/*` (Vite and Vitest;
+`vite.config.ts` lets the dev server read the folder). tsc type-checks the same
+files through `paths` (with `allowImportingTsExtensions`); Deno lints and tests
+them too.
+
+**Pairing** (`pairing.ts`): `pair(code, deviceName)` calls `desk_api/pair`,
+stores `desk_key` and `backup_keys` (JSON) in Credential Manager, then meta
+(`gym_id`, `gym_name`, `pulled_through = 0`, `paired_at`, and last of all
+`desk_id`). It refuses when `desk_id` is already set. No unpair in W1a-2.
+
+**Sync loop** (`sync.ts`, `Syncer`): a run is push then pull; at start, every
+60 s, on the window's `online` event and on "Sync now"; one run at a time.
+Push sends whole txs in batches of at most 500 ops / ~1 MB (a bigger single tx
+goes alone). Pull loops `after_server_seq = pulled_through` (limit 1000) until a
+short page and moves the cursor to `through`.
+
+| Server answer | What the desk does |
+|---|---|
+| `applied`, `duplicate` | marks the tx sent (`sent_at`, `status`) |
+| `held`, `blocked`, `rejected`, `conflict` | marks it sent with the status and `code`; never resent by itself. A `blocked` tx later reported `applied` is updated |
+| 401 (`desk_key_invalid`, `desk_revoked`) | state `revoked`, stops for good |
+| 402 `cloud_expired` | keeps the outbox, stops pushing, still pulls; asks `status` each run until Cloud is back |
+| 413 `too_large` | splits the batch in half and retries; one tx still too big is marked `rejected` / `too_large` locally |
+| 429 | next run after `Retry-After` |
+| network, 5xx | state `offline`, backoff 1, 2, 4 ... 300 s; resets on success |
+| other 4xx | the code is shown as the last error, backoff |
+
+**Debug screen** (`DeskApp.tsx`, Arabic first, English too): unpaired = code +
+device name + Pair; paired = gym name, state, last record number, ops waiting,
+pulled-through, last push and pull, last error, **Sync now** and **Write test
+customer** (inserts a customer with the barcode `A` + 8 digits from the meta
+counter `next_barcode`, signed by a fixed placeholder staff id). It is a
+check screen, not the product UI.
+
+**Run it**: `cd dashboard && npm run desk:dev` (needs the Linux/macOS/Windows
+WebView and a real Supabase project in `VITE_SUPABASE_URL`; the desk bundle
+CSP only allows that project). Tests: `npm test`, `cargo test --locked
+--manifest-path src-tauri/Cargo.toml`.
+
+**Not in W1a-2**: snapshots, photos, `status` keys merge, unpair, "no longer
+the desk" screen, banners, PINs, front desk screens.
+
 ## Analytics events
-None (the sync server adds none).
+None (the sync server adds none; the desk sync adds none).
 
 ## Tests
 `dashboard/test/deskCsp.test.ts`, `test/config.test.ts` (desk shell),
-`test/desk-ui.test.tsx`; Rust unit tests (migrations, smoke);
+`test/desk-ui.test.tsx`, `test/desksync/*` (store, chain, api, pairing, sync,
+ids); Rust unit tests (migrations, db commands, secret allow-list, chain
+vectors, smoke);
 `supabase/tests/gym_desk.test.sql` (behaviour) plus one small
 `supabase/tests/<table>_rls.test.sql` per table (the repo's per-table pgTAP rule),
 `supabase/functions/desk_api/*.test.ts`,

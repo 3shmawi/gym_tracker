@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { parseConfig } from './src/core/config';
+import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deskCsp } from './build/deskCsp';
 import { headersFile } from './build/headers';
@@ -40,6 +41,7 @@ export default defineConfig(({ mode }) => {
       preact(),
       shell === 'desk' ? deskConfig(config.supabaseUrl) : securityHeaders(config.supabaseUrl, config.turnstileSiteKey !== null, config.cloudinaryCloudName),
     ],
+    resolve: { alias: { '@desk-shared': fileURLToPath(new URL('../supabase/functions/_shared/desk', import.meta.url)) } },
     define: { 'import.meta.env.VITE_SHELL': JSON.stringify(shell) },
     build: {
       outDir: shell === 'desk' ? 'dist-desk' : 'dist',
@@ -50,7 +52,8 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       target: 'es2022',
     },
-    server: { port: 5173, strictPort: true },
+    // The desk imports the server's shared rules (supabase/functions/_shared/desk), outside the project root.
+    server: { port: 5173, strictPort: true, fs: { allow: ['..'] } },
     preview: { port: 4173, strictPort: true },
   };
 });

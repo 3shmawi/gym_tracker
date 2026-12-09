@@ -39,10 +39,5 @@
         "displayLanguageSelector": false
       }
     }
-  },
-  "plugins": {
-    "sql": {
-      "preload": ["sqlite:azm_desk.db"]
-    }
   }
 }

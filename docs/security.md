@@ -425,8 +425,9 @@ colours (`docs/designs/gym_brand_colours.md`). pgTAP:
 `supabase/tests/gym_brand_color.test.sql`.
 
 ### Azm Desk (Windows, `dashboard/src-tauri/`)
-Docs read 2026-12-09: Tauri CSP (https://v2.tauri.app/security/csp/), SQL
-plugin (https://v2.tauri.app/plugin/sql/). Feature doc:
+Docs read 2026-12-09: Tauri CSP (https://v2.tauri.app/security/csp/),
+`keyring-core` 1.1.0 (https://docs.rs/keyring-core/1.1.0/) +
+`windows-native-keyring-store` 1.1.0. Feature doc:
 [features/desk.md](features/desk.md).
 - **CSP** is in `tauri.conf.json` (base: only the Tauri bridge, for dev) and is
   generated per build by `dashboard/build/deskCsp.ts` into
@@ -434,9 +435,23 @@ plugin (https://v2.tauri.app/plugin/sql/). Feature doc:
   wildcard, `connect-src` only `ipc:`, `http://ipc.localhost` and our Supabase
   project's `/functions/v1/` and `/storage/v1/object/` paths. `freezePrototype`
   is on and `withGlobalTauri` is off.
-- **Capabilities**: one file, window `main`, permissions `core:default`,
-  `sql:default`, `sql:allow-execute`. No remote URLs. No shell, updater or http
-  plugin.
+- **Capabilities**: one file, window `main`, permissions exactly
+  `core:default`. No remote URLs. No SQL, shell, updater or http plugin: the
+  database and the secrets are our own Tauri commands.
+- **Database commands** (`src/db.rs`): `db_query` accepts only a statement that
+  starts with `SELECT` or `WITH` (anything else is `read_only`) and runs it
+  with `PRAGMA query_only = ON`, so a write hidden in a `WITH` or a second
+  statement is refused by SQLite itself; every write
+  goes through `db_tx`, which runs all statements of a tx in one transaction.
+  Values are always bound parameters, never pasted into SQL by the app
+  (`DeskStore` quotes only column and table names from the rules' allow-list).
+  Errors to the webview are short codes (`unique`, `check`, `foreign_key`,
+  `bad_param`...) and never carry parameter values or rows.
+- **Secrets** (`src/secrets.rs`): the desk key and the backup keyring are kept
+  in Windows Credential Manager (service `com.mohager.azm.desk`) through
+  `keyring-core` + `windows-native-keyring-store` (Windows only, no `zbus`). Only the names `desk_key` and `backup_keys` are allowed
+  (`unknown_secret` for any other); values are never logged, never put in the
+  database, never in an error. The pairing code is never stored.
 - **Pinned crates**: every dependency in `Cargo.toml` is `=x.y.z`;
   `Cargo.lock` is committed, builds use `--locked`, OSV-Scanner scans it and
   Dependabot updates it. Accepted advisories (reason + expiry date, ~30 days
@@ -445,9 +460,13 @@ plugin (https://v2.tauri.app/plugin/sql/). Feature doc:
 - **No secrets**: the desk bundle holds the publishable Supabase values only
   (`check_dist.mjs --desk` walks it for secret shapes). W0's installer is built
   with placeholders and is unsigned (docs/release.md → "Desk builds").
-- **Smoke test**: `azm-desk --smoke` (CI, on the built binary) proves the
-  migrations apply to a throw-away SQLite file.
-- **Tests**: `test/security/desk_test.dart` (config, capabilities, pins),
+- **Smoke test**: `azm-desk --smoke` (CI, on the built binary) applies the
+  migrations to a throw-away SQLite file, writes one sale tx with its hash
+  chain, verifies the chain from GENESIS and checks that a bad tx rolls back.
+- **Tests**: `test/security/desk_test.dart` (config, capabilities, pins, no
+  `tauri-plugin-sql`, the read-only guard and the secret allow-list),
+  `dashboard/test/desksync/` (hostile text stored verbatim, unknown column or
+  table names refused), Rust tests in `src/db.rs` and `src/secrets.rs`,
   `dashboard/test/deskCsp.test.ts`, `check_dist.mjs --desk`.
 
 #### Desk sync server (W1a-1, migration 0035, `desk_api`)

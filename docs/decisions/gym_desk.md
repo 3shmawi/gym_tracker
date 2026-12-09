@@ -27,3 +27,19 @@ official SQL plugin. Windows only, NSIS installer.
 - A new, small attack surface: a strict CSP and a one-plugin capability file,
   pinned by `test/security/desk_test.dart`.
 - Signing, auto-update and real config come in later phases (spec §6.12).
+
+## Update 2026-12-09: our own database commands, not `tauri-plugin-sql`
+`tauri-plugin-sql` is dropped. Its pool cannot hold a transaction across
+calls, and every desk tx must write its rows, its outbox ops and the new
+chain tip atomically (spec §6.3, §6.5). The desk now has its own commands in
+Rust (`src-tauri/src/db.rs`): `db_query` (read-only: `SELECT` / `WITH` only)
+and `db_tx` (a list of statements in ONE transaction), on one SQLite
+connection (a single writer; WAL, foreign keys on, 5 s busy timeout), with
+our own migration runner (`_migrations`). `sqlx` stays as a direct, pinned
+dependency. Secrets use our own commands over the `keyring` crate
+(Windows Credential Manager), with an allow-list of two names.
+Consequences: the window's capability is exactly `core:default`; less
+third-party code in the window's reach; the read-only guard and the allow-list
+are ours to test (`test/security/desk_test.dart`).
+Why not `tauri-plugin-keyring` or similar: one more plugin, one more
+capability, for four lines of Rust.

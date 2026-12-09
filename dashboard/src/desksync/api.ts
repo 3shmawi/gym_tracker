@@ -1,0 +1,141 @@
+// Client of the Edge Function `desk_api` (docs/designs/gym_desk.md Appendix B).
+// POST JSON, the desk key in `x-desk-key`, and no other auth header: the
+// server's CORS allows only content-type and x-desk-key.
+import type { PulledRow, TxResult } from './store';
+
+export class DeskApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly retryAfter: number | undefined;
+  constructor(status: number, code: string, retryAfter?: number) {
+    super(`${status} ${code}`);
+    this.name = 'DeskApiError';
+    this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+}
+
+export interface BackupKey {
+  key_id: string;
+  key: string;
+}
+
+export interface PairResult {
+  desk_id: string;
+  desk_key: string;
+  keys: BackupKey[];
+  gym: { id: string; name: string };
+  has_snapshot: boolean;
+}
+
+export interface PushOpWire {
+  seq: number;
+  prev_hash: string;
+  hash: string;
+  table: string;
+  action: string;
+  row: unknown;
+}
+
+export interface PushRequest {
+  desk_id: string;
+  client_time: number;
+  app_version: string;
+  local_restore: { at: number; copy_seq: number } | null;
+  txs: { tx_id: string; resend: boolean; ops: PushOpWire[] }[];
+}
+
+export interface PushResult {
+  server_time: number;
+  chain_seq: number;
+  results: TxResult[];
+}
+
+export interface PullRequest {
+  desk_id: string;
+  after_server_seq: number;
+  include_own: boolean;
+  limit: number;
+}
+
+export interface PullResult {
+  rows: PulledRow[];
+  through: number;
+}
+
+export interface StatusResult {
+  desk_state: string;
+  license: string | null;
+  cloud_until: string | null;
+  needs_full_upload: boolean;
+  keys: BackupKey[];
+  server_time: number;
+  unseen_alerts: number;
+}
+
+export interface DeskApiOptions {
+  /** Project URL, e.g. https://xxxx.supabase.co */
+  supabaseUrl: string;
+  /** The desk key from the credential store (null before pairing). */
+  getKey: () => Promise<string | null>;
+  fetch?: typeof fetch;
+}
+
+export class DeskApi {
+  private readonly base: string;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(private readonly opts: DeskApiOptions) {
+    this.base = `${opts.supabaseUrl.replace(/\/+$/, '')}/functions/v1/desk_api`;
+    this.fetchFn = opts.fetch ?? ((...args) => fetch(...args));
+  }
+
+  pair(code: string, deviceName: string): Promise<PairResult> {
+    return this.call<PairResult>('pair', { code, device_name: deviceName }, false);
+  }
+
+  push(request: PushRequest): Promise<PushResult> {
+    return this.call<PushResult>('push', request, true);
+  }
+
+  pull(request: PullRequest): Promise<PullResult> {
+    return this.call<PullResult>('pull', request, true);
+  }
+
+  status(deskId: string): Promise<StatusResult> {
+    return this.call<StatusResult>('status', { desk_id: deskId }, true);
+  }
+
+  private async call<T>(route: string, body: unknown, authed: boolean): Promise<T> {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (authed) {
+      const key = await this.opts.getKey();
+      if (key === null) throw new DeskApiError(401, 'desk_key_invalid');
+      headers['x-desk-key'] = key;
+    }
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.base}/${route}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    } catch {
+      throw new DeskApiError(0, 'network');
+    }
+    let json: unknown = null;
+    try {
+      json = await response.json();
+    } catch {
+      // Not JSON (a gateway error page): the status is all we have.
+    }
+    if (!response.ok) {
+      const error = isRecord(json) && typeof json.error === 'string' ? json.error : 'error';
+      const header = Number(response.headers.get('retry-after'));
+      throw new DeskApiError(response.status, error, Number.isFinite(header) && header > 0 ? header : undefined);
+    }
+    if (!isRecord(json) || json.ok !== true) throw new DeskApiError(response.status, 'bad_response');
+    return json as unknown as T;
+  }
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}

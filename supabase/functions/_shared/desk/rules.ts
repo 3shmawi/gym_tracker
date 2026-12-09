@@ -452,6 +452,7 @@ export function validateTx(tx: unknown): Verdict {
     }
     if (action !== "insert" && action !== "update") return fail("bad_shape");
     const def = TABLES[table];
+    if (def === undefined) return fail("bad_shape");
     if (action === "update" && !def.mutable) return fail("action_not_allowed");
     const problem = checkRow(def, row);
     if (problem !== null) return fail(problem);
