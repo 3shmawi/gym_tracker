@@ -74,13 +74,13 @@ void main() {
       expect(toml, isNot(contains(plugin)), reason: plugin);
     }
     final sections = RegExp(
-      r'^\[(?:build-)?dependencies\]\n((?:(?!\[).*\n?)*)',
+      r'^\[(?:build-|target\..+\.)?dependencies\]\n((?:(?!\[).*\n?)*)',
       multiLine: true,
     ).allMatches(toml);
     expect(sections, isNotEmpty);
     for (final section in sections) {
       for (final line in section[1]!.split('\n')) {
-        if (line.trim().isEmpty) continue;
+        if (line.trim().isEmpty || line.trim().startsWith('#')) continue;
         final version = RegExp(
           r'^[\w-]+\s*=\s*(?:\{[^}]*version\s*=\s*)?"([^"]+)"',
         ).firstMatch(line.trim());
