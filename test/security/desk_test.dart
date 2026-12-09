@@ -135,9 +135,8 @@ void main() {
       expect(lib, contains('backup::$command'), reason: command);
     }
     // The restore command takes a validated name, never a path.
-    final restore = RegExp(
-      r'pub async fn backup_local_restore\((?:.|\n)*?\n\}',
-    ).firstMatch(backup)!;
+    final restore = RegExp(r'pub async fn backup_local_restore\((?:.|\n)*?\n\}')
+        .firstMatch(backup)!;
     expect(restore[0], contains('valid_name'));
     expect(restore[0], contains('name: String'));
     expect(restore[0], isNot(contains('PathBuf')));
