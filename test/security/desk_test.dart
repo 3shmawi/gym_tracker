@@ -110,7 +110,6 @@ void main() {
     );
     // The generic `keyring` crate pulls the Linux Secret Service stack (zbus).
     expect(toml, isNot(matches(RegExp(r'^keyring\s*=', multiLine: true))));
-    final db = read('$tauriDir/src/db.rs');
     expect(db, contains('PRAGMA query_only = ON'));
     expect(toml, matches(RegExp(r'^sha2\s*=\s*"=', multiLine: true)));
     expect(config.containsKey('plugins'), isFalse);
