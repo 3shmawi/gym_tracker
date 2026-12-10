@@ -28,8 +28,9 @@ function systemLang(): Lang {
   }
 }
 
-export function loadPrefs(): Prefs {
-  const fallback: Prefs = { lang: systemLang(), theme: systemTheme() };
+/** [defaultLang] replaces the browser's language when nothing is saved (the desk starts in Arabic). */
+export function loadPrefs(defaultLang?: Lang): Prefs {
+  const fallback: Prefs = { lang: defaultLang ?? systemLang(), theme: systemTheme() };
   try {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return fallback;
