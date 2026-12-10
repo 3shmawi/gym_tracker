@@ -192,7 +192,7 @@ export class DeskFake {
           ok: true,
           desk_id: '0194a1b2-0000-7000-8000-0000000000d0',
           desk_key: 'k'.repeat(43),
-          keys: [{ key_id: 'k1', key: 'bW9jay1rZXk=' }],
+          keys: [{ key_id: 'k1', key: btoa('mock-key') }],
           gym: { id: '0194a1b2-0000-7000-8000-0000000000b0', name: 'Iron Gym' },
           has_snapshot: false,
         });
