@@ -501,13 +501,76 @@ with `npm run e2e`.
 **Demo & post**: left for when the check-in screen lands (the first screen
 that is worth a video).
 
+## W2a — desk data: customers, packages, settings, staff, subscriptions, check-in (`src/desksync/`, no UI yet)
+
+Pure TypeScript on top of `DeskStore` (every write is one transaction through
+`store.write`, so the rules, outbox and chain apply). The UI (boards 3/4/5/11)
+comes in W2b. Rules and derived values: docs/designs/gym_desk.md §6.3.
+
+| Module | What it does |
+|---|---|
+| `errors.ts` | `DeskError(code, field?)`; the message is the code, user text is never echoed |
+| `ctx.ts` | `DeskCtx` (store, clock, newId), `Actor` (`staff`, `ownerApproved`), `requirePermission`, `requireOwner`, `ownerStaffId`. `ownerApproved` is set by the UI only after `StaffSession.ownerApprove()` returned true (that call logs `owner_pin_used`) |
+| `text.ts` | `cleanText`, `cleanInt`, `cleanPhone`, `normalizeBarcode`, `searchKey`, `toLatinDigits` |
+| `days.ts` | `YYYY-MM-DD` arithmetic in UTC, `localDate`, `businessDate` (gym time zone) |
+| `settings.ts` | the `settings` row (`id = 'gym'`): load with defaults, owner-only save |
+| `packages.ts` | list / get / owner-only save |
+| `staffAdmin.ts` | owner-only staff rows, permissions, PIN setting through Rust |
+| `derive.ts` | pure views: end date, days left, sessions left, status, debt |
+| `queries.ts` | bulk loaders (5 queries per 500 customers), used by lists and check-in |
+| `customers.ts` | create (barcode), edit, archive, anonymize, find, list with tabs, overview |
+| `subscriptions.ts` | quote, sell (+ payment, one tx), freeze, unfreeze, extend, void |
+| `checkin.ts` | check-in by barcode, override, void, today's list |
+
+**Derived values** (never stored): end date = start + package days − 1 + extended
+days + closed freeze spans (freeze date up to the unfreeze date − 1); an open
+freeze hides the end date and counts days left at the freeze date; sessions left
+= package sessions − non-voided `ok`/`override` check-ins (null = unlimited);
+status, first match: `voided`, `frozen`, `not_started`, `expired` (today > end;
+the end date itself is still active), `no_sessions`, `active`; debt = non-voided
+subscriptions + non-voided credit sales − payments + refunds allocated to them.
+
+**Permissions per action** (the owner role passes all; `ownerApproved` = the owner
+PIN was entered for this one action):
+
+| Action | Needs |
+|---|---|
+| create / edit / archive customer, check in | any active staff |
+| anonymize customer, save settings, save package, save staff, extend | owner (or owner PIN) |
+| sell, freeze, unfreeze | `subscribe` |
+| discount above the limit | `discount_over_limit` (else `discount_limit`); `discount_approved_by` is the actor, or the owner row for a PIN approval |
+| freeze past `max_freeze_days` | owner (else `freeze_limit`) |
+| void subscription, void check-in | `void` |
+| override check-in | `check_in_override` |
+
+**Barcode rule**: `A` + 8 digits. The next number is the larger of meta
+`next_barcode` and 1 + the highest existing `A########` (a restore without a
+snapshot has no counter); the counter is written in the same transaction as the
+customer. Past `A99999999` the create fails (`out_of_range`, field `barcode`).
+Imported barcodes that do not match the pattern are kept and ignored for the count.
+
+**Settings defaults**: time zone `Africa/Cairo`, discount limit 10 %, cash
+difference alert 5000 piastres (50 EGP), empty receipt header and templates.
+Until W3 (cash sessions) the business date is the local date in that zone and
+`cash_session_id` is null.
+
+**Double scans**: check-ins (and overrides) run one at a time per desk, so a
+scanner that reads the same card twice in a few ms lets the customer in once.
+
+**Read-only guard**: `store.write` refuses with `DeskRuleError('read_only')` when
+the trial is over or the desk is revoked; no W2a function writes around it.
+
+**Analytics**: none on the desk. Migration `0004_desk_indexes.sql` adds the
+lookup indexes (customer subscriptions, payments, check-ins by customer/date).
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 
 ## Tests
 `dashboard/test/deskCsp.test.ts`, `test/config.test.ts` (desk shell),
 `test/desk-ui.test.tsx`, `test/desksync/*` (store, chain, api, pairing, sync,
-ids); Rust unit tests (migrations, db commands, secret allow-list, chain
+ids, and the W2a modules: text, days, derive, settings, packages, staffAdmin,
+customers, subscriptions, checkin, queries); Rust unit tests (migrations, db commands, secret allow-list, chain
 vectors, smoke);
 `supabase/tests/gym_desk.test.sql` (behaviour) plus one small
 `supabase/tests/<table>_rls.test.sql` per table (the repo's per-table pgTAP rule),

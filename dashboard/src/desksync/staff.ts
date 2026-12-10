@@ -45,7 +45,7 @@ export interface UnlockResult {
   newlyLocked: boolean;
 }
 
-interface RawStaff {
+export interface RawStaff {
   id: string;
   name: string;
   role: string;
@@ -53,7 +53,7 @@ interface RawStaff {
   active: number;
 }
 
-function parseStaff(raw: RawStaff): StaffRow {
+export function parseStaff(raw: RawStaff): StaffRow {
   let permissions: string[] = [];
   try {
     const value: unknown = JSON.parse(raw.permissions);

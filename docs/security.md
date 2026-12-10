@@ -468,6 +468,16 @@ Docs read 2026-12-09: Tauri CSP (https://v2.tauri.app/security/csp/),
   `dashboard/test/desksync/` (hostile text stored verbatim, unknown column or
   table names refused), Rust tests in `src/db.rs` and `src/secrets.rs`,
   `dashboard/test/deskCsp.test.ts`, `check_dist.mjs --desk`.
+- **Desk input and owner-only actions (W2a, `src/desksync/text.ts`, `ctx.ts`)**:
+  every typed value is cleaned before any write: control characters and bidi
+  overrides (U+202A-202E, U+2066-2069) are stripped, whitespace collapsed,
+  lengths capped in code points, numbers must be real integers in range, wrong
+  types are `invalid`. Text is otherwise stored as typed (injection-like
+  strings are data: every query is parameterized and `DeskStore` quotes only
+  allow-listed names). Settings, packages, staff, extend and anonymize are
+  owner-only (the owner role, or the owner PIN for that one action, which
+  records `owner_pin_used`). Tests: `dashboard/test/desksync/` (hostile input,
+  permissions, read-only desk).
 
 #### Desk sync server (W1a-1, migration 0035, `desk_api`)
 Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
