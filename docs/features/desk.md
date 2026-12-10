@@ -662,7 +662,7 @@ owner PIN typed in the dialog first. The staff list of the switcher reloads afte
 change. PINs are never logged or shown.
 
 **Appearance**: "reduce effects" is kept on this PC only (`localStorage`
-`azm.desk.reduceEffects`, class `dk-reduce` on `<html>`); it is not synced.
+`azm.desk.reduceEffects`, read and written by `core/prefs.ts`, class `dk-reduce` on `<html>`); it is not synced.
 
 Not yet: products, WhatsApp, receipt printing (W3). No analytics events.
 
