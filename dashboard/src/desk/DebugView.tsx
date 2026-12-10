@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useI18n, type MessageKey } from '../i18n';
 import { DeskApiError } from '../desksync/api';
-import { makeLocalCopy, restoreFromLocal, RestoreError, type BackupCommands, type LocalCopy, type RestoreStep } from '../desksync/backup';
+import { makeLocalCopy, restoreFromLocal, RestoreError, type LocalCopy, type RestoreStep } from '../desksync/backup';
 import { writeTestCustomer } from '../desksync/debug';
 import { PairingError } from '../desksync/pairing';
 import type { DeskDeps } from './deps';
-import type { Syncer, SyncState, SyncStatus } from '../desksync/sync';
+import type { SyncState, SyncStatus } from '../desksync/sync';
 
 /** What the dev-only sync debug screen needs. */
 export type DebugDeps = Pick<DeskDeps, 'store' | 'syncer' | 'backup' | 'pair' | 'restoreCloud'>;

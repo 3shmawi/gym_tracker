@@ -1,15 +1,21 @@
+import { getVersion } from '@tauri-apps/api/app';
 import { render } from 'preact';
 import { ConfigError, parseConfig } from '../core/config';
+import { loadPrefs } from '../core/prefs';
 import { DeskApi } from '../desksync/api';
 import { restoreFromCloud, syncKeys, tauriBackup } from '../desksync/backup';
 import { tauriDb } from '../desksync/db';
-import { pair } from '../desksync/pairing';
+import { completePairing, pair } from '../desksync/pairing';
+import { tauriPin } from '../desksync/pin';
 import { tauriSecrets } from '../desksync/secrets';
+import { StaffSession } from '../desksync/staff';
 import { DeskStore } from '../desksync/store';
 import { Syncer } from '../desksync/sync';
 import { I18nContext, makeI18n } from '../i18n';
 import { ConfigErrorPage } from '../ui/states';
-import { DeskApp, type DeskDeps } from './DeskApp';
+import '../styles/desk.css';
+import { DeskApp } from './DeskApp';
+import type { DeskDeps } from './deps';
 
 /** Starts Azm Desk (the Tauri window). Arabic, right-to-left. */
 export function start(): void {
@@ -25,34 +31,46 @@ export function start(): void {
     render(<ConfigErrorPage />, root);
     return;
   }
-  const i18n = makeI18n('ar');
+  // Arabic, right to left, unless the owner chose otherwise (Settings, W2).
+  const prefs = loadPrefs('ar');
+  const i18n = makeI18n(prefs.lang);
   html.lang = i18n.lang;
   html.dir = i18n.dir;
-  document.title = i18n.t('desk.title');
+  html.dataset.theme = prefs.theme;
+  document.title = i18n.t('dk.title');
 
   const secrets = tauriSecrets();
   const store = new DeskStore(tauriDb());
   const api = new DeskApi({ supabaseUrl, getKey: () => secrets.get('desk_key') });
   const backup = tauriBackup();
+  const pin = tauriPin();
+  const staff = new StaffSession({ store, pin });
+  const appVersion = () => getVersion().catch(() => 'unknown');
   const syncer = new Syncer({ store, api, backup, secrets });
   syncer.start();
-  const restoreCloud: DeskDeps['restoreCloud'] = (onProgress) =>
-    restoreFromCloud(
-      {
-        store,
-        backup,
-        api,
-        pull: () => syncer.pullForRestore(),
-        refreshKeys: async () => {
-          const deskId = await store.getMeta('desk_id');
-          if (deskId !== null) await syncKeys(api, secrets, deskId);
-        },
-      },
-      onProgress,
-    );
+  const refreshKeys = async (): Promise<void> => {
+    const deskId = await store.getMeta('desk_id');
+    if (deskId !== null) await syncKeys(api, secrets, deskId);
+  };
+  const restoreDeps = { store, backup, api, pull: () => syncer.pullForRestore(), refreshKeys };
+  const deps: DeskDeps = {
+    store,
+    syncer,
+    backup,
+    pin,
+    staff,
+    appVersion,
+    copyText: (text) => navigator.clipboard.writeText(text),
+    pair: (code, deviceName) => pair({ api, secrets, store }, code, deviceName),
+    restoreCloud: (onProgress) => restoreFromCloud(restoreDeps, onProgress),
+    completePairing: async (input) => {
+      await completePairing({ ...restoreDeps, secrets, pin }, input);
+      void syncer.refresh().then(() => syncer.syncNow());
+    },
+  };
   render(
     <I18nContext.Provider value={i18n}>
-      <DeskApp deps={{ store, syncer, backup, restoreCloud, pair: (code, deviceName) => pair({ api, secrets, store }, code, deviceName) }} />
+      <DeskApp deps={deps} />
     </I18nContext.Provider>,
     root,
   );

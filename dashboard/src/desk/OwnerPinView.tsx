@@ -3,7 +3,7 @@ import { Dialog } from '../ui/Dialog';
 import { useI18n } from '../i18n';
 
 /** The owner PIN, once, for one action (board 1). The PIN lives in this component only and is cleared on every answer. */
-export function OwnerPinView({ action, extra, wrong, busy, onSubmit, onCancel }: { readonly action: string; readonly extra?: string; readonly wrong: boolean; readonly busy: boolean; readonly onSubmit: (pin: string) => void; readonly onCancel: () => void }) {
+export function OwnerPinView({ action, extra, wrong, busy, onSubmit, onCancel }: { readonly action: string; readonly extra?: string | undefined; readonly wrong: boolean; readonly busy: boolean; readonly onSubmit: (pin: string) => void; readonly onCancel: () => void }) {
   const { t } = useI18n();
   const [pin, setPin] = useState('');
   return (

@@ -1295,7 +1295,7 @@ export const ar: Record<MessageKey, string> = {
   'dk.bk.refused.privacy': 'التقرير فيه أرقام وأكواد بس: من غير أسماء ولا مبالغ ولا مفاتيح.',
   'dk.bk.extra.title': 'فولدر إضافي',
   'dk.bk.extra.body': 'فلاشة أو فولدر Google Drive. النسخ مشفّرة، محدش يقدر يفتحها غير برنامجك.',
-  'dk.bk.extra.none': 'مش متحدد',
+  'dk.bk.extra.none': 'مش محدد',
   'dk.bk.extra.note': 'بتختار الفولدر من الإعدادات (جاية في النسخة الجاية).',
   'dk.bk.err.title': 'صفحة النسخ الاحتياطي معملتش تحميل',
 };
