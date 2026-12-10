@@ -57,6 +57,7 @@ function Host({ rig, staff, approve, readOnly, calls }: { rig: Rig; staff: Staff
     openSettings: () => undefined,
     newMember: () => undefined,
     editMember: () => undefined,
+    gymName: 'Iron Gym',
   };
   return <SettingsPage env={env} />;
 }

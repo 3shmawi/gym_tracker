@@ -397,6 +397,28 @@ const newScreens: Screen[] = [
     },
   },
   {
+    name: 'members: print card dialog (slot 3 picked)',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.mp.edit') }).waitFor();
+      await page.getByRole('button', { name: dk(lang, 'dk.card.open') }).click();
+      await page.getByRole('button', { name: dk(lang, 'dk.card.slot', { n: 3 }) }).click();
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.card.title') })).toBeVisible();
+    },
+  },
+  {
+    name: 'members: rows selected for card printing',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('checkbox', { name: dk(lang, 'dk.members.selectAll') }).check();
+      await expect(page.locator('.dk-selbar')).toBeVisible();
+    },
+  },
+  {
     name: 'members: top-bar search with text',
     seed: {},
     open: async (page, lang) => {

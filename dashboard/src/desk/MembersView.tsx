@@ -1,4 +1,5 @@
 import type { Ref } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { StateBlock } from '../ui/states';
 import { Icon } from '../ui/icons';
 import { useI18n, type MessageKey } from '../i18n';
@@ -24,13 +25,31 @@ export interface MembersViewProps {
   filter: CustomerFilter;
   selectedId: string | null;
   readOnly: boolean;
+  /** Ids ticked for batch card printing. */
+  checked: readonly string[];
   searchRef: Ref<HTMLInputElement>;
   onQuery: (query: string) => void;
   onFilter: (filter: CustomerFilter) => void;
   onSelect: (customerId: string) => void;
   onNew: () => void;
+  onToggle: (customerId: string) => void;
+  onToggleAll: () => void;
+  onClearChecked: () => void;
+  onPrintChecked: () => void;
   onRetryList: () => void;
   onRetryPanel: () => void;
+}
+
+/** The select-all box of the table head: ticked when every row is, half-ticked when some are. */
+function SelectAll({ rows, checked, onToggleAll }: { readonly rows: readonly CustomerSummary[]; readonly checked: readonly string[]; readonly onToggleAll: () => void }) {
+  const { t } = useI18n();
+  const box = useRef<HTMLInputElement>(null);
+  const count = rows.filter((row) => checked.includes(row.id)).length;
+  const all = rows.length > 0 && count === rows.length;
+  useEffect(() => {
+    if (box.current !== null) box.current.indeterminate = count > 0 && !all;
+  }, [count, all]);
+  return <input ref={box} type="checkbox" class="dk-row-check" aria-label={t('dk.members.selectAll')} checked={all} onChange={onToggleAll} />;
 }
 
 const TABS: { filter: CustomerFilter; label: MessageKey }[] = [
@@ -69,9 +88,12 @@ export function MembersView(props: MembersViewProps) {
   } else {
     body = (
       <div class="dk-tablebox">
-        <table class="dk-table">
+        <table class="dk-table sel">
           <thead>
             <tr>
+              <td class="dk-sel">
+                <SelectAll rows={list.data.rows} checked={props.checked} onToggleAll={props.onToggleAll} />
+              </td>
               <th scope="col">{t('dk.members.col.member')}</th>
               <th scope="col">{t('dk.members.col.package')}</th>
               <th scope="col">{t('dk.members.col.status')}</th>
@@ -86,6 +108,9 @@ export function MembersView(props: MembersViewProps) {
               const on = row.id === selectedId;
               return (
                 <tr key={row.id} class={on ? 'on' : ''}>
+                  <td class="dk-sel">
+                    <input type="checkbox" class="dk-row-check" aria-label={t('dk.members.select', { name: row.name })} checked={props.checked.includes(row.id)} onChange={() => { props.onToggle(row.id); }} />
+                  </td>
                   <th scope="row">
                     <button type="button" class="dk-name-btn" aria-current={on ? 'true' : undefined} onClick={() => { props.onSelect(row.id); }}>
                       <b class="dk-ell" dir="auto" title={row.name}>
@@ -137,6 +162,17 @@ export function MembersView(props: MembersViewProps) {
             </button>
           ))}
         </div>
+        {props.checked.length === 0 ? null : (
+          <div class="dk-selbar">
+            <span role="status">{t(Math.ceil(props.checked.length / 8) === 1 ? 'dk.members.selectedOne' : 'dk.members.selected', { n: props.checked.length, m: Math.ceil(props.checked.length / 8) })}</span>
+            <button type="button" class="btn sm pri" onClick={props.onPrintChecked}>
+              {t('dk.members.printN', { n: props.checked.length })}
+            </button>
+            <button type="button" class="btn sm" onClick={props.onClearChecked}>
+              {t('dk.members.clearSelection')}
+            </button>
+          </div>
+        )}
         {body}
       </section>
       {panel.kind === 'none' ? null : panel.kind === 'loading' ? (

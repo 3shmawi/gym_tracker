@@ -61,6 +61,9 @@ export function start(): void {
     staff,
     appVersion,
     copyText: (text) => navigator.clipboard.writeText(text),
+    print: () => {
+      window.print();
+    },
     pair: (code, deviceName) => pair({ api, secrets, store }, code, deviceName),
     restoreCloud: (onProgress) => restoreFromCloud(restoreDeps, onProgress),
     completePairing: async (input) => {

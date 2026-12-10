@@ -62,6 +62,7 @@ function Host({ rig, customerId, staff, approve, readOnly, calls }: { rig: Rig; 
     },
     newMember: () => undefined,
     editMember: () => undefined,
+    gymName: 'Iron Gym',
   };
   return <SubscriptionPage env={env} customerId={customerId} />;
 }

@@ -20,6 +20,7 @@ export interface MemberPanelProps {
   onTab: (tab: PanelTab) => void;
   onSell: () => void;
   onEdit: () => void;
+  onPrintCard: () => void;
   onArchive: () => void;
   onUnarchive: () => void;
   onDelete: () => void;
@@ -40,7 +41,7 @@ const METHOD: Record<string, MessageKey> = {
 };
 
 /** Board 4, the member panel: who, status, the three stats, the actions, the four tabs. */
-export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onEdit, onArchive, onUnarchive, onDelete }: MemberPanelProps) {
+export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onEdit, onPrintCard, onArchive, onUnarchive, onDelete }: MemberPanelProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const { overview, visits, today } = data;
@@ -105,6 +106,9 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onEdit, on
           </button>
           <button type="button" class="btn sm" disabled={readOnly} onClick={onEdit}>
             {t('dk.mp.edit')}
+          </button>
+          <button type="button" class="btn sm" onClick={onPrintCard}>
+            {t('dk.card.open')}
           </button>
           {customer.archived_at === null ? (
             <button type="button" class="btn sm" disabled={readOnly} onClick={onArchive}>
