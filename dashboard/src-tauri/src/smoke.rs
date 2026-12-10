@@ -235,7 +235,27 @@ async fn dump(pool: &SqlitePool, snapshot: bool) -> Result<Vec<(String, Vec<Stri
     let mut out = Vec::new();
     for table in &tables {
         let name = table["name"].as_str().ok_or("table name")?;
-        let rows = db::query(pool, &format!("SELECT * FROM \"{name}\""), &[]).await?;
+        let rows = if name == "staff_pins" {
+            // The webview may not read this table: compare everything but
+            // the hash, straight from the pool.
+            let pins: Vec<(String, i64, Option<i64>, i64)> =
+                sqlx::query_as("SELECT staff_id, failed, locked_until, lock_level FROM staff_pins")
+                    .fetch_all(pool)
+                    .await
+                    .map_err(|_| "pins".to_string())?;
+            pins.into_iter()
+                .map(|(id, failed, until, level)| {
+                    let mut row = serde_json::Map::new();
+                    row.insert(
+                        "row".to_string(),
+                        Value::from(format!("{id}{failed}{until:?}{level}")),
+                    );
+                    row
+                })
+                .collect()
+        } else {
+            db::query(pool, &format!("SELECT * FROM \"{name}\""), &[]).await?
+        };
         let mut lines: Vec<String> = rows
             .iter()
             .filter(|row| {

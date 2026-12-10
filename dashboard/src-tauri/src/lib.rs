@@ -4,6 +4,7 @@ pub mod backup;
 pub mod chain;
 pub mod db;
 pub mod migrations;
+pub mod pin;
 pub mod secrets;
 pub mod smoke;
 
@@ -28,6 +29,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             db::db_query,
             db::db_tx,
+            pin::pin_set,
+            pin::pin_verify,
+            pin::pin_has,
+            pin::pin_clear,
+            pin::db_integrity_check,
             secrets::secret_get,
             secrets::secret_set,
             secrets::secret_delete,

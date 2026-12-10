@@ -246,6 +246,13 @@ pub async fn migrate(pool: &SqlitePool) -> Result<(), String> {
     Ok(())
 }
 
+/// True when the SQL mentions `staff_pins` in any form (plain, quoted with
+/// `"`, backticks or `[]`, any case). The webview never reads or writes PIN
+/// hashes: `pin.rs` is the only code that touches that table.
+pub fn forbidden(sql: &str) -> bool {
+    sql.to_ascii_lowercase().contains("staff_pins")
+}
+
 /// True for a statement that starts with SELECT or WITH (after spaces and
 /// comments). Everything else is a write and goes through `db_tx`.
 pub fn is_read_only(sql: &str) -> bool {
@@ -317,6 +324,9 @@ fn cell(row: &sqlx::sqlite::SqliteRow, index: usize) -> Result<Value, String> {
 
 /// Runs one read-only statement.
 pub async fn query(pool: &SqlitePool, sql: &str, params: &[Value]) -> Result<Rows, String> {
+    if forbidden(sql) {
+        return Err("forbidden_table".to_string());
+    }
     if !is_read_only(sql) {
         return Err("read_only".to_string());
     }
@@ -352,6 +362,9 @@ pub async fn query(pool: &SqlitePool, sql: &str, params: &[Value]) -> Result<Row
 /// Runs the statements in ONE transaction; any error rolls everything back.
 /// Returns the rows affected by each statement.
 pub async fn run_tx(pool: &SqlitePool, stmts: &[Stmt]) -> Result<Vec<u64>, String> {
+    if stmts.iter().any(|stmt| forbidden(&stmt.sql)) {
+        return Err("forbidden_table".to_string());
+    }
     let mut tx = pool.begin().await.map_err(|e| db_error(&e))?;
     let mut affected = Vec::with_capacity(stmts.len());
     for stmt in stmts {
@@ -433,14 +446,14 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(rows.len(), MIGRATIONS.len());
-            let tables = query(
-                &pool,
-                "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('customers','outbox','desk_meta','staff_pins','settings','staff_events')",
-                &[],
+            // (staff_pins is off limits to `query`: ask the pool directly.)
+            let tables: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('customers','outbox','desk_meta','staff_pins','settings','staff_events')",
             )
+            .fetch_one(&pool)
             .await
             .unwrap();
-            assert_eq!(tables[0]["n"], json!(6));
+            assert_eq!(tables, 6);
         });
     }
 
@@ -569,6 +582,51 @@ mod tests {
             )
             .await
             .unwrap();
+        });
+    }
+
+    #[test]
+    fn the_pin_table_is_off_limits_to_the_webview() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            for sql in [
+                "SELECT * FROM staff_pins",
+                "select hash from STAFF_PINS",
+                "SELECT * FROM \"staff_pins\"",
+                "SELECT * FROM [staff_pins]",
+                "SELECT * FROM `staff_pins`",
+                "WITH x AS (SELECT hash FROM main.staff_pins) SELECT * FROM x",
+            ] {
+                assert_eq!(
+                    query(&pool, sql, &[]).await.unwrap_err(),
+                    "forbidden_table",
+                    "{sql}"
+                );
+            }
+            for sql in [
+                "INSERT INTO staff_pins (staff_id, hash) VALUES ('a', 'b')",
+                "UPDATE \"Staff_Pins\" SET failed = 0",
+                "DELETE FROM staff_pins",
+            ] {
+                let stmts = [
+                    stmt(
+                        "INSERT INTO desk_meta (key, value) VALUES ('x', 'y')",
+                        vec![],
+                    ),
+                    stmt(sql, vec![]),
+                ];
+                assert_eq!(
+                    run_tx(&pool, &stmts).await.unwrap_err(),
+                    "forbidden_table",
+                    "{sql}"
+                );
+            }
+            // Nothing from the refused batch was written.
+            assert!(query(&pool, "SELECT * FROM desk_meta", &[])
+                .await
+                .unwrap()
+                .is_empty());
         });
     }
 

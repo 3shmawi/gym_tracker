@@ -25,11 +25,16 @@ zstd = { version = "=0.14.5", default-features = false }
 chacha20poly1305 = "=0.11.0"
 getrandom = "=0.4.4"
 base64 = "=0.23.1"
+argon2 = "=0.6.0"
 
 # Windows Credential Manager only: the desk ships on Windows. The generic
 # `keyring` crate would also pull the Linux Secret Service stack (zbus).
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "=1.1.0"
+
+# Argon2 at 19 MiB is slow unoptimised: keep `cargo test` quick.
+[profile.dev.package.argon2]
+opt-level = 3
 
 [profile.release]
 codegen-units = 1

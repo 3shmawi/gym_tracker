@@ -3,6 +3,7 @@
 // network comes back and on "Sync now"; only one run at a time.
 import { DeskApiError, type DeskApi, type PushOpWire, type PushRequest } from './api';
 import { localCopyDue, makeLocalCopy, RETRY_AFTER_MS, snapshotDue, syncKeys, uploadSnapshot, type BackupCommands } from './backup';
+import { recordRevoked, recordStatus } from './deskState';
 import type { Secrets } from './secrets';
 import type { DeskStore, PendingTx, TxResult } from './store';
 
@@ -34,6 +35,8 @@ export const MAX_BATCH_BYTES = 1_000_000;
 const PULL_LIMIT = 1000;
 const RUN_EVERY_MS = 60_000;
 const MAX_BACKOFF_S = 300;
+/** `status` is asked at most this often by a run (the shell banners depend on it). */
+const STATUS_EVERY_MS = 10 * 60_000;
 
 export interface SyncerDeps {
   store: DeskStore;
@@ -205,6 +208,7 @@ export class Syncer {
         return;
       }
       this.set({ state: 'syncing' });
+      await this.refreshStatus(deskId);
       if (this.cloudExpired) await this.checkCloud(deskId);
       if (!this.cloudExpired) await this.push(deskId);
       await this.pull(deskId);
@@ -215,6 +219,7 @@ export class Syncer {
       synced = true;
     } catch (error: unknown) {
       this.fail(error);
+      if (isDeadKey(error)) await recordRevoked(this.deps.store).catch(() => undefined);
       await this.refresh().catch(() => undefined);
     }
     if (deskId !== null) await this.runBackups(deskId, synced).catch(() => undefined);
@@ -250,6 +255,7 @@ export class Syncer {
     try {
       if (secrets !== undefined) {
         const status = await syncKeys(api, secrets, deskId);
+        await recordStatus(store, status, now).catch(() => undefined);
         const until = status.cloud_until === null ? null : Date.parse(status.cloud_until);
         if (until !== null && Number.isFinite(until) && until < status.server_time) {
           this.cloudExpired = true;
@@ -310,8 +316,26 @@ export class Syncer {
   /** After a 402 the outbox is kept; ask `status` whether Cloud is back. */
   private async checkCloud(deskId: string): Promise<void> {
     const status = await this.deps.api.status(deskId);
+    await recordStatus(this.deps.store, status, this.clock()).catch(() => undefined);
     const until = status.cloud_until === null ? null : Date.parse(status.cloud_until);
     this.cloudExpired = until !== null && Number.isFinite(until) && until < status.server_time;
+  }
+
+  /**
+   * Keeps the desk state, license and Cloud end in meta (for the shell,
+   * offline too). Asks `status` when the last answer is older than 10 minutes;
+   * a failure is ignored here, except a dead key, which the run reports.
+   */
+  private async refreshStatus(deskId: string): Promise<void> {
+    const { store, api } = this.deps;
+    const now = this.clock();
+    const checked = Number((await store.getMeta('checked_at')) ?? '0');
+    if (Number.isFinite(checked) && now - checked < STATUS_EVERY_MS && now >= checked) return;
+    try {
+      await recordStatus(store, await api.status(deskId), now);
+    } catch (error: unknown) {
+      if (isDeadKey(error)) throw error;
+    }
   }
 
   private async push(deskId: string): Promise<void> {
@@ -422,6 +446,9 @@ export class Syncer {
     }
   }
 }
+
+/** 401 `desk_revoked` / `desk_key_invalid`: this PC may not sync any more. */
+const isDeadKey = (error: unknown): boolean => error instanceof DeskApiError && error.status === 401 && (error.code === 'desk_revoked' || error.code === 'desk_key_invalid');
 
 const errorCode = (error: unknown): string => {
   if (error instanceof DeskApiError) return error.code;
