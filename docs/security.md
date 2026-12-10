@@ -669,7 +669,11 @@ Pages headers and Git integration. Feature doc:
   `dashboard/package-lock.json` next to `pubspec.lock`, and the `dashboard` job
   runs `node scripts/audit.mjs` (`npm audit` at low and above). Vulnerable
   packages are fixed or upgraded (e.g. vitest 4.1.12, `minimatch` overridden
-  to 11.0.10, `cross-spawn` to 7.1.2), not ignored.
+  to 11.0.10, `cross-spawn` to 7.1.2, `css-what` to 8.1.0 for three
+  advisories on 2026-12-10; it is pulled in at build time by
+  `@preact/preset-vite` → `vite-prerender-plugin` → `node-html-parser` →
+  `css-select@5`, which still asks for `css-what@^6`, and both builds and
+  the prerender pass with 8.1.0), not ignored.
 - **Accepted advisories** (only when no fixed release exists). An advisory
   can be accepted for a short time in `dashboard/osv-scanner.toml`
   (`[[IgnoredVulns]]` with an `id`, a `reason` and an `ignoreUntil` date
@@ -681,12 +685,8 @@ Pages headers and Git integration. Feature doc:
   so it can be removed. `dashboard/test/audit.test.ts` covers these rules.
   On the date: if a fix shipped, upgrade and remove the entry; if not,
   re-read the advisory and renew it with a new reason and date.
-  Current entries:
-  - `GHSA-fc5q-39xc-vjpf` (picomatch ReDoS, until 2026-12-18): no fixed
-    release (every version through 4.0.7; fix in `micromatch/picomatch` PR 194,
-    unmerged on 2026-11-18). Dev-only (vite, vitest, tinyglobby,
-    `@prefresh/vite`), not in the built dashboard, and it matches only globs
-    from our own config files, never user input.
+  Current entries: none (`GHSA-fc5q-39xc-vjpf`, picomatch, was removed on
+  2026-12-10 once neither `npm audit` nor OSV-Scanner reported it).
 
 ### Move games: camera and on-device pose model (PR 1, 2026-11-12)
 Spec: `docs/designs/move_games.md` §11. Checked in the built release APK

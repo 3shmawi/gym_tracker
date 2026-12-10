@@ -16,8 +16,10 @@ const ignore = { id: 'GHSA-aaaa-bbbb-cccc', until: '2026-12-18', reason: 'dev on
 
 describe('audit exceptions', () => {
   it('reads the real osv-scanner.toml: every entry has a reason and a date', () => {
-    const ignores = parseIgnores(readFileSync('osv-scanner.toml', 'utf8'));
-    expect(ignores.length).toBeGreaterThan(0);
+    const toml = readFileSync('osv-scanner.toml', 'utf8');
+    const ignores = parseIgnores(toml);
+    // Every [[IgnoredVulns]] block is read (the list may be empty).
+    expect(ignores).toHaveLength(toml.match(/^\[\[IgnoredVulns\]\]\s*$/gm)?.length ?? 0);
     for (const entry of ignores) {
       expect(entry.id).toMatch(/^GHSA-/);
       expect(entry.reason).not.toBe('');
