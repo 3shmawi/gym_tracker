@@ -8,6 +8,14 @@ import { expect, test as base, type Page, type Route } from '@playwright/test';
 import { fakeBackup, type FakeBackup } from '../../test/desksync/fakeBackup';
 import { fakePin, type FakePin } from '../../test/desksync/fakePin';
 import { nodeSqliteDb } from '../../test/desksync/nodeDb';
+import { createCustomer } from '../../src/desksync/customers';
+import type { Actor } from '../../src/desksync/ctx';
+import { addDays, businessDate } from '../../src/desksync/days';
+import { uuidv7 } from '../../src/desksync/ids';
+import { savePackage } from '../../src/desksync/packages';
+import { loadSettings } from '../../src/desksync/settings';
+import { DeskStore } from '../../src/desksync/store';
+import { sellSubscription } from '../../src/desksync/subscriptions';
 import { ar } from '../../src/i18n/ar';
 import { en } from '../../src/i18n/en';
 
@@ -59,6 +67,8 @@ export class DeskFake {
   status: Record<string, unknown> = { desk_state: 'active', license: 'perpetual', cloud_until: null, needs_full_upload: false, keys: [], unseen_alerts: 0 };
   /** Turns the network off for the desk API (the browser stays "online"). */
   apiDown = false;
+  /** Local reads whose SQL matches this fail (a page's "could not load" state). */
+  failReads: RegExp | null = null;
 
   /** Paired desk with an owner and Ana (staff), restore done. */
   async seed(options: Seed = {}): Promise<void> {
@@ -105,6 +115,41 @@ export class DeskFake {
     if (options.integrity === 'corrupt') this.pin.integrityResult = 'corrupt';
   }
 
+  /**
+   * Test-only stand-in for the sale screen (W2b-2): a member, optionally with one
+   * subscription, written through the desk's own functions (so every row passes
+   * the same rules and the same outbox chain). Call after `seed()`, before or
+   * after the page opens.
+   */
+  async member(name: string, options: { phone?: string; start?: number; days?: number; sessions?: number; pay?: number } = {}): Promise<{ id: string; barcode: string }> {
+    const store = new DeskStore(this.db);
+    const ctx = { store, clock: () => Date.now(), newId: uuidv7 };
+    const actor: Actor = { staff: { id: OWNER_ID, name: 'Owner', role: 'owner', permissions: [], active: true } };
+    const made = await createCustomer(ctx, actor, options.phone === undefined ? { name } : { name, phone: options.phone });
+    if (options.start === undefined) return made;
+    const packageId = await savePackage(ctx, actor, { name: `Plan ${uuidv7().slice(-6)}`, days: options.days ?? 30, list_price: 50_000, ...(options.sessions === undefined ? {} : { sessions: options.sessions }) });
+    await sellSubscription(ctx, actor, {
+      customerId: made.id,
+      packageId,
+      startDate: addDays(businessDate(ctx, await loadSettings(store)), options.start),
+      discount: 0,
+      ...(options.pay === undefined ? {} : { payment: { amount: options.pay, method: 'cash' } }),
+    });
+    return made;
+  }
+
+  /** Test-only: the same, for a member that was added through the screen (found by card number). */
+  async sellTo(barcode: string, options: { start?: number; days?: number } = {}): Promise<void> {
+    const rows = await this.db.query<{ id: string }>('SELECT id FROM customers WHERE barcode = ?', [barcode]);
+    const id = rows[0]?.id;
+    if (id === undefined) throw new Error(`no member ${barcode}`);
+    const store = new DeskStore(this.db);
+    const ctx = { store, clock: () => Date.now(), newId: uuidv7 };
+    const actor: Actor = { staff: { id: OWNER_ID, name: 'Owner', role: 'owner', permissions: [], active: true } };
+    const packageId = await savePackage(ctx, actor, { name: `Plan ${uuidv7().slice(-6)}`, days: options.days ?? 30, list_price: 50_000 });
+    await sellSubscription(ctx, actor, { customerId: id, packageId, startDate: addDays(businessDate(ctx, await loadSettings(store)), options.start ?? 0), discount: 0 });
+  }
+
   /** Installs the Tauri bridge, the language/theme and the API routes on [page]. */
   async install(page: Page, lang: Lang = 'ar', theme: Theme = 'light'): Promise<void> {
     await page.exposeFunction('__deskInvoke', async (cmd: string, args: Record<string, unknown>) => {
@@ -139,6 +184,7 @@ export class DeskFake {
     const text = (name: string): string => String(args[name]);
     switch (cmd) {
       case 'db_query':
+        if (this.failReads?.test(text('sql')) === true) throw new Error('read_failed');
         return this.db.query(text('sql'), args.params as never);
       case 'db_tx':
         return this.db.tx(args.stmts as never);

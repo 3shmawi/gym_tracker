@@ -1,16 +1,34 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, Ref } from 'preact';
 import { Icon, type IconName } from '../ui/icons';
 import { useI18n, type MessageKey } from '../i18n';
 import type { Banner, Chip } from '../desksync/deskState';
 import type { StaffRow } from '../desksync/staff';
 import { bannerText, chipText, clockParts } from './format';
 
-export type DeskPage = 'today' | 'backup' | 'settings';
+export type DeskPage = 'today' | 'checkin' | 'members' | 'backup' | 'settings';
 
 const NAV: { page: DeskPage; icon: IconName; label: MessageKey }[] = [
   { page: 'today', icon: 'home', label: 'dk.nav.today' },
+  { page: 'checkin', icon: 'scan', label: 'dk.nav.checkin' },
+  { page: 'members', icon: 'members', label: 'dk.nav.members' },
   { page: 'backup', icon: 'backup', label: 'dk.nav.backup' },
 ];
+
+/** The member search of the top bar (Ctrl K). */
+export interface TopSearch {
+  value: string;
+  inputRef: Ref<HTMLInputElement>;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  onClear: () => void;
+}
+
+/** A short message under the top bar (a member was added, an action failed). */
+export interface Notice {
+  text: string;
+  error: boolean;
+  undo?: { label: string; run: () => void } | undefined;
+}
 
 export interface ShellViewProps {
   gymName: string;
@@ -25,13 +43,16 @@ export interface ShellViewProps {
   onNavigate: (page: DeskPage) => void;
   onSwitch: () => void;
   onBannerAction: (kind: Banner['kind']) => void;
+  search?: TopSearch | undefined;
+  notice?: Notice | null | undefined;
+  onDismissNotice?: (() => void) | undefined;
   children: ComponentChildren;
 }
 
 const initial = (name: string): string => Array.from(name.trim())[0] ?? '?';
 
 /** The window: the dark rail, the top bar (gym, clock, sync chip, staff), the banners and the page. */
-export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, page, busy, onNavigate, onSwitch, onBannerAction, children }: ShellViewProps) {
+export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, page, busy, onNavigate, onSwitch, onBannerAction, search, notice, onDismissNotice, children }: ShellViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const clock = clockParts(lang, now);
@@ -61,7 +82,33 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, page
               {clock.date} · {clock.time}
             </span>
           </div>
-          <div class="dk-grow" />
+          {search === undefined ? (
+            <div class="dk-grow" />
+          ) : (
+            <div class="dk-search">
+              <Icon name="search" />
+              <input
+                ref={search.inputRef}
+                type="search"
+                dir="auto"
+                autoComplete="off"
+                aria-label={t('dk.search.label')}
+                placeholder={t('dk.search.placeholder')}
+                value={search.value}
+                onInput={(event) => { search.onChange(event.currentTarget.value); }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    search.onSubmit();
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    search.onClear();
+                  }
+                }}
+              />
+              <kbd>Ctrl K</kbd>
+            </div>
+          )}
           <div role="status" class="dk-chip-wrap">
             <button type="button" class={`dk-chip ${chip.kind}`} title={t('dk.chip.open')} onClick={() => { onNavigate('backup'); }}>
               <span class="dot" aria-hidden="true" />
@@ -100,6 +147,19 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, page
               );
             })}
           </section>
+        )}
+        {notice === null || notice === undefined ? null : (
+          <div class={`dk-notice${notice.error ? ' err' : ''}`} role={notice.error ? 'alert' : 'status'}>
+            <span class="dk-grow">{notice.text}</span>
+            {notice.undo === undefined ? null : (
+              <button type="button" class="btn sm" onClick={notice.undo.run}>
+                {notice.undo.label}
+              </button>
+            )}
+            <button type="button" class="ib" aria-label={t('dk.close')} onClick={onDismissNotice}>
+              <Icon name="close" />
+            </button>
+          </div>
         )}
         <main class="dk-page" id="dk-content">{children}</main>
       </div>

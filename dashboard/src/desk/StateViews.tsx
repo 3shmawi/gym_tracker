@@ -69,12 +69,25 @@ export function RevokedView() {
   );
 }
 
-/** Today and Settings until their screens arrive. */
-export function PlaceholderView({ page }: { readonly page: 'today' | 'settings' }) {
+/** Settings until its screen arrives. */
+export function PlaceholderView() {
   const { t } = useI18n();
   return (
-    <StateBlock icon={page === 'today' ? 'home' : 'settings'} title={t(page === 'today' ? 'dk.today.title' : 'dk.settings.title')}>
-      <p class="sub">{t(page === 'today' ? 'dk.today.body' : 'dk.settings.body')}</p>
+    <StateBlock icon="settings" title={t('dk.settings.title')}>
+      <p class="sub">{t('dk.settings.body')}</p>
+    </StateBlock>
+  );
+}
+
+/** A page could not read its data: try again (inside the shell). */
+export function PageError({ onRetry }: { readonly onRetry: () => void }) {
+  const { t } = useI18n();
+  return (
+    <StateBlock icon="alert" tone="err" title={t('dk.page.err.title')}>
+      <p class="sub">{t('dk.fail.body')}</p>
+      <button type="button" class="btn pri" onClick={onRetry}>
+        {t('dk.retry')}
+      </button>
     </StateBlock>
   );
 }

@@ -1,0 +1,27 @@
+import type { DeskCtx } from '../desksync/ctx';
+import { uuidv7 } from '../desksync/ids';
+import type { StaffRow } from '../desksync/staff';
+import type { RequestOwner } from './BackupPage';
+import type { DeskDeps } from './deps';
+
+/** What every desk page gets from the shell. */
+export interface PageEnv {
+  deps: DeskDeps;
+  ctx: DeskCtx;
+  /** The person at the counter. */
+  staff: StaffRow;
+  /** Trial over or locked: lists and search work, writes are off. */
+  readOnly: boolean;
+  requestOwner: RequestOwner;
+  /** Changes when data may have changed (a write here, a sync pull): pages read again. */
+  refresh: string;
+  /** A write happened: every page reads again. */
+  changed: () => void;
+  /** A short message in the status line under the top bar. */
+  notify: (text: string, opts?: { error?: boolean; undo?: { label: string; run: () => void } }) => void;
+  openMember: (customerId: string) => void;
+  newMember: () => void;
+  editMember: (customerId: string) => void;
+}
+
+export const ctxOf = (deps: DeskDeps): DeskCtx => ({ store: deps.store, clock: () => Date.now(), newId: uuidv7 });

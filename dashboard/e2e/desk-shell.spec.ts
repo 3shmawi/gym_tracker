@@ -9,7 +9,7 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.getByRole('radio')).toHaveCount(2);
       await signInAs(page, 'Ana', ANA_PIN);
       const rail = page.getByRole('navigation', { name: dk(lang, 'dk.nav.label') });
-      await expect(rail.getByRole('button')).toHaveCount(4);
+      await expect(rail.getByRole('button')).toHaveCount(6);
       await expect(page.getByText('Iron Gym')).toBeVisible();
       await expect(page.getByRole('status').filter({ has: page.getByRole('button') })).toContainText(dk(lang, 'dk.chip.syncedNow').split(' ')[0] ?? '');
       await expect(page.getByRole('heading', { name: dk(lang, 'dk.today.title') })).toBeVisible();
@@ -19,6 +19,8 @@ for (const lang of ['ar', 'en'] as const) {
       await desk.seed();
       await openDesk(page, desk, lang);
       await signInAs(page, 'Ana', ANA_PIN);
+      // The PIN check is async: F12 works once Ana is signed in.
+      await expect(page.locator('.dk-who')).toContainText('Ana');
       await page.keyboard.press('F12');
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.keyboard.press('Escape');

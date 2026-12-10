@@ -205,13 +205,17 @@ export interface CustomerSummary {
   subscription: { id: string; name: string; view: SubView } | null;
   debt: number;
   credit: number;
+  /** Found by a search only: shown under `all`, not counted, so it can be unarchived. */
+  archived: boolean;
 }
 
 const EXPIRING_DAYS = 7;
 
 /**
- * Archived and anonymized customers are left out. `counts` follow the search
- * (they say how many of the matches fall in each tab); `limit` only cuts `rows`.
+ * Anonymized customers are left out. Archived ones are left out too, except
+ * that a search finds them (under `all` only, not counted) so they can be
+ * opened and unarchived. `counts` follow the search (they say how many of the
+ * matches fall in each tab); `limit` only cuts `rows`.
  */
 export async function listCustomers(
   ctx: DeskCtx,
@@ -219,10 +223,13 @@ export async function listCustomers(
 ): Promise<{ rows: CustomerSummary[]; counts: Record<CustomerFilter, number> }> {
   const { store } = ctx;
   const today = businessDate(ctx, await loadSettings(store));
-  const customers = (await store.read<CustomerRow>(`SELECT ${COLUMNS} FROM customers WHERE archived_at IS NULL AND anonymized_at IS NULL`)).filter(isLive);
+  const query = (opts.query ?? '').trim();
+  const customers = await store.read<CustomerRow>(
+    `SELECT ${COLUMNS} FROM customers WHERE anonymized_at IS NULL AND (archived_at IS NULL OR ? = 1)`,
+    [query === '' ? 0 : 1],
+  );
   const data = await loadCustomerData(store);
 
-  const query = (opts.query ?? '').trim();
   const key = searchKey(query);
   const barcodeQuery = normalizeBarcode(query);
   const digits = toLatinDigits(query).replace(/\D/g, '');
@@ -247,13 +254,16 @@ export async function listCustomers(
     const picked = pickForCheckIn(views);
     const shown = picked ?? latest(views);
     const debt = debtOf(d, all);
+    const archived = c.archived_at !== null;
     const tabs: CustomerFilter[] = ['all'];
-    if (picked !== null) {
+    if (archived) {
+      // Listed for the search, never counted in a tab.
+    } else if (picked !== null) {
       tabs.push('active');
       if (picked.daysLeft <= EXPIRING_DAYS) tabs.push('expiring');
     } else if (shown?.status === 'expired' || shown?.status === 'no_sessions') tabs.push('expired');
-    if (debt.debt > 0) tabs.push('debt');
-    for (const t of tabs) counts[t] += 1;
+    if (!archived && debt.debt > 0) tabs.push('debt');
+    if (!archived) for (const t of tabs) counts[t] += 1;
     const sub = d.subscriptions.find((s) => s.id === shown?.id);
     matched.push({
       rank: r,
@@ -267,6 +277,7 @@ export async function listCustomers(
         subscription: shown === null || sub === undefined ? null : { id: shown.id, name: sub.pkg_name, view: shown },
         debt: debt.debtShown,
         credit: debt.credit,
+        archived,
       },
     });
   }
@@ -284,7 +295,7 @@ export async function listCustomers(
 export interface CustomerOverview {
   customer: CustomerRow;
   /** Newest first, voided ones included (status `voided`). */
-  subscriptions: { id: string; name: string; agreedPrice: number; view: SubView }[];
+  subscriptions: { id: string; name: string; agreedPrice: number; /** null = unlimited. */ pkgSessions: number | null; view: SubView }[];
   debt: number;
   credit: number;
   checkInsThisMonth: number;
@@ -309,9 +320,52 @@ export async function customerOverview(ctx: DeskCtx, id: string): Promise<Custom
   const subscriptions = views
     .map((view) => {
       const sub = data.subscriptions.find((s) => s.id === view.id);
-      return { id: view.id, name: sub?.pkg_name ?? '', agreedPrice: sub?.agreed_price ?? 0, view };
+      return { id: view.id, name: sub?.pkg_name ?? '', agreedPrice: sub?.agreed_price ?? 0, pkgSessions: sub?.pkg_sessions ?? null, view };
     })
     .sort((a, b) => b.view.startDate.localeCompare(a.view.startDate) || b.view.createdAt - a.view.createdAt || b.id.localeCompare(a.id));
   const payments = [...data.payments].sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id)).slice(0, 100);
   return { customer, subscriptions, debt: debt.debtShown, credit: debt.credit, checkInsThisMonth: counted[0]?.n ?? 0, payments };
+}
+
+export interface TodayStats {
+  /** Live (not voided) ok / override check-ins today. */
+  checkedIn: number;
+  /** Customers with an active subscription (the one a check-in would use). */
+  active: number;
+  /** Of those, ending within 7 days. */
+  expiringWeek: number;
+  /** Live customers by the status of their current subscription (`pickForCheckIn ?? latest`). */
+  subs: { all: number; active: number; frozen: number; expired: number; no_sessions: number };
+  /** Live customers (the empty state of the Today page). */
+  members: number;
+}
+
+/** The numbers of the Today page: one bulk pass, never a query per customer. */
+export async function todayStats(ctx: DeskCtx): Promise<TodayStats> {
+  const { store } = ctx;
+  const today = businessDate(ctx, await loadSettings(store));
+  const customers = (await store.read<CustomerRow>(`SELECT ${COLUMNS} FROM customers WHERE archived_at IS NULL AND anonymized_at IS NULL`)).filter(isLive);
+  const data = await loadCustomerData(store);
+  const subs = { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 };
+  let active = 0;
+  let expiringWeek = 0;
+  for (const c of customers) {
+    const views = viewsOf(data.get(c.id) ?? emptyData(), today).filter((v) => v.status !== 'voided');
+    const picked = pickForCheckIn(views);
+    const shown = picked ?? latest(views);
+    if (shown === null) continue;
+    subs.all += 1;
+    if (picked !== null) {
+      active += 1;
+      subs.active += 1;
+      if (picked.daysLeft <= EXPIRING_DAYS) expiringWeek += 1;
+    } else if (shown.status === 'frozen' || shown.status === 'expired' || shown.status === 'no_sessions') subs[shown.status] += 1;
+  }
+  const counted = await store.read<{ n: number }>(
+    `SELECT count(*) AS n FROM check_ins c
+      WHERE c.business_date = ? AND c.result IN ('ok', 'override')
+        AND NOT EXISTS (SELECT 1 FROM check_in_voids v WHERE v.check_in_id = c.id)`,
+    [today],
+  );
+  return { checkedIn: counted[0]?.n ?? 0, active, expiringWeek, subs, members: customers.length };
 }

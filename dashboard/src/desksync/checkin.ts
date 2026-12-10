@@ -196,3 +196,24 @@ export async function todayCheckIns(ctx: DeskCtx): Promise<{ rows: TodayCheckIn[
     },
   };
 }
+
+export interface CustomerCheckIn {
+  id: string;
+  at: number;
+  business_date: string;
+  result: string;
+  voided: boolean;
+  overrideReason: string | null;
+}
+
+/** One customer's check-ins, newest first (voided ones included, flagged). */
+export async function customerCheckIns(store: DeskStore, customerId: string, limit = 100): Promise<CustomerCheckIn[]> {
+  const cap = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 1000) : 100;
+  const rows = await store.read<{ id: string; at: number; business_date: string; result: string; override_reason: string | null; voided: number }>(
+    `SELECT c.id, c.at, c.business_date, c.result, c.override_reason,
+            EXISTS (SELECT 1 FROM check_in_voids v WHERE v.check_in_id = c.id) AS voided
+       FROM check_ins c WHERE c.customer_id = ? ORDER BY c.at DESC, c.id DESC LIMIT ?`,
+    [customerId, cap],
+  );
+  return rows.map((r) => ({ id: r.id, at: r.at, business_date: r.business_date, result: r.result, voided: r.voided === 1, overrideReason: r.override_reason }));
+}

@@ -151,14 +151,14 @@ describe('the shell', () => {
     return rig;
   };
 
-  it('has the rail with only the screens that exist, the gym, the clock and the chip', async () => {
+  it('has the rail with the screens that exist, the gym, the clock and the chip', async () => {
     await unlocked();
     const nav = q('nav');
-    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))).toEqual(['Today', 'Backup', 'Settings', 'Switch staff: Ana']);
+    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))).toEqual(['Today', 'Check-in', 'Members', 'Backup', 'Settings', 'Switch staff: Ana']);
     expect(q('.dk-gym').textContent).toBe('Iron Gym');
     expect(q('[role=status] .dk-chip').textContent).toContain('Synced');
     expect(q('.dk-who').textContent).toContain('Reception');
-    expect(q('h2').textContent).toBe('Today');
+    expect(q('h1').textContent).toBe('Today');
     expect(root().querySelector('[style]')).toBeNull();
   });
 
