@@ -530,6 +530,31 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
   `scripts/mask_secrets.sh`, calls `supabase secrets set --env-file` and
   deletes the file.
 
+#### Desk staff PINs (W1b)
+- **Storage**: `staff_pins` holds an Argon2id PHC string (`argon2` 0.6.0,
+  m = 19456 KiB, t = 2, p = 1, random salt per PIN), the failed count, the
+  lock time and the lock level. It is local only and never synced. PINs deter;
+  the real control is the server's rules (gym_desk §6.6).
+- **The webview never touches it**: `db_query` and `db_tx` refuse any SQL
+  naming `staff_pins` (any case, quoted or not) with `forbidden_table`, so a
+  hash cannot be read or written from the page; only `pin_*` commands in Rust
+  can, and they return a verdict, never a hash.
+- **No file or settings statements from the webview**: the same guard refuses
+  any statement using `ATTACH`, `DETACH`, `VACUUM`, `PRAGMA` or
+  `load_extension` (`forbidden_table`), so the page cannot copy the database
+  to a file, open another one or turn off `foreign_keys`. Backups and the
+  integrity check are Rust commands.
+- **Input**: a PIN is exactly 6 ASCII digits (`bad_pin` otherwise; the UI maps
+  Arabic digits first); ids and tried PINs are cut at 64 characters before any
+  work. Wrong tries lock the PIN for 1 / 5 / 30 minutes; a try on a locked PIN
+  is not checked or counted. Errors are short codes and nothing logs a PIN, a
+  hash or a key. Changing or clearing a PIN needs the owner's PIN, and a wrong
+  one counts as a failed owner try.
+- **Restore**: a snapshot restore keeps the snapshot's PINs but puts this PC's
+  `owner` row over the snapshot's, so the PIN set at pairing wins.
+- **Read-only desk**: `DeskStore.write` refuses writes when the desk is revoked
+  or the 14-day trial is over, in the store and not only in the UI.
+
 ### Captain dashboard (`dashboard/`, azmm-dash.pages.dev)
 Docs read 2026-11-04: Supabase email OTP
 (https://supabase.com/docs/guides/auth/auth-email-passwordless), Cloudflare

@@ -249,8 +249,24 @@ pub async fn migrate(pool: &SqlitePool) -> Result<(), String> {
 /// True when the SQL mentions `staff_pins` in any form (plain, quoted with
 /// `"`, backticks or `[]`, any case). The webview never reads or writes PIN
 /// hashes: `pin.rs` is the only code that touches that table.
+///
+/// Also true for any statement that uses ATTACH, DETACH, VACUUM, PRAGMA or
+/// load_extension as a word: they could write files, read another database
+/// or change the connection's settings. The desk's own code never needs them
+/// from the webview (backups and the integrity check are Rust commands).
 pub fn forbidden(sql: &str) -> bool {
-    sql.to_ascii_lowercase().contains("staff_pins")
+    let lower = sql.to_ascii_lowercase();
+    if lower.contains("staff_pins") {
+        return true;
+    }
+    lower
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .any(|word| {
+            matches!(
+                word,
+                "attach" | "detach" | "vacuum" | "pragma" | "load_extension"
+            )
+        })
 }
 
 /// True for a statement that starts with SELECT or WITH (after spaces and
@@ -324,11 +340,11 @@ fn cell(row: &sqlx::sqlite::SqliteRow, index: usize) -> Result<Value, String> {
 
 /// Runs one read-only statement.
 pub async fn query(pool: &SqlitePool, sql: &str, params: &[Value]) -> Result<Rows, String> {
-    if forbidden(sql) {
-        return Err("forbidden_table".to_string());
-    }
     if !is_read_only(sql) {
         return Err("read_only".to_string());
+    }
+    if forbidden(sql) {
+        return Err("forbidden_table".to_string());
     }
     // The keyword check is a first filter; SQLite itself enforces read-only
     // on this connection (a `WITH … DELETE` or a second statement after `;`
@@ -583,6 +599,27 @@ mod tests {
             .await
             .unwrap();
         });
+    }
+
+    #[test]
+    fn file_and_settings_statements_are_refused() {
+        for sql in [
+            "ATTACH DATABASE 'x.db' AS x",
+            "detach x",
+            "VACUUM INTO 'copy.db'",
+            "PRAGMA foreign_keys = OFF",
+            "SELECT load_extension('evil')",
+            "INSERT INTO desk_meta (key, value) VALUES ('a', 'b'); PRAGMA query_only = OFF",
+        ] {
+            assert!(forbidden(sql), "{sql}");
+        }
+        for sql in [
+            "SELECT * FROM desk_meta",
+            "SELECT attached_at FROM customers",
+            "INSERT INTO desk_meta (key, value) VALUES ('vacuumed', 'no')",
+        ] {
+            assert!(!forbidden(sql), "{sql}");
+        }
     }
 
     #[test]
