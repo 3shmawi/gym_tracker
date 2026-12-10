@@ -17,7 +17,7 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
    barcode or phone in Arabic keep their own reading direction but line up with the page. */
 /* (Shrink-to-fit puts the box at its container's start, which follows the page; text-align
    would follow the element's own direction.) */
-.dk-app :is(.dk-row-main, .dk-name-btn, .dk-item-main, .dk-result-info, .dk-panel-who, .dk-sub-main, .dk-facts > div, .dk-stats > div, .dk-pkg) > [dir]{width:fit-content;max-width:100%}
+.dk-app :is(.dk-row-main, .dk-name-btn, .dk-mcard-main, .dk-item-main, .dk-result-info, .dk-panel-who, .dk-sub-main, .dk-facts > div, .dk-stats > div, .dk-pkg) > [dir]{width:fit-content;max-width:100%}
 
 /* ---- window ---- */
 .dk-app{display:flex;gap:16px;padding:16px;min-height:100vh;align-items:flex-start}
@@ -394,4 +394,54 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
   .dk-set-nav{flex-direction:row;flex-wrap:wrap}
   .dk-set-nav button{width:auto}
   .dk-staff-grid,.dk-set-grid{grid-template-columns:minmax(0,1fr)}
+}
+
+
+/* ---- member cards: batch selection, the print dialog, the A4 sheet (boards CardPrint, CardSheet) ---- */
+.dk-table.sel thead .dk-sel{width:48px}
+.dk-table.sel th:nth-child(2){width:34%}.dk-table.sel th:nth-child(3){width:22%}.dk-table.sel th:nth-child(4){width:20%}.dk-table.sel th:nth-child(5){width:16%}
+.dk-table .dk-sel{padding-inline:4px;text-align:center}
+.dk-row-check{width:24px;height:24px;margin:0;accent-color:var(--p);cursor:pointer}
+.dk-selbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-block:12px 4px;padding:8px 14px;border-radius:16px;background:color-mix(in srgb,var(--up) 10%,var(--surface));border:1px solid var(--edge);font-weight:700;font-size:14px}
+.dk-selbar > span{flex:1 1 auto}
+
+.dialog.dk-mcard-dialog{max-width:760px}
+.dk-mcard-kicker{margin:2px 0 0}
+.dk-mcard-cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.dk-mcard-prev{display:flex;flex-direction:column;gap:6px;max-width:100%;overflow-x:auto}
+.dk-mcard-prev h3{margin:0}
+.dk-slots{flex:1 1 240px;min-width:0;margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:8px}
+.dk-slots legend{padding:0;margin-block-end:4px;font-size:15px;font-weight:800}
+.dk-slots .sub{margin:0;font-size:13px}
+.dk-slot-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.dk-slot-btn{min-height:48px;border-radius:12px;border:1px solid var(--edge);background:var(--surface);color:var(--t1);font-family:"Inter",sans-serif;font-size:16px;font-weight:800;cursor:pointer}
+.dk-slot-btn[aria-pressed="true"]{background:var(--ink);color:#F2F7F3;border-color:transparent}
+.dk-slot-btn.used{color:var(--t2);text-decoration:line-through;background:transparent;border-style:dashed}
+
+/* The card: real size, black on white, a dashed cut line. Same markup on screen and on paper. */
+.dk-mcard{box-sizing:border-box;width:85.6mm;height:54mm;flex:none;display:flex;flex-direction:column;overflow:hidden;border:1px dashed #000;background:#fff;color:#000;break-inside:avoid}
+.dk-mcard-band{flex:none;display:flex;align-items:center;justify-content:space-between;gap:3mm;height:9mm;padding-inline:3mm;background:#111;color:#fff;font-size:9pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.dk-mcard-band b{min-width:0;font-weight:800}
+.dk-mcard-band span{flex:none;font-size:8pt;font-weight:700}
+.dk-mcard-body{flex:1;min-height:0;display:flex;align-items:center;gap:2.5mm;padding-inline:3mm}
+.dk-mcard-photo{flex:none;display:grid;place-items:center;width:17mm;height:17mm;border:1px solid #000;border-radius:2mm;font-size:20pt;font-weight:800}
+.dk-mcard-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1mm}
+.dk-mcard-name{display:block;font-size:10pt;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-mcard-bars{display:block;width:100%;height:9mm}
+.dk-mcard-bars rect,.dk-mcard-qr path{fill:#000}
+.dk-mcard-code{font-family:"Inter",sans-serif;font-size:7pt;font-weight:700;letter-spacing:.25em}
+.dk-mcard-qr{flex:none;width:17mm;height:17mm}
+.dk-mcard-door{flex:none;margin:0;padding:0 3mm 1.5mm;text-align:center;font-size:6.5pt;font-weight:700}
+
+.dk-print{display:none}
+@page{size:A4;margin:0}
+@media print{
+  html,body{background:#fff !important;color:#000;min-height:0}
+  body > *:not(.dk-print-host){display:none !important}
+  .dk-print{display:block}
+  .dk-sheet{box-sizing:border-box;width:210mm;height:296mm;padding-block-start:10mm;display:flex;flex-direction:column;align-items:center;gap:4mm;overflow:hidden;break-after:page;break-inside:avoid;background:#fff;color:#000}
+  .dk-sheet:last-child{break-after:auto}
+  .dk-sheet-head,.dk-sheet-foot{box-sizing:border-box;width:175.2mm;margin:0;display:flex;justify-content:space-between;gap:4mm;font-size:8pt;font-weight:700}
+  .dk-sheet-foot{justify-content:center}
+  .dk-sheet-grid{display:grid;grid-template-columns:repeat(2,85.6mm);grid-auto-rows:54mm;gap:4mm}
 }

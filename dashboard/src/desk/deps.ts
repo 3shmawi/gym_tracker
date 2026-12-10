@@ -21,4 +21,6 @@ export interface DeskDeps {
   appVersion: () => Promise<string>;
   /** Puts text on the clipboard (the support report). */
   copyText: (text: string) => Promise<void>;
+  /** Opens the print window (the member cards). */
+  print: () => void;
 }

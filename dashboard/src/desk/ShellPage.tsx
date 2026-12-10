@@ -210,6 +210,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
     },
     newMember,
     editMember,
+    gymName: gym,
   };
 
   const content =

@@ -26,6 +26,8 @@ export interface PageEnv {
   openSettings: () => void;
   newMember: () => void;
   editMember: (customerId: string) => void;
+  /** The gym's name (the cards and sheets carry it). */
+  gymName: string;
 }
 
 export const ctxOf = (deps: DeskDeps): DeskCtx => ({ store: deps.store, clock: () => Date.now(), newId: uuidv7 });

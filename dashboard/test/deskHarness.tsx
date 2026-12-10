@@ -124,6 +124,7 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
     pair: () => Promise.resolve(),
     restoreCloud: () => Promise.resolve(),
     appVersion: () => Promise.resolve('0.1.0'),
+    print: () => undefined,
     copyText: (text) => {
       copied.push(text);
       return Promise.resolve();

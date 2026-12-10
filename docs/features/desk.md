@@ -622,7 +622,7 @@ live customers, for the empty state); `customerOverview` subscriptions now carry
 
 **Left out on purpose** (no dead buttons): the income tile, "the till is open"
 text, the packages card and the alerts card (W3 / later / W4); "Collect",
-"Renew", "Unfreeze", Freeze (W2b-2 / W3); print card (W2c); Azm link code (W6);
+"Renew", "Unfreeze", Freeze (W2b-2 / W3); print card (now W2c-1, below); Azm link code (W6);
 WhatsApp reminder (later); member photos. Money shows as `200 EGP` /
 `200 ج.م` and digits are 0-9 in both languages, like the rest of the app.
 
@@ -665,6 +665,49 @@ change. PINs are never logged or shown.
 `azm.desk.reduceEffects`, read and written by `core/prefs.ts`, class `dk-reduce` on `<html>`); it is not synced.
 
 Not yet: products, WhatsApp, receipt printing (W3). No analytics events.
+
+## Member cards (W2c-1) — print card dialog and the A4 sheet (boards CardPrint, CardSheet)
+
+**What prints.** A4 portrait, 2 columns x 4 rows of cards 85.6 x 54 mm (bank card
+size) with 4 mm gaps, centred, a header line (gym, "Member cards", "Cut along the dashed
+line", the date) and a footer ("85.6 x 54 mm (bank card size) - 8 per sheet"). A card:
+dark top band (gym name + "Member card"), a 17 mm photo box (the member's initial until
+W2c-2 adds the photo), the name (`dir="auto"`, one line, ellipsis), a Code 128 barcode
+with its text (`dir="ltr"`, letter-spaced) and a QR of the same value on the end side,
+and "Show the card at the door - or the card in the Azm app". Dashed 1 px cut line, black
+on white; the band prints with `print-color-adjust: exact`. Empty slots print nothing.
+
+**Print card dialog** (`CardPrintDialog.tsx`, opened from the member panel's "Print card"
+button; deleted members have no actions at all): the card at real size on one side, "Place
+on the sheet" on the other: 8 slot buttons (`aria-pressed`) numbered 1-8 in reading order,
+for finishing a sheet printed before. Picking slot N greys out 1..N-1 (line-through,
+`aria-disabled`, still focusable; clicking one selects it instead) and the hint adds "The
+first N-1 are used." The chosen slot is remembered for this computer session in module
+memory (no storage): the next dialog opens on the slot after the last printed card, 8
+wraps to 1. **Ctrl+P** while the dialog is open is Print (the browser's own print is
+prevented); **Esc** cancels. The dialog closes after printing and the status line says
+how many cards were sent.
+
+**Batch.** Members rows have a checkbox ("Select <name>") and the table head a select-all
+for the visible rows (half-ticked when some are). With at least one ticked, a bar shows
+"N selected - M A4 sheets" with "Print N cards" and "Clear". Batch printing starts at slot
+1, 8 per sheet, in list order. The selection clears when the search or the tab changes.
+
+**How it prints.** The sheet (`CardSheet`, root class `dk-print`) is rendered into a
+`div.dk-print-host` on `document.body` only while printing: set the data, wait one frame,
+call `deps.print()` (`window.print()` in the app, injected so tests can spy on it), then
+remove the sheet (also on `afterprint`). On screen `.dk-print` is hidden; in `@media print`
+everything else in `body` is hidden, and `@page` is A4 with margin 0. The print window
+should be used at A4, actual size (100%), no printer margins. The Code 128 encoder
+(`code128.ts`, subset B, printable ASCII 32-126, up to 40 characters) and the QR path
+(`qrSvg.ts`, `qrcode-generator`, level M) are pure and drawn as SVG, so nothing is
+fetched and no HTML is injected.
+
+**Tests**: Vitest `desk-code128.test.ts` (table, checksum, round trip through a test
+decoder, refusals), `desk-qr.test.ts`, `desk-card.test.tsx` (dialog, slots, Ctrl+P, Esc,
+slot memory, batch, sheet, hostile names); Playwright `e2e/desk-card.spec.ts` (ar + en: one
+card from slot 3 with print media emulated, Ctrl+P, 9 members on 2 sheets) and the two new
+screens in `desk-a11y.spec.ts`. No analytics events.
 
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).

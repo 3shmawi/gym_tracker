@@ -6,6 +6,8 @@ import { anonymizeCustomer, archiveCustomer, customerOverview, listCustomers, un
 import { businessDate } from '../desksync/days';
 import { loadSettings } from '../desksync/settings';
 import { useActionDialog } from './ActionDialog';
+import { CardPrintDialog, currentCardSlot, rememberPrinted, useCardPrinter } from './CardPrintDialog';
+import type { CardData } from './CardView';
 import { errorKey } from './errorText';
 import { useLoad } from './hooks';
 import type { PanelTab } from './MemberPanelView';
@@ -16,8 +18,20 @@ import type { PageEnv } from './pageEnv';
 export function MembersPage({ env, customerId, query: initialQuery }: { readonly env: PageEnv; readonly customerId: string | null; readonly query: string }) {
   const { t } = useI18n();
   const { ctx, staff, readOnly } = env;
-  const [query, setQuery] = useState(initialQuery);
-  const [filter, setFilter] = useState<CustomerFilter>('all');
+  const [query, setQueryState] = useState(initialQuery);
+  const [filter, setFilterState] = useState<CustomerFilter>('all');
+  // Ticked for batch card printing; a new search or tab starts over.
+  const [checked, setChecked] = useState<string[]>([]);
+  const [cardFor, setCardFor] = useState<{ card: CardData; slot: number } | null>(null);
+  const printCards = useCardPrinter(env.deps.print, env.gymName);
+  const setQuery = (next: string): void => {
+    setQueryState(next);
+    setChecked([]);
+  };
+  const setFilter = (next: CustomerFilter): void => {
+    setFilterState(next);
+    setChecked([]);
+  };
   // undefined: like the board, the first row is open until someone picks another; null: nobody on purpose.
   const [picked, setSelected] = useState<string | null | undefined>(customerId ?? undefined);
   const [tab, setTab] = useState<PanelTab>('subs');
@@ -114,13 +128,40 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     };
   }, []);
 
+  const rows = list.kind === 'ready' ? list.data.rows : [];
+  const toggle = (id: string): void => {
+    setChecked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]));
+  };
+  const toggleAll = (): void => {
+    setChecked((now) => (rows.length > 0 && rows.every((row) => now.includes(row.id)) ? [] : rows.map((row) => row.id)));
+  };
+  // List order, only what is still in the list.
+  const printChecked = (): void => {
+    const cards = rows.filter((row) => checked.includes(row.id)).map((row) => ({ name: row.name, barcode: row.barcode }));
+    if (cards.length === 0) return;
+    rememberPrinted(1, cards.length);
+    void printCards(cards).then(() => {
+      env.notify(t('dk.card.printed', { n: cards.length }));
+    });
+  };
+  const printOne = (slot: number): void => {
+    if (cardFor === null) return;
+    const { card } = cardFor;
+    setCardFor(null);
+    rememberPrinted(slot, 1);
+    void printCards([...Array.from({ length: slot - 1 }, () => null), card]).then(() => {
+      env.notify(t('dk.card.printed', { n: 1 }));
+    });
+  };
+
   let panel: PanelState = { kind: 'none' };
   if (selected !== null) {
     if (panelLoad.kind === 'loading') panel = { kind: 'loading' };
     else if (panelLoad.kind === 'error') panel = { kind: 'error' };
     else if (panelLoad.data !== null) {
       const id = selected;
-      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onEdit: () => { env.editMember(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
+      const { customer } = panelLoad.data.overview;
+      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onEdit: () => { env.editMember(id); }, onPrintCard: () => { setCardFor({ card: { name: customer.name, barcode: customer.barcode }, slot: currentCardSlot() }); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
     }
   }
 
@@ -133,15 +174,21 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
         filter={filter}
         selectedId={selected}
         readOnly={readOnly}
+        checked={checked}
         searchRef={search}
         onQuery={setQuery}
         onFilter={setFilter}
         onSelect={setSelected}
         onNew={env.newMember}
+        onToggle={toggle}
+        onToggleAll={toggleAll}
+        onClearChecked={() => { setChecked([]); }}
+        onPrintChecked={printChecked}
         onRetryList={retryList}
         onRetryPanel={retryPanel}
       />
       {dialog}
+      {cardFor === null ? null : <CardPrintDialog gymName={env.gymName} card={cardFor.card} initialSlot={cardFor.slot} onPrint={printOne} onCancel={() => { setCardFor(null); }} />}
     </>
   );
 }
