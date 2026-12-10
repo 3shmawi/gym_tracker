@@ -1,5 +1,5 @@
-// The only browser storage the dashboard writes itself: language and theme.
-// Neither is personal data. The session is stored by supabase-js only.
+// The only browser storage the dashboard writes itself: language and theme, and
+// the desk's "reduce effects" choice. None is personal data. The session is stored by supabase-js only.
 // Storage may be blocked (private mode): every access is guarded.
 
 export type Lang = 'en' | 'ar';
@@ -51,5 +51,24 @@ export function savePrefs(prefs: Prefs): void {
     window.localStorage.setItem(KEY, JSON.stringify({ lang: prefs.lang, theme: prefs.theme }));
   } catch {
     // Storage blocked: the choice lasts for this tab only.
+  }
+}
+
+/** The desk's "reduce effects" choice (slow computers): this computer only, never synced. */
+export const REDUCE_KEY = 'azm.desk.reduceEffects';
+
+export function loadReduceEffects(): boolean {
+  try {
+    return window.localStorage.getItem(REDUCE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveReduceEffects(on: boolean): void {
+  try {
+    window.localStorage.setItem(REDUCE_KEY, on ? '1' : '0');
+  } catch {
+    // Storage blocked: the choice lasts until the window closes.
   }
 }
