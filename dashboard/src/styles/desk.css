@@ -13,6 +13,12 @@
 .ink .btn.pri{background:var(--p);color:var(--on-p)}
 kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:8px;padding:2px 8px;background:var(--chip);color:inherit}
 
+/* A name in the other script (an Arabic name in English, or the reverse) and an LTR
+   barcode or phone in Arabic keep their own reading direction but line up with the page. */
+/* (Shrink-to-fit puts the box at its container's start, which follows the page; text-align
+   would follow the element's own direction.) */
+.dk-app :is(.dk-row-main, .dk-name-btn, .dk-item-main, .dk-result-info, .dk-panel-who, .dk-sub-main, .dk-facts > div, .dk-stats > div) > [dir]{width:fit-content;max-width:100%}
+
 /* ---- window ---- */
 .dk-app{display:flex;gap:16px;padding:16px;min-height:100vh;align-items:flex-start}
 .dk-rail{flex:none;width:76px;position:sticky;top:16px;height:calc(100vh - 32px);min-height:480px;border-radius:28px;padding:18px 0;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:0 18px 40px rgba(7,18,12,.25);overflow-y:auto}

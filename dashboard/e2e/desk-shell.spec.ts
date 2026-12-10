@@ -19,6 +19,8 @@ for (const lang of ['ar', 'en'] as const) {
       await desk.seed();
       await openDesk(page, desk, lang);
       await signInAs(page, 'Ana', ANA_PIN);
+      // The PIN check is async: F12 works once Ana is signed in.
+      await expect(page.locator('.dk-who')).toContainText('Ana');
       await page.keyboard.press('F12');
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.keyboard.press('Escape');

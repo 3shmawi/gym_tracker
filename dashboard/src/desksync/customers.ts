@@ -205,13 +205,17 @@ export interface CustomerSummary {
   subscription: { id: string; name: string; view: SubView } | null;
   debt: number;
   credit: number;
+  /** Found by a search only: shown under `all`, not counted, so it can be unarchived. */
+  archived: boolean;
 }
 
 const EXPIRING_DAYS = 7;
 
 /**
- * Archived and anonymized customers are left out. `counts` follow the search
- * (they say how many of the matches fall in each tab); `limit` only cuts `rows`.
+ * Anonymized customers are left out. Archived ones are left out too, except
+ * that a search finds them (under `all` only, not counted) so they can be
+ * opened and unarchived. `counts` follow the search (they say how many of the
+ * matches fall in each tab); `limit` only cuts `rows`.
  */
 export async function listCustomers(
   ctx: DeskCtx,
@@ -219,10 +223,13 @@ export async function listCustomers(
 ): Promise<{ rows: CustomerSummary[]; counts: Record<CustomerFilter, number> }> {
   const { store } = ctx;
   const today = businessDate(ctx, await loadSettings(store));
-  const customers = (await store.read<CustomerRow>(`SELECT ${COLUMNS} FROM customers WHERE archived_at IS NULL AND anonymized_at IS NULL`)).filter(isLive);
+  const query = (opts.query ?? '').trim();
+  const customers = await store.read<CustomerRow>(
+    `SELECT ${COLUMNS} FROM customers WHERE anonymized_at IS NULL AND (archived_at IS NULL OR ? = 1)`,
+    [query === '' ? 0 : 1],
+  );
   const data = await loadCustomerData(store);
 
-  const query = (opts.query ?? '').trim();
   const key = searchKey(query);
   const barcodeQuery = normalizeBarcode(query);
   const digits = toLatinDigits(query).replace(/\D/g, '');
@@ -247,13 +254,16 @@ export async function listCustomers(
     const picked = pickForCheckIn(views);
     const shown = picked ?? latest(views);
     const debt = debtOf(d, all);
+    const archived = c.archived_at !== null;
     const tabs: CustomerFilter[] = ['all'];
-    if (picked !== null) {
+    if (archived) {
+      // Listed for the search, never counted in a tab.
+    } else if (picked !== null) {
       tabs.push('active');
       if (picked.daysLeft <= EXPIRING_DAYS) tabs.push('expiring');
     } else if (shown?.status === 'expired' || shown?.status === 'no_sessions') tabs.push('expired');
-    if (debt.debt > 0) tabs.push('debt');
-    for (const t of tabs) counts[t] += 1;
+    if (!archived && debt.debt > 0) tabs.push('debt');
+    if (!archived) for (const t of tabs) counts[t] += 1;
     const sub = d.subscriptions.find((s) => s.id === shown?.id);
     matched.push({
       rank: r,
@@ -267,6 +277,7 @@ export async function listCustomers(
         subscription: shown === null || sub === undefined ? null : { id: shown.id, name: sub.pkg_name, view: shown },
         debt: debt.debtShown,
         credit: debt.credit,
+        archived,
       },
     });
   }

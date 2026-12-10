@@ -41,9 +41,11 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.locator('.dk-panel h2')).toHaveText('Mona Renamed');
 
       await page.getByRole('button', { name: dk(lang, 'dk.mp.archive') }).click();
-      await expect(page.locator('.dk-table tbody tr')).toHaveCount(0);
-      await page.getByRole('button', { name: dk(lang, 'dk.undo') }).click();
+      // The search still finds the archived member, badged, so it can be unarchived later.
       await expect(page.locator('.dk-table tbody tr')).toHaveCount(1);
+      await expect(page.locator('.dk-table tbody tr')).toContainText(dk(lang, 'dk.mp.archived'));
+      await page.getByRole('button', { name: dk(lang, 'dk.undo') }).click();
+      await expect(page.locator('.dk-table tbody tr')).not.toContainText(dk(lang, 'dk.mp.archived'));
     });
 
     test('deleting a member needs the owner PIN for staff and asks to confirm', async ({ page, desk }) => {
@@ -61,5 +63,25 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.locator('.dk-notice')).toContainText(dk(lang, 'dk.mp.deleted.note'));
       expect(await desk.db.query("SELECT phone FROM customers WHERE name = 'Deleted customer'")).toEqual([{ phone: null }]);
     });
+  });
+}
+
+for (const [lang, other] of [['ar', 'Mona Said'], ['en', 'أحمد علي']] as const) {
+  test(`a name in the other script and the barcode line up with the page (${lang})`, async ({ page, desk }) => {
+    await desk.seed();
+    await desk.member(other, { start: 0 });
+    await openDesk(page, desk, lang);
+    await signInAs(page, 'Owner', OWNER_PIN);
+    await page.getByRole('button', { name: dk(lang, 'dk.nav.members') }).click();
+    const cell = page.locator('.dk-table tbody tr .dk-name-btn').first();
+    const edges = await cell.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return [...el.querySelectorAll('[dir]')].map((child) => {
+        const r = child.getBoundingClientRect();
+        return document.documentElement.dir === 'rtl' ? Math.abs(box.right - r.right) : Math.abs(r.left - box.left);
+      });
+    });
+    expect(edges.length).toBe(2);
+    for (const gap of edges) expect(gap).toBeLessThan(20);
   });
 }

@@ -102,7 +102,7 @@ export function MembersView(props: MembersViewProps) {
                     </span>
                   </td>
                   <td>
-                    <span class={`badge ${chip.tone}`}>{t(chip.key)}</span>
+                    {row.archived ? <span class="badge">{t('dk.mp.archived')}</span> : <span class={`badge ${chip.tone}`}>{t(chip.key)}</span>}
                   </td>
                   <td class="end">{row.debt > 0 ? <b class="debt-n">{formatMoney(lang, row.debt)}</b> : <span class="dk-quiet">—</span>}</td>
                 </tr>

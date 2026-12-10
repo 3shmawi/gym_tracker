@@ -159,6 +159,18 @@ describe('update, archive, anonymize, find', () => {
     expect(await findByBarcode(desk.store, barcode)).not.toBeNull();
   });
 
+  it('an archived customer is left out of the list but a search finds it, uncounted', async () => {
+    const desk = await makeDesk();
+    const { id, barcode } = await addCustomer(desk);
+    await archiveCustomer(desk.ctx, desk.owner, id);
+    const plain = await listCustomers(desk.ctx);
+    expect(plain.rows.map((r) => r.id)).not.toContain(id);
+    const found = await listCustomers(desk.ctx, { query: barcode });
+    expect(found.rows).toEqual([expect.objectContaining({ id, archived: true })]);
+    expect(found.counts.all).toBe(0);
+    expect((await listCustomers(desk.ctx, { query: barcode, filter: 'active' })).rows).toEqual([]);
+  });
+
   it('anonymizes: owner only, personal data gone, money rows and barcode stay', async () => {
     const desk = await makeDesk();
     const s = await customerWithSub(desk);

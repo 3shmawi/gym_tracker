@@ -115,7 +115,7 @@ describe('the list', () => {
     const rig = await gym();
     const real = rig.store.read.bind(rig.store);
     let failing = true;
-    vi.spyOn(rig.store, 'read').mockImplementation((sql, params) => (failing && sql.includes('FROM customers WHERE archived_at IS NULL') ? Promise.reject(new Error('x')) : real(sql, params)));
+    vi.spyOn(rig.store, 'read').mockImplementation((sql, params) => (failing && sql.includes('FROM customers WHERE anonymized_at IS NULL') ? Promise.reject(new Error('x')) : real(sql, params)));
     await toMembers(rig);
     expect(q('.dk-list-col').textContent).toContain('This page could not load');
     failing = false;
@@ -305,7 +305,9 @@ describe('archive and delete', () => {
     await click(button('Archive'));
     expect(q('.dk-notice').textContent).toContain('The member was archived.');
     expect(await rowsOf(rig, "SELECT name FROM customers WHERE archived_at IS NOT NULL")).toEqual([{ name: 'Debtor Dina' }]);
-    expect(names()).toEqual([]);
+    // A search still finds an archived member (badged), so it can be unarchived later.
+    expect(names()).toEqual(['Debtor Dina']);
+    expect(q('.dk-list-col tbody').textContent).toContain('Archived');
     await click(button('Undo'));
     expect(names()).toEqual(['Debtor Dina']);
     expect(await rowsOf(rig, 'SELECT name FROM customers WHERE archived_at IS NOT NULL')).toEqual([]);
