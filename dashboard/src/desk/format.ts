@@ -1,6 +1,7 @@
 import type { Lang } from '../core/prefs';
 import { numberLocale, translate, type I18n } from '../i18n';
 import type { Banner, Chip } from '../desksync/deskState';
+import { toLatinDigits } from '../desksync/text';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -129,4 +130,25 @@ export function shortDay(lang: Lang, day: string): string {
 /** "5:38 PM" in the PC's zone. */
 export function timeOf(lang: Lang, ms: number): string {
   return new Intl.DateTimeFormat(numberLocale(lang), { hour: 'numeric', minute: '2-digit' }).format(ms);
+}
+
+/**
+ * A typed amount in pounds as piastres, or null when it is not an amount.
+ * Western, Arabic-Indic and Eastern Arabic-Indic digits; "." "," or the Arabic
+ * decimal mark; up to 7 whole digits and 2 decimals. Empty is 0. No sign, no
+ * exponent, no spaces inside. The text is split, never multiplied as a float.
+ */
+export function parseMoney(text: string): number | null {
+  const typed = toLatinDigits(text.trim().replace(/[,\u066B]/g, '.'));
+  if (typed === '') return 0;
+  const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(typed);
+  if (match === null) return null;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
+
+/** Piastres as the text of an amount field: "200", "12.5", "12.05". */
+export function moneyText(piastres: number): string {
+  const whole = Math.floor(piastres / 100);
+  const cents = piastres % 100;
+  return cents === 0 ? String(whole) : `${whole}.${String(cents).padStart(2, '0').replace(/0$/, '')}`;
 }

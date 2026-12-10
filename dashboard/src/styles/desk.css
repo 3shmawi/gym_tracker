@@ -17,7 +17,7 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
    barcode or phone in Arabic keep their own reading direction but line up with the page. */
 /* (Shrink-to-fit puts the box at its container's start, which follows the page; text-align
    would follow the element's own direction.) */
-.dk-app :is(.dk-row-main, .dk-name-btn, .dk-item-main, .dk-result-info, .dk-panel-who, .dk-sub-main, .dk-facts > div, .dk-stats > div) > [dir]{width:fit-content;max-width:100%}
+.dk-app :is(.dk-row-main, .dk-name-btn, .dk-item-main, .dk-result-info, .dk-panel-who, .dk-sub-main, .dk-facts > div, .dk-stats > div, .dk-pkg) > [dir]{width:fit-content;max-width:100%}
 
 /* ---- window ---- */
 .dk-app{display:flex;gap:16px;padding:16px;min-height:100vh;align-items:flex-start}
@@ -314,7 +314,84 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
 .dk-radio input{width:18px;height:18px;margin:0;accent-color:var(--p-text)}
 .dk-radio:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
 
+/* ---- W2b-2: the sale screen (board 5) and Settings (board 11) ---- */
+.dk-title.sm{font-size:28px}
+.dk-sell{display:flex;flex-direction:column;gap:16px;min-width:0}
+.dk-back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;padding-inline:0 8px}
+.dk-back svg{width:18px;height:18px}
+.dk-back kbd{color:var(--t2)}
+.dk-sell-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:20px;align-items:start}
+.dk-sell-main{display:flex;flex-direction:column;gap:18px;min-width:0;background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:20px;box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
+.dk-sell-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.dk-pkgs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.dk-pkg{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;min-height:88px;padding:12px 14px;border-radius:16px;border:1px solid var(--edge);background:var(--surface);color:var(--t1);font-family:inherit;font-size:14px;text-align:start;cursor:pointer}
+.dk-pkg:hover:not([disabled]){border-color:var(--t3)}
+.dk-pkg[aria-pressed="true"]{border:2px solid var(--p);background:color-mix(in srgb,var(--p) 14%,var(--surface))}
+.dk-pkg b{font-size:15px;font-weight:800;max-width:100%;overflow-wrap:anywhere}
+.dk-pkg-meta{font-size:12px;font-weight:600;color:var(--t2)}
+.dk-pkg-price{margin-block-start:auto;font-size:15px;font-weight:800}
+.dk-sell-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.dk-warn-strip{display:flex;align-items:center;gap:12px;margin:0;padding:12px 14px;border-radius:16px;font-size:14px;font-weight:700;color:var(--t1);background:color-mix(in srgb,var(--warn) 16%,var(--surface));border:1px solid color-mix(in srgb,var(--warn) 55%,transparent)}
+.dk-warn-strip .btn{flex:none}
+.dk-approved{margin:0;font-size:14px;font-weight:700;color:var(--up)}
+.dk-methods{align-self:flex-start}
+.dk-paid{max-width:240px;margin-block-start:10px}
+.dk-debt-line{margin-block-start:6px}
+.dk-sum{border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px;--warn:#FBBF24;box-shadow:0 18px 40px rgba(7,18,12,.25)}
+.dk-sum-h{margin:0;font-size:14px;font-weight:700;color:var(--t2)}
+.dk-sum-rows{margin:0;display:flex;flex-direction:column;gap:8px}
+.dk-sum-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:15px;font-weight:700}
+.dk-sum-row dt,.dk-sum-row dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.dk-sum-row dd{font-family:"Inter","Cairo",sans-serif;font-variant-numeric:tabular-nums;text-align:end}
+.dk-sum-row.warn{color:var(--warn)}
+.dk-sum-row.err{color:var(--err)}
+.dk-sum-row.due{font-size:18px}
+.dk-sum-row.due dd{font-size:30px;font-weight:800;color:var(--p-text)}
+.dk-sum-line{width:100%;border:0;border-block-start:1px solid var(--edge);margin:0}
+.dk-sum-foot{margin:0;font-size:13px;font-weight:600;color:var(--t2)}
+.dk-confirm{min-height:52px;border-radius:16px;font-size:17px;font-weight:800}
+.dk-confirm-err{margin:0}
+.dk-aside-card{display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--edge);border-radius:20px;padding:16px 18px;box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
+.dk-aside-card.danger{border-color:color-mix(in srgb,var(--err) 55%,transparent)}
+.dk-aside-card .acts-row{gap:8px}
+
+.dk-settings{display:flex;gap:24px;align-items:flex-start;min-width:0}
+.dk-set-side{flex:none;width:240px;position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
+.dk-set-nav{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.dk-set-nav button{width:100%;min-height:44px;padding:0 14px;border:0;border-radius:14px;background:transparent;color:var(--t1);font-family:inherit;font-size:15px;font-weight:700;text-align:start;cursor:pointer}
+.dk-set-nav button:hover{background:var(--chip)}
+.dk-set-nav button.on{background:color-mix(in srgb,var(--p) 22%,var(--surface))}
+.dk-set-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:20px}
+.dk-set-card{display:flex;flex-direction:column;gap:12px;min-width:0;scroll-margin-block-start:16px;background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:18px 20px;box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
+.dk-set-card .dk-card-head{margin-block-end:0}
+.dk-table.pk th:nth-child(n){width:auto}
+.dk-staff-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dk-staff-card{display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border-radius:18px;border:1px solid var(--edge);background:var(--surface)}
+.dk-staff-card.off{opacity:.85}
+.dk-staff-head{display:flex;align-items:center;gap:10px;min-width:0}
+.dk-staff-who{flex:1;min-width:0;display:flex;flex-direction:column}
+.dk-perms{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.dk-perm{padding:3px 10px;border-radius:12px;font-size:12px;font-weight:700}
+.dk-perm.ok{color:var(--up);background:color-mix(in srgb,var(--up) 14%,var(--surface))}
+.dk-perm.off{color:var(--t2);background:var(--chip);text-decoration:line-through}
+.dk-set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.dk-set-field{display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px;border-radius:18px;border:1px solid var(--edge);background:var(--surface)}
+.dk-set-field label{font-size:14px;font-weight:700}
+.dk-set-save{grid-column:1/-1;display:flex}
+.dk-pf-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+
+/* "Reduce effects" (Settings, Appearance): no blur, no motion, solid surfaces */
+.dk-reduce *,.dk-reduce *::before,.dk-reduce *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition:none!important;animation:none!important}
+.dk-app.dk-reduce{--glass:var(--surface)}
+
 /* minimum window 1366x768: the rail stays, the cards stack before they squeeze */
 @media (max-width:1100px){
   .dk-layers{grid-template-columns:minmax(0,1fr)}
+  .dk-sell-grid{grid-template-columns:minmax(0,1fr)}
+  .dk-pkgs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dk-settings{flex-direction:column}
+  .dk-set-side{width:100%;position:static}
+  .dk-set-nav{flex-direction:row;flex-wrap:wrap}
+  .dk-set-nav button{width:auto}
+  .dk-staff-grid,.dk-set-grid{grid-template-columns:minmax(0,1fr)}
 }

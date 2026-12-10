@@ -1,0 +1,361 @@
+import { useState } from 'preact/hooks';
+import { useI18n, type MessageKey } from '../i18n';
+import type { Actor } from '../desksync/ctx';
+import { listPackages, savePackage } from '../desksync/packages';
+import { loadSettings, saveSettings } from '../desksync/settings';
+import { normalizePin } from '../desksync/pin';
+import { listAllStaff, saveStaff, setStaffPin } from '../desksync/staffAdmin';
+import { toLatinDigits } from '../desksync/text';
+import { errorField, errorKey, pinErrorKey } from './errorText';
+import { moneyText, parseMoney } from './format';
+import { useLoad } from './hooks';
+import { EMPTY_PACKAGE, PackageFormView, type PackageField, type PackageValues } from './PackageFormView';
+import type { PageEnv } from './pageEnv';
+import { setReduceEffects, useReduceEffects } from './prefs';
+import { SettingsView, type DiscountField, type SettingsSection } from './SettingsView';
+import { EMPTY_STAFF, StaffFormView, StaffPinView, type StaffField, type StaffValues } from './StaffFormView';
+
+type Dialog =
+  | { kind: 'package'; id: string | null; initial: PackageValues }
+  | { kind: 'staff'; id: string | null; ownerRow: boolean; initial: StaffValues }
+  | { kind: 'pin'; id: string; name: string; ownerRow: boolean; afterSave: boolean };
+
+const PACKAGE_FIELD: Record<string, PackageField> = { name: 'name', days: 'days', sessions: 'sessions', max_freeze_days: 'freeze', list_price: 'price' };
+const DISCOUNT_FIELD: Record<string, DiscountField> = { discount_limit_pct: 'limit', cash_diff_alert: 'cash', time_zone: 'tz' };
+
+/** A whole number typed in the form: its value, `empty`, or `bad`. */
+function whole(text: string): number | 'empty' | 'bad' {
+  const typed = toLatinDigits(text.trim());
+  if (typed === '') return 'empty';
+  return /^\d{1,7}$/.test(typed) ? Number(typed) : 'bad';
+}
+
+/** Another dialog (the owner PIN) is on top of this one: Esc belongs to it. */
+const covered = (): boolean => document.querySelectorAll('[role="dialog"]').length > 1;
+
+/** Wires board 11: reads packages, staff and settings; every save goes through the owner. */
+export function SettingsPage({ env }: { readonly env: PageEnv }) {
+  const { t } = useI18n();
+  const { ctx, staff, readOnly, deps } = env;
+  const signedInOwner = staff.role === 'owner';
+  const [active, setActive] = useState<SettingsSection>('packages');
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [pkgErrors, setPkgErrors] = useState<Partial<Record<PackageField, MessageKey>>>({});
+  const [staffErrors, setStaffErrors] = useState<Partial<Record<StaffField, MessageKey>>>({});
+  const [general, setGeneral] = useState<MessageKey | null>(null);
+  const [note, setNote] = useState<MessageKey | null>(null);
+  // null: the person has not typed in the field, so it shows what is saved.
+  const [limitText, setLimitText] = useState<string | null>(null);
+  const [cashText, setCashText] = useState<string | null>(null);
+  const [tzText, setTzText] = useState<string | null>(null);
+  const [headerText, setHeaderText] = useState<string | null>(null);
+  const [discErrors, setDiscErrors] = useState<Partial<Record<DiscountField, MessageKey>>>({});
+  const [headerError, setHeaderError] = useState<MessageKey | null>(null);
+  const [saving, setSaving] = useState<'discount' | 'receipt' | null>(null);
+  const reduce = useReduceEffects();
+
+  const { state, retry } = useLoad(async () => ({
+    packages: await listPackages(ctx.store, { includeInactive: true }),
+    staff: await listAllStaff(ctx.store),
+    settings: await loadSettings(ctx.store),
+  }), [ctx.store, env.refresh]);
+
+  const open = (next: Dialog): void => {
+    setPkgErrors({});
+    setStaffErrors({});
+    setGeneral(null);
+    setNote(null);
+    setBusy(false);
+    setDialog(next);
+  };
+  const close = (): void => {
+    setDialog(null);
+  };
+  const cancel = (): void => {
+    if (!covered()) close();
+  };
+
+  /** The owner signed in saves directly; staff gets the owner's PIN once for this save. */
+  const settingsActor = async (): Promise<Actor | null> => {
+    if (signedInOwner) return { staff };
+    return (await env.requestOwner({ code: 'settings', label: t('dk.owner.action.settings') })) ? { staff, ownerApproved: true } : null;
+  };
+
+  const data = state.kind === 'ready' ? state.data : null;
+  const settings = data?.settings;
+
+  // ---- packages ----
+  const editPackage = (id: string): void => {
+    const p = data?.packages.find((x) => x.id === id);
+    if (p === undefined) return;
+    open({ kind: 'package', id, initial: { name: p.name, days: String(p.days), sessions: p.sessions === null ? '' : String(p.sessions), freeze: String(p.max_freeze_days), price: moneyText(p.list_price), private: p.private, active: p.active } });
+  };
+
+  const submitPackage = (values: PackageValues): void => {
+    if (dialog?.kind !== 'package') return;
+    const id = dialog.id;
+    const errors: Partial<Record<PackageField, MessageKey>> = {};
+    const days = whole(values.days);
+    const sessions = whole(values.sessions);
+    const freeze = whole(values.freeze);
+    const price = values.price.trim() === '' ? 'empty' : parseMoney(values.price);
+    if (days === 'empty') errors.days = 'dk.err.required';
+    else if (days === 'bad') errors.days = 'dk.err.invalid';
+    if (sessions === 'bad') errors.sessions = 'dk.err.invalid';
+    if (freeze === 'empty') errors.freeze = 'dk.err.required';
+    else if (freeze === 'bad') errors.freeze = 'dk.err.invalid';
+    if (price === 'empty') errors.price = 'dk.err.required';
+    else if (price === null) errors.price = 'dk.sub.err.money';
+    setPkgErrors(errors);
+    setGeneral(null);
+    if (Object.keys(errors).length > 0 || typeof days !== 'number' || typeof freeze !== 'number' || typeof price !== 'number' || sessions === 'bad') return;
+    setBusy(true);
+    void (async () => {
+      try {
+        const actor = await settingsActor();
+        if (actor === null) return;
+        await savePackage(ctx, actor, {
+          ...(id === null ? {} : { id }),
+          name: values.name,
+          days,
+          sessions: sessions === 'empty' ? null : sessions,
+          list_price: price,
+          max_freeze_days: freeze,
+          private: values.private,
+          ...(id === null ? {} : { active: values.active }),
+        });
+        close();
+        env.changed();
+        env.notify(t('dk.set.pkg.saved'));
+      } catch (failure: unknown) {
+        const field = PACKAGE_FIELD[errorField(failure) ?? ''];
+        if (field === undefined) setGeneral(errorKey(failure));
+        else setPkgErrors({ [field]: errorKey(failure) });
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  // ---- staff ----
+  const editStaff = (id: string): void => {
+    const s = data?.staff.find((x) => x.id === id);
+    if (s === undefined) return;
+    open({ kind: 'staff', id, ownerRow: s.role === 'owner', initial: { ...EMPTY_STAFF, name: s.name, permissions: s.permissions, active: s.active } });
+  };
+
+  const changePin = (id: string): void => {
+    const s = data?.staff.find((x) => x.id === id);
+    if (s === undefined) return;
+    open({ kind: 'pin', id, name: s.name, ownerRow: s.role === 'owner', afterSave: false });
+  };
+
+  /** Checks the three PIN fields; the messages never hold a PIN. */
+  const pinProblems = (pin: string, repeat: string, ownerPin: string): Partial<Record<'pin' | 'repeat' | 'ownerPin', MessageKey>> => {
+    const problems: Partial<Record<'pin' | 'repeat' | 'ownerPin', MessageKey>> = {};
+    if (!/^\d{6}$/.test(normalizePin(pin))) problems.pin = 'dk.set.pin.bad';
+    else if (normalizePin(repeat) !== normalizePin(pin)) problems.repeat = 'dk.set.pin.mismatch';
+    if (ownerPin === '') problems.ownerPin = 'dk.err.required';
+    return problems;
+  };
+
+  /** The PIN step: Rust checks the owner PIN. A failure keeps the dialog open on its own "Set PIN" step. */
+  const setPin = async (id: string, name: string, ownerRow: boolean, afterSave: boolean, pin: string, ownerPin: string): Promise<boolean> => {
+    try {
+      await setStaffPin(ctx.store, deps.pin, id, pin, ownerPin);
+      return true;
+    } catch (failure: unknown) {
+      const { key, field } = pinErrorKey(failure);
+      setDialog({ kind: 'pin', id, name, ownerRow, afterSave });
+      setNote(afterSave ? 'dk.set.pin.savedNoPin' : null);
+      if (field === null) {
+        setGeneral(key);
+        setStaffErrors({});
+      } else {
+        setGeneral(null);
+        setStaffErrors({ [field]: key });
+      }
+      return false;
+    }
+  };
+
+  const submitStaff = (values: StaffValues): void => {
+    if (dialog?.kind !== 'staff') return;
+    const { id, ownerRow } = dialog;
+    setStaffErrors({});
+    setGeneral(null);
+    const fresh = id === null;
+    if (fresh) {
+      const problems = pinProblems(values.pin, values.repeat, values.ownerPin);
+      if (Object.keys(problems).length > 0) {
+        setStaffErrors(problems);
+        return;
+      }
+    }
+    setBusy(true);
+    void (async () => {
+      try {
+        let actor: Actor | null;
+        if (fresh) {
+          // The owner PIN typed here is the approval: checked now, so staff cannot add a row without it.
+          if (signedInOwner) actor = { staff };
+          else if (await deps.staff.ownerApprove(values.ownerPin, 'settings')) actor = { staff, ownerApproved: true };
+          else {
+            setStaffErrors({ ownerPin: 'dk.set.pin.ownerWrong' });
+            return;
+          }
+        } else actor = await settingsActor();
+        if (actor === null) return;
+        const savedId = await saveStaff(ctx, actor, {
+          ...(id === null ? {} : { id }),
+          name: values.name,
+          ...(ownerRow ? {} : { permissions: values.permissions }),
+          ...(id === null || ownerRow ? {} : { active: values.active }),
+        });
+        env.changed();
+        if (fresh && !(await setPin(savedId, values.name.trim(), false, true, values.pin, values.ownerPin))) return;
+        close();
+        env.notify(t('dk.set.staff.saved'));
+      } catch (failure: unknown) {
+        const field = errorField(failure);
+        if (field === 'name' || field === 'permissions') setStaffErrors({ [field]: errorKey(failure) });
+        else setGeneral(errorKey(failure));
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  const submitPin = (values: { pin: string; repeat: string; ownerPin: string }): void => {
+    if (dialog?.kind !== 'pin') return;
+    const { id, name, ownerRow, afterSave } = dialog;
+    const problems = pinProblems(values.pin, values.repeat, values.ownerPin);
+    setStaffErrors(problems);
+    setGeneral(null);
+    if (Object.keys(problems).length > 0) return;
+    setBusy(true);
+    void (async () => {
+      try {
+        if (await setPin(id, name, ownerRow, afterSave, values.pin, values.ownerPin)) {
+          close();
+          env.notify(t('dk.set.pin.done'));
+        }
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  // ---- discount, alerts, time zone ----
+  const savedLimit = settings === undefined ? '' : String(settings.discount_limit_pct);
+  const savedCash = settings === undefined ? '' : moneyText(settings.cash_diff_alert);
+  const savedZone = settings?.time_zone ?? '';
+  const limit = limitText ?? savedLimit;
+  const cash = cashText ?? savedCash;
+  const zone = tzText ?? savedZone;
+  const discountDirty = toLatinDigits(limit.trim()) !== savedLimit || parseMoney(cash) !== (settings?.cash_diff_alert ?? null) || zone.trim() !== savedZone;
+
+  const fieldFailure = (failure: unknown, map: Record<string, DiscountField>): void => {
+    const field = map[errorField(failure) ?? ''];
+    if (field === undefined) env.notify(t(errorKey(failure)), { error: true });
+    else setDiscErrors({ [field]: errorKey(failure) });
+  };
+
+  const saveDiscount = (): void => {
+    const errors: Partial<Record<DiscountField, MessageKey>> = {};
+    const pct = whole(limit);
+    const alert = parseMoney(cash);
+    if (pct === 'empty') errors.limit = 'dk.err.required';
+    else if (pct === 'bad') errors.limit = 'dk.err.invalid';
+    if (cash.trim() === '') errors.cash = 'dk.err.required';
+    else if (alert === null) errors.cash = 'dk.sub.err.money';
+    if (zone.trim() === '') errors.tz = 'dk.err.required';
+    setDiscErrors(errors);
+    if (Object.keys(errors).length > 0 || typeof pct !== 'number' || alert === null) return;
+    setSaving('discount');
+    void (async () => {
+      try {
+        const actor = await settingsActor();
+        if (actor === null) return;
+        await saveSettings(ctx, actor, { discount_limit_pct: pct, cash_diff_alert: alert, time_zone: zone.trim() });
+        setLimitText(null);
+        setCashText(null);
+        setTzText(null);
+        env.changed();
+        env.notify(t('dk.set.saved'));
+      } catch (failure: unknown) {
+        fieldFailure(failure, DISCOUNT_FIELD);
+      } finally {
+        setSaving(null);
+      }
+    })();
+  };
+
+  // ---- receipt ----
+  const savedHeader = settings?.receipt_header ?? '';
+  const header = headerText ?? savedHeader;
+
+  const saveReceipt = (): void => {
+    setHeaderError(null);
+    setSaving('receipt');
+    void (async () => {
+      try {
+        const actor = await settingsActor();
+        if (actor === null) return;
+        await saveSettings(ctx, actor, { receipt_header: header });
+        setHeaderText(null);
+        env.changed();
+        env.notify(t('dk.set.saved'));
+      } catch (failure: unknown) {
+        if (errorField(failure) === 'receipt_header') setHeaderError(errorKey(failure));
+        else env.notify(t(errorKey(failure)), { error: true });
+      } finally {
+        setSaving(null);
+      }
+    })();
+  };
+
+  const nav = (section: SettingsSection): void => {
+    setActive(section);
+    const target = document.getElementById(`dk-set-${section}`);
+    // (jsdom, used by the unit tests, has no scrollIntoView.)
+    if (target !== null && typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start' });
+  };
+
+  return (
+    <>
+      <SettingsView
+        state={state.kind === 'ready' ? { kind: 'ready', data: { packages: state.data.packages, staff: state.data.staff } } : state}
+        active={active}
+        readOnly={readOnly}
+        discount={{ limit, cash, tz: zone, errors: discErrors, dirty: discountDirty, busy: saving === 'discount' }}
+        receipt={{ header, error: headerError, dirty: header !== savedHeader, busy: saving === 'receipt' }}
+        reduceEffects={reduce}
+        onNav={nav}
+        onRetry={retry}
+        onAddPackage={() => { open({ kind: 'package', id: null, initial: EMPTY_PACKAGE }); }}
+        onEditPackage={editPackage}
+        onAddStaff={() => { open({ kind: 'staff', id: null, ownerRow: false, initial: EMPTY_STAFF }); }}
+        onEditStaff={editStaff}
+        onChangePin={changePin}
+        onDiscount={(field, value) => {
+          setDiscErrors({});
+          if (field === 'limit') setLimitText(value);
+          else if (field === 'cash') setCashText(value);
+          else setTzText(value);
+        }}
+        onSaveDiscount={saveDiscount}
+        onReceipt={(value) => {
+          setHeaderError(null);
+          setHeaderText(value);
+        }}
+        onSaveReceipt={saveReceipt}
+        onReduce={setReduceEffects}
+      />
+      {dialog?.kind === 'package' ? <PackageFormView mode={dialog.id === null ? 'new' : 'edit'} initial={dialog.initial} errors={pkgErrors} general={general} busy={busy} onSubmit={submitPackage} onCancel={cancel} /> : null}
+      {dialog?.kind === 'staff' ? <StaffFormView mode={dialog.id === null ? 'new' : 'edit'} ownerRow={dialog.ownerRow} signedInOwner={signedInOwner} initial={dialog.initial} errors={staffErrors} general={general} busy={busy} onSubmit={submitStaff} onCancel={cancel} /> : null}
+      {dialog?.kind === 'pin' ? <StaffPinView key={`${dialog.id}:${dialog.afterSave ? 'set' : 'change'}`} name={dialog.name} ownerRow={dialog.ownerRow} signedInOwner={signedInOwner} note={note} errors={staffErrors} general={general} busy={busy} onSubmit={submitPin} onCancel={cancel} /> : null}
+    </>
+  );
+}

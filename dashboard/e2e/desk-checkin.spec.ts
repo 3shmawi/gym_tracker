@@ -1,11 +1,11 @@
-import { ANA_PIN, dk, expect, openDesk, OWNER_PIN, signInAs, test } from './fixtures/desk';
+import { ANA_PIN, dk, expect, openDesk, OWNER_PIN, signInReady, test } from './fixtures/desk';
 
 for (const lang of ['ar', 'en'] as const) {
   test.describe(`desk check-in (${lang})`, () => {
     test('add a member, scan the card: allowed, then "already in"', async ({ page, desk }) => {
       await desk.seed();
       await openDesk(page, desk, lang);
-      await signInAs(page, 'Ana', ANA_PIN);
+      await signInReady(page, 'Ana', ANA_PIN);
 
       // F3 opens the form; the new card number is shown and the member page opens.
       await page.keyboard.press('F3');
@@ -38,7 +38,7 @@ for (const lang of ['ar', 'en'] as const) {
     test('an unknown card offers a new member', async ({ page, desk }) => {
       await desk.seed();
       await openDesk(page, desk, lang);
-      await signInAs(page, 'Ana', ANA_PIN);
+      await signInReady(page, 'Ana', ANA_PIN);
       await page.keyboard.press('F2');
       await expect(page.getByLabel(dk(lang, 'dk.ci.scan.label'))).toBeFocused();
       await page.keyboard.type('A99999999');
@@ -52,7 +52,7 @@ for (const lang of ['ar', 'en'] as const) {
       await desk.seed();
       await desk.member('Karim Sami', { start: -20, days: 10 });
       await openDesk(page, desk, lang);
-      await signInAs(page, 'Ana', ANA_PIN);
+      await signInReady(page, 'Ana', ANA_PIN);
       await page.keyboard.press('F2');
       await expect(page.getByLabel(dk(lang, 'dk.ci.scan.label'))).toBeFocused();
       await page.keyboard.type('Karim');
@@ -81,7 +81,7 @@ for (const lang of ['ar', 'en'] as const) {
       await desk.seed();
       const m = await desk.member('Sara Adel', { start: 0 });
       await openDesk(page, desk, lang);
-      await signInAs(page, 'Owner', OWNER_PIN);
+      await signInReady(page, 'Owner', OWNER_PIN);
       await page.keyboard.press('F2');
       await expect(page.getByLabel(dk(lang, 'dk.ci.scan.label'))).toBeFocused();
       await page.keyboard.type(m.barcode);

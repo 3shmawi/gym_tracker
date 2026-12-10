@@ -1,0 +1,331 @@
+import { useI18n, type MessageKey } from '../i18n';
+import type { Package } from '../desksync/packages';
+import type { StaffRow } from '../desksync/staff';
+import { PERMISSIONS } from '../desksync/staff';
+import { formatMoney } from './format';
+import { PERM_TEXT } from './permText';
+import { initialOf } from './memberText';
+import { LoadingBlock, PageError } from './StateViews';
+
+export type SettingsSection = 'packages' | 'staff' | 'discount' | 'receipt' | 'appearance';
+
+const NAV: { section: SettingsSection; label: MessageKey }[] = [
+  { section: 'packages', label: 'dk.set.nav.packages' },
+  { section: 'staff', label: 'dk.set.nav.staff' },
+  { section: 'discount', label: 'dk.set.nav.discount' },
+  { section: 'receipt', label: 'dk.set.nav.receipt' },
+  { section: 'appearance', label: 'dk.set.nav.appearance' },
+];
+
+export interface SettingsData {
+  packages: Package[];
+  staff: StaffRow[];
+}
+
+export type DiscountField = 'limit' | 'cash' | 'tz';
+
+/** The two text sections: what is typed, what is wrong, whether it differs from what is saved. */
+export interface DiscountForm {
+  limit: string;
+  cash: string;
+  tz: string;
+  errors: Partial<Record<DiscountField, MessageKey>>;
+  dirty: boolean;
+  busy: boolean;
+}
+
+export interface ReceiptForm {
+  header: string;
+  error: MessageKey | null;
+  dirty: boolean;
+  busy: boolean;
+}
+
+export interface SettingsViewProps {
+  state: { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: SettingsData };
+  active: SettingsSection;
+  readOnly: boolean;
+  discount: DiscountForm;
+  receipt: ReceiptForm;
+  reduceEffects: boolean;
+  onNav: (section: SettingsSection) => void;
+  onRetry: () => void;
+  onAddPackage: () => void;
+  onEditPackage: (id: string) => void;
+  onAddStaff: () => void;
+  onEditStaff: (id: string) => void;
+  onChangePin: (id: string) => void;
+  onDiscount: (field: DiscountField, value: string) => void;
+  onSaveDiscount: () => void;
+  onReceipt: (value: string) => void;
+  onSaveReceipt: () => void;
+  onReduce: (on: boolean) => void;
+}
+
+export const TIME_ZONES = ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Asia/Kuwait', 'Asia/Qatar', 'Asia/Amman', 'Asia/Beirut', 'Africa/Tripoli', 'Africa/Tunis', 'Africa/Casablanca', 'Europe/London'];
+
+/** Board 11: the sections of Settings in one scrolling page, the section list on the side. */
+export function SettingsView(props: SettingsViewProps) {
+  const { t } = useI18n();
+  let body;
+  if (props.state.kind === 'loading') body = <LoadingBlock />;
+  else if (props.state.kind === 'error') body = <PageError onRetry={props.onRetry} />;
+  else {
+    body = (
+      <>
+        <PackagesSection {...props} packages={props.state.data.packages} />
+        <StaffSection {...props} staff={props.state.data.staff} />
+        <DiscountSection {...props} />
+        <ReceiptSection {...props} />
+        <AppearanceSection {...props} />
+      </>
+    );
+  }
+  return (
+    <div class="dk-settings">
+      <aside class="dk-set-side">
+        <h1 class="dk-title sm">{t('dk.settings.title')}</h1>
+        <nav aria-label={t('dk.set.nav.label')}>
+          <ul class="dk-set-nav">
+            {NAV.map((item) => (
+              <li key={item.section}>
+                <button type="button" class={props.active === item.section ? 'on' : ''} aria-current={props.active === item.section ? 'page' : undefined} onClick={() => { props.onNav(item.section); }}>
+                  {t(item.label)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <p class="cap">{t('dk.set.nav.note')}</p>
+      </aside>
+      <div class="dk-set-body">{body}</div>
+    </div>
+  );
+}
+
+function SectionHead({ id, title, action }: { readonly id: string; readonly title: string; readonly action?: { label: string; onClick: () => void; disabled: boolean } }) {
+  return (
+    <div class="dk-card-head">
+      <h2 id={`${id}-h`} class="dk-h3">
+        {title}
+      </h2>
+      {action === undefined ? null : (
+        <button type="button" class="btn pri sm" disabled={action.disabled} onClick={action.onClick}>
+          {action.label}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PackagesSection({ packages, readOnly, onAddPackage, onEditPackage }: SettingsViewProps & { packages: Package[] }) {
+  const { t, lang } = useI18n();
+  return (
+    <section id="dk-set-packages" class="dk-set-card" aria-labelledby="dk-set-packages-h">
+      <SectionHead id="dk-set-packages" title={t('dk.set.pkg.title')} action={{ label: t('dk.set.pkg.add'), onClick: onAddPackage, disabled: readOnly }} />
+      {packages.length === 0 ? (
+        <p class="sub dk-empty-line">{t('dk.set.pkg.empty')}</p>
+      ) : (
+        <div class="dk-tablebox">
+          <table class="dk-table pk" aria-labelledby="dk-set-packages-h">
+            <thead>
+              <tr>
+                <th scope="col">{t('dk.set.pkg.name')}</th>
+                <th scope="col">{t('dk.set.pkg.days')}</th>
+                <th scope="col">{t('dk.set.pkg.sessions')}</th>
+                <th scope="col">{t('dk.set.pkg.freeze')}</th>
+                <th scope="col" class="end">
+                  {t('dk.set.pkg.price')}
+                </th>
+                <th scope="col">{t('dk.set.pkg.active')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {packages.map((p) => (
+                <tr key={p.id} class={p.active ? '' : 'dk-quiet'}>
+                  <th scope="row">
+                    <button type="button" class="dk-name-btn" disabled={readOnly} onClick={() => { onEditPackage(p.id); }}>
+                      <b dir="auto" class="dk-ell">
+                        {p.name}
+                      </b>
+                    </button>
+                  </th>
+                  <td class="num">{p.days}</td>
+                  <td class={p.sessions === null ? '' : 'num'}>{p.sessions === null ? t('dk.set.open') : p.sessions}</td>
+                  <td class="num">{p.max_freeze_days}</td>
+                  <td class="end">{formatMoney(lang, p.list_price)}</td>
+                  <td>{t(p.active ? 'dk.set.yes' : 'dk.set.no')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function StaffSection({ staff, readOnly, onAddStaff, onEditStaff, onChangePin }: SettingsViewProps & { staff: StaffRow[] }) {
+  const { t } = useI18n();
+  return (
+    <section id="dk-set-staff" class="dk-set-card" aria-labelledby="dk-set-staff-h">
+      <SectionHead id="dk-set-staff" title={t('dk.set.staff.title')} action={{ label: t('dk.set.staff.add'), onClick: onAddStaff, disabled: readOnly }} />
+      <ul class="dk-staff-grid">
+        {staff.map((s) => {
+          const owner = s.role === 'owner';
+          return (
+            <li key={s.id} class={`dk-staff-card${s.active ? '' : ' off'}`}>
+              <div class="dk-staff-head">
+                <span class="dk-av" aria-hidden="true">
+                  {initialOf(s.name)}
+                </span>
+                <div class="dk-staff-who">
+                  <button type="button" class="dk-name-btn" disabled={readOnly} onClick={() => { onEditStaff(s.id); }}>
+                    <b dir="auto" class="dk-ell">
+                      {s.name}
+                    </b>
+                  </button>
+                  <span class="cap">
+                    {t(owner ? 'dk.set.role.owner' : 'dk.set.role.staff')}
+                    {s.active ? '' : ` · ${t('dk.set.staff.inactive')}`}
+                  </span>
+                </div>
+                <button type="button" class="btn sm" disabled={readOnly} aria-label={t('dk.set.staff.changePinFor', { name: s.name })} onClick={() => { onChangePin(s.id); }}>
+                  {t('dk.set.staff.changePin')}
+                </button>
+              </div>
+              <ul class="dk-perms">
+                {owner ? (
+                  <li class="dk-perm ok">{t('dk.set.staff.allPerms')}</li>
+                ) : (
+                  PERMISSIONS.map((p) => {
+                    const granted = s.permissions.includes(p);
+                    return (
+                      <li key={p} class={`dk-perm ${granted ? 'ok' : 'off'}`}>
+                        <span class="sr-only">{t(granted ? 'dk.set.perm.yes' : 'dk.set.perm.no')}: </span>
+                        {t(PERM_TEXT[p].label)}
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function DiscountSection({ discount, readOnly, onDiscount, onSaveDiscount }: SettingsViewProps) {
+  const { t } = useI18n();
+  const field = (id: DiscountField, label: MessageKey, hint: MessageKey, extra: { inputMode?: 'numeric' | 'decimal'; list?: string; dir: 'ltr' }) => {
+    const err = discount.errors[id];
+    const hintId = `dk-set-${id}-hint`;
+    return (
+      <div class="dk-set-field">
+        <label for={`dk-set-${id}`}>{t(label)}</label>
+        <input
+          id={`dk-set-${id}`}
+          type="text"
+          class={`in${err === undefined ? '' : ' bad'}`}
+          dir={extra.dir}
+          {...(extra.inputMode === undefined ? {} : { inputMode: extra.inputMode })}
+          {...(extra.list === undefined ? {} : { list: extra.list })}
+          autoComplete="off"
+          disabled={readOnly}
+          value={discount[id]}
+          aria-invalid={err !== undefined}
+          aria-describedby={err === undefined ? hintId : `${hintId} dk-set-${id}-err`}
+          onInput={(e) => { onDiscount(id, e.currentTarget.value); }}
+        />
+        <span id={hintId} class="cap">
+          {t(hint)}
+        </span>
+        {err === undefined ? null : (
+          <p id={`dk-set-${id}-err`} class="errt">
+            {t(err)}
+          </p>
+        )}
+      </div>
+    );
+  };
+  return (
+    <section id="dk-set-discount" class="dk-set-card" aria-labelledby="dk-set-discount-h">
+      <SectionHead id="dk-set-discount" title={t('dk.set.disc.title')} />
+      <form
+        class="dk-set-grid"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSaveDiscount();
+        }}
+      >
+        {field('limit', 'dk.set.disc.max', 'dk.set.disc.maxHint', { inputMode: 'numeric', dir: 'ltr' })}
+        {field('cash', 'dk.set.disc.cash', 'dk.set.disc.cashHint', { inputMode: 'decimal', dir: 'ltr' })}
+        {field('tz', 'dk.set.disc.tz', 'dk.set.disc.tzHint', { list: 'dk-set-zones', dir: 'ltr' })}
+        <datalist id="dk-set-zones">
+          {TIME_ZONES.map((zone) => (
+            <option key={zone} value={zone} />
+          ))}
+        </datalist>
+        <div class="dk-set-save">
+          <button type="submit" class="btn pri" disabled={readOnly || !discount.dirty || discount.busy}>
+            {t('dk.set.save')}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function ReceiptSection({ receipt, readOnly, onReceipt, onSaveReceipt }: SettingsViewProps) {
+  const { t } = useI18n();
+  return (
+    <section id="dk-set-receipt" class="dk-set-card" aria-labelledby="dk-set-receipt-h">
+      <SectionHead id="dk-set-receipt" title={t('dk.set.rcp.title')} />
+      <form
+        class="stack-sm"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSaveReceipt();
+        }}
+      >
+        <div class="dk-set-field">
+          <label for="dk-set-header">{t('dk.set.rcp.header')}</label>
+          <textarea id="dk-set-header" class={`in names${receipt.error === null ? '' : ' bad'}`} dir="auto" disabled={readOnly} value={receipt.header} aria-invalid={receipt.error !== null} aria-describedby={receipt.error === null ? 'dk-set-header-hint' : 'dk-set-header-hint dk-set-header-err'} onInput={(e) => { onReceipt(e.currentTarget.value); }} />
+          <span id="dk-set-header-hint" class="cap">
+            {t('dk.set.rcp.hint')}
+          </span>
+          {receipt.error === null ? null : (
+            <p id="dk-set-header-err" class="errt">
+              {t(receipt.error)}
+            </p>
+          )}
+        </div>
+        <div class="dk-set-save">
+          <button type="submit" class="btn pri" disabled={readOnly || !receipt.dirty || receipt.busy}>
+            {t('dk.set.save')}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function AppearanceSection({ reduceEffects, onReduce }: SettingsViewProps) {
+  const { t } = useI18n();
+  return (
+    <section id="dk-set-appearance" class="dk-set-card" aria-labelledby="dk-set-appearance-h">
+      <SectionHead id="dk-set-appearance" title={t('dk.set.app.title')} />
+      <label class="chk">
+        <input type="checkbox" checked={reduceEffects} onChange={(e) => { onReduce(e.currentTarget.checked); }} />
+        <span>
+          <b>{t('dk.set.app.reduce')}</b>
+          <span class="cap">{t('dk.set.app.reduceHint')}</span>
+        </span>
+      </label>
+    </section>
+  );
+}

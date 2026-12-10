@@ -282,3 +282,9 @@ export async function signInAs(page: Page, name: string, pin: string): Promise<v
   await page.keyboard.type(pin);
   await page.keyboard.press('Enter');
 }
+
+/** Sign in with a correct PIN and wait for the shell: its shortcuts (F2, F3, ...) exist only once it is up. */
+export async function signInReady(page: Page, name: string, pin: string): Promise<void> {
+  await signInAs(page, name, pin);
+  await page.locator('.dk-who').waitFor();
+}

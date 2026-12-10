@@ -40,6 +40,10 @@ export type ResultCard =
   | { kind: "unknown"; barcode: string; at: number }
   | { kind: "failed"; message: string };
 
+/** A refused card with no current subscription to use (none, ended, no sessions left) can be renewed. */
+export const offersRenewal = (card: ResultCard): boolean =>
+  card.kind === "refused" && (card.result === "none" || card.result === "expired" || card.result === "no_sessions");
+
 export type CheckInTab = "all" | "override" | "refused";
 
 export interface CheckInListData {
@@ -68,6 +72,7 @@ export interface CheckInViewProps {
   onPick: (customerId: string) => void;
   onTab: (tab: CheckInTab) => void;
   onOpenMember: (customerId: string) => void;
+  onSell: (customerId: string) => void;
   onOverride: () => void;
   onNewMember: () => void;
   onVoid: (row: TodayCheckIn) => void;
@@ -373,6 +378,18 @@ function ResultView(props: CheckInViewProps) {
             onClick={props.onOverride}
           >
             {t("dk.ci.letIn")} <kbd>F8</kbd>
+          </button>
+        ) : null}
+        {offersRenewal(card) ? (
+          <button
+            type="button"
+            class="btn pri"
+            disabled={readOnly}
+            onClick={() => {
+              props.onSell(card.customer.id);
+            }}
+          >
+            {t("dk.ci.renew")} <kbd>F5</kbd>
           </button>
         ) : null}
       </div>

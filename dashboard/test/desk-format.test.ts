@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { dayWhen, formatMoney, shortDay } from '../src/desk/format';
-import { errorKey, errorField } from '../src/desk/errorText';
+import { dayWhen, formatMoney, moneyText, parseMoney, shortDay } from '../src/desk/format';
+import { errorKey, errorField, pinErrorKey } from '../src/desk/errorText';
 import { statusChip, subLine } from '../src/desk/memberText';
 import { subscriptionView } from '../src/desksync/derive';
 import { DeskError } from '../src/desksync/errors';
+import { StaffError } from '../src/desksync/staff';
 import { DeskRuleError } from '../src/desksync/store';
 import { makeI18n } from '../src/i18n';
 
@@ -61,11 +62,62 @@ describe('subscription words', () => {
 describe('error words', () => {
   it('maps codes to short messages and never echoes the raw error', () => {
     expect(errorKey(new DeskError('required', 'name'))).toBe('dk.err.required');
-    expect(errorKey(new DeskError('freeze_limit'))).toBe('dk.err.rule');
+    expect(errorKey(new DeskError('freeze_limit'))).toBe('dk.err.freeze_limit');
+    for (const code of ['package_inactive', 'not_active', 'already_frozen', 'not_frozen', 'freeze_limit', 'discount_limit', 'overpaid'] as const) {
+      expect(errorKey(new DeskError(code))).toBe(`dk.err.${code}`);
+    }
+    expect(errorKey(new DeskError('owner_row'))).toBe('dk.err.generic');
     expect(errorKey(new DeskRuleError('read_only'))).toBe('dk.err.read_only');
     expect(errorKey(new DeskRuleError('bad_shape'))).toBe('dk.err.generic');
     expect(errorKey(new Error('sqlite: /secret/path'))).toBe('dk.err.generic');
     expect(errorField(new DeskError('invalid', 'phone'))).toBe('phone');
     expect(errorField(new Error('x'))).toBeNull();
+  });
+});
+
+describe('PIN error words', () => {
+  it('maps the Rust codes and never echoes a PIN', () => {
+    expect(pinErrorKey(new StaffError('bad_pin'))).toEqual({ key: 'dk.set.pin.bad', field: 'pin' });
+    expect(pinErrorKey(new StaffError('owner_pin_wrong'))).toEqual({ key: 'dk.set.pin.ownerWrong', field: 'ownerPin' });
+    expect(pinErrorKey(new StaffError('locked'))).toEqual({ key: 'dk.set.pin.ownerWrong', field: 'ownerPin' });
+    expect(pinErrorKey(new StaffError('db exploded 123456'))).toEqual({ key: 'dk.set.pin.generic', field: null });
+    expect(pinErrorKey(new Error('123456'))).toEqual({ key: 'dk.set.pin.generic', field: null });
+  });
+});
+
+describe('parseMoney', () => {
+  it('reads whole and decimal amounts as piastres', () => {
+    expect(parseMoney('200')).toBe(20_000);
+    expect(parseMoney(' 200 ')).toBe(20_000);
+    expect(parseMoney('12.5')).toBe(1250);
+    expect(parseMoney('12.05')).toBe(1205);
+    expect(parseMoney('0.1')).toBe(10);
+    expect(parseMoney('12,5')).toBe(1250);
+    expect(parseMoney('9999999.99')).toBe(999_999_999);
+  });
+
+  it('is zero when empty', () => {
+    expect(parseMoney('')).toBe(0);
+    expect(parseMoney('   ')).toBe(0);
+  });
+
+  it('maps Arabic-Indic and Eastern Arabic-Indic digits and the Arabic decimal mark', () => {
+    expect(parseMoney('\u0662\u0660\u0660')).toBe(20_000);
+    expect(parseMoney('\u06f1\u06f2\u066b\u06f5')).toBe(1250);
+    expect(parseMoney('\u0661\u0662,\u0665')).toBe(1250);
+  });
+
+  it('refuses everything else', () => {
+    for (const bad of ['12.345', '-5', '+5', '1e3', 'abc', '1 000', '12.', '.5', '1.2.3', '12abc', '99999999', '0x10', 'NaN', '1'.repeat(50)]) {
+      expect(parseMoney(bad), bad).toBeNull();
+    }
+  });
+
+  it('writes piastres back as the text of a field', () => {
+    expect(moneyText(20_000)).toBe('200');
+    expect(moneyText(1250)).toBe('12.5');
+    expect(moneyText(1205)).toBe('12.05');
+    expect(moneyText(5)).toBe('0.05');
+    expect(parseMoney(moneyText(1205))).toBe(1205);
   });
 });
