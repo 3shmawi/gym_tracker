@@ -141,7 +141,12 @@ export function mount(): void {
 
 export function unmount(): void {
   if (host === null) return;
-  render(null, host);
+  const el = host;
+  // Inside act(): Preact runs the effects it queued for after paint now, not on a
+  // timer that would fire after the test environment is gone.
+  void act(() => {
+    render(null, el);
+  });
   host.remove();
   host = null;
 }

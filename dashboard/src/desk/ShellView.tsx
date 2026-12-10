@@ -5,7 +5,8 @@ import type { Banner, Chip } from '../desksync/deskState';
 import type { StaffRow } from '../desksync/staff';
 import { bannerText, chipText, clockParts } from './format';
 
-export type DeskPage = 'today' | 'checkin' | 'members' | 'backup' | 'settings';
+/** `sell` is reached from a member, not from the rail (the rail keeps Members lit). */
+export type DeskPage = 'today' | 'checkin' | 'members' | 'sell' | 'backup' | 'settings';
 
 const NAV: { page: DeskPage; icon: IconName; label: MessageKey }[] = [
   { page: 'today', icon: 'home', label: 'dk.nav.today' },
@@ -45,6 +46,8 @@ export interface ShellViewProps {
   onBannerAction: (kind: Banner['kind']) => void;
   search?: TopSearch | undefined;
   notice?: Notice | null | undefined;
+  /** "Reduce effects" is on (Settings, Appearance). */
+  reduceEffects?: boolean | undefined;
   onDismissNotice?: (() => void) | undefined;
   children: ComponentChildren;
 }
@@ -52,17 +55,18 @@ export interface ShellViewProps {
 const initial = (name: string): string => Array.from(name.trim())[0] ?? '?';
 
 /** The window: the dark rail, the top bar (gym, clock, sync chip, staff), the banners and the page. */
-export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, page, busy, onNavigate, onSwitch, onBannerAction, search, notice, onDismissNotice, children }: ShellViewProps) {
+export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, page, busy, onNavigate, onSwitch, onBannerAction, search, notice, reduceEffects, onDismissNotice, children }: ShellViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const clock = clockParts(lang, now);
+  const lit: DeskPage = page === 'sell' ? 'members' : page;
   const navButton = (item: { page: DeskPage; icon: IconName; label: MessageKey }) => (
-    <button key={item.page} type="button" class={`dk-nav-btn${page === item.page ? ' on' : ''}`} aria-label={t(item.label)} title={t(item.label)} aria-current={page === item.page ? 'page' : undefined} onClick={() => { onNavigate(item.page); }}>
+    <button key={item.page} type="button" class={`dk-nav-btn${lit === item.page ? ' on' : ''}`} aria-label={t(item.label)} title={t(item.label)} aria-current={lit === item.page ? 'page' : undefined} onClick={() => { onNavigate(item.page); }}>
       <Icon name={item.icon} />
     </button>
   );
   return (
-    <div class="dk-app">
+    <div class={`dk-app${reduceEffects === true ? ' dk-reduce' : ''}`}>
       <nav class="dk-rail ink" aria-label={t('dk.nav.label')}>
         <div class="dk-logo sm" aria-hidden="true">
           ع

@@ -8,12 +8,14 @@ import { errorKey } from './errorText';
 export interface ActionAsk {
   title: string;
   body?: string;
+  /** The label of a whole-number field shown before the reason (days, …); leave out for none. */
+  numberLabel?: string;
   /** The label of the reason field; leave out for a plain confirmation. */
   reasonLabel?: string;
   confirm: string;
   danger?: boolean;
   /** Runs on confirm; a thrown error is shown in the dialog (which stays open). */
-  run: (reason: string) => Promise<void>;
+  run: (reason: string, number: string) => Promise<void>;
 }
 
 interface Pending {
@@ -22,22 +24,30 @@ interface Pending {
 }
 
 /** The dialog itself: a title, a note, an optional reason field, Cancel / Confirm. */
-export function ActionDialogView({ ask, error, busy, onSubmit, onCancel }: { readonly ask: Pick<ActionAsk, 'title' | 'body' | 'reasonLabel' | 'confirm' | 'danger'>; readonly error: string | null; readonly busy: boolean; readonly onSubmit: (reason: string) => void; readonly onCancel: () => void }) {
+export function ActionDialogView({ ask, error, busy, onSubmit, onCancel }: { readonly ask: Pick<ActionAsk, 'title' | 'body' | 'numberLabel' | 'reasonLabel' | 'confirm' | 'danger'>; readonly error: string | null; readonly busy: boolean; readonly onSubmit: (reason: string, number: string) => void; readonly onCancel: () => void }) {
   const { t } = useI18n();
   const [reason, setReason] = useState('');
+  const [number, setNumber] = useState('');
+  const asking = ask.reasonLabel !== undefined || ask.numberLabel !== undefined;
   return (
-    <Dialog titleId="dk-action-title" onClose={onCancel} {...(ask.reasonLabel === undefined ? {} : { initialFocus: 'input' })}>
+    <Dialog titleId="dk-action-title" onClose={onCancel} {...(asking ? { initialFocus: 'input' } : {})}>
       <form
         class="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!busy) onSubmit(reason);
+          if (!busy) onSubmit(reason, number);
         }}
       >
         <h2 id="dk-action-title" class="h2">
           {ask.title}
         </h2>
         {ask.body === undefined ? null : <p class="sub">{ask.body}</p>}
+        {ask.numberLabel === undefined ? null : (
+          <div class="field">
+            <label for="dk-action-number">{ask.numberLabel}</label>
+            <input id="dk-action-number" class="in narrow-field" inputMode="numeric" dir="ltr" autoComplete="off" maxLength={6} value={number} onInput={(e) => { setNumber(e.currentTarget.value); }} />
+          </div>
+        )}
         {ask.reasonLabel === undefined ? (
           error === null ? null : (
             <p class="errt" role="alert">
@@ -102,11 +112,11 @@ export function useActionDialog(): { ask: (ask: ActionAsk) => Promise<boolean>; 
         onCancel={() => {
           finish(false);
         }}
-        onSubmit={(reason) => {
+        onSubmit={(reason, number) => {
           setBusy(true);
           setError(null);
           pending.ask
-            .run(reason)
+            .run(reason, number)
             .then(() => {
               setBusy(false);
               finish(true);

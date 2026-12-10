@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useI18n } from '../i18n';
 import { customerCheckIns } from '../desksync/checkin';
 import type { Actor } from '../desksync/ctx';
@@ -97,13 +97,30 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     })();
   };
 
+  // F5 sells to the open member, also from the search field (a function key types nothing). Not behind a dialog.
+  const keys = useRef<{ sell: (() => void) | null }>({ sell: null });
+  const canSell = panelLoad.kind === 'ready' && panelLoad.data !== null && panelLoad.data.overview.customer.anonymized_at === null && panelLoad.data.overview.customer.archived_at === null && !readOnly;
+  keys.current = { sell: canSell && selected !== null ? () => { env.sell(selected); } : null };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'F5' || event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      if (document.querySelector('[role="dialog"]') !== null) return;
+      keys.current.sell?.();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
   let panel: PanelState = { kind: 'none' };
   if (selected !== null) {
     if (panelLoad.kind === 'loading') panel = { kind: 'loading' };
     else if (panelLoad.kind === 'error') panel = { kind: 'error' };
     else if (panelLoad.data !== null) {
       const id = selected;
-      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onEdit: () => { env.editMember(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
+      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onEdit: () => { env.editMember(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
     }
   }
 

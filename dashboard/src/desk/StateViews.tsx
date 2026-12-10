@@ -69,16 +69,6 @@ export function RevokedView() {
   );
 }
 
-/** Settings until its screen arrives. */
-export function PlaceholderView() {
-  const { t } = useI18n();
-  return (
-    <StateBlock icon="settings" title={t('dk.settings.title')}>
-      <p class="sub">{t('dk.settings.body')}</p>
-    </StateBlock>
-  );
-}
-
 /** A page could not read its data: try again (inside the shell). */
 export function PageError({ onRetry }: { readonly onRetry: () => void }) {
   const { t } = useI18n();

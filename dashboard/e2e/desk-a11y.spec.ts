@@ -139,7 +139,7 @@ const screens: Screen[] = [
     },
   },
   {
-    name: 'shell: settings placeholder',
+    name: 'shell: settings',
     seed: {},
     open: async (page, lang) => {
       await signedIn(page, lang);
@@ -436,6 +436,192 @@ const newScreens: Screen[] = [
   },
 ];
 screens.push(...newScreens);
+
+// ---- W2b-2: the sale screen and Settings ----
+
+/** Members -> the sale / renew button of the open member (the first row). */
+const toSell = async (page: Page, lang: Lang): Promise<void> => {
+  await toMembers(page, lang);
+  await page.getByRole('searchbox', { name: dk(lang, 'dk.members.search') }).fill('Ahmed');
+  await expect(page.locator('.dk-panel h2')).toHaveText('Ahmed Fresh');
+  await page.locator('.dk-panel-acts .btn.pri').click();
+  await expect(page.locator('.dk-sell h1')).toBeVisible();
+  await expect(page.locator('.dk-pkg').first()).toBeVisible();
+};
+
+const toSettings = async (page: Page, lang: Lang): Promise<void> => {
+  await asOwner(page, lang);
+  await page.getByRole('button', { name: dk(lang, 'dk.nav.settings') }).click();
+  await expect(page.getByRole('heading', { name: dk(lang, 'dk.settings.title'), level: 1 })).toBeVisible();
+};
+
+const withPackages = async (desk: DeskFake): Promise<void> => {
+  await gym(desk);
+};
+
+const sellScreens: Screen[] = [
+  {
+    name: 'sale: new subscription, summary',
+    seed: {},
+    setup: withPackages,
+    open: async (page, lang) => {
+      await toSell(page, lang);
+      await expect(page.locator('.dk-sum')).toBeVisible();
+    },
+  },
+  {
+    name: 'sale: a discount over the limit (staff) and a part payment',
+    seed: {},
+    setup: withPackages,
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.members') }).click();
+      await page.getByRole('searchbox', { name: dk(lang, 'dk.members.search') }).fill('Ahmed');
+      await expect(page.locator('.dk-panel h2')).toHaveText('Ahmed Fresh');
+      await page.locator('.dk-panel-acts .btn.pri').click();
+      await page.getByLabel(dk(lang, 'dk.sub.discount')).fill('300');
+      await expect(page.locator('.dk-warn-strip[role=alert]')).toBeVisible();
+      await page.getByLabel(dk(lang, 'dk.sub.paidNow')).fill('50');
+      await expect(page.locator('.dk-debt-line')).toBeVisible();
+    },
+  },
+  {
+    name: 'sale: wrong amounts marked',
+    seed: {},
+    setup: withPackages,
+    open: async (page, lang) => {
+      await toSell(page, lang);
+      await page.getByLabel(dk(lang, 'dk.sub.discount')).fill('abc');
+      await page.getByLabel(dk(lang, 'dk.sub.paidNow')).fill('x1');
+      await expect(page.locator('#dk-sell-discount-err')).toBeVisible();
+      await expect(page.locator('#dk-sell-paid-err')).toBeVisible();
+    },
+  },
+  {
+    name: 'sale: freeze, extend and void cards',
+    seed: {},
+    setup: withPackages,
+    open: async (page, lang) => {
+      await toSell(page, lang);
+      await expect(page.locator('.dk-aside-card')).toHaveCount(2);
+      await page.locator('#dk-void-reason').fill('x');
+      await page.locator('#dk-void-reason').fill('');
+      await page.getByRole('button', { name: dk(lang, 'dk.sub.void.button'), exact: true }).click();
+      await expect(page.locator('#dk-void-err')).toBeVisible();
+    },
+  },
+  {
+    name: 'sale: freeze confirmation, extend dialog with an error',
+    seed: {},
+    setup: withPackages,
+    open: async (page, lang) => {
+      await toSell(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.sub.extend') }).click();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+    },
+  },
+  {
+    name: 'sale: no packages yet (owner)',
+    seed: {},
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await page.keyboard.press('F3');
+      await page.getByLabel(dk(lang, 'dk.mf.name')).fill('Zed Zaki');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.dk-panel h2')).toHaveText('Zed Zaki');
+      await page.locator('.dk-panel-acts .btn.pri').click();
+      await heading(page, lang, 'dk.sub.noPackages.title');
+    },
+  },
+  {
+    name: 'settings: packages, staff, discount, receipt, appearance',
+    seed: {},
+    setup: withPackages,
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await expect(page.locator('#dk-set-packages tbody tr')).not.toHaveCount(0);
+      await expect(page.locator('.dk-staff-card')).toHaveCount(2);
+    },
+  },
+  {
+    name: 'settings: no packages yet',
+    seed: {},
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await expect(page.locator('#dk-set-packages')).toContainText(dk(lang, 'dk.set.pkg.empty'));
+    },
+  },
+  {
+    name: 'settings: wrong values under their fields',
+    seed: {},
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.getByLabel(dk(lang, 'dk.set.disc.max')).fill('300');
+      await page.getByLabel(dk(lang, 'dk.set.disc.cash')).fill('x');
+      await page.locator('#dk-set-discount').getByRole('button', { name: dk(lang, 'dk.set.save') }).click();
+      await expect(page.locator('#dk-set-cash-err')).toBeVisible();
+    },
+  },
+  {
+    name: 'settings: new package dialog with errors',
+    seed: {},
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.locator('#dk-set-packages').getByRole('button', { name: dk(lang, 'dk.set.pkg.add') }).click();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('alert').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'settings: edit package dialog',
+    seed: {},
+    setup: withPackages,
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.locator('#dk-set-packages tbody .dk-name-btn').first().click();
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.set.pkg.edit') })).toBeVisible();
+    },
+  },
+  {
+    name: 'settings: new staff dialog with a PIN mismatch',
+    seed: {},
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.locator('#dk-set-staff').getByRole('button', { name: dk(lang, 'dk.set.staff.add') }).click();
+      const form = page.getByRole('dialog', { name: dk(lang, 'dk.set.staff.new') });
+      await form.getByLabel(dk(lang, 'dk.set.staff.name'), { exact: true }).fill('Nora');
+      await form.getByLabel(dk(lang, 'dk.set.pin.new'), { exact: true }).fill('123456');
+      await form.getByLabel(dk(lang, 'dk.set.pin.repeat'), { exact: true }).fill('123457');
+      await form.getByLabel(dk(lang, 'dk.set.pin.ownerOwn'), { exact: true }).fill(OWNER_PIN);
+      await page.keyboard.press('Enter');
+      await expect(form.getByRole('alert')).toHaveText(dk(lang, 'dk.set.pin.mismatch'));
+    },
+  },
+  {
+    name: 'settings: change PIN dialog',
+    seed: {},
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.set.staff.changePinFor', { name: 'Ana' }) }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
+  },
+  {
+    name: 'settings: owner PIN needed to save (staff)',
+    seed: {},
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.settings') }).click();
+      await page.locator('#dk-set-packages').getByRole('button', { name: dk(lang, 'dk.set.pkg.add') }).click();
+      await page.getByLabel(dk(lang, 'dk.set.pkg.name'), { exact: true }).fill('Weekly');
+      await page.getByLabel(dk(lang, 'dk.set.pkg.priceField')).fill('100');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.owner.title') })).toBeVisible();
+    },
+  },
+];
+screens.push(...sellScreens);
 
 for (const lang of ['ar', 'en'] as const) {
   for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {

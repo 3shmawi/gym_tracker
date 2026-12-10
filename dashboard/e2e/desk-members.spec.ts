@@ -1,4 +1,4 @@
-import { dk, expect, openDesk, OWNER_PIN, signInAs, test } from './fixtures/desk';
+import { dk, expect, openDesk, OWNER_PIN, signInReady, test } from './fixtures/desk';
 
 for (const lang of ['ar', 'en'] as const) {
   test.describe(`desk members (${lang})`, () => {
@@ -9,7 +9,7 @@ for (const lang of ['ar', 'en'] as const) {
       await desk.member('Old Omar', { start: -20, days: 10 });
       await desk.member('Nobody Nour');
       await openDesk(page, desk, lang);
-      await signInAs(page, 'Owner', OWNER_PIN);
+      await signInReady(page, 'Owner', OWNER_PIN);
       await page.getByRole('button', { name: dk(lang, 'dk.nav.members') }).click();
       await expect(page.locator('.dk-table tbody tr')).toHaveCount(4);
       await expect(page.getByRole('button', { name: new RegExp(dk(lang, 'dk.members.tab.active')) })).toContainText('2');
@@ -28,7 +28,7 @@ for (const lang of ['ar', 'en'] as const) {
       await desk.member('Mona Said', { start: 0 });
       await desk.member('Omar Adel', { start: 0 });
       await openDesk(page, desk, lang);
-      await signInAs(page, 'Owner', OWNER_PIN);
+      await signInReady(page, 'Owner', OWNER_PIN);
       await page.keyboard.press('Control+k');
       await expect(page.getByRole('searchbox', { name: dk(lang, 'dk.search.label') })).toBeFocused();
       await page.keyboard.type('mona');
@@ -52,7 +52,7 @@ for (const lang of ['ar', 'en'] as const) {
       await desk.seed();
       await desk.member('Mona Said', { start: 0, phone: '01012345678' });
       await openDesk(page, desk, lang);
-      await signInAs(page, 'Ana', '111111');
+      await signInReady(page, 'Ana', '111111');
       await page.getByRole('button', { name: dk(lang, 'dk.nav.members') }).click();
       await page.getByRole('button', { name: dk(lang, 'dk.mp.delete') }).click();
       const owner = page.getByRole('dialog', { name: dk(lang, 'dk.owner.title') });
@@ -71,7 +71,7 @@ for (const [lang, other] of [['ar', 'Mona Said'], ['en', 'أحمد علي']] as 
     await desk.seed();
     await desk.member(other, { start: 0 });
     await openDesk(page, desk, lang);
-    await signInAs(page, 'Owner', OWNER_PIN);
+    await signInReady(page, 'Owner', OWNER_PIN);
     await page.getByRole('button', { name: dk(lang, 'dk.nav.members') }).click();
     const cell = page.locator('.dk-table tbody tr .dk-name-btn').first();
     const edges = await cell.evaluate((el) => {

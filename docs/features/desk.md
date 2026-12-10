@@ -635,6 +635,37 @@ and every new screen and state in `desk-a11y.spec.ts` (ar + en, light + dark,
 1366x768). The fake Tauri bridge has test-only `member()` / `sellTo()` helpers
 standing in for the sale screen (W2b-2).
 
+## W2b-2 — Subscriptions and Settings (boards 5 and 11)
+
+**Subscription / sale screen** (`SubscriptionPage` + `SubscriptionView`, pure math in
+`sale.ts`). Opened with "Renew" / "New subscription" (F5) from a member's panel or
+from the check-in result of a refused member; the rail keeps Members lit. It shows
+the active packages (the last package of the member is pre-selected), the start date
+(a renewal starts after the current one ends), coach, discount in EGP, payment
+method (cash, card, wallet), the amount paid now (default: all) and a dark summary
+with the debt. Money is typed in pounds and stored in piastres (`parseMoney`, no
+float maths). Confirm is Ctrl+Enter, Esc goes back to the member. The side card
+freezes, unfreezes, extends (owner PIN) and voids (reason required) the current
+subscription. Archived or deleted members open as "not available".
+
+**Owner PIN**: a discount over the limit, a freeze past the package limit, extend
+days and a subscribe by a person without the permission each ask the owner PIN
+(`env.requestOwner`); the owner never gets asked. A plain confirmation dialog starts
+with focus on Cancel (the dialog's safe default); a dialog with a field starts in it.
+
+**Settings** (`SettingsPage` + `SettingsView`, `PackageFormView`, `StaffFormView`):
+left navigation, then Packages (add, edit, activate or deactivate), Staff and
+permissions (nine permissions, active flag, PIN set and change), discount limit and
+alerts (time zone list), receipt header and footer, and appearance. Every save by a
+non-owner goes through the owner PIN; a new staff row is approved by verifying the
+owner PIN typed in the dialog first. The staff list of the switcher reloads after a
+change. PINs are never logged or shown.
+
+**Appearance**: "reduce effects" is kept on this PC only (`localStorage`
+`azm.desk.reduceEffects`, read and written by `core/prefs.ts`, class `dk-reduce` on `<html>`); it is not synced.
+
+Not yet: products, WhatsApp, receipt printing (W3). No analytics events.
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 

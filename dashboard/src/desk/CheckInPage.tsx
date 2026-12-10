@@ -9,7 +9,7 @@ import { loadSettings } from '../desksync/settings';
 import { can } from '../desksync/staff';
 import { normalizeBarcode } from '../desksync/text';
 import { useActionDialog } from './ActionDialog';
-import { CheckInView, type CardCustomer, type CheckInTab, type ResultCard } from './CheckInView';
+import { CheckInView, offersRenewal, type CardCustomer, type CheckInTab, type ResultCard } from './CheckInView';
 import { errorKey } from './errorText';
 import { useLoad } from './hooks';
 import type { PageEnv } from './pageEnv';
@@ -170,12 +170,12 @@ export function CheckInPage({ env, focusTick }: { readonly env: PageEnv; readonl
     })();
   };
 
-  // F4 opens the member of the card, F8 lets a refused one in. Not while a dialog is open, nor while typing in another field.
+  // F4 opens the member of the card, F5 renews a refused one, F8 lets it in. Not while a dialog is open, nor while typing in another field.
   const keys = useRef({ card, override, readOnly });
   keys.current = { card, override, readOnly };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'F4' && event.key !== 'F8') return;
+      if (event.key !== 'F4' && event.key !== 'F5' && event.key !== 'F8') return;
       if (document.querySelector('[role="dialog"]') !== null) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target !== null && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !target.hasAttribute('data-scan')) return;
@@ -183,7 +183,9 @@ export function CheckInPage({ env, focusTick }: { readonly env: PageEnv; readonl
       if (current === null || current.kind === 'unknown' || current.kind === 'failed') return;
       event.preventDefault();
       if (event.key === 'F4') env.openMember(current.customer.id);
-      else if (current.kind === 'refused') keys.current.override();
+      else if (event.key === 'F5') {
+        if (offersRenewal(current) && !keys.current.readOnly) env.sell(current.customer.id);
+      } else if (current.kind === 'refused') keys.current.override();
     };
     document.addEventListener('keydown', onKey);
     return () => {
@@ -211,6 +213,7 @@ export function CheckInPage({ env, focusTick }: { readonly env: PageEnv; readonl
         onPick={pick}
         onTab={setTab}
         onOpenMember={env.openMember}
+        onSell={env.sell}
         onOverride={override}
         onNewMember={env.newMember}
         onVoid={voidRow}

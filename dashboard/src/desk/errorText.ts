@@ -1,6 +1,7 @@
 // Errors of the desk's business functions as short, translated sentences.
 // Raw codes, messages and stacks are never shown.
 import { DeskError, type DeskErrorCode } from '../desksync/errors';
+import { StaffError } from '../desksync/staff';
 import { DeskRuleError } from '../desksync/store';
 import type { MessageKey } from '../i18n';
 
@@ -14,13 +15,13 @@ const BY_CODE: Record<DeskErrorCode, MessageKey> = {
   not_found: 'dk.err.not_found',
   already_voided: 'dk.err.already_voided',
   barcode_taken: 'dk.err.barcode_taken',
-  package_inactive: 'dk.err.rule',
-  not_active: 'dk.err.rule',
-  already_frozen: 'dk.err.rule',
-  not_frozen: 'dk.err.rule',
-  freeze_limit: 'dk.err.rule',
-  discount_limit: 'dk.err.rule',
-  overpaid: 'dk.err.rule',
+  package_inactive: 'dk.err.package_inactive',
+  not_active: 'dk.err.not_active',
+  already_frozen: 'dk.err.already_frozen',
+  not_frozen: 'dk.err.not_frozen',
+  freeze_limit: 'dk.err.freeze_limit',
+  discount_limit: 'dk.err.discount_limit',
+  overpaid: 'dk.err.overpaid',
   owner_row: 'dk.err.generic',
 };
 
@@ -33,3 +34,11 @@ export function errorKey(error: unknown): MessageKey {
 
 /** The field a `DeskError` is about (`name`, `phone`, …), when it has one. */
 export const errorField = (error: unknown): string | null => (error instanceof DeskError && error.field !== undefined ? error.field : null);
+
+/** The message for a failed PIN change (`StaffError` codes of the Rust commands); never echoes a PIN. */
+export function pinErrorKey(error: unknown): { key: MessageKey; field: 'pin' | 'ownerPin' | null } {
+  const code = error instanceof StaffError ? error.code : '';
+  if (code === 'bad_pin') return { key: 'dk.set.pin.bad', field: 'pin' };
+  if (code === 'owner_pin_wrong' || code === 'locked') return { key: 'dk.set.pin.ownerWrong', field: 'ownerPin' };
+  return { key: 'dk.set.pin.generic', field: null };
+}

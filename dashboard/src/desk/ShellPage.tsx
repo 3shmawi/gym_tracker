@@ -14,9 +14,12 @@ import { MemberFormPage } from './MemberFormPage';
 import { MembersPage } from './MembersPage';
 import { useOwnerGate } from './OwnerGate';
 import { ctxOf, type PageEnv } from './pageEnv';
+import { useReduceEffects } from './prefs';
 import { ShellView, type DeskPage, type Notice } from './ShellView';
+import { SettingsPage } from './SettingsPage';
 import { StaffSwitchPage } from './StaffSwitchPage';
-import { BootView, FailView, PlaceholderView, RevokedView } from './StateViews';
+import { BootView, FailView, RevokedView } from './StateViews';
+import { SubscriptionPage } from './SubscriptionPage';
 import { TodayPage } from './TodayPage';
 
 /** Where the window is: the page, and what it was opened for (a member, a search, a focus request). */
@@ -55,6 +58,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const { requestOwner, dialog } = useOwnerGate(deps.staff);
+  const reduceEffects = useReduceEffects();
 
   const reload = useCallback(async () => {
     try {
@@ -74,7 +78,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
 
   useEffect(() => {
     void reload();
-  }, [reload, status]);
+  }, [reload, status, version]);
 
   useEffect(() => deps.syncer.subscribe(setStatus), [deps.syncer]);
 
@@ -198,6 +202,12 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
     openMember: (customerId) => {
       go('members', { customerId });
     },
+    sell: (customerId) => {
+      go('sell', { customerId });
+    },
+    openSettings: () => {
+      go('settings');
+    },
     newMember,
     editMember,
   };
@@ -206,7 +216,9 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
     page === 'backup' ? (
       <BackupPage deps={deps} status={status} shell={state} readOnly={readOnly} requestOwner={requestOwner} onChanged={() => { void reload(); onReload(); }} />
     ) : page === 'settings' ? (
-      <PlaceholderView />
+      <SettingsPage env={env} />
+    ) : page === 'sell' && route.customerId !== null ? (
+      <SubscriptionPage key={route.nonce} env={env} customerId={route.customerId} />
     ) : page === 'checkin' ? (
       <CheckInPage env={env} focusTick={route.focus} />
     ) : page === 'members' ? (
@@ -244,6 +256,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
           onClear: () => { setSearch(''); },
         }}
         notice={notice}
+        reduceEffects={reduceEffects}
         onDismissNotice={() => { setNotice(null); }}
       >
         {content}

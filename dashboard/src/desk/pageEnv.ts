@@ -20,6 +20,10 @@ export interface PageEnv {
   /** A short message in the status line under the top bar. */
   notify: (text: string, opts?: { error?: boolean; undo?: { label: string; run: () => void } }) => void;
   openMember: (customerId: string) => void;
+  /** The sale screen (new subscription or renewal) of a member. */
+  sell: (customerId: string) => void;
+  /** The Settings page. */
+  openSettings: () => void;
   newMember: () => void;
   editMember: (customerId: string) => void;
 }

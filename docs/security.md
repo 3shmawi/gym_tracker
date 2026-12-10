@@ -611,8 +611,10 @@ Pages headers and Git integration. Feature doc:
 - **Session.** supabase-js keeps the session in `localStorage`
   (`sb-<project-ref>-auth-token`) with auto refresh and
   `detectSessionInUrl: false`, so an address can't plant a session. Sign-out is
-  `scope: 'local'`. The only other stored value is
-  `azm.dashboard.prefs.v1` (language, theme). The CSP and the no-third-party
+  `scope: 'local'`. The only other stored values are
+  `azm.dashboard.prefs.v1` (language, theme) and, on the desk,
+  `azm.desk.reduceEffects` (`1`/`0`); both are written only by
+  `src/core/prefs.ts`. The CSP and the no-third-party
   rule are what protect the stored token: any script injection would read it,
   which is why there is no inline script and no HTML injection (text is always
   rendered as text).

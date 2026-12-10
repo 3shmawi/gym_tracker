@@ -19,6 +19,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+
 const advance = (ms: number) =>
   act(() => {
     vi.advanceTimersByTime(ms);
@@ -166,7 +167,7 @@ describe('the shell', () => {
     await unlocked();
     expect(button('Today').getAttribute('aria-current')).toBe('page');
     await click(button('Settings'));
-    expect(q('h2').textContent).toBe('Settings');
+    expect(q('h1').textContent).toBe('Settings');
     await click(q('.dk-chip'));
     expect(q('h1').textContent).toBe('Your data is safe');
     expect(button('Backup').getAttribute('aria-current')).toBe('page');
