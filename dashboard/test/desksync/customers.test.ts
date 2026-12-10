@@ -8,12 +8,13 @@ import {
   findByBarcode,
   getCustomer,
   listCustomers,
+  todayStats,
   unarchiveCustomer,
   updateCustomer,
 } from '../../src/desksync/customers';
 import { DeskError } from '../../src/desksync/errors';
 import { saveSettings } from '../../src/desksync/settings';
-import { sellSubscription } from '../../src/desksync/subscriptions';
+import { freeze, sellSubscription } from '../../src/desksync/subscriptions';
 import { DeskRuleError } from '../../src/desksync/store';
 import { actorOf, addCustomer, addPackage, customerWithSub, expectValidChain, makeDesk, outboxCount, setReadOnly, staffWith, TODAY } from './deskHelpers';
 import { customer as customerOp } from './fixtures';
@@ -300,5 +301,45 @@ describe('customerOverview', () => {
     await saveSettings(desk.ctx, desk.owner, { time_zone: 'UTC' });
     desk.clock.now = Date.UTC(2027, 0, 5, 10);
     expect((await customerOverview(desk.ctx, s.customerId))?.checkInsThisMonth).toBe(0);
+  });
+});
+
+describe('todayStats', () => {
+  it('counts live customers once by their current subscription, in one pass', async () => {
+    const desk = await makeDesk();
+    const monthly = await addPackage(desk);
+    const twelve = await addPackage(desk, { name: '12 sessions', sessions: 1 });
+    const make = async (name: string) => (await createCustomer(desk.ctx, desk.owner, { name })).id;
+    const sell = (customerId: string, packageId: string, startDate: string) => sellSubscription(desk.ctx, desk.owner, { customerId, packageId, startDate, discount: 0 });
+    const fresh = await make('Fresh');
+    const soon = await make('Soon');
+    const old = await make('Old');
+    const spent = await make('Spent');
+    const frozen = await make('Frozen');
+    const gone = await make('Gone');
+    await make('Nobody');
+    await sell(fresh, monthly, TODAY);
+    await sell(soon, monthly, '2026-11-12'); // ends 11 Dec: 2 days left
+    await sell(soon, monthly, '2026-11-20'); // a second active one ends later: still one customer
+    await sell(old, monthly, '2026-11-08');
+    await sell(spent, twelve, TODAY);
+    const { checkInCustomer } = await import('../../src/desksync/checkin');
+    await checkInCustomer(desk.ctx, desk.owner, spent);
+    const f = await sell(frozen, monthly, TODAY);
+    await freeze(desk.ctx, desk.owner, f.subscriptionId);
+    await sell(gone, monthly, TODAY);
+    await archiveCustomer(desk.ctx, desk.owner, gone);
+    expect(await todayStats(desk.ctx)).toEqual({
+      checkedIn: 1,
+      active: 2,
+      expiringWeek: 1,
+      subs: { all: 5, active: 2, frozen: 1, expired: 1, no_sessions: 1 },
+      members: 6,
+    });
+  });
+
+  it('an empty desk is all zeros', async () => {
+    const desk = await makeDesk();
+    expect(await todayStats(desk.ctx)).toEqual({ checkedIn: 0, active: 0, expiringWeek: 0, subs: { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 }, members: 0 });
   });
 });

@@ -453,15 +453,15 @@ starts on the **lock screen** (nobody is signed in until a PIN is typed).
 | Shell | `ShellView` | rail (Today, Backup, Settings, staff avatar), top bar (gym, date and time, sync chip, staff), banners, the page |
 | Sync chip | `role="status"` with a button inside | synced · from N min, uploading N, offline · N waiting, upload stopped; opens Backup |
 | Banners | `shellState` order, errors `role="alert"` | retired, revoked, clock wrong, no backup (action: make a copy now), not synced, Cloud ended, offline, trial, trial over |
-| Today, Settings | `PlaceholderView` | placeholders until W2 (the Today of a revoked PC explains the lock) |
+| Settings | `PlaceholderView` | placeholder until W2 Settings |
+| Today, Check-in, Members | see W2b-1 below | the Today of a revoked PC explains the lock |
 | Backup page | `BackupView` / `BackupPage` | three layer cards, restore from a local copy (owner PIN), refused txs card with "send a report to support", extra folder (read-only), loading, error with retry, offline, read-only |
 | Repair | `RepairPage` | newest local copy goes back after the owner PIN; none: says so |
 
 **Keyboard**: F12 staff switch; digits type into the PIN (Arabic-Indic digits
 are mapped to 0-9 by `normalizePin` before `pin_verify` / `pin_set`);
 Backspace deletes; Enter confirms; Esc clears the typed digits, then goes back
-or closes. Ctrl K is reserved for the member search of W2 (the slot is not
-drawn yet). Dialogs reuse `ui/Dialog.tsx` (focus trap, focus returns).
+or closes. Ctrl K focuses the member search (W2b-1). Dialogs reuse `ui/Dialog.tsx` (focus trap, focus returns).
 
 **Read-only** (trial over, revoked): the trial-over banner shows and the
 restore is disabled; `DeskStore.write` refuses writes anyway.
@@ -476,9 +476,9 @@ keys: only values that look like short codes are written. The Backup page says s
 cleared after every try and on unmount, and are never logged, rendered after
 submit, or sent anywhere but `pin_*` / `desk_api/pair`.
 
-**Deferred**: member search (Ctrl K) and the other rail items (check-in,
-customers, subscriptions, sales, cash, expenses, reports) with their screens
-(W2+); choosing the extra backup folder (needs a dialog plugin; the page shows
+**Deferred**: the other rail items (subscriptions, sales, cash, expenses,
+reports) with their screens (W2b-2+; check-in, members and the Ctrl K search
+landed in W2b-1); choosing the extra backup folder (needs a dialog plugin; the page shows
 `desk_meta.backup_extra_dir` and says it is set in Settings) and the link
 "move data from the old program" (W5, hidden); the "member photos in the
 background" step of the restore (photos come later); the revoked screen's
@@ -562,6 +562,78 @@ the trial is over or the desk is revoked; no W2a function writes around it.
 
 **Analytics**: none on the desk. Migration `0004_desk_indexes.sql` adds the
 lookup indexes (customer subscriptions, payments, check-ins by customer/date).
+
+## W2b-1 — Today, Check-in, Members (boards Main, 3 CheckIn, 4 Customer)
+
+Built on the W2a logic; no business rule lives in the screens. Files:
+`src/desk/` `TodayPage/View`, `CheckInPage/View`, `MembersPage/View`,
+`MemberPanelView`, `MemberFormPage/View`, `ActionDialog` (reason / confirm),
+`errorText`, `memberText`, `pageEnv` (what the shell gives each page), and
+`ShellPage` (route state, shortcuts, notices). Strings are `dk.*` (ar + en).
+
+| Screen | What it shows | States |
+|---|---|---|
+| Today | header + "N checked in so far", buttons New member (F3) / Check in (F2), tiles Check-ins, Active subscriptions, Ending this week (dark tile), the last 8 check-ins (refusals too; "All check-ins" opens Check-in), the live Subscriptions card (donut: active / frozen / ended / no sessions left) | loading, error with retry, no members yet ("Add your first member" + F3), no check-ins today |
+| Check-in | scan field (autofocus, F2), scanner-ready line, result card for each outcome, today's list with tabs All / Override / Refused (counts), void per row | loading and error with retry (the list), empty list, read-only (field and buttons off) |
+| Members | total, search (name with Arabic letter folding, phone digits, card number; "N results"), tabs All / Active / Ending soon / Ended / Owes money with counts, table (name + card, package, status chip, debt), member panel (avatar, phone · card, status line, stats: package, visits this month, debt; Edit / Archive / Delete; tabs Subscriptions / Payments / Attendance / Notes; the anonymize note) | loading, error with retry (list and panel), no members yet, no match, empty tab, deleted member (read-only panel), read-only |
+| Member form | dialog (`ui/Dialog.tsx`): name (required), phone, gender (none / male / female), birth year, notes; Enter saves, Esc cancels; field errors under the field (`role="alert"`) | create shows the new card number (`A0000xxxx`) in the notice and opens the member page; edit |
+
+**Result card outcomes** (`CheckInOutcome` of `checkin.ts`): allowed, already in
+("Already in at 5:02", no session used), let in by override, refused (ended /
+frozen / no sessions left / no subscription / not started yet), unknown card
+("New member"). The customer block has name, card, phone, package, end date
+and days left (or "12 of 12 sessions", "Frozen since 3 December", "Ended 4
+days ago") and a debt tile when the member owes. The scanner types fast and
+ends with Enter: card-like text (`A…` / digits, at least one digit) goes to
+`checkInByBarcode`; anything else is a name search (max 8 matches to pick
+from, then `checkInCustomer`). A card-like number that is unknown but is all
+digits (a phone number) shows its owners if any. The field is cleared and
+refocused after every result, and a second Enter while one check-in runs is
+ignored (one write per scan). The field takes at most 100 characters.
+
+**Shortcuts**: F2 Check-in (cursor in the scan field, also from another field),
+F3 new member, Ctrl K member search (Enter opens Members with the query, Esc
+clears), F4 member page of the card, F8 let in on a refused card, F12 staff
+switch (W1b). Every one is off behind a dialog; F4 / F8 are also off while
+typing in another field (the scan field counts as the card, so the scanner
+keeps working).
+
+**Permissions and the owner PIN**: let in by override needs
+`check_in_override`, void needs `void`; without it the button still shows and
+the owner PIN is asked once for that action (`useOwnerGate`, logged as
+`owner_pin_used`), then the reason dialog (required, up to 200 characters)
+runs the action with `ownerApproved`. Deleting a member (`anonymizeCustomer`)
+always asks the owner PIN unless the owner is signed in, then a confirmation
+with the board's note ("deleting hides name, phone and photo; the money stays
+in the accounts"). Adding and editing a member needs no permission. Archive
+shows a notice with Undo (there is no archive list yet, so Undo is the way
+back). Errors are mapped to short sentences (`errorText.ts`); codes,
+messages and stacks are never shown.
+
+**Read-only** (trial over, revoked): the scan field, New member, Edit, Archive,
+Delete, Let in and Void are disabled (F3 says why); lists and search work. The
+store refuses the writes anyway.
+
+**Logic added in `src/desksync/`**: `customerCheckIns(store, id, limit)` (newest
+first, voided flagged); `todayStats(ctx)` (one bulk pass; live customers only;
+each counted once by `pickForCheckIn ?? latest`; also `members`, the number of
+live customers, for the empty state); `customerOverview` subscriptions now carry
+`pkgSessions`.
+
+**Left out on purpose** (no dead buttons): the income tile, "the till is open"
+text, the packages card and the alerts card (W3 / later / W4); "Collect",
+"Renew", "Unfreeze", Freeze (W2b-2 / W3); print card (W2c); Azm link code (W6);
+WhatsApp reminder (later); member photos. Money shows as `200 EGP` /
+`200 ج.م` and digits are 0-9 in both languages, like the rest of the app.
+
+**Tests**: Vitest `test/desk-today.test.tsx`, `desk-checkin.test.tsx`,
+`desk-members.test.tsx`, `desk-format.test.ts`, `test/desksync/customers.test.ts`
+(`todayStats`) and `checkin.test.ts` (`customerCheckIns`); Playwright
+`e2e/desk-checkin.spec.ts` (add a member, scan, scan again, override with the
+owner PIN, void), `desk-members.spec.ts` (search, tabs, edit, archive, delete),
+and every new screen and state in `desk-a11y.spec.ts` (ar + en, light + dark,
+1366x768). The fake Tauri bridge has test-only `member()` / `sellTo()` helpers
+standing in for the sale screen (W2b-2).
 
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).

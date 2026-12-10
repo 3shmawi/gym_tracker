@@ -4,7 +4,14 @@ import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
 import type { DeskDeps } from '../src/desk/deps';
 import type { BackupCommands, LocalCopy } from '../src/desksync/backup';
+import { createCustomer } from '../src/desksync/customers';
+import type { DeskCtx } from '../src/desksync/ctx';
+import { addDays, businessDate } from '../src/desksync/days';
+import { savePackage } from '../src/desksync/packages';
+import { loadSettings } from '../src/desksync/settings';
 import { PERMISSIONS, StaffSession } from '../src/desksync/staff';
+import { sellSubscription } from '../src/desksync/subscriptions';
+import { ctxOf } from '../src/desk/pageEnv';
 import { DeskStore } from '../src/desksync/store';
 import { Syncer } from '../src/desksync/sync';
 import { DeskApiError } from '../src/desksync/api';
@@ -213,3 +220,63 @@ export async function signIn(name: string, pin: string): Promise<void> {
 
 /** The whole page as markup text (attributes included), to prove a secret is nowhere in it. */
 export const domDump = (): string => new XMLSerializer().serializeToString(document.body);
+
+// ---- W2b-1: a gym with members, and helpers for the check-in screen ----
+
+const ownerRow = { id: OWNER, name: 'Owner', role: 'owner' as const, permissions: [...PERMISSIONS], active: true };
+const packageIds = new WeakMap<DeskStore, Map<string, string>>();
+
+export const ctxFor = (rig: Rig): DeskCtx => ctxOf(rig.deps);
+
+/** Today in the gym's zone (what the desk calls "today"). */
+export async function gymToday(rig: Rig): Promise<string> {
+  return businessDate(ctxFor(rig), await loadSettings(rig.store));
+}
+
+export interface MemberOptions {
+  phone?: string;
+  /** Start of the subscription, days from today (negative: in the past). Omitted: no subscription. */
+  start?: number;
+  days?: number;
+  sessions?: number;
+  /** Piastres paid on the spot. */
+  pay?: number;
+  pkg?: string;
+}
+
+/** A member (and optionally one subscription), written like the real screens do. */
+export async function addMember(rig: Rig, name: string, options: MemberOptions = {}): Promise<{ id: string; barcode: string; subscriptionId: string | null }> {
+  const ctx = ctxFor(rig);
+  const actor = { staff: ownerRow };
+  const made = await createCustomer(ctx, actor, options.phone === undefined ? { name } : { name, phone: options.phone });
+  if (options.start === undefined) return { ...made, subscriptionId: null };
+  const pkgName = options.pkg ?? `Plan ${options.days ?? 30}${options.sessions === undefined ? '' : `/${options.sessions}`}`;
+  const cache = packageIds.get(rig.store) ?? new Map<string, string>();
+  packageIds.set(rig.store, cache);
+  let packageId = cache.get(pkgName);
+  if (packageId === undefined) {
+    packageId = await savePackage(ctx, actor, { name: pkgName, days: options.days ?? 30, list_price: 50_000, ...(options.sessions === undefined ? {} : { sessions: options.sessions }) });
+    cache.set(pkgName, packageId);
+  }
+  const startDate = addDays(await gymToday(rig), options.start);
+  const sold = await sellSubscription(ctx, actor, {
+    customerId: made.id,
+    packageId,
+    startDate,
+    discount: 0,
+    ...(options.pay === undefined ? {} : { payment: { amount: options.pay, method: 'cash' } }),
+  });
+  return { ...made, subscriptionId: sold.subscriptionId };
+}
+
+/** Types into the scan field and submits it (a scanner: text, then Enter). */
+export async function scan(value: string): Promise<void> {
+  const input = q<HTMLInputElement>('input[data-scan]');
+  await fill(input, value);
+  await act(() => {
+    input.form?.requestSubmit();
+  });
+  await settle();
+}
+
+export const rowsOf = (rig: Rig, sql: string): Promise<Record<string, unknown>[]> => rig.store.read<Record<string, unknown>>(sql);

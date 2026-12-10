@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkInByBarcode, checkInCustomer, overrideCheckIn, todayCheckIns, voidCheckIn } from '../../src/desksync/checkin';
+import { checkInByBarcode, checkInCustomer, customerCheckIns, overrideCheckIn, todayCheckIns, voidCheckIn } from '../../src/desksync/checkin';
 import { anonymizeCustomer, archiveCustomer } from '../../src/desksync/customers';
 import { DeskError } from '../../src/desksync/errors';
 import { saveSettings } from '../../src/desksync/settings';
@@ -297,5 +297,26 @@ describe('read-only desk', () => {
       () => voidCheckIn(desk.ctx, desk.owner, first.checkInId, 'x'),
     ]) expect(await codeOf(run())).toBe('read_only');
     expect(await outboxCount(desk)).toBe(before);
+  });
+});
+
+describe('customerCheckIns', () => {
+  it('lists one customer newest first with voided ones flagged', async () => {
+    const desk = await makeDesk();
+    const s = await customerWithSub(desk);
+    const other = await customerWithSub(desk);
+    const first = await checkInCustomer(desk.ctx, desk.owner, s.customerId);
+    desk.clock.now = NOW + DAY;
+    await checkInCustomer(desk.ctx, desk.owner, s.customerId);
+    await checkInCustomer(desk.ctx, desk.owner, other.customerId);
+    if (first.kind !== 'ok') throw new Error('expected ok');
+    await voidCheckIn(desk.ctx, desk.owner, first.checkInId, 'mistake');
+    const rows = await customerCheckIns(desk.store, s.customerId);
+    expect(rows.map((r) => [r.at, r.result, r.voided])).toEqual([
+      [NOW + DAY, 'ok', false],
+      [NOW, 'ok', true],
+    ]);
+    expect(await customerCheckIns(desk.store, s.customerId, 1)).toHaveLength(1);
+    expect(await customerCheckIns(desk.store, 'ghost')).toEqual([]);
   });
 });

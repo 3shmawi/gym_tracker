@@ -1,5 +1,5 @@
 import type { Lang } from '../core/prefs';
-import { numberLocale, type I18n } from '../i18n';
+import { numberLocale, translate, type I18n } from '../i18n';
 import type { Banner, Chip } from '../desksync/deskState';
 
 const MINUTE = 60_000;
@@ -110,4 +110,23 @@ export function chipText(chip: Chip, lastSyncAt: number | null, now: number, i18
     case 'error':
       return i18n.t('dk.chip.error');
   }
+}
+
+/** Piastres as "200 EGP" / "٢٠٠ ج.م" (digits 0-9, no decimals when whole). */
+export function formatMoney(lang: Lang, piastres: number): string {
+  const value = piastres / 100;
+  const amount = new Intl.NumberFormat(numberLocale(lang), { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
+  return translate(lang, 'dk.money', { amount });
+}
+
+/** "27 December" for a `YYYY-MM-DD` day (no zone shifts: the day is read as UTC). */
+export function shortDay(lang: Lang, day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  if (y === undefined || m === undefined || d === undefined) return day;
+  return new Intl.DateTimeFormat(numberLocale(lang), { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, d));
+}
+
+/** "5:38 PM" in the PC's zone. */
+export function timeOf(lang: Lang, ms: number): string {
+  return new Intl.DateTimeFormat(numberLocale(lang), { hour: 'numeric', minute: '2-digit' }).format(ms);
 }

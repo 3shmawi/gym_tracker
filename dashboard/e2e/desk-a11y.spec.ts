@@ -187,6 +187,256 @@ const screens: Screen[] = [
   },
 ];
 
+// ---- W2b-1: Today, Check-in, Members ----
+
+const asOwner = async (page: Page, lang: Lang): Promise<void> => {
+  await signInAs(page, 'Owner', OWNER_PIN);
+  await expect(page.getByRole('navigation', { name: dk(lang, 'dk.nav.label') })).toBeVisible();
+};
+
+const gym = async (desk: DeskFake): Promise<void> => {
+  await desk.member('Ahmed Fresh', { start: 0, pay: 20_000, phone: '01000000001' });
+  await desk.member('Soon Sara', { start: -25, days: 30, pay: 50_000 });
+  await desk.member('Old Omar', { start: -20, days: 10 });
+  await desk.member('محمد عبد الرحمن', { start: -2, pay: 50_000 });
+  await desk.member('Nobody Nour');
+};
+
+const toCheckIn = async (page: Page, lang: Lang): Promise<void> => {
+  await asOwner(page, lang);
+  await page.keyboard.press('F2');
+  await expect(page.getByLabel(dk(lang, 'dk.ci.scan.label'))).toBeFocused();
+};
+
+const scanCard = async (page: Page, text: string): Promise<void> => {
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+  if (/^A\d+$/.test(text)) {
+    // A card is done once the result card shows and the field is ready for the next one.
+    await expect(page.locator('.dk-result-wrap')).toBeVisible();
+    await expect(page.locator('input[data-scan]')).toHaveValue('');
+    await expect(page.locator('input[data-scan]')).toBeFocused();
+  }
+};
+
+const toMembers = async (page: Page, lang: Lang): Promise<void> => {
+  await asOwner(page, lang);
+  await page.getByRole('button', { name: dk(lang, 'dk.nav.members') }).click();
+};
+
+const newScreens: Screen[] = [
+  {
+    name: 'today: empty gym',
+    seed: {},
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await heading(page, lang, 'dk.today.empty.title');
+    },
+  },
+  {
+    name: 'today: numbers, latest check-ins, subscriptions',
+    seed: {},
+    setup: async (desk) => {
+      await gym(desk);
+    },
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await scanCard(page, 'A00000001');
+      await scanCard(page, 'A00000003');
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.today'), exact: true }).click();
+      await expect(page.locator('.dk-rows li')).toHaveCount(2);
+      await expect(page.locator('.dk-donut svg')).toBeVisible();
+    },
+  },
+  {
+    name: 'today: could not load, retry offered',
+    seed: {},
+    setup: (desk) => {
+      desk.failReads = /FROM customers WHERE archived_at IS NULL/;
+    },
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await expect(page.getByRole('button', { name: dk(lang, 'dk.retry') })).toBeVisible();
+    },
+  },
+  { name: 'check-in: ready', seed: {}, open: toCheckIn },
+  {
+    name: 'check-in: allowed',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await scanCard(page, 'A00000001');
+      await expect(page.locator('.dk-result.tone-ok')).toBeVisible();
+    },
+  },
+  {
+    name: 'check-in: already in',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await scanCard(page, 'A00000001');
+      await expect(page.locator('.dk-result.tone-ok')).toBeVisible();
+      await scanCard(page, 'A00000001');
+      await expect(page.locator('.dk-result.tone-keep')).toBeVisible();
+    },
+  },
+  {
+    name: 'check-in: refused, let in offered',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await scanCard(page, 'A00000003');
+      await expect(page.locator('.dk-result.tone-err')).toBeVisible();
+    },
+  },
+  {
+    name: 'check-in: refused, no subscription, and a let-in reason dialog with an error',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await scanCard(page, 'A00000005');
+      await expect(page.locator('.dk-result.tone-quiet')).toBeVisible();
+      await page.keyboard.press('F8');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+    },
+  },
+  {
+    name: 'check-in: unknown card',
+    seed: {},
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await scanCard(page, 'A99999999');
+      await expect(page.locator('.dk-result.tone-quiet')).toBeVisible();
+    },
+  },
+  {
+    name: 'check-in: pick a member by name',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await scanCard(page, 'o');
+      await expect(page.locator('.dk-matches li').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'check-in: owner PIN needed for a let-in (staff)',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await page.keyboard.press('F2');
+      await expect(page.getByLabel(dk(lang, 'dk.ci.scan.label'))).toBeFocused();
+      await scanCard(page, 'A00000003');
+      await page.keyboard.press('F8');
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.owner.title') })).toBeVisible();
+    },
+  },
+  {
+    name: 'check-in: void reason dialog',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await scanCard(page, 'A00000001');
+      await page.getByRole('button', { name: dk(lang, 'dk.ci.void.row', { name: 'Ahmed Fresh' }) }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
+  },
+  {
+    name: 'check-in: read-only after the trial',
+    seed: { license: 'none', pairedAgo: 30 * 86_400_000 },
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.checkin') }).click();
+      await expect(page.getByLabel(dk(lang, 'dk.ci.scan.label'))).toBeDisabled();
+    },
+  },
+  {
+    name: 'members: list and member panel',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await expect(page.locator('.dk-table tbody tr')).toHaveCount(5);
+      await expect(page.locator('.dk-panel h2')).toBeVisible();
+    },
+  },
+  {
+    name: 'members: payments tab and a debt',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: new RegExp(dk(lang, 'dk.members.tab.debt')) }).click();
+      await page.getByRole('tab', { name: dk(lang, 'dk.mp.tab.payments') }).click();
+      await expect(page.locator('#dk-mp-body li')).toHaveCount(1);
+    },
+  },
+  {
+    name: 'members: empty',
+    seed: {},
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await heading(page, lang, 'dk.members.empty.title');
+    },
+  },
+  {
+    name: 'members: nothing matches the search',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('searchbox', { name: dk(lang, 'dk.members.search') }).fill('zzzz');
+      await heading(page, lang, 'dk.members.noMatch');
+    },
+  },
+  {
+    name: 'members: top-bar search with text',
+    seed: {},
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('mona');
+    },
+  },
+  {
+    name: 'members: new member form with an error',
+    seed: {},
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await page.keyboard.press('F3');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(dk(lang, 'dk.err.required'));
+    },
+  },
+  {
+    name: 'members: delete confirmation',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.mp.delete') }).click();
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.mp.delete.title') })).toBeVisible();
+    },
+  },
+  {
+    name: 'members: read-only after the trial',
+    seed: { license: 'none', pairedAgo: 30 * 86_400_000 },
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.members') }).click();
+      await heading(page, lang, 'dk.members.empty.title');
+    },
+  },
+];
+screens.push(...newScreens);
+
 for (const lang of ['ar', 'en'] as const) {
   for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {
     test.describe(`desk a11y: ${lang}, ${theme}`, () => {

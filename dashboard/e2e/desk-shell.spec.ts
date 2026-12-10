@@ -9,7 +9,7 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.getByRole('radio')).toHaveCount(2);
       await signInAs(page, 'Ana', ANA_PIN);
       const rail = page.getByRole('navigation', { name: dk(lang, 'dk.nav.label') });
-      await expect(rail.getByRole('button')).toHaveCount(4);
+      await expect(rail.getByRole('button')).toHaveCount(6);
       await expect(page.getByText('Iron Gym')).toBeVisible();
       await expect(page.getByRole('status').filter({ has: page.getByRole('button') })).toContainText(dk(lang, 'dk.chip.syncedNow').split(' ')[0] ?? '');
       await expect(page.getByRole('heading', { name: dk(lang, 'dk.today.title') })).toBeVisible();

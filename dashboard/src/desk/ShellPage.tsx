@@ -1,15 +1,38 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { makeLocalCopy } from '../desksync/backup';
+import { getCustomer } from '../desksync/customers';
 import { loadShellInput, shellState, type Banner, type ShellInput } from '../desksync/deskState';
 import type { StaffRow } from '../desksync/staff';
 import type { SyncStatus } from '../desksync/sync';
+import { useI18n } from '../i18n';
 import { BackupPage } from './BackupPage';
+import { CheckInPage } from './CheckInPage';
 import type { DeskDeps } from './deps';
 import { useNow, useOnlineNow } from './hooks';
+import { EMPTY_FORM, type FormValues } from './MemberFormView';
+import { MemberFormPage } from './MemberFormPage';
+import { MembersPage } from './MembersPage';
 import { useOwnerGate } from './OwnerGate';
-import { ShellView, type DeskPage } from './ShellView';
+import { ctxOf, type PageEnv } from './pageEnv';
+import { ShellView, type DeskPage, type Notice } from './ShellView';
 import { StaffSwitchPage } from './StaffSwitchPage';
 import { BootView, FailView, PlaceholderView, RevokedView } from './StateViews';
+import { TodayPage } from './TodayPage';
+
+/** Where the window is: the page, and what it was opened for (a member, a search, a focus request). */
+interface Route {
+  page: DeskPage;
+  customerId: string | null;
+  query: string;
+  /** A new value remounts the page (a search or a member asked for from elsewhere). */
+  nonce: number;
+  /** F2 again while on Check-in: put the cursor back in the scan field. */
+  focus: number;
+}
+
+type FormState = { mode: 'new' } | { mode: 'edit'; id: string; initial: FormValues };
+
+const NOTICE_MS = 10_000;
 
 /** The desk once paired and healthy: the staff gate, the window, the pages. */
 export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonly onReload: () => void }) {
@@ -22,7 +45,14 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   const [failed, setFailed] = useState(false);
   const [who, setWho] = useState<StaffRow | null>(deps.staff.current);
   const [switching, setSwitching] = useState(false);
-  const [page, setPage] = useState<DeskPage>('today');
+  const [route, setRoute] = useState<Route>({ page: 'today', customerId: null, query: '', nonce: 0, focus: 0 });
+  const page = route.page;
+  const [search, setSearch] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [form, setForm] = useState<FormState | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [version, setVersion] = useState(0);
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const { requestOwner, dialog } = useOwnerGate(deps.staff);
 
@@ -48,25 +78,84 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
 
   useEffect(() => deps.syncer.subscribe(setStatus), [deps.syncer]);
 
+  const readOnly = input !== null && shellState(input, now).mode === 'read_only';
+  const ctx = useMemo(() => ctxOf(deps), [deps]);
+
+  const go = useCallback((next: DeskPage, extra: Partial<Route> = {}): void => {
+    setRoute((current) => ({ page: next, customerId: null, query: '', nonce: current.nonce + 1, focus: current.focus, ...extra }));
+  }, []);
+
+  const notify = useCallback((text: string, opts: { error?: boolean; undo?: { label: string; run: () => void } } = {}): void => {
+    setNotice({ text, error: opts.error === true, undo: opts.undo === undefined ? undefined : { label: opts.undo.label, run: () => { setNotice(null); opts.undo?.run(); } } });
+  }, []);
+
+  // A notice goes away by itself.
+  useEffect(() => {
+    if (notice === null) return undefined;
+    const id = setTimeout(() => {
+      setNotice(null);
+    }, NOTICE_MS);
+    return () => {
+      clearTimeout(id);
+    };
+  }, [notice]);
+
+  const newMember = useCallback((): void => {
+    if (readOnly) {
+      notify(t('dk.err.read_only'), { error: true });
+      return;
+    }
+    setForm({ mode: 'new' });
+  }, [readOnly, notify, t]);
+
+  const editMember = useCallback(
+    (id: string): void => {
+      void getCustomer(deps.store, id).then((row) => {
+        if (row === null || row.anonymized_at !== null) {
+          notify(t('dk.err.not_found'), { error: true });
+          return;
+        }
+        setForm({ mode: 'edit', id, initial: { name: row.name, phone: row.phone ?? '', gender: row.gender ?? '', birth_year: row.birth_year === null ? '' : String(row.birth_year), notes: row.notes ?? '' } });
+      }, () => {
+        notify(t('dk.err.generic'), { error: true });
+      });
+    },
+    [deps, notify, t],
+  );
+
   // F12 switches the person at the desk (not while someone is still to sign in).
+  // F2 / F3 / Ctrl K are global (also while typing); every shortcut is off behind a dialog.
   useLayoutEffect(() => {
     if (who === null) return undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'F12') return;
-      event.preventDefault();
-      setSwitching((open) => !open);
+      if (event.key === 'F12') {
+        event.preventDefault();
+        setSwitching((open) => !open);
+        return;
+      }
+      if (document.querySelector('[role="dialog"]') !== null) return;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.code === 'KeyK' || event.key.toLowerCase() === 'k')) {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      } else if (event.key === 'F2') {
+        event.preventDefault();
+        setRoute((current) => (current.page === 'checkin' ? { ...current, focus: current.focus + 1 } : { page: 'checkin', customerId: null, query: '', nonce: current.nonce + 1, focus: current.focus + 1 }));
+      } else if (event.key === 'F3') {
+        event.preventDefault();
+        newMember();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
     };
-  }, [who]);
+  }, [who, newMember]);
 
   if (failed && input === null) return <FailView onRetry={() => void reload()} />;
   if (input === null || staffList === null) return <BootView />;
 
   const state = shellState(input, now);
-  const readOnly = state.mode === 'read_only';
   const lastSyncAt = Math.max(status.lastPushAt ?? 0, status.lastPullAt ?? 0) || null;
 
   if (who === null) {
@@ -95,22 +184,79 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
       });
   };
 
+  const env: PageEnv = {
+    deps,
+    ctx,
+    staff: who,
+    readOnly,
+    requestOwner,
+    refresh: `${version}:${status.lastPullAt ?? 0}`,
+    changed: () => {
+      setVersion((n) => n + 1);
+    },
+    notify,
+    openMember: (customerId) => {
+      go('members', { customerId });
+    },
+    newMember,
+    editMember,
+  };
+
   const content =
     page === 'backup' ? (
       <BackupPage deps={deps} status={status} shell={state} readOnly={readOnly} requestOwner={requestOwner} onChanged={() => { void reload(); onReload(); }} />
     ) : page === 'settings' ? (
-      <PlaceholderView page="settings" />
+      <PlaceholderView />
+    ) : page === 'checkin' ? (
+      <CheckInPage env={env} focusTick={route.focus} />
+    ) : page === 'members' ? (
+      <MembersPage key={route.nonce} env={env} customerId={route.customerId} query={route.query} />
     ) : input.deskState === 'revoked' ? (
       <RevokedView />
     ) : (
-      <PlaceholderView page="today" />
+      <TodayPage env={env} onCheckIn={() => { go('checkin', { focus: route.focus + 1 }); }} />
     );
 
   return (
     <>
-      <ShellView gymName={gym} now={now} staff={who} chip={state.chip} lastSyncAt={lastSyncAt} banners={state.banners} page={page} busy={busy} onNavigate={setPage} onSwitch={() => { setSwitching(true); }} onBannerAction={bannerAction}>
+      <ShellView
+        gymName={gym}
+        now={now}
+        staff={who}
+        chip={state.chip}
+        lastSyncAt={lastSyncAt}
+        banners={state.banners}
+        page={page}
+        busy={busy}
+        onNavigate={(next) => { go(next); }}
+        onSwitch={() => { setSwitching(true); }}
+        onBannerAction={bannerAction}
+        search={{
+          value: search,
+          inputRef: searchRef,
+          onChange: setSearch,
+          onSubmit: () => {
+            const query = search.trim();
+            if (query === '') return;
+            setSearch('');
+            go('members', { query });
+          },
+          onClear: () => { setSearch(''); },
+        }}
+        notice={notice}
+        onDismissNotice={() => { setNotice(null); }}
+      >
         {content}
       </ShellView>
+      {form === null ? null : (
+        <MemberFormPage
+          env={env}
+          mode={form.mode}
+          customerId={form.mode === 'edit' ? form.id : null}
+          initial={form.mode === 'edit' ? form.initial : EMPTY_FORM}
+          onClose={() => { setForm(null); }}
+        />
+      )}
       {switching ? (
         <StaffSwitchPage
           deps={deps}

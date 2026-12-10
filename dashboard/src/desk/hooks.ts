@@ -94,3 +94,41 @@ export function useOnlineNow(): boolean {
   }, []);
   return online;
 }
+
+export type Load<T> = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: T };
+
+/**
+ * Runs [load] now and whenever [deps] change. The first read shows `loading`;
+ * a later read keeps the old data on screen until the new one arrives. A
+ * failed read is `error` (the page offers `retry`). Answers of a read that was
+ * overtaken by a newer one are dropped.
+ */
+export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[]): { state: Load<T>; retry: () => void } {
+  const [state, setState] = useState<Load<T>>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const latest = useRef(load);
+  latest.current = load;
+  const turn = useRef(0);
+  useEffect(() => {
+    turn.current += 1;
+    const mine = turn.current;
+    latest
+      .current()
+      .then((data) => {
+        if (turn.current === mine) setState({ kind: 'ready', data });
+      })
+      .catch(() => {
+        if (turn.current === mine) setState({ kind: 'error' });
+      });
+    return () => {
+      turn.current += 1;
+    };
+  }, [...deps, attempt]);
+  return {
+    state,
+    retry: () => {
+      setState({ kind: 'loading' });
+      setAttempt((n) => n + 1);
+    },
+  };
+}
