@@ -122,6 +122,16 @@ export class DeskApi {
     return this.call<SnapshotUrl>('snapshot_get_url', {}, true);
   }
 
+  /** A signed Storage URL to upload one member photo (`<gym>/<photo_id>.jpg`). 402 when Cloud ended. */
+  photoPutUrl(request: { photo_id: string }): Promise<SnapshotUrl> {
+    return this.call<SnapshotUrl>('photo_put_url', request, true);
+  }
+
+  /** A signed Storage URL to download one member photo. The URL carries a token: never log it. */
+  photoGetUrl(request: { photo_id: string }): Promise<SnapshotUrl> {
+    return this.call<SnapshotUrl>('photo_get_url', request, true);
+  }
+
   private async call<T>(route: string, body: unknown, authed: boolean): Promise<T> {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (authed) {

@@ -251,6 +251,37 @@ export class DeskStore {
     });
   }
 
+  // The photo upload queue: local only (`photo_queue`), never in the outbox and never synced.
+
+  /** Puts a photo in the upload queue (once). */
+  async queuePhoto(photoId: string): Promise<void> {
+    await this.db.tx([{ sql: 'INSERT OR IGNORE INTO photo_queue (photo_id, tries, next_at, created_at) VALUES (?, 0, 0, ?)', params: [photoId, this.clock()] }]);
+  }
+
+  async unqueuePhoto(photoId: string): Promise<void> {
+    await this.db.tx([{ sql: 'DELETE FROM photo_queue WHERE photo_id = ?', params: [photoId] }]);
+  }
+
+  /** Queued photos whose time has come, oldest first. */
+  duePhotos(now: number, limit: number): Promise<{ photo_id: string; tries: number }[]> {
+    return this.db.query('SELECT photo_id, tries FROM photo_queue WHERE next_at <= ? ORDER BY created_at, photo_id LIMIT ?', [now, limit]);
+  }
+
+  async photoQueueCount(): Promise<number> {
+    const rows = await this.db.query<{ n: number }>('SELECT count(*) AS n FROM photo_queue');
+    return rows[0]?.n ?? 0;
+  }
+
+  async queuedPhotoIds(): Promise<Set<string>> {
+    const rows = await this.db.query<{ photo_id: string }>('SELECT photo_id FROM photo_queue');
+    return new Set(rows.map((r) => r.photo_id));
+  }
+
+  /** A failed upload: one more try, not before [nextAt]. */
+  async bumpPhoto(photoId: string, nextAt: number): Promise<void> {
+    await this.db.tx([{ sql: 'UPDATE photo_queue SET tries = tries + 1, next_at = ? WHERE photo_id = ?', params: [nextAt, photoId] }]);
+  }
+
   async pendingCount(): Promise<number> {
     const rows = await this.db.query<{ n: number }>('SELECT count(*) AS n FROM outbox WHERE status IS NULL');
     return rows[0]?.n ?? 0;

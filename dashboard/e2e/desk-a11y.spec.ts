@@ -409,6 +409,61 @@ const newScreens: Screen[] = [
     },
   },
   {
+    name: 'members: photo dialog (camera live, photo taken)',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.mp.edit') }).waitFor();
+      await page.getByRole('button', { name: dk(lang, 'dk.ph.open'), exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: new RegExp(dk(lang, 'dk.ph.title')) });
+      await expect(dialog.locator('video')).toHaveJSProperty('videoWidth', 640);
+      await expect(dialog.getByRole('button', { name: new RegExp(dk(lang, 'dk.ph.take')) })).toBeEnabled();
+    },
+  },
+  {
+    name: 'members: photo dialog (picture taken, ready to use)',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.mp.edit') }).waitFor();
+      await page.getByRole('button', { name: dk(lang, 'dk.ph.open'), exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: new RegExp(dk(lang, 'dk.ph.title')) });
+      await expect(dialog.locator('video')).toHaveJSProperty('videoWidth', 640);
+      await page.keyboard.press('Space');
+      await expect(dialog.locator('.dk-ph-thumb')).toBeVisible();
+    },
+  },
+  {
+    name: 'members: photo dialog (camera blocked)',
+    seed: {},
+    setup: async (desk) => {
+      desk.camera = 'blocked';
+      await gym(desk);
+    },
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.mp.edit') }).waitFor();
+      await page.getByRole('button', { name: dk(lang, 'dk.ph.open'), exact: true }).click();
+      await expect(page.getByRole('dialog').getByRole('alert')).toContainText(dk(lang, 'dk.ph.blocked.title'));
+    },
+  },
+  {
+    name: 'members: photo dialog (no camera)',
+    seed: {},
+    setup: async (desk) => {
+      desk.camera = 'none';
+      await gym(desk);
+    },
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.mp.edit') }).waitFor();
+      await page.getByRole('button', { name: dk(lang, 'dk.ph.open'), exact: true }).click();
+      await expect(page.getByRole('dialog').getByRole('alert')).toContainText(dk(lang, 'dk.ph.none.title'));
+    },
+  },
+  {
     name: 'members: rows selected for card printing',
     seed: {},
     setup: gym,

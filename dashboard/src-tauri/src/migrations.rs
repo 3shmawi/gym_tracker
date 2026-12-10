@@ -24,6 +24,11 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "desk_indexes",
         include_str!("../migrations/0004_desk_indexes.sql"),
     ),
+    (
+        5,
+        "photo_queue",
+        include_str!("../migrations/0005_photo_queue.sql"),
+    ),
 ];
 
 #[cfg(test)]

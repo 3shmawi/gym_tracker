@@ -17,6 +17,7 @@ import { Syncer } from '../src/desksync/sync';
 import { DeskApiError } from '../src/desksync/api';
 import { I18nContext, makeI18n } from '../src/i18n';
 import type { Lang } from '../src/core/prefs';
+import { fakeCamera, fakePhotos, type FakeCamera, type FakePhotos } from './desksync/fakePhotos';
 import { fakePin } from './desksync/fakePin';
 import { id } from './desksync/fixtures';
 import { nodeSqliteDb } from './desksync/nodeDb';
@@ -34,6 +35,8 @@ export interface Rig {
   backup: BackupCommands & { restored: string[]; made: number; failRestore: boolean };
   copied: string[];
   db: ReturnType<typeof nodeSqliteDb>;
+  photos: FakePhotos;
+  camera: FakeCamera;
 }
 
 export function fakeBackupCommands(copies: LocalCopy[] = []): Rig['backup'] {
@@ -113,11 +116,15 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
     pull: () => Promise.resolve({ rows: [], through: 0 }),
     status: () => Promise.reject(new DeskApiError(0, 'network')),
   };
+  const photos = fakePhotos();
+  const camera = fakeCamera();
   const syncer = new Syncer({ store, api });
   const deps: DeskDeps = {
     store,
     syncer,
     backup,
+    photos,
+    camera,
     pin,
     staff: new StaffSession({ store, pin }),
     completePairing: () => Promise.resolve(),
@@ -130,7 +137,7 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
       return Promise.resolve();
     },
   };
-  return { deps, store, pin, backup, copied, db };
+  return { deps, store, pin, backup, copied, db, photos, camera };
 }
 
 let host: HTMLElement | null = null;

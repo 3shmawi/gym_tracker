@@ -14,6 +14,7 @@ import { MemberFormPage } from './MemberFormPage';
 import { MembersPage } from './MembersPage';
 import { useOwnerGate } from './OwnerGate';
 import { ctxOf, type PageEnv } from './pageEnv';
+import { PhotosContext } from './PhotoAvatar';
 import { useReduceEffects } from './prefs';
 import { ShellView, type DeskPage, type Notice } from './ShellView';
 import { SettingsPage } from './SettingsPage';
@@ -231,7 +232,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
     );
 
   return (
-    <>
+    <PhotosContext.Provider value={{ photos: deps.photos, tick: status.photosFetched }}>
       <ShellView
         gymName={gym}
         now={now}
@@ -286,6 +287,6 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
         />
       ) : null}
       {dialog}
-    </>
+    </PhotosContext.Provider>
   );
 }

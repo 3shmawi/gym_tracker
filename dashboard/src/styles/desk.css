@@ -445,3 +445,21 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
   .dk-sheet-foot{justify-content:center}
   .dk-sheet-grid{display:grid;grid-template-columns:repeat(2,85.6mm);grid-auto-rows:54mm;gap:4mm}
 }
+
+/* ---- member photos (board Photo) ---- */
+.dk-ini.sm{width:32px;height:32px;border-radius:16px;font-size:13px}
+img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
+.dk-name-btn.ph{flex-direction:row;align-items:center;gap:10px}
+.dk-name-btn.ph .dk-row-main{flex:1;min-width:0}
+.dialog.dk-ph-dialog{max-width:560px}
+.dk-ph-kicker{margin:2px 0 0}
+.dk-ph-stage{position:relative;aspect-ratio:16/9;max-height:320px;width:100%;border-radius:18px;overflow:hidden;background:#000;display:grid;place-items:center}
+.dk-ph-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dk-ph-guide{position:relative;height:84%;aspect-ratio:3/4;border:3px dashed rgba(255,255,255,.85);border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.28)}
+.dk-ph-hint,.dk-ph-wait{position:absolute;inset-inline:0;inset-block-end:8px;margin:0;text-align:center;font-size:13px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.dk-ph-problem{display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px 16px;border-radius:18px;border:1px dashed var(--edge);text-align:center}
+.dk-ph-problem .sub{margin:0}
+.dk-ph-taken{display:flex;flex-direction:column;align-items:center;gap:8px}
+.dk-mcard-photo{overflow:hidden}
+.dk-mcard-photo img{display:block;width:100%;height:100%;object-fit:cover}
+.dk-ph-thumb{width:160px;height:160px;border-radius:24px;object-fit:cover;background:var(--chip)}

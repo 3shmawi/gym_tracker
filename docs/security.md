@@ -1023,6 +1023,21 @@ Design: `docs/designs/review_sign_in.md`.
   `review_sign_in_attempts_rls.test.sql`; Deno: `handler.test.ts`,
   `validate.test.ts`.
 
+## Azm Desk member photos (W2c-2)
+
+- A photo is personal data. It lives in the PC's data folder
+  (`photos/<uuid>.jpg`), in the private `desk-photos` bucket (no public URL; only
+  short-lived signed URLs from `desk_api`, scoped to the paired gym's folder), and in
+  local copies' `.photos` companion, which is encrypted with the backup key. Cloud
+  snapshots contain no photos.
+- Rust accepts only lowercase UUID names, JPEG bytes, 1..=200000 bytes; the UI accepts
+  JPEG/PNG files up to 10 MB and re-encodes every picture, so nothing the user picked is
+  stored or shown as is.
+- Never logged: photo bytes, photo ids with names, signed URLs (they carry tokens).
+- Deleting a member removes the local file at once; `admin_retention` removes the cloud
+  file within about a day (24 h grace so a photo not yet referenced by a synced row is
+  not lost). It deletes only files named `<uuid>.jpg` under the gym's folder.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.

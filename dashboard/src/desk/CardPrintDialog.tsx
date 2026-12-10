@@ -69,7 +69,7 @@ export function CardPrintDialog({ gymName, card, initialSlot, onPrint, onCancel 
         <div class="dk-mcard-cols">
           <div class="dk-mcard-prev">
             <h3 class="cap">{t('dk.card.preview')}</h3>
-            <MemberCard gymName={gymName} name={card.name} barcode={card.barcode} initial={initialOf(card.name)} />
+            <MemberCard gymName={gymName} name={card.name} barcode={card.barcode} initial={initialOf(card.name)} photoUrl={card.photoUrl ?? null} />
           </div>
           <fieldset class="dk-slots">
             <legend>{t('dk.card.place')}</legend>

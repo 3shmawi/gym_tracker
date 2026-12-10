@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useI18n } from '../i18n';
 import { customerCheckIns } from '../desksync/checkin';
 import type { Actor } from '../desksync/ctx';
-import { anonymizeCustomer, archiveCustomer, customerOverview, listCustomers, unarchiveCustomer, type CustomerFilter } from '../desksync/customers';
+import { archiveCustomer, customerOverview, listCustomers, unarchiveCustomer, type CustomerFilter } from '../desksync/customers';
 import { businessDate } from '../desksync/days';
+import { anonymizeMember, removeMemberPhoto, setMemberPhoto } from '../desksync/photos';
 import { loadSettings } from '../desksync/settings';
 import { useActionDialog } from './ActionDialog';
 import { CardPrintDialog, currentCardSlot, rememberPrinted, useCardPrinter } from './CardPrintDialog';
@@ -11,6 +12,8 @@ import type { CardData } from './CardView';
 import { errorKey } from './errorText';
 import { useLoad } from './hooks';
 import type { PanelTab } from './MemberPanelView';
+import { PhotoDialog } from './PhotoDialog';
+import { loadPhotoUrl } from './PhotoAvatar';
 import { MembersView, type PanelState } from './MembersView';
 import type { PageEnv } from './pageEnv';
 
@@ -24,6 +27,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
   const [checked, setChecked] = useState<string[]>([]);
   const [cardFor, setCardFor] = useState<{ card: CardData; slot: number } | null>(null);
   const printCards = useCardPrinter(env.deps.print, env.gymName);
+  const [photoFor, setPhotoFor] = useState<{ id: string; name: string; barcode: string } | null>(null);
   const setQuery = (next: string): void => {
     setQueryState(next);
     setChecked([]);
@@ -100,13 +104,41 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
         confirm: t('dk.mp.delete.confirm'),
         danger: true,
         run: async () => {
-          await anonymizeCustomer(ctx, actor, id);
+          await anonymizeMember(ctx, env.deps.photos, actor, id);
         },
       });
       if (done) {
         env.changed();
         setSelected(null);
         env.notify(t('dk.mp.deleted.note'));
+      }
+    })();
+  };
+
+  const savePhoto = async (bytes: Uint8Array): Promise<void> => {
+    if (photoFor === null) return;
+    await setMemberPhoto(ctx, env.deps.photos, { staff }, photoFor.id, bytes);
+    setPhotoFor(null);
+    env.changed();
+    env.notify(t('dk.ph.saved'));
+    void env.deps.syncer.refresh();
+  };
+
+  const removePhoto = (id: string): void => {
+    void (async () => {
+      const done = await ask({
+        title: t('dk.ph.remove.title'),
+        body: t('dk.ph.remove.body'),
+        confirm: t('dk.ph.remove'),
+        danger: true,
+        run: async () => {
+          await removeMemberPhoto(ctx, env.deps.photos, { staff }, id);
+        },
+      });
+      if (done) {
+        env.changed();
+        env.notify(t('dk.ph.removed'));
+        void env.deps.syncer.refresh();
       }
     })();
   };
@@ -137,12 +169,14 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
   };
   // List order, only what is still in the list.
   const printChecked = (): void => {
-    const cards = rows.filter((row) => checked.includes(row.id)).map((row) => ({ name: row.name, barcode: row.barcode }));
-    if (cards.length === 0) return;
-    rememberPrinted(1, cards.length);
-    void printCards(cards).then(() => {
+    const picked = rows.filter((row) => checked.includes(row.id));
+    if (picked.length === 0) return;
+    rememberPrinted(1, picked.length);
+    void (async () => {
+      const cards = await Promise.all(picked.map(async (row) => ({ name: row.name, barcode: row.barcode, photoUrl: await loadPhotoUrl(env.deps.photos, row.photoId) })));
+      await printCards(cards);
       env.notify(t('dk.card.printed', { n: cards.length }));
-    });
+    })();
   };
   const printOne = (slot: number): void => {
     if (cardFor === null) return;
@@ -161,7 +195,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     else if (panelLoad.data !== null) {
       const id = selected;
       const { customer } = panelLoad.data.overview;
-      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onEdit: () => { env.editMember(id); }, onPrintCard: () => { setCardFor({ card: { name: customer.name, barcode: customer.barcode }, slot: currentCardSlot() }); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
+      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onEdit: () => { env.editMember(id); }, onPrintCard: () => { void loadPhotoUrl(env.deps.photos, customer.photo_id).then((photoUrl) => { setCardFor({ card: { name: customer.name, barcode: customer.barcode, photoUrl }, slot: currentCardSlot() }); }); }, onPhoto: () => { setPhotoFor({ id, name: customer.name, barcode: customer.barcode }); }, onRemovePhoto: () => { removePhoto(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
     }
   }
 
@@ -188,6 +222,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
         onRetryPanel={retryPanel}
       />
       {dialog}
+      {photoFor === null ? null : <PhotoDialog camera={env.deps.camera} name={photoFor.name} barcode={photoFor.barcode} onUse={savePhoto} onCancel={() => { setPhotoFor(null); }} />}
       {cardFor === null ? null : <CardPrintDialog gymName={env.gymName} card={cardFor.card} initialSlot={cardFor.slot} onPrint={printOne} onCancel={() => { setCardFor(null); }} />}
     </>
   );

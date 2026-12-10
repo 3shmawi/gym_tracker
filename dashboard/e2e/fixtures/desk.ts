@@ -69,6 +69,12 @@ export class DeskFake {
   apiDown = false;
   /** Local reads whose SQL matches this fail (a page's "could not load" state). */
   failReads: RegExp | null = null;
+  /** The webcam the page sees: a drawn picture (`ok`), no camera, or a blocked one. Set before `openDesk`. */
+  camera: 'ok' | 'none' | 'blocked' = 'ok';
+  /** The photos on this PC (the Rust `photos/` folder), by id. */
+  readonly photoFiles = new Map<string, number[]>();
+  /** Photo ids the page PUT to the (fake) bucket. */
+  readonly uploadedPhotos: string[] = [];
 
   /** Paired desk with an owner and Ana (staff), restore done. */
   async seed(options: Seed = {}): Promise<void> {
@@ -159,6 +165,37 @@ export class DeskFake {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     });
+    await page.addInitScript((mode) => {
+      // A fake webcam: a canvas stream with a face-coloured square on it.
+      const devices = mode === 'none' ? [] : [{ deviceId: 'cam-1', kind: 'videoinput', label: 'Fake camera', groupId: 'g1' }];
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          enumerateDevices: () => Promise.resolve(devices),
+          getUserMedia: () => {
+            if (mode === 'none') return Promise.reject(new DOMException('no camera', 'NotFoundError'));
+            if (mode === 'blocked') return Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 480;
+            const context = canvas.getContext('2d');
+            const draw = (): void => {
+              if (context === null) return;
+              context.fillStyle = '#243a30';
+              context.fillRect(0, 0, 640, 480);
+              context.fillStyle = '#e0a98a';
+              context.fillRect(220, 120, 200, 260);
+              context.fillStyle = '#222';
+              context.fillRect(270, 200, 20, 20);
+              context.fillRect(350, 200, 20, 20);
+            };
+            draw();
+            setInterval(draw, 100);
+            return Promise.resolve(canvas.captureStream(15));
+          },
+        },
+      });
+    }, this.camera);
     await page.addInitScript(
       ([language, scheme]) => {
         window.localStorage.setItem('azm.dashboard.prefs.v1', JSON.stringify({ lang: language, theme: scheme }));
@@ -170,14 +207,22 @@ export class DeskFake {
             const answer = await bridge.__deskInvoke(cmd, sent);
             // eslint-disable-next-line @typescript-eslint/only-throw-error
             if (!answer.ok) throw answer.error;
-            return cmd === 'backup_take' ? new Uint8Array(answer.value as number[]).buffer : answer.value;
+            return cmd === 'backup_take' || cmd === 'photo_read' ? new Uint8Array(answer.value as number[]).buffer : answer.value;
           },
         };
       },
       [lang, theme] as const,
     );
     await page.route(`${SUPABASE}/functions/v1/desk_api/*`, (route) => this.api(route));
-    await page.route(`${SUPABASE}/storage/v1/object/**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{}' }));
+    await page.route(`${SUPABASE}/storage/v1/object/**`, (route) => {
+      const url = route.request().url();
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+      if (url.includes('/desk-photos/')) {
+        if (route.request().method() === 'PUT') this.uploadedPhotos.push(url.split('/').pop()?.split('?')[0]?.replace(/\.jpg$/, '') ?? '');
+        else return route.fulfill({ status: 200, contentType: 'image/jpeg', headers: cors, body: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1]) });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{}' });
+    });
   }
 
   private async invoke(cmd: string, args: Record<string, unknown>): Promise<unknown> {
@@ -216,6 +261,25 @@ export class DeskFake {
         return this.backup.localList();
       case 'backup_local_restore':
         return this.backup.localRestore(text('name'));
+      case 'photo_save': {
+        // The same rules as src-tauri/src/photo.rs: a UUID id, a JPEG of 1..=200000 bytes.
+        const id = text('id');
+        const bytes = args.bytes as number[];
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) throw new Error('bad_id');
+        if (bytes.length === 0 || bytes.length > 200_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Error('bad_photo');
+        this.photoFiles.set(id, bytes);
+        return undefined;
+      }
+      case 'photo_read': {
+        const found = this.photoFiles.get(text('id'));
+        if (found === undefined) throw new Error('not_found');
+        return found;
+      }
+      case 'photo_delete':
+        this.photoFiles.delete(text('id'));
+        return undefined;
+      case 'photo_list':
+        return [...this.photoFiles.keys()].sort();
       case 'plugin:app|version':
         return '0.1.0-e2e';
       default:
@@ -252,6 +316,10 @@ export class DeskFake {
         return reply(200, { ok: true, rows: [], through: 0 });
       case 'snapshot_get_url':
         return reply(404, { ok: false, error: 'none' });
+      case 'photo_put_url':
+        return reply(200, { ok: true, url: `${SUPABASE}/storage/v1/object/upload/sign/desk-photos/g/${String(body.photo_id)}.jpg?token=t`, path: 'p' });
+      case 'photo_get_url':
+        return reply(200, { ok: true, url: `${SUPABASE}/storage/v1/object/sign/desk-photos/g/${String(body.photo_id)}.jpg?token=t`, path: 'p' });
       case 'snapshot_put_url':
         return reply(200, { ok: true, url: `${SUPABASE}/storage/v1/object/upload/sign/desk-snapshots/x?token=t`, path: 'x' });
       default:

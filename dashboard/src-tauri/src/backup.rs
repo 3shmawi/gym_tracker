@@ -55,6 +55,8 @@ pub const KEEP_LOCAL: usize = 7;
 /// This is the only thing the webview may name; see [`valid_name`].
 pub const NAME_PATTERN: &str = r"^\d{13}\.azmbak$";
 const EXT: &str = ".azmbak";
+/// A copy's photos sit next to it as `<name>.photos` (sealed like the copy).
+const PHOTOS_EXT: &str = ".photos";
 
 // ---------------------------------------------------------------------------
 // Keyring
@@ -259,8 +261,14 @@ pub fn list_copies(dir: &Path) -> Vec<LocalCopy> {
 /// touched.
 pub fn prune_copies(dir: &Path) {
     for old in list_copies(dir).into_iter().skip(KEEP_LOCAL) {
+        let _ = std::fs::remove_file(dir.join(photos_name(&old.name)));
         let _ = std::fs::remove_file(dir.join(old.name));
     }
+}
+
+/// The photos file that goes with the copy `name`.
+fn photos_name(name: &str) -> String {
+    format!("{name}{PHOTOS_EXT}")
 }
 
 fn write_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
@@ -436,12 +444,20 @@ pub struct LocalMade {
 pub async fn make_local(db: &Db, keys: &Keyring, backups: &Path) -> Result<LocalMade, String> {
     let (sealed, info) = make_copy(db, keys).await?;
     let name = format!("{:013}{EXT}", info.at);
+    let (key_id, key) = keys.current().ok_or_else(|| "no_keys".to_string())?;
+    let photos = seal(&crate::photo::pack(db.dir()), key_id, key)?;
+    let photos_file = photos_name(&name);
     write_file(backups, &name, &sealed)?;
+    write_file(backups, &photos_file, &photos)?;
     prune_copies(backups);
     let mut extra_failed = false;
     if let Some(extra) = meta_get(&db.pool(), "backup_extra_dir").await? {
         let dir = PathBuf::from(extra);
-        if dir.is_absolute() && dir.is_dir() && write_file(&dir, &name, &sealed).is_ok() {
+        if dir.is_absolute()
+            && dir.is_dir()
+            && write_file(&dir, &name, &sealed).is_ok()
+            && write_file(&dir, &photos_file, &photos).is_ok()
+        {
             prune_copies(&dir);
         } else {
             extra_failed = true;
@@ -482,7 +498,17 @@ pub async fn restore_local(
         }
     })?;
     let plain = open(&file, keys)?;
-    restore_plain(db, &plain, Mode::Local, Vec::new(), None).await
+    // The copy's photos, if there are any and they open; otherwise the current
+    // photos stay and the desk downloads the missing ones.
+    let photos = std::fs::read(backups.join(photos_name(name)))
+        .ok()
+        .and_then(|sealed| open(&sealed, keys).ok())
+        .and_then(|packed| crate::photo::unpack(&packed).ok());
+    let info = restore_plain(db, &plain, Mode::Local, Vec::new(), None).await?;
+    if let Some(photos) = photos {
+        let _ = crate::photo::replace_all(db.dir(), &photos);
+    }
+    Ok(info)
 }
 
 /// Restores a downloaded snapshot on a new PC: keeps this PC's identity
@@ -947,6 +973,74 @@ mod tests {
                     .unwrap_err(),
                 "not_found"
             );
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn prune_removes_the_photos_file_with_its_copy() {
+        let dir = temp_dir();
+        for n in 0..9_u64 {
+            let name = format!("{:013}.azmbak", 1_765_300_000_000 + n);
+            std::fs::write(dir.join(&name), b"x").unwrap();
+            std::fs::write(dir.join(photos_name(&name)), b"p").unwrap();
+        }
+        prune_copies(&dir);
+        assert_eq!(list_copies(&dir).len(), KEEP_LOCAL);
+        assert!(!dir.join("1765300000000.azmbak.photos").exists());
+        assert!(!dir.join("1765300000001.azmbak.photos").exists());
+        assert!(dir.join("1765300000002.azmbak.photos").is_file());
+        // `.photos` files are never listed as copies.
+        assert!(list_copies(&dir).iter().all(|c| !c.name.ends_with(".photos")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_local_copy_carries_and_restores_the_photos() {
+        run(async {
+            let dir = temp_dir();
+            let db = new_db(&dir).await;
+            put(&db, "desk_id", "desk-A").await;
+            let keys = ring();
+            let backups = dir.join("backups");
+            let a = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+            let b = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
+            crate::photo::save(&dir, a, &[0xFF, 0xD8, 0xFF, 1]).unwrap();
+            let made = make_local(&db, &keys, &backups).await.unwrap();
+            let file = backups.join(photos_name(&made.name));
+            let sealed = std::fs::read(&file).unwrap();
+            // Sealed: the photo bytes and the magic are not readable.
+            assert!(!sealed.windows(6).any(|w| w == b"AZMPH1"));
+            assert_eq!(
+                crate::photo::unpack(&open(&sealed, &keys).unwrap()).unwrap(),
+                vec![(a.to_string(), vec![0xFF, 0xD8, 0xFF, 1])]
+            );
+            // A tampered file fails to open.
+            let mut bad = sealed.clone();
+            let last = bad.len() - 1;
+            bad[last] ^= 1;
+            assert!(open(&bad, &keys).is_err());
+
+            // Photos changed after the copy: restore brings the copy's back.
+            crate::photo::delete(&dir, a).unwrap();
+            crate::photo::save(&dir, b, &[0xFF, 0xD8, 0xFF, 2]).unwrap();
+            restore_local(&db, &backups, &made.name, &keys)
+                .await
+                .unwrap();
+            assert_eq!(crate::photo::list(&dir), vec![a.to_string()]);
+
+            // A missing or tampered photos file keeps the current photos.
+            crate::photo::save(&dir, b, &[0xFF, 0xD8, 0xFF, 2]).unwrap();
+            std::fs::write(&file, bad).unwrap();
+            restore_local(&db, &backups, &made.name, &keys)
+                .await
+                .unwrap();
+            assert_eq!(crate::photo::list(&dir).len(), 2);
+            std::fs::remove_file(&file).unwrap();
+            restore_local(&db, &backups, &made.name, &keys)
+                .await
+                .unwrap();
+            assert_eq!(crate::photo::list(&dir).len(), 2);
             let _ = std::fs::remove_dir_all(&dir);
         });
     }
