@@ -4,6 +4,7 @@
 import { GENESIS, opHash } from '@desk-shared/hash';
 import { TABLES, validateTx } from '@desk-shared/rules';
 import type { DeskDb, Param, Stmt } from './db';
+import { isReadOnlyMeta, READ_ONLY_META_KEYS } from './deskState';
 import { uuidv7 } from './ids';
 
 export type Row = Record<string, unknown>;
@@ -97,6 +98,21 @@ export class DeskStore {
     return rows[0]?.value ?? null;
   }
 
+  /** One read-only query (for the staff list and the shell state). */
+  read<T>(sql: string, params: Param[] = []): Promise<T[]> {
+    return this.db.query<T>(sql, params);
+  }
+
+  /**
+   * True when the desk may not write: revoked, or the 14-day trial is over
+   * without a license (docs/designs/gym_desk.md §6.10).
+   */
+  async isReadOnly(now: number = this.clock()): Promise<boolean> {
+    const marks = READ_ONLY_META_KEYS.map(() => '?').join(', ');
+    const rows = await this.db.query<{ key: string; value: string }>(`SELECT key, value FROM desk_meta WHERE key IN (${marks})`, [...READ_ONLY_META_KEYS]);
+    return isReadOnlyMeta(Object.fromEntries(rows.map((r) => [r.key, r.value])), now);
+  }
+
   async setMeta(key: string, value: string): Promise<void> {
     await this.db.tx([this.metaStmt(key, value)]);
   }
@@ -136,6 +152,8 @@ export class DeskStore {
     return this.exclusive(async () => {
       const txId = this.newId();
       const now = this.clock();
+      // Enforced here, not only in the UI.
+      if (await this.isReadOnly(now)) throw new DeskRuleError('read_only');
       const rows: WriteOp[] = ops.map((op) => ({ ...op, row: { created_at: now, ...op.row, tx_id: txId } }));
 
       const verdict = validateTx({

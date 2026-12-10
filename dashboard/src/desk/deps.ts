@@ -1,0 +1,24 @@
+import type { BackupCommands, RestoreStep } from '../desksync/backup';
+import type { CompletePairingInput } from '../desksync/pairing';
+import type { PinApi } from '../desksync/pin';
+import type { StaffSession } from '../desksync/staff';
+import type { DeskStore } from '../desksync/store';
+import type { Syncer } from '../desksync/sync';
+
+/** Everything the desk screens use, built once in `desk/main.tsx` (the composition root). */
+export interface DeskDeps {
+  store: DeskStore;
+  syncer: Syncer;
+  backup: BackupCommands;
+  pin: PinApi;
+  staff: StaffSession;
+  /** The whole first-run flow (`completePairing`), resumable. */
+  completePairing: (input: CompletePairingInput) => Promise<void>;
+  /** Dev debug screen only. */
+  pair: (code: string, deviceName: string) => Promise<void>;
+  /** Dev debug screen only: the Cloud restore of a new PC. */
+  restoreCloud: (onProgress: (step: RestoreStep) => void) => Promise<void>;
+  appVersion: () => Promise<string>;
+  /** Puts text on the clipboard (the support report). */
+  copyText: (text: string) => Promise<void>;
+}

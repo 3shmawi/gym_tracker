@@ -152,6 +152,32 @@ void main() {
     }
   });
 
+  test('staff PINs: Argon2id in Rust, 6 ASCII digits, the webview is '
+      'locked out of staff_pins', () {
+    final toml = read('$tauriDir/Cargo.toml');
+    expect(toml, matches(RegExp(r'^argon2\s*=\s*"=', multiLine: true)));
+    final pin = read('$tauriDir/src/pin.rs');
+    expect(pin, contains('Argon2id'));
+    expect(pin, contains('pin.len() == 6'));
+    expect(pin, contains('is_ascii_digit'));
+    expect(pin, contains('19_456'));
+    final db = read('$tauriDir/src/db.rs');
+    expect(db, contains('forbidden_table'));
+    expect(db, contains('fn forbidden'));
+    final lib = read('$tauriDir/src/lib.rs');
+    for (final command in [
+      'pin_set',
+      'pin_verify',
+      'pin_has',
+      'pin_clear',
+      'db_integrity_check',
+    ]) {
+      expect(lib, contains('pin::$command'), reason: command);
+    }
+    final migration = read('$tauriDir/migrations/0003_staff_pins_lock.sql');
+    expect(migration, contains('lock_level'));
+  });
+
   test('the retention workflow is read-only, masks its token and the admin '
       'route is off without one', () {
     final workflow = read('.github/workflows/desk-retention.yml');

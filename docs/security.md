@@ -530,6 +530,31 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
   `scripts/mask_secrets.sh`, calls `supabase secrets set --env-file` and
   deletes the file.
 
+#### Desk staff PINs (W1b)
+- **Storage**: `staff_pins` holds an Argon2id PHC string (`argon2` 0.6.0,
+  m = 19456 KiB, t = 2, p = 1, random salt per PIN), the failed count, the
+  lock time and the lock level. It is local only and never synced. PINs deter;
+  the real control is the server's rules (gym_desk §6.6).
+- **The webview never touches it**: `db_query` and `db_tx` refuse any SQL
+  naming `staff_pins` (any case, quoted or not) with `forbidden_table`, so a
+  hash cannot be read or written from the page; only `pin_*` commands in Rust
+  can, and they return a verdict, never a hash.
+- **No file or settings statements from the webview**: the same guard refuses
+  any statement using `ATTACH`, `DETACH`, `VACUUM`, `PRAGMA` or
+  `load_extension` (`forbidden_table`), so the page cannot copy the database
+  to a file, open another one or turn off `foreign_keys`. Backups and the
+  integrity check are Rust commands.
+- **Input**: a PIN is exactly 6 ASCII digits (`bad_pin` otherwise; the UI maps
+  Arabic digits first); ids and tried PINs are cut at 64 characters before any
+  work. Wrong tries lock the PIN for 1 / 5 / 30 minutes; a try on a locked PIN
+  is not checked or counted. Errors are short codes and nothing logs a PIN, a
+  hash or a key. Changing or clearing a PIN needs the owner's PIN, and a wrong
+  one counts as a failed owner try.
+- **Restore**: a snapshot restore keeps the snapshot's PINs but puts this PC's
+  `owner` row over the snapshot's, so the PIN set at pairing wins.
+- **Read-only desk**: `DeskStore.write` refuses writes when the desk is revoked
+  or the 14-day trial is over, in the store and not only in the UI.
+
 ### Captain dashboard (`dashboard/`, azmm-dash.pages.dev)
 Docs read 2026-11-04: Supabase email OTP
 (https://supabase.com/docs/guides/auth/auth-email-passwordless), Cloudflare
@@ -644,7 +669,11 @@ Pages headers and Git integration. Feature doc:
   `dashboard/package-lock.json` next to `pubspec.lock`, and the `dashboard` job
   runs `node scripts/audit.mjs` (`npm audit` at low and above). Vulnerable
   packages are fixed or upgraded (e.g. vitest 4.1.12, `minimatch` overridden
-  to 11.0.10, `cross-spawn` to 7.1.2), not ignored.
+  to 11.0.10, `cross-spawn` to 7.1.2, `css-what` to 8.1.0 for three
+  advisories on 2026-12-10; it is pulled in at build time by
+  `@preact/preset-vite` → `vite-prerender-plugin` → `node-html-parser` →
+  `css-select@5`, which still asks for `css-what@^6`, and both builds and
+  the prerender pass with 8.1.0), not ignored.
 - **Accepted advisories** (only when no fixed release exists). An advisory
   can be accepted for a short time in `dashboard/osv-scanner.toml`
   (`[[IgnoredVulns]]` with an `id`, a `reason` and an `ignoreUntil` date
@@ -656,12 +685,8 @@ Pages headers and Git integration. Feature doc:
   so it can be removed. `dashboard/test/audit.test.ts` covers these rules.
   On the date: if a fix shipped, upgrade and remove the entry; if not,
   re-read the advisory and renew it with a new reason and date.
-  Current entries:
-  - `GHSA-fc5q-39xc-vjpf` (picomatch ReDoS, until 2026-12-18): no fixed
-    release (every version through 4.0.7; fix in `micromatch/picomatch` PR 194,
-    unmerged on 2026-11-18). Dev-only (vite, vitest, tinyglobby,
-    `@prefresh/vite`), not in the built dashboard, and it matches only globs
-    from our own config files, never user input.
+  Current entries: none (`GHSA-fc5q-39xc-vjpf`, picomatch, was removed on
+  2026-12-10 once neither `npm audit` nor OSV-Scanner reported it).
 
 ### Move games: camera and on-device pose model (PR 1, 2026-11-12)
 Spec: `docs/designs/move_games.md` §11. Checked in the built release APK

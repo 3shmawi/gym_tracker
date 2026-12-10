@@ -12,12 +12,14 @@
 | **W0** | The shell only: build flag, a placeholder desk page, the Tauri project with the SQL plugin and one migration, a strict CSP and capabilities, `--smoke`, a Windows CI job that builds an unsigned NSIS installer | **built (this doc)** |
 | **W1a-1** | Server side of sync: migration 0035, the `desk_api` Edge Function, shared hash/rules modules, pgTAP and Deno tests (no desk code) | **built (see "W1a-1 Server")** |
 | **W1a-2** | The desk side of sync: local schema, `DeskStore` (outbox + hash chain), the `desk_api` client, pairing, pusher/puller, secrets in Credential Manager, a bare debug screen, a stronger `--smoke`, the desk CI in its own workflow | **built (see "W1a-2 Local data and sync")** |
-| W1a-3 and later | Snapshots and photos, front desk screens, signing | not started (spec §8) |
+| **W1b** | PINs, staff, shell state (logic) and the shell UI: pairing, lock screen, staff switch, owner PIN, banners, Backup page | **built (see "W1b logic" and "W1b UI")** |
+| W2 and later | Today, check-in, customers, subscriptions, sales, cash, import, signing | not started (spec §8) |
 
 ## Design
-No real screens yet: the desk shows one centred card, the **sync debug
-screen** (W1a-2, below). Real screens come with W1a-3+ and need their own
-boards (docs/design.md).
+W1b brings the first real screens (the shell, pairing, the staff switch and
+the Backup page), built from the approved boards in docs/design.md. The old
+**sync debug screen** (W1a-2, below) stays in dev builds only (`#debug`).
+The other screens come with W2+ and need their own boards.
 
 ## How it is built
 - **Build flag**: `import.meta.env.VITE_SHELL` is `web` (default) or `desk`
@@ -66,8 +68,12 @@ The installer lands in `src-tauri/target/release/bundle/nsis/`. It is unsigned.
 ## Layout
 ```
 dashboard/
-  src/desk/            main.tsx (start, wiring), DeskApp.tsx (debug screen)
-  src/desksync/        db, store, api, pairing, sync, secrets, ids, debug
+  src/desk/            main.tsx (start, wiring), DeskApp.tsx (what the window
+                       shows), *Page.tsx (state) + *View.tsx (data + callbacks),
+                       DebugView.tsx (dev only)
+  src/styles/desk.css  desk classes (imported by the desk entry only)
+  src/desksync/        db, store, api, pairing, sync, secrets, ids, debug,
+                       pin, staff, deskState, diagnostics
   src/app/webMain.tsx  the web dashboard's entry
   build/deskCsp.ts     the desk CSP
   src-tauri/           Tauri project: Cargo.toml, tauri.conf.json,
@@ -352,6 +358,148 @@ and `--smoke` (copy and restore into a second database, row by row);
 `store.test.ts` (renumber), `test/desk-ui.test.tsx`; Deno
 `desk_api/retention.test.ts` and `handler.test.ts`;
 `test/security/desk_test.dart`.
+
+## W1b logic: PINs, staff, pairing flow, shell state (no UI yet)
+
+The screens come later from approved boards; this part is the logic they use
+(`src-tauri/src/pin.rs`, `src/desksync/{pin,staff,deskState,pairing}.ts`).
+
+- **PIN hashing** (Rust, `argon2` 0.6.0, checked 2026-12-10): exactly 6 ASCII
+  digits, Argon2id with m = 19456 KiB, t = 2, p = 1 (OWASP minimum), a random
+  salt, stored as a PHC string in `staff_pins` (migration `0003`, adds
+  `lock_level`). The UI maps Arabic digits to ASCII (`normalizePin`) before it
+  calls Rust; Rust refuses anything else with `bad_pin`.
+- **Commands**: `pin_set(staff_id, pin, owner_pin?)`, `pin_verify(staff_id, pin)`
+  (`{ok, locked_until, tries_left, newly_locked}`), `pin_has`,
+  `pin_clear(staff_id, owner_pin)`, `db_integrity_check`. Errors are short
+  codes: `bad_pin`, `bad_staff`, `owner_first`, `owner_pin_wrong`, `locked`,
+  `no_pin`, `owner_protected`.
+- **Lockout**: the 5th wrong try locks for 1 minute, then 5, then 30 (`lock_level`
+  0, 1, 2+); a right PIN resets the ladder. A try while locked is not counted
+  and is not checked. The first lock of a try returns `newly_locked: true`, and
+  the desk records a synced `staff_events` op `pin_lockout`
+  (`{staff_id, locked_until}`).
+- **Owner row**: the owner's PIN is keyed by the reserved id `owner`, not by the
+  `desk_staff` uuid. Until it exists only `owner` can be set (`owner_first`);
+  after, every change and every `pin_clear` needs the owner's PIN, and a wrong
+  one counts as a failed owner try. `StaffSession.ownerApprove(pin, action)`
+  records `owner_pin_used` (`{action}`, cut at 64 characters).
+- **`staff_pins` is Rust only**: `db_query` and `db_tx` refuse any SQL that
+  mentions `staff_pins` (any case, quoted or not), or uses `ATTACH`,
+  `DETACH`, `VACUUM`, `PRAGMA` or `load_extension`, with `forbidden_table`.
+- **Restore keeps PINs**: a Cloud snapshot restore keeps the snapshot's staff
+  PINs but replaces its `owner` row with this PC's (the PIN just set at
+  pairing). A local-copy restore keeps the copy's PINs as they were.
+- **Pairing flow** (`completePairing`): pair, `pin_set('owner')`, restore from
+  Cloud, then an owner `desk_staff` row (all 9 permissions) is created as a
+  synced op only if the restore brought none; the row id goes in meta
+  `owner_staff_id` (last). `pairingStep()` says where to continue after a
+  restart: `code`, `owner_pin`, `restore` (also while `restore_step` or the
+  owner row is unfinished; meta `restore_done` marks the restore), `done`.
+  The PIN is checked before the one-time code is spent. Errors map to
+  `code_unknown`, `code_expired`, `code_used`, `throttled`, `offline`,
+  `bad_pin`, `error`.
+- **Shell state** (`shellState(input, now)`, pure): chip `synced` / `sending` /
+  `offline` / `error` (a non-network failure, or rejected or blocked txs);
+  banners, most important first, numbers only: `retired`, `revoked`,
+  `clock_wrong` (|server - desk clock| over 5 min), `no_backup` (no snapshot and
+  no local copy for 7 days), `not_synced` (no good push or pull for 24 h),
+  `cloud_ended`, `offline` (only without `not_synced`), `trial` (days left of
+  14 from `paired_at`, when the license is not `perpetual`), `trial_over`.
+  Mode: `normal`, `read_only` (trial over or revoked), `repair` (integrity
+  check failed), `unpaired`, `pairing`.
+- **What `status` leaves in meta** (so the shell works offline): `desk_state`,
+  `license`, `cloud_until`, `server_offset` (server time minus desk clock),
+  `checked_at`. A sync run asks `status` at most every 10 minutes; a `push` or
+  `status` 401 `desk_revoked` / `desk_key_invalid` sets `desk_state` = `revoked`.
+- **Read-only is enforced in `DeskStore.write`** (throws `read_only`, nothing
+  written), not only in the UI. Reads, meta writes, sync and restore still work.
+- **Integrity**: `db_integrity_check` runs at the first start of each local
+  day (`checkIntegrity`); the day and result are kept in meta
+  (`integrity_day`, `integrity_result`) so repair mode survives a restart.
+- **Server**: no migration change. `staff_events` kinds `pin_lockout` and
+  `owner_pin_used` and the `desk_staff` shape already exist in `rules.ts`, the
+  local CHECK and `0035`.
+
+**Tests**: Rust `src/pin.rs` (round trip, wrong PIN, ladder 1/5/30 with a fake
+clock, locked tries not counted, `owner_first`, `owner_pin_wrong`, bad PINs
+including Arabic digits), `src/db.rs` (`forbidden_table`), `src/backup.rs`
+(owner PIN kept in a snapshot restore, copy PINs kept in a local restore);
+`test/desksync/{staff,deskState,pairingFlow}.test.ts`;
+`test/security/desk_test.dart`.
+
+## W1b UI: the shell, pairing, staff switch, Backup page
+
+Boards (approved, see docs/design.md): Main, Rail, Shell (board 1), Pairing
+(board 2), Backup (board 10, the Backup page only). Arabic first (RTL, Cairo);
+English works. Strings are `dk.*` in `src/i18n/en.ts` and `ar.ts`; styles are
+`src/styles/desk.css` on the dashboard tokens (`.ink` is the board's dark
+panel; `--ink`, `--ink2`, `--ink-err` are the only new tokens). Language and
+theme come from `core/prefs.ts` (the desk's default language is Arabic; the
+Settings screen of W2 will change them).
+
+**What the window shows** (`DeskApp`): pairing until `pairingStep` is `done`;
+repair mode when the daily integrity check failed; else the shell, which
+starts on the **lock screen** (nobody is signed in until a PIN is typed).
+
+| Screen | Where | States |
+|---|---|---|
+| Boot | `StateViews.BootView` | opening the data (progressbar), could not open (retry) |
+| Pairing 1 of 3 | `PairingView.CodeStep` | 8 code boxes (left to right, invite alphabet in capitals, paste fills all, auto-advance, Backspace goes back) + device name; every error code (`code_unknown`, `code_expired`, `code_used`) puts the message here |
+| Pairing 2 of 3 | `PairingView.PinStep` | owner PIN typed twice (pad or keyboard); mismatch starts again; `bad_pin` |
+| Pairing 3 of 3 | `PairingView.RestoreStep` | `<progress>` + the steps (download, open, what happened after the copy); `throttled`, `offline`, `error` with a retry; a restart resumes by itself |
+| Lock screen / F12 switch | `StaffSwitchView` | staff list (radios) + PIN pad; wrong PIN (tries left); no PIN yet; error; **lockout** with a `role="timer"` countdown (1, 5, then 30 minutes; "another person"); F12 opens it over the shell as a dialog |
+| Owner PIN dialog | `OwnerPinView` via `useOwnerGate` | once per action, `owner_pin_used` is logged; wrong or locked PIN; Esc cancels |
+| Shell | `ShellView` | rail (Today, Backup, Settings, staff avatar), top bar (gym, date and time, sync chip, staff), banners, the page |
+| Sync chip | `role="status"` with a button inside | synced · from N min, uploading N, offline · N waiting, upload stopped; opens Backup |
+| Banners | `shellState` order, errors `role="alert"` | retired, revoked, clock wrong, no backup (action: make a copy now), not synced, Cloud ended, offline, trial, trial over |
+| Today, Settings | `PlaceholderView` | placeholders until W2 (the Today of a revoked PC explains the lock) |
+| Backup page | `BackupView` / `BackupPage` | three layer cards, restore from a local copy (owner PIN), refused txs card with "send a report to support", extra folder (read-only), loading, error with retry, offline, read-only |
+| Repair | `RepairPage` | newest local copy goes back after the owner PIN; none: says so |
+
+**Keyboard**: F12 staff switch; digits type into the PIN (Arabic-Indic digits
+are mapped to 0-9 by `normalizePin` before `pin_verify` / `pin_set`);
+Backspace deletes; Enter confirms; Esc clears the typed digits, then goes back
+or closes. Ctrl K is reserved for the member search of W2 (the slot is not
+drawn yet). Dialogs reuse `ui/Dialog.tsx` (focus trap, focus returns).
+
+**Read-only** (trial over, revoked): the trial-over banner shows and the
+restore is disabled; `DeskStore.write` refuses writes anyway.
+
+**The support report** ("send a report to support") copies text to the
+clipboard (`desksync/diagnostics.ts`): app version, desk state, license, mode,
+chip, the number waiting, counts by status and server code of the refused txs,
+the last sync / copy times and error codes. Never rows, names, amounts, ids or
+keys: only values that look like short codes are written. The Backup page says so.
+
+**Secrets**: the PIN and the pairing code live in component state only, are
+cleared after every try and on unmount, and are never logged, rendered after
+submit, or sent anywhere but `pin_*` / `desk_api/pair`.
+
+**Deferred**: member search (Ctrl K) and the other rail items (check-in,
+customers, subscriptions, sales, cash, expenses, reports) with their screens
+(W2+); choosing the extra backup folder (needs a dialog plugin; the page shows
+`desk_meta.backup_extra_dir` and says it is set in Settings) and the link
+"move data from the old program" (W5, hidden); the "member photos in the
+background" step of the restore (photos come later); the revoked screen's
+"start with a new code" button (needs an un-pair flow); the staff-PIN
+management (W2 Settings).
+
+**Tests**: Vitest `test/desk-shell.test.tsx`, `desk-pairing.test.tsx`,
+`desk-backup.test.tsx` (every view in every state, keyboard flows, lockout
+with fake timers, owner dialog, pairing steps and error codes, restore resume,
+backup restore, report content, banner order, RTL, read-only; harness
+`test/deskHarness.tsx`). Playwright project **desk** (`e2e/desk-*.spec.ts`,
+`vite build --mode desk` served on :4174) runs the real desk bundle in Chromium
+with a fake Tauri bridge (`e2e/fixtures/desk.ts`: `window.__TAURI_INTERNALS__`
+backed by node:sqlite with the app's migrations, the fake PIN and backup
+commands, and `page.route` for `desk_api`): pairing, shell, backup, and
+`desk-a11y.spec.ts` (axe wcag2a/aa/21a/21aa, Arabic and English, light and
+dark, 1366x768, every screen above). The dashboard job in `ci.yml` runs them
+with `npm run e2e`.
+
+**Demo & post**: left for when the check-in screen lands (the first screen
+that is worth a video).
 
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).

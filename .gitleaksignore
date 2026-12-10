@@ -9,3 +9,7 @@
 # The same two placeholders in the squash commit of #53 on main.
 98c97723fb6d20262f160d99a7533c9b8b15e3a3:dashboard/playwright.config.ts:generic-api-key:8
 98c97723fb6d20262f160d99a7533c9b8b15e3a3:dashboard/test/config.test.ts:generic-api-key:5
+
+# Azm Desk e2e fixture: base64 of "mock-key", a fake backup key for the fake
+# Tauri bridge (no real key). Built with btoa() in the next commit.
+a55a895b7ae30efa3ff56e4b4425aae5239c0baf:dashboard/e2e/fixtures/desk.ts:generic-api-key:195

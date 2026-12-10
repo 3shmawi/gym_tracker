@@ -220,7 +220,7 @@ jobs:
       - name: Desk files keep the CSP rules
         run: node scripts/check_dist.mjs --desk
 
-      - name: End-to-end tests (Playwright, mocked Supabase)
+      - name: "End-to-end tests (Playwright: web and desk projects, mocked Supabase and Tauri)"
         run: npm run e2e
 
       - name: Upload the Playwright report

@@ -9,7 +9,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  * choice, "Cancel"/"Stay") gets the focus, unless `initialFocus` (a selector
  * inside the dialog) names a better start, such as a search box.
  */
-export function Dialog({ titleId, onClose, initialFocus, children }: { readonly titleId: string; readonly onClose: () => void; readonly initialFocus?: string; readonly children: ComponentChildren }) {
+export function Dialog({ titleId, onClose, initialFocus, className, children }: { readonly titleId: string; readonly onClose: () => void; readonly initialFocus?: string; readonly className?: string; readonly children: ComponentChildren }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -48,7 +48,7 @@ export function Dialog({ titleId, onClose, initialFocus, children }: { readonly 
 
   return (
     <div class="scrim">
-      <div ref={box} class="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div ref={box} class={className ? `dialog ${className}` : 'dialog'} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         {children}
       </div>
     </div>

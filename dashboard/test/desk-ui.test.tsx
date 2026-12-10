@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DeskApp, type DeskDeps } from '../src/desk/DeskApp';
+import { DebugView, type DebugDeps } from '../src/desk/DebugView';
 import { DeskApiError } from '../src/desksync/api';
 import type { BackupCommands, LocalCopy, RestoreStep } from '../src/desksync/backup';
 import { DeskStore } from '../src/desksync/store';
@@ -47,10 +47,10 @@ function fakeBackup(copies: LocalCopy[] = []): BackupCommands & { restored: stri
 }
 
 function deps(
-  pair: DeskDeps['pair'] = () => Promise.resolve(),
+  pair: DebugDeps['pair'] = () => Promise.resolve(),
   backup: BackupCommands = fakeBackup(),
-  restoreCloud: DeskDeps['restoreCloud'] = () => Promise.resolve(),
-): { deps: DeskDeps; store: DeskStore } {
+  restoreCloud: DebugDeps['restoreCloud'] = () => Promise.resolve(),
+): { deps: DebugDeps; store: DeskStore } {
   const store = new DeskStore(nodeSqliteDb());
   const api = {
     push: () => Promise.resolve({ server_time: 1, chain_seq: 0, results: [] }),
@@ -67,11 +67,11 @@ function field(id: string): HTMLInputElement {
   return input;
 }
 
-async function show(lang: 'ar' | 'en', d: DeskDeps): Promise<void> {
+async function show(lang: 'ar' | 'en', d: DebugDeps): Promise<void> {
   await act(() => {
     render(
       <I18nContext.Provider value={makeI18n(lang)}>
-        <DeskApp deps={d} />
+        <DebugView deps={d} />
       </I18nContext.Provider>,
       host,
     );
@@ -86,7 +86,7 @@ const type = async (input: HTMLInputElement, value: string) => {
   });
 };
 
-describe('DeskApp (sync debug screen)', () => {
+describe('DebugView (dev-only sync debug screen)', () => {
   it('shows the pairing form when unpaired and pairs with the typed values', async () => {
     const calls: [string, string][] = [];
     const { deps: d, store } = deps(async (code, name) => {

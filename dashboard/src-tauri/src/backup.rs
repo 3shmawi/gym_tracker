@@ -482,7 +482,7 @@ pub async fn restore_local(
         }
     })?;
     let plain = open(&file, keys)?;
-    restore_plain(db, &plain, Mode::Local, Vec::new()).await
+    restore_plain(db, &plain, Mode::Local, Vec::new(), None).await
 }
 
 /// Restores a downloaded snapshot on a new PC: keeps this PC's identity
@@ -502,7 +502,20 @@ pub async fn restore_snapshot(
             keep.push(((*key).to_string(), value));
         }
     }
-    restore_plain(db, &plain, Mode::Snapshot, keep).await
+    let owner = owner_pin_row(&current).await?;
+    restore_plain(db, &plain, Mode::Snapshot, keep, owner).await
+}
+
+/// The owner's PIN row (hash, failed, locked_until) of a database, if any.
+type OwnerRow = (String, i64, Option<i64>);
+
+/// The current database's `owner` PIN row: the PIN the owner just set at
+/// pairing wins over the one inside the snapshot.
+async fn owner_pin_row(pool: &SqlitePool) -> Result<Option<OwnerRow>, String> {
+    sqlx::query_as("SELECT hash, failed, locked_until FROM staff_pins WHERE staff_id = 'owner'")
+        .fetch_optional(pool)
+        .await
+        .map_err(|_| "db_error".to_string())
 }
 
 const IDENTITY_KEYS: &[&str] = &["desk_id", "gym_id", "gym_name", "paired_at", "device_name"];
@@ -518,11 +531,12 @@ async fn restore_plain(
     plain: &[u8],
     mode: Mode,
     keep: Vec<(String, String)>,
+    owner: Option<OwnerRow>,
 ) -> Result<RestoreInfo, String> {
     let part = db.part_path();
     remove_db_files(&part);
     std::fs::write(&part, plain).map_err(io)?;
-    let prepared = prepare(&part, mode, &keep).await;
+    let prepared = prepare(&part, mode, &keep, owner.as_ref()).await;
     let info = match prepared {
         Ok(info) => info,
         Err(code) => {
@@ -539,6 +553,7 @@ async fn prepare(
     part: &Path,
     mode: Mode,
     keep: &[(String, String)],
+    owner: Option<&OwnerRow>,
 ) -> Result<RestoreInfo, String> {
     let pool = open_plain(part)
         .await
@@ -571,6 +586,25 @@ async fn prepare(
                     meta_delete(&pool, key).await?;
                 }
                 meta_set(&pool, "restore_step", "renumber").await?;
+                if let Some((hash, failed, locked_until)) = owner {
+                    // Replace the snapshot's owner PIN with this PC's. Only
+                    // the columns every schema version has; `lock_level`
+                    // falls back to its default (0).
+                    sqlx::query("DELETE FROM staff_pins WHERE staff_id = 'owner'")
+                        .execute(&pool)
+                        .await
+                        .map_err(|_| "bad_format".to_string())?;
+                    sqlx::query(
+                        "INSERT INTO staff_pins (staff_id, hash, failed, locked_until) \
+                         VALUES ('owner', ?, ?, ?)",
+                    )
+                    .bind(hash)
+                    .bind(failed)
+                    .bind(locked_until)
+                    .execute(&pool)
+                    .await
+                    .map_err(|_| "bad_format".to_string())?;
+                }
             }
             Mode::Local => {
                 let value = json!({"at": now_ms(), "copy_seq": seq}).to_string();
@@ -1101,6 +1135,61 @@ mod tests {
             assert_eq!(get(&db, "restore_step").await.as_deref(), Some("renumber"));
             assert_eq!(get(&db, "pull_include_own").await.as_deref(), Some("1"));
             let _ = std::fs::remove_dir_all(&src_dir);
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_snapshot_restore_keeps_the_pin_set_on_this_pc_and_staff_pins() {
+        use crate::pin;
+        run(async {
+            let src_dir = temp_dir();
+            let src = new_db(&src_dir).await;
+            let old = src.pool();
+            pin::set(&old, "owner", "111111", None, 1).await.unwrap();
+            pin::set(&old, "staff-1", "222222", Some("111111"), 1)
+                .await
+                .unwrap();
+            let keys = ring();
+            let (sealed, _) = make_copy(&src, &keys).await.unwrap();
+
+            let dir = temp_dir();
+            let db = new_db(&dir).await;
+            pin::set(&db.pool(), "owner", "333333", None, 1)
+                .await
+                .unwrap();
+            restore_snapshot(&db, &sealed, &keys).await.unwrap();
+            let pool = db.pool();
+            assert!(pin::verify(&pool, "owner", "333333", 2).await.unwrap().ok);
+            assert!(!pin::verify(&pool, "owner", "111111", 2).await.unwrap().ok);
+            assert!(pin::verify(&pool, "staff-1", "222222", 2).await.unwrap().ok);
+            let _ = std::fs::remove_dir_all(&src_dir);
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_local_restore_keeps_the_pins_of_the_copy() {
+        use crate::pin;
+        run(async {
+            let dir = temp_dir();
+            let db = new_db(&dir).await;
+            pin::set(&db.pool(), "owner", "111111", None, 1)
+                .await
+                .unwrap();
+            let keys = ring();
+            let backups = dir.join("backups");
+            let made = make_local(&db, &keys, &backups).await.unwrap();
+            // The PIN changes after the copy; the restore brings the old one.
+            pin::set(&db.pool(), "owner", "444444", Some("111111"), 1)
+                .await
+                .unwrap();
+            restore_local(&db, &backups, &made.name, &keys)
+                .await
+                .unwrap();
+            let pool = db.pool();
+            assert!(pin::verify(&pool, "owner", "111111", 2).await.unwrap().ok);
+            assert!(!pin::verify(&pool, "owner", "444444", 2).await.unwrap().ok);
             let _ = std::fs::remove_dir_all(&dir);
         });
     }

@@ -14,6 +14,8 @@ const env = {
 const executablePath = process.env.PW_CHROMIUM;
 const launchOptions = executablePath ? { executablePath } : {};
 
+const DESK_SPECS = /desk-.*\.spec\.ts$/;
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -27,14 +29,29 @@ export default defineConfig({
     launchOptions,
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 }, launchOptions } },
-    { name: 'phone', use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, hasTouch: true, launchOptions } },
+    { name: 'desktop', testIgnore: DESK_SPECS, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 }, launchOptions } },
+    { name: 'phone', testIgnore: DESK_SPECS, use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, hasTouch: true, launchOptions } },
+    // Azm Desk (the Tauri window's front end): its own build, served on 4174, with a fake Tauri bridge (e2e/fixtures/desk.ts).
+    {
+      name: 'desk',
+      testMatch: DESK_SPECS,
+      use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:4174', viewport: { width: 1366, height: 768 }, permissions: ['clipboard-read', 'clipboard-write'], launchOptions },
+    },
   ],
-  webServer: {
-    command: 'npm run build && npm run preview',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-    env,
-  },
+  webServer: [
+    {
+      command: 'npm run build && npm run preview',
+      url: 'http://localhost:4173',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env,
+    },
+    {
+      command: 'npm run build:desk && npx vite preview --mode desk --outDir dist-desk --port 4174 --strictPort',
+      url: 'http://localhost:4174',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env,
+    },
+  ],
 });
