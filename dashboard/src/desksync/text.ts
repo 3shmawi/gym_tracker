@@ -4,13 +4,24 @@
 import { DeskError } from './errors';
 import { normalizePin } from './pin';
 
+// Control chars, plus the invisible direction and zero-width marks the repo
+// bans in source (test/security/dashboard_test.dart): ALM, ZWSP…RLM, the bidi
+// embeddings/overrides and isolates, word joiner, BOM.
 const isHidden = (code: number): boolean =>
-  code <= 0x1f || (code >= 0x7f && code <= 0x9f) || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
+  code <= 0x1f ||
+  (code >= 0x7f && code <= 0x9f) ||
+  code === 0x061c ||
+  (code >= 0x200b && code <= 0x200f) ||
+  (code >= 0x202a && code <= 0x202e) ||
+  code === 0x2060 ||
+  (code >= 0x2066 && code <= 0x2069) ||
+  code === 0xfeff;
 
 export function cleanText(input: unknown, max: number, field: string, opts: { required?: boolean } = {}): string | null {
   if (typeof input !== 'string') throw new DeskError('invalid', field);
   // Tabs and newlines are whitespace first, then the other control chars go.
-  const spaced = input.replace(/\s+/g, ' ');
+  // (`\s` also matches the BOM, which must vanish, not become a space.)
+  const spaced = input.replace(/\uFEFF/g, '').replace(/\s+/g, ' ');
   const kept = Array.from(spaced)
     .filter((ch) => !isHidden(ch.codePointAt(0) ?? 0))
     .join('');

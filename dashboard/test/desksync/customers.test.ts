@@ -80,7 +80,7 @@ describe('createCustomer and barcodes', () => {
 
   it('stores the fields cleaned', async () => {
     const desk = await makeDesk();
-    const { id } = await createCustomer(desk.ctx, desk.owner, { name: ' Ahmed‮  Ali ', phone: '٠١٠٠ ١٢٣-٤٥٦٧', gender: 'm', birth_year: '١٩٩٥', notes: 'knee\ninjury' });
+    const { id } = await createCustomer(desk.ctx, desk.owner, { name: ' Ahmed\u202E  Ali ', phone: '٠١٠٠ ١٢٣-٤٥٦٧', gender: 'm', birth_year: '١٩٩٥', notes: 'knee\ninjury' });
     expect(await getCustomer(desk.store, id)).toMatchObject({ name: 'Ahmed Ali', phone: '01001234567', gender: 'm', birth_year: 1995, notes: 'knee injury', source: 'desk', archived_at: null, anonymized_at: null });
   });
 

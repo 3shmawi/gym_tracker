@@ -63,7 +63,7 @@ describe('settings', () => {
 
   it('strips control characters from the header', async () => {
     const desk = await makeDesk();
-    await saveSettings(desk.ctx, desk.owner, { receipt_header: 'A‮B\u0000C' });
+    await saveSettings(desk.ctx, desk.owner, { receipt_header: 'A\u202EB\u0000C' });
     expect((await loadSettings(desk.store)).receipt_header).toBe('ABC');
   });
 

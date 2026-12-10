@@ -18,7 +18,7 @@ describe('cleanText', () => {
   });
 
   it('strips control characters and bidi overrides', () => {
-    expect(cleanText('A\u0000b\u007fc\u0085d‮e⁦f⁩g', 80, 'name')).toBe('Abcdefg');
+    expect(cleanText('A\u0000b\u007fc\u0085d\u202Ee\u2066f\u2069g', 80, 'name')).toBe('Abcdefg');
   });
 
   it('keeps injection-like text verbatim', () => {
@@ -27,7 +27,8 @@ describe('cleanText', () => {
 
   it('empty is null, or required when asked', () => {
     expect(cleanText('   ', 80, 'n')).toBeNull();
-    expect(cleanText('‮', 80, 'n')).toBeNull();
+    expect(cleanText('\u202E', 80, 'n')).toBeNull();
+    expect(cleanText('A\u061Cb\u200Bc\u200Ed\u200Fe\u2060f\uFEFFg', 80, 'n')).toBe('Abcdefg');
     expect(code(() => cleanText('  ', 80, 'name', { required: true }))).toBe('required:name');
   });
 
@@ -64,7 +65,7 @@ describe('digits, phone, barcode, search key', () => {
   });
 
   it('refuses a bad phone', () => {
-    for (const bad of ['12345', 'abc123456', '1'.repeat(21), '+', '0100-123-456x', '012‮345678']) expect(code(() => cleanPhone(bad))).toBe('invalid:phone');
+    for (const bad of ['12345', 'abc123456', '1'.repeat(21), '+', '0100-123-456x', '012\u202E345678']) expect(code(() => cleanPhone(bad))).toBe('invalid:phone');
     expect(code(() => cleanPhone(1_001_234_567))).toBe('invalid:phone');
     expect(code(() => cleanPhone({}))).toBe('invalid:phone');
   });
