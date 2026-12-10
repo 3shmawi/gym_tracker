@@ -43,6 +43,8 @@ type Opts = {
   throwIn?: string;
   adminToken?: string;
   snapshots?: { gym: string; paths: string[] }[];
+  photos?: { gym: string; files: { name: string; createdAt: number }[] }[];
+  livePhotos?: Record<string, string[]>;
 };
 
 function setup(opts: Opts = {}) {
@@ -61,6 +63,8 @@ function setup(opts: Opts = {}) {
     upload: [] as { bucket: string; path: string }[],
     signed: [] as { bucket: string; path: string; seconds: number }[],
     removed: [] as string[][],
+    removedPhotos: [] as string[][],
+    livePhotoGyms: [] as string[],
   };
   const boom = (name: string) => {
     if (opts.throwIn === name) throw new Error("secret detail: " + KEY);
@@ -142,6 +146,15 @@ function setup(opts: Opts = {}) {
     listSnapshots: () => Promise.resolve(opts.snapshots ?? []),
     removeSnapshots: (paths) => {
       calls.removed.push(paths);
+      return Promise.resolve();
+    },
+    listPhotos: () => Promise.resolve(opts.photos ?? []),
+    livePhotoIds: (gymId) => {
+      calls.livePhotoGyms.push(gymId);
+      return Promise.resolve(new Set(opts.livePhotos?.[gymId] ?? []));
+    },
+    removePhotos: (paths) => {
+      calls.removedPhotos.push(paths);
       return Promise.resolve();
     },
   };
@@ -918,7 +931,7 @@ Deno.test("admin_retention: deletes what the rule drops, per gym, in chunks of 1
     adminHeaders(),
   );
   assertEquals(res.status, 200);
-  assertEquals(json, { ok: true, gyms: 2, deleted: 149 });
+  assertEquals(json, { ok: true, gyms: 2, deleted: 149, photos_deleted: 0 });
   assertEquals(calls.removed.map((c) => c.length), [100, 49]);
   const removed = calls.removed.flat();
   assertEquals(removed.includes(many[149]), false); // the newest stays
@@ -944,7 +957,7 @@ Deno.test("admin_retention: never deletes a path outside the gym's own folder", 
     },
     adminHeaders(),
   );
-  assertEquals(json, { ok: true, gyms: 1, deleted: 0 });
+  assertEquals(json, { ok: true, gyms: 1, deleted: 0, photos_deleted: 0 });
   assertEquals(calls.removed, []);
 });
 
@@ -985,4 +998,84 @@ Deno.test("admin_retention: a storage failure is a plain 500 without details", a
   );
   assertEquals(res.status, 500);
   assertEquals(await res.json(), { ok: false, error: "error" });
+});
+
+// ---- admin_retention: photos --------------------------------------------------------------
+
+const P = (n: number) =>
+  `0190a1b2-c3d4-7e5f-8a9b-${String(n).padStart(12, "0")}`;
+const HOUR = 3_600_000;
+const photo = (n: number, ageHours: number) => ({
+  name: `${P(n)}.jpg`,
+  createdAt: NOW - ageHours * HOUR,
+});
+const deletedCount = (json: unknown) =>
+  (json as { photos_deleted: number }).photos_deleted;
+
+Deno.test("admin_retention photos: an orphan older than 24 h is deleted, a younger one kept", async () => {
+  const { json, calls } = await call("admin_retention", {}, {
+    adminToken: ADMIN,
+    photos: [{ gym: "g1", files: [photo(1, 25), photo(2, 23), photo(3, 24)] }],
+  }, adminHeaders());
+  assertEquals(deletedCount(json), 1);
+  assertEquals(calls.removedPhotos, [[`g1/${P(1)}.jpg`]]);
+});
+
+Deno.test("admin_retention photos: a photo a live customer points to is kept", async () => {
+  const { json, calls } = await call("admin_retention", {}, {
+    adminToken: ADMIN,
+    photos: [{ gym: "g1", files: [photo(1, 100), photo(2, 100)] }],
+    livePhotos: { g1: [P(1)] },
+  }, adminHeaders());
+  assertEquals(deletedCount(json), 1);
+  assertEquals(calls.removedPhotos, [[`g1/${P(2)}.jpg`]]);
+});
+
+Deno.test("admin_retention photos: the photo of an anonymized customer is deleted", async () => {
+  // livePhotoIds leaves out anonymized customers, so their photo is not live.
+  const { calls } = await call("admin_retention", {}, {
+    adminToken: ADMIN,
+    photos: [{ gym: "g1", files: [photo(5, 48)] }],
+    livePhotos: { g1: [] },
+  }, adminHeaders());
+  assertEquals(calls.removedPhotos, [[`g1/${P(5)}.jpg`]]);
+});
+
+Deno.test("admin_retention photos: another gym's ids never count", async () => {
+  const { calls } = await call("admin_retention", {}, {
+    adminToken: ADMIN,
+    photos: [{ gym: "g1", files: [photo(1, 100)] }],
+    livePhotos: { g2: [P(1)] },
+  }, adminHeaders());
+  assertEquals(calls.livePhotoGyms, ["g1"]);
+  assertEquals(calls.removedPhotos, [[`g1/${P(1)}.jpg`]]);
+});
+
+Deno.test("admin_retention photos: odd names are ignored, paths stay in the gym folder", async () => {
+  const old = NOW - 100 * HOUR;
+  const { json, calls } = await call("admin_retention", {}, {
+    adminToken: ADMIN,
+    photos: [{
+      gym: "g1",
+      files: [
+        { name: "notes.txt", createdAt: old },
+        { name: `../g2/${P(1)}.jpg`, createdAt: old },
+        { name: `${P(1).toUpperCase()}.jpg`, createdAt: old },
+        { name: `${P(1)}.png`, createdAt: old },
+      ],
+    }],
+  }, adminHeaders());
+  assertEquals(deletedCount(json), 0);
+  assertEquals(calls.removedPhotos, []);
+});
+
+Deno.test("admin_retention photos: deleted in chunks of 100, counts only in the answer", async () => {
+  const files = Array.from({ length: 150 }, (_, i) => photo(i + 1, 48));
+  const { json, calls } = await call("admin_retention", {}, {
+    adminToken: ADMIN,
+    photos: [{ gym: "gym-secret", files }],
+  }, adminHeaders());
+  assertEquals(deletedCount(json), 150);
+  assertEquals(calls.removedPhotos.map((c) => c.length), [100, 50]);
+  assertEquals(JSON.stringify(json).includes("gym-secret"), false);
 });

@@ -80,6 +80,7 @@ export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChan
     copies: load.copies,
     refused: load.refused,
     extraDir: load.extraDir,
+    photosPending: status.photosPending,
   };
 
   const makeCopy = async (): Promise<void> => {

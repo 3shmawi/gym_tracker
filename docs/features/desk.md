@@ -481,7 +481,7 @@ reports) with their screens (W2b-2+; check-in, members and the Ctrl K search
 landed in W2b-1); choosing the extra backup folder (needs a dialog plugin; the page shows
 `desk_meta.backup_extra_dir` and says it is set in Settings) and the link
 "move data from the old program" (W5, hidden); the "member photos in the
-background" step of the restore (photos come later); the revoked screen's
+background" step of the restore (the photos download on the first runs after the restore, W2c-2); the revoked screen's
 "start with a new code" button (needs an un-pair flow); the staff-PIN
 management (W2 Settings).
 
@@ -671,8 +671,8 @@ Not yet: products, WhatsApp, receipt printing (W3). No analytics events.
 **What prints.** A4 portrait, 2 columns x 4 rows of cards 85.6 x 54 mm (bank card
 size) with 4 mm gaps, centred, a header line (gym, "Member cards", "Cut along the dashed
 line", the date) and a footer ("85.6 x 54 mm (bank card size) - 8 per sheet"). A card:
-dark top band (gym name + "Member card"), a 17 mm photo box (the member's initial until
-W2c-2 adds the photo), the name (`dir="auto"`, one line, ellipsis), a Code 128 barcode
+dark top band (gym name + "Member card"), a 17 mm photo box (the member's photo, or the
+initial when there is none, W2c-2), the name (`dir="auto"`, one line, ellipsis), a Code 128 barcode
 with its text (`dir="ltr"`, letter-spaced) and a QR of the same value on the end side,
 and "Show the card at the door - or the card in the Azm app". Dashed 1 px cut line, black
 on white; the band prints with `print-color-adjust: exact`. Empty slots print nothing.
@@ -708,6 +708,44 @@ decoder, refusals), `desk-qr.test.ts`, `desk-card.test.tsx` (dialog, slots, Ctrl
 slot memory, batch, sheet, hostile names); Playwright `e2e/desk-card.spec.ts` (ar + en: one
 card from slot 3 with print media emulated, Ctrl+P, 9 members on 2 sheets) and the two new
 screens in `desk-a11y.spec.ts`. No analytics events.
+
+## Member photos (W2c-2) — board Photo
+
+**Taking one.** The member panel's avatar shows the photo (or the initial), with
+"Photo" / "Remove photo" buttons. "Photo" opens the dialog (`PhotoDialog.tsx`): live
+webcam preview with an oval guide, **Space** takes, **Enter** uses, **Esc** cancels,
+a camera picker when there are several, "Retake", and "From file..." (JPEG or PNG up to
+10 MB). No camera, blocked camera and a camera error each have a message that still
+offers Try again and From file. The picture is cropped to the centred square, scaled to
+480 x 480 and encoded as JPEG (quality 0.85 down to 0.45 until it is at most 80 KB).
+Tracks are stopped when the dialog closes (the camera light goes off). Only owners and
+staff who may edit members can change a photo; read-only roles see no buttons.
+
+**Storage and sync.** The file is saved by the Rust commands `photo_save/read/delete/list`
+(`src-tauri/src/photo.rs`: lowercase UUID names, JPEG magic check, 1..=200000 bytes,
+atomic write). `customers.photo_id` changes through a normal synced op; the bytes go
+through the local-only queue `photo_queue` (migration 0005) to the private `desk-photos`
+bucket by signed URL (`photo_put_url`, `photo_get_url`). Uploads and downloads run after a
+good push and pull; backoff is 1 min, 5 min, 30 min, then 2 h; a 402 stops the run
+(Cloud expired); an HTTP 409 counts as sent. A PC downloads the photos it lacks (10 per
+run). The Backup page shows "N photos waiting for the internet" (`dk-photos-waiting`).
+
+**Where photos show.** Panel avatar, the member list rows, the check-in result card and
+its match rows, and the member card (print dialog and A4 sheet). Object URLs live in a
+shared LRU of 200; a photo on screen is never evicted.
+
+**Backups.** Local copies write `<copy>.photos` (container `AZMPH1`, sealed with the copy's
+key) next to the copy, in the backups folder and the extra folder; restoring a copy
+restores its photos when the companion opens, otherwise the current photos stay. Pruning
+a copy removes its `.photos` file. Cloud snapshots carry no photos.
+
+**Deleting.** Removing a photo or anonymising a member deletes the local file and the
+queue row at once. The cloud file is deleted by `admin_retention` (daily) once no live
+customer uses it and it is older than 24 h; the response adds `photos_deleted`.
+
+**Tests**: Rust (`photo.rs` 7, `backup.rs` 2 more), Deno `handler.test.ts` (6 photo cases),
+Vitest `test/desksync/photos.test.ts`, `test/desk-photo.test.tsx`; Playwright
+`e2e/desk-photo.spec.ts` (ar + en) and 4 screens in `desk-a11y.spec.ts`. No analytics events.
 
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).

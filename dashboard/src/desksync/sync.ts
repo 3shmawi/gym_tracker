@@ -2,6 +2,7 @@
 // A run is a push followed by a pull. Runs at start, every 60 s, when the
 // network comes back and on "Sync now"; only one run at a time.
 import { DeskApiError, type DeskApi, type PushOpWire, type PushRequest } from './api';
+import { downloadMissingPhotos, uploadDuePhotos, type PhotoCommands } from './photos';
 import { localCopyDue, makeLocalCopy, RETRY_AFTER_MS, snapshotDue, syncKeys, uploadSnapshot, type BackupCommands } from './backup';
 import { recordRevoked, recordStatus } from './deskState';
 import type { Secrets } from './secrets';
@@ -25,6 +26,10 @@ export interface SyncStatus {
   /** Short codes of the last failed snapshot / local copy (null after a success). */
   lastSnapshotError: string | null;
   lastLocalError: string | null;
+  /** Photos waiting in the upload queue. */
+  photosPending: number;
+  /** Photos this run has downloaded since the app started (screens show new ones when it changes). */
+  photosFetched: number;
 }
 
 type LocalRestore = NonNullable<PushRequest['local_restore']>;
@@ -40,13 +45,15 @@ const STATUS_EVERY_MS = 10 * 60_000;
 
 export interface SyncerDeps {
   store: DeskStore;
-  api: Pick<DeskApi, 'push' | 'pull' | 'status'> & Partial<Pick<DeskApi, 'snapshotPutUrl' | 'snapshotGetUrl'>>;
+  api: Pick<DeskApi, 'push' | 'pull' | 'status'> & Partial<Pick<DeskApi, 'snapshotPutUrl' | 'snapshotGetUrl' | 'photoPutUrl' | 'photoGetUrl'>>;
   clock?: () => number;
   appVersion?: string;
   /** Snapshots and local copies; without it the syncer only syncs. */
   backup?: BackupCommands;
   /** Where new backup keys from `status` are kept (needed with `backup`). */
   secrets?: Secrets;
+  /** Member photos on this PC; without it the syncer does not move photos. */
+  photos?: PhotoCommands;
   fetch?: typeof fetch;
 }
 
@@ -95,6 +102,8 @@ export class Syncer {
     restoreStep: null,
     lastSnapshotError: null,
     lastLocalError: null,
+    photosPending: 0,
+    photosFetched: 0,
   };
   private readonly listeners = new Set<(status: SyncStatus) => void>();
   private inFlight: Promise<void> | null = null;
@@ -105,6 +114,8 @@ export class Syncer {
   private delayMs = RUN_EVERY_MS;
   private snapshotRetryAt = 0;
   private localRetryAt = 0;
+  /** Photos the server has no file for: not asked again until the app restarts. */
+  private readonly photoNotFound = new Set<string>();
   private readonly clock: () => number;
 
   constructor(private readonly deps: SyncerDeps) {
@@ -174,6 +185,7 @@ export class Syncer {
       lastSnapshotAt: lastSnapshot === null ? null : Number(lastSnapshot),
       lastLocalCopyAt: lastLocal === null ? null : Number(lastLocal),
       restoreStep: await store.getMeta('restore_step'),
+      photosPending: await store.photoQueueCount(),
     });
   }
 
@@ -222,7 +234,32 @@ export class Syncer {
       if (isDeadKey(error)) await recordRevoked(this.deps.store).catch(() => undefined);
       await this.refresh().catch(() => undefined);
     }
+    if (deskId !== null) await this.runPhotos(synced).catch(() => undefined);
     if (deskId !== null) await this.runBackups(deskId, synced).catch(() => undefined);
+  }
+
+  /**
+   * Member photos, after a good push and pull (so the customer row with the new
+   * `photo_id` is on the server before its file): uploads first, then downloads
+   * of photos this PC lacks. Never throws: a photo problem never fails a sync.
+   */
+  private async runPhotos(synced: boolean): Promise<void> {
+    const { photos, api, store } = this.deps;
+    if (!synced || photos === undefined || (await store.getMeta('restore_step')) !== null) return;
+    const options = this.deps.fetch === undefined ? {} : { fetch: this.deps.fetch };
+    // Called as methods of `api` (a class instance keeps its state in `this`).
+    if (!this.cloudExpired && api.photoPutUrl !== undefined) {
+      const result = await uploadDuePhotos({ store, photos, api: { photoPutUrl: api.photoPutUrl.bind(api) }, clock: this.clock, ...options });
+      if (result === 'cloud_expired') {
+        this.cloudExpired = true;
+        this.set({ state: 'cloud_expired', lastError: 'cloud_expired' });
+      }
+    }
+    if (!this.cloudExpired && api.photoGetUrl !== undefined) {
+      const saved = await downloadMissingPhotos({ store, photos, api: { photoGetUrl: api.photoGetUrl.bind(api) }, notFound: this.photoNotFound, ...options });
+      if (saved > 0) this.set({ photosFetched: this.status.photosFetched + saved });
+    }
+    this.set({ photosPending: await store.photoQueueCount() });
   }
 
   /**

@@ -111,6 +111,14 @@ export type Deps = {
   listSnapshots(): Promise<{ gym: string; paths: string[] }[]>;
   /** Deletes snapshot objects (at most 100 per call). */
   removeSnapshots(paths: string[]): Promise<void>;
+  /** Every photo object of every gym, grouped by gym (`desk-photos/<gym>/<photo_id>.jpg`); `createdAt` in ms. */
+  listPhotos(): Promise<
+    { gym: string; files: { name: string; createdAt: number }[] }[]
+  >;
+  /** The `photo_id`s (lower-case) of the gym's customers that are not anonymized (service role). */
+  livePhotoIds(gymId: string): Promise<Set<string>>;
+  /** Deletes photo objects (at most 100 per call). */
+  removePhotos(paths: string[]): Promise<void>;
 };
 
 export const SNAPSHOT_BUCKET = "desk-snapshots";
@@ -260,6 +268,11 @@ export async function handleDesk(req: Request, deps: Deps): Promise<Response> {
 /** The token is at least this long, or the admin route does not exist. */
 const ADMIN_TOKEN_MIN = 32;
 const REMOVE_CHUNK = 100;
+/** `<photo_id>.jpg` with a lower-case UUID, as `photo_put_url` writes it. */
+const PHOTO_FILE =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jpg$/;
+/** A photo younger than this is never deleted by the retention job. */
+const PHOTO_GRACE_MS = 24 * 60 * 60 * 1000;
 
 /** Compares two secrets without leaking where they differ: both are hashed to equal length first. */
 async function sameSecret(given: string, expected: string): Promise<boolean> {
@@ -324,7 +337,31 @@ async function adminRetention(
     }
     deleted += doomed.length;
   }
-  return reply(env, { ok: true, gyms: gyms.length, deleted }, 200);
+
+  // Photos nobody points to any more (deleted or anonymized member, or a
+  // replaced photo), once they are a day old: an upload whose customer row is
+  // still on its way is never deleted.
+  let photosDeleted = 0;
+  for (const gym of await deps.listPhotos()) {
+    const live = await deps.livePhotoIds(gym.gym);
+    const doomed: string[] = [];
+    for (const file of gym.files) {
+      const match = PHOTO_FILE.exec(file.name);
+      if (match === null) continue; // only `<uuid>.jpg` in the gym's own folder
+      if (live.has(match[1])) continue;
+      if (now - file.createdAt <= PHOTO_GRACE_MS) continue;
+      doomed.push(`${gym.gym}/${file.name}`);
+    }
+    for (let i = 0; i < doomed.length; i += REMOVE_CHUNK) {
+      await deps.removePhotos(doomed.slice(i, i + REMOVE_CHUNK));
+    }
+    photosDeleted += doomed.length;
+  }
+  return reply(
+    env,
+    { ok: true, gyms: gyms.length, deleted, photos_deleted: photosDeleted },
+    200,
+  );
 }
 
 async function pair(req: Request, deps: Deps, env: Env): Promise<Response> {

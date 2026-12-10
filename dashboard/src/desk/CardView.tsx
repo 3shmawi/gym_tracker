@@ -10,6 +10,8 @@ const QUIET = 10;
 export interface CardData {
   name: string;
   barcode: string;
+  /** An object URL of the member's photo (null or missing: the initial is shown). */
+  photoUrl?: string | null;
 }
 
 /** The barcode as bars (one rect each); a value Code 128 can't carry draws nothing but keeps its text. */
@@ -46,7 +48,7 @@ function Qr({ value }: { readonly value: string }) {
 }
 
 /** One member card at real size (85.6 × 54 mm): used in the preview and on the sheet. */
-export function MemberCard({ gymName, name, barcode, initial }: { readonly gymName: string; readonly name: string; readonly barcode: string; readonly initial: string }) {
+export function MemberCard({ gymName, name, barcode, initial, photoUrl = null }: { readonly gymName: string; readonly name: string; readonly barcode: string; readonly initial: string; readonly photoUrl?: string | null }) {
   const { t } = useI18n();
   return (
     <div class="dk-mcard">
@@ -58,7 +60,7 @@ export function MemberCard({ gymName, name, barcode, initial }: { readonly gymNa
       </div>
       <div class="dk-mcard-body">
         <div class="dk-mcard-photo" aria-hidden="true">
-          {initial}
+          {photoUrl === null ? initial : <img src={photoUrl} alt="" />}
         </div>
         <div class="dk-mcard-main">
           <b class="dk-mcard-name" dir="auto" title={name}>
@@ -96,7 +98,7 @@ export function CardSheet({ gymName, date, cards }: { readonly gymName: string; 
                 <div class="dk-slot blank" key={slot} />
               ) : (
                 <div class="dk-slot" key={slot}>
-                  <MemberCard gymName={gymName} name={card.name} barcode={card.barcode} initial={initialOf(card.name)} />
+                  <MemberCard gymName={gymName} name={card.name} barcode={card.barcode} initial={initialOf(card.name)} photoUrl={card.photoUrl ?? null} />
                 </div>
               );
             })}

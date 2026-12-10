@@ -17,6 +17,8 @@ export interface BackupData {
   refused: number;
   /** The extra folder from `desk_meta.backup_extra_dir`, or null. */
   extraDir: string | null;
+  /** Member photos waiting in the upload queue. */
+  photosPending?: number;
 }
 
 export type Notice = 'making' | 'made' | 'extra_failed' | 'make_failed' | 'restored' | 'restore_failed' | null;
@@ -163,6 +165,11 @@ export function BackupView({ data, selected, readOnly, busy, notice, report, onS
               <bdi dir="ltr">{data.extraDir ?? t('dk.bk.extra.none')}</bdi>
             </p>
             <p class="cap">{t('dk.bk.extra.note')}</p>
+            {(data.photosPending ?? 0) > 0 ? (
+              <p class="cap" role="status" data-testid="dk-photos-waiting">
+                {t(data.photosPending === 1 ? 'dk.bk.photos.waitingOne' : 'dk.bk.photos.waiting', { n: data.photosPending ?? 0 })}
+              </p>
+            ) : null}
           </section>
         </div>
       </div>

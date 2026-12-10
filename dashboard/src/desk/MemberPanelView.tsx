@@ -3,7 +3,8 @@ import type { CustomerCheckIn } from '../desksync/checkin';
 import { type CustomerOverview } from '../desksync/customers';
 import { latest, pickForCheckIn } from '../desksync/derive';
 import { formatMoney, shortDay, timeOf } from './format';
-import { initialOf, resultChip, statusChip, subLine } from './memberText';
+import { resultChip, statusChip, subLine } from './memberText';
+import { PhotoAvatar } from './PhotoAvatar';
 
 export type PanelTab = 'subs' | 'payments' | 'visits' | 'notes';
 
@@ -21,6 +22,8 @@ export interface MemberPanelProps {
   onSell: () => void;
   onEdit: () => void;
   onPrintCard: () => void;
+  onPhoto: () => void;
+  onRemovePhoto: () => void;
   onArchive: () => void;
   onUnarchive: () => void;
   onDelete: () => void;
@@ -41,7 +44,7 @@ const METHOD: Record<string, MessageKey> = {
 };
 
 /** Board 4, the member panel: who, status, the three stats, the actions, the four tabs. */
-export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onEdit, onPrintCard, onArchive, onUnarchive, onDelete }: MemberPanelProps) {
+export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onEdit, onPrintCard, onPhoto, onRemovePhoto, onArchive, onUnarchive, onDelete }: MemberPanelProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const { overview, visits, today } = data;
@@ -59,9 +62,7 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onEdit, on
   return (
     <aside class="dk-panel" aria-labelledby="dk-mp-name">
       <div class="dk-panel-head">
-        <div class="dk-ini huge" aria-hidden="true">
-          {initialOf(name)}
-        </div>
+        <PhotoAvatar photoId={deleted ? null : customer.photo_id} name={name} className="dk-ini huge" />
         <div class="dk-panel-who">
           <h2 id="dk-mp-name" class="dk-pname" dir="auto" title={name}>
             {name}
@@ -107,6 +108,14 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onEdit, on
           <button type="button" class="btn sm" disabled={readOnly} onClick={onEdit}>
             {t('dk.mp.edit')}
           </button>
+          <button type="button" class="btn sm" disabled={readOnly} onClick={onPhoto}>
+            {t('dk.ph.open')}
+          </button>
+          {customer.photo_id === null ? null : (
+            <button type="button" class="btn sm" disabled={readOnly} onClick={onRemovePhoto}>
+              {t('dk.ph.remove')}
+            </button>
+          )}
           <button type="button" class="btn sm" onClick={onPrintCard}>
             {t('dk.card.open')}
           </button>

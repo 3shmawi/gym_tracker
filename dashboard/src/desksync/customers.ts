@@ -141,6 +141,20 @@ export async function updateCustomer(ctx: DeskCtx, actor: Actor, id: string, inp
   await updateRow(ctx, actor, row, { ...fields });
 }
 
+/**
+ * Sets (or clears, with null) the member's photo. A new photo always has a NEW
+ * id: a file is never overwritten, so a late upload can't replace a newer
+ * photo. Returns the photo id the member had before, for the caller to clean up.
+ */
+export async function setCustomerPhoto(ctx: DeskCtx, actor: Actor, customerId: string, photoId: string | null): Promise<string | null> {
+  requireActive(actor);
+  if (photoId !== null && (typeof photoId !== 'string' || photoId.length < 1 || photoId.length > 64)) throw new DeskError('invalid', 'photo');
+  const row = await editable(ctx.store, customerId);
+  const previous = typeof row.photo_id === 'string' ? row.photo_id : null;
+  await updateRow(ctx, actor, row, { photo_id: photoId });
+  return previous;
+}
+
 export async function archiveCustomer(ctx: DeskCtx, actor: Actor, id: string): Promise<void> {
   requireActive(actor);
   const row = await editable(ctx.store, id);
@@ -157,11 +171,12 @@ export async function unarchiveCustomer(ctx: DeskCtx, actor: Actor, id: string):
  * "Delete" a customer: personal data goes, money rows stay. The barcode is
  * kept (it is unique) but `findByBarcode` treats it as unknown.
  */
-export async function anonymizeCustomer(ctx: DeskCtx, actor: Actor, id: string): Promise<void> {
+export async function anonymizeCustomer(ctx: DeskCtx, actor: Actor, id: string): Promise<{ photoId: string | null }> {
   requireOwner(actor);
   const row = await storedRow(ctx.store, 'customers', id);
   if (row === null) throw new DeskError('not_found');
-  if (row.anonymized_at !== null) return;
+  if (row.anonymized_at !== null) return { photoId: null };
+  const photoId = typeof row.photo_id === 'string' ? row.photo_id : null;
   await updateRow(ctx, actor, row, {
     name: DELETED_CUSTOMER_NAME,
     phone: null,
@@ -172,6 +187,8 @@ export async function anonymizeCustomer(ctx: DeskCtx, actor: Actor, id: string):
     azm_membership_id: null,
     anonymized_at: ctx.clock(),
   });
+  // The caller deletes the local photo (photos.ts: `anonymizeMember`).
+  return { photoId };
 }
 
 const COLUMNS =
@@ -201,6 +218,7 @@ export interface CustomerSummary {
   name: string;
   phone: string | null;
   barcode: string;
+  photoId: string | null;
   /** The subscription to show: the one a check-in would use, else the latest. */
   subscription: { id: string; name: string; view: SubView } | null;
   debt: number;
@@ -274,6 +292,7 @@ export async function listCustomers(
         name: c.name,
         phone: c.phone,
         barcode: c.barcode,
+        photoId: c.photo_id,
         subscription: shown === null || sub === undefined ? null : { id: shown.id, name: sub.pkg_name, view: shown },
         debt: debt.debtShown,
         credit: debt.credit,

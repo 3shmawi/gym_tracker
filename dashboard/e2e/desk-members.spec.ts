@@ -73,7 +73,7 @@ for (const [lang, other] of [['ar', 'Mona Said'], ['en', 'أحمد علي']] as 
     await openDesk(page, desk, lang);
     await signInReady(page, 'Owner', OWNER_PIN);
     await page.getByRole('button', { name: dk(lang, 'dk.nav.members') }).click();
-    const cell = page.locator('.dk-table tbody tr .dk-name-btn').first();
+    const cell = page.locator('.dk-table tbody tr .dk-name-btn .dk-row-main').first();
     const edges = await cell.evaluate((el) => {
       const box = el.getBoundingClientRect();
       return [...el.querySelectorAll('[dir]')].map((child) => {

@@ -7,6 +7,7 @@ import type { CustomerFilter, CustomerSummary } from '../desksync/customers';
 import { formatMoney } from './format';
 import { statusChip } from './memberText';
 import { MemberPanelView, type MemberPanelProps } from './MemberPanelView';
+import { PhotoAvatar } from './PhotoAvatar';
 import { LoadingBlock, PageError } from './StateViews';
 
 export interface MembersData {
@@ -112,12 +113,15 @@ export function MembersView(props: MembersViewProps) {
                     <input type="checkbox" class="dk-row-check" aria-label={t('dk.members.select', { name: row.name })} checked={props.checked.includes(row.id)} onChange={() => { props.onToggle(row.id); }} />
                   </td>
                   <th scope="row">
-                    <button type="button" class="dk-name-btn" aria-current={on ? 'true' : undefined} onClick={() => { props.onSelect(row.id); }}>
-                      <b class="dk-ell" dir="auto" title={row.name}>
-                        {row.name}
-                      </b>
-                      <span class="dk-code-s" dir="ltr">
-                        {row.barcode}
+                    <button type="button" class="dk-name-btn ph" aria-current={on ? 'true' : undefined} onClick={() => { props.onSelect(row.id); }}>
+                      <PhotoAvatar photoId={row.photoId} name={row.name} className="dk-ini sm" />
+                      <span class="dk-row-main">
+                        <b class="dk-ell" dir="auto" title={row.name}>
+                          {row.name}
+                        </b>
+                        <span class="dk-code-s" dir="ltr">
+                          {row.barcode}
+                        </span>
                       </span>
                     </button>
                   </th>

@@ -2,7 +2,8 @@
 # (docs/designs/gym_desk.md §6.4, docs/features/desk.md → "W1a-3").
 # Every day it calls the desk_api admin route `admin_retention`, which deletes
 # the snapshot files the retention rule no longer keeps (7 daily + the Friday
-# of each of the last 4 weeks). If the call fails (project paused or
+# of each of the last 4 weeks) and the member photos no live customer uses
+# any more (older than 24 h). If the call fails (project paused or
 # unreachable, function down, wrong token), one GitHub issue
 # "Desk backend health check failed" is opened, or commented on if it is
 # already open, and the run fails.

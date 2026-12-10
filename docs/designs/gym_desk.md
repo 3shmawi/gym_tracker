@@ -723,8 +723,22 @@ can't read. The defences are:
 3. XChaCha20-Poly1305 with the current backup key.
 4. A header with the format version and `key_id`.
 
-Photos go in a zip next to local copies, and to `desk-photos` through
-signed URLs. Photos: W2 (with the customer screen).
+**Photos** (W2c-2, approved by the owner 2026-12-10):
+
+- Stored as files `photos/<uuid>.jpg` in the PC's data folder (480 x 480 JPEG,
+  at most 80 KB); `customers.photo_id` is part of the synced row, the bytes are not.
+- Sent to the private `desk-photos` bucket through signed upload URLs
+  (`photo_put_url`), from a local-only queue `photo_queue` (backoff 1 min, 5 min,
+  30 min, then 2 h; 5 uploads per run), after a good push and pull. A PC that
+  lacks a photo of a live member downloads it through `photo_get_url`
+  (10 per run).
+- Local copies carry the photos in a companion file `<copy>.photos` (own
+  container `AZMPH1`, sealed with the same key as the copy) instead of a zip,
+  so no new crate is needed. Restoring a copy restores its photos.
+- Cloud snapshots never contain photos.
+- `admin_retention` also deletes photos no live customer of the gym points to,
+  once they are older than 24 h. A deleted (anonymised) member's photo goes
+  from the PC at once and from the cloud within a day.
 
 **Backup keys**:
 

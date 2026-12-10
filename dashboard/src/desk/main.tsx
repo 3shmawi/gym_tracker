@@ -6,6 +6,7 @@ import { DeskApi } from '../desksync/api';
 import { restoreFromCloud, syncKeys, tauriBackup } from '../desksync/backup';
 import { tauriDb } from '../desksync/db';
 import { completePairing, pair } from '../desksync/pairing';
+import { tauriPhotos } from '../desksync/photos';
 import { tauriPin } from '../desksync/pin';
 import { tauriSecrets } from '../desksync/secrets';
 import { StaffSession } from '../desksync/staff';
@@ -16,6 +17,7 @@ import { ConfigErrorPage } from '../ui/states';
 import '../styles/desk.css';
 import { DeskApp } from './DeskApp';
 import type { DeskDeps } from './deps';
+import { browserCamera } from './photoCapture';
 
 /** Starts Azm Desk (the Tauri window). Arabic, right-to-left. */
 export function start(): void {
@@ -46,7 +48,8 @@ export function start(): void {
   const pin = tauriPin();
   const staff = new StaffSession({ store, pin });
   const appVersion = () => getVersion().catch(() => 'unknown');
-  const syncer = new Syncer({ store, api, backup, secrets });
+  const photos = tauriPhotos();
+  const syncer = new Syncer({ store, api, backup, secrets, photos });
   syncer.start();
   const refreshKeys = async (): Promise<void> => {
     const deskId = await store.getMeta('desk_id');
@@ -57,6 +60,8 @@ export function start(): void {
     store,
     syncer,
     backup,
+    photos,
+    camera: browserCamera(),
     pin,
     staff,
     appVersion,

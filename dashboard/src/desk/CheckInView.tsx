@@ -10,7 +10,8 @@ import {
 } from "../desksync/customers";
 import type { SubView } from "../desksync/derive";
 import { formatMoney, shortDay, timeOf } from "./format";
-import { initialOf, resultChip, subLine } from "./memberText";
+import { resultChip, subLine } from "./memberText";
+import { PhotoAvatar } from "./PhotoAvatar";
 import { LoadingBlock, PageError } from "./StateViews";
 
 export type RefusedKey =
@@ -200,9 +201,7 @@ function Matches({
                 onPick(row.id);
               }}
             >
-              <span class="dk-ini" aria-hidden="true">
-                {initialOf(row.name)}
-              </span>
+              <PhotoAvatar photoId={row.photoId} name={row.name} className="dk-ini" />
               <span class="dk-row-main">
                 <b class="dk-ell" dir="auto" title={row.name}>
                   {row.name}
@@ -312,9 +311,7 @@ function ResultView(props: CheckInViewProps) {
         <span class="dk-result-time num">{timeOf(lang, card.at)}</span>
       </div>
       <div class="dk-result-body">
-        <div class="dk-ini big" aria-hidden="true">
-          {initialOf(name)}
-        </div>
+        <PhotoAvatar photoId={card.customer.anonymized_at === null ? card.customer.photo_id : null} name={name} className="dk-ini big" />
         <div class="dk-result-info">
           <div class="dk-cname" dir="auto" title={name}>
             {name}

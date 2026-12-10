@@ -4,6 +4,7 @@ pub mod backup;
 pub mod chain;
 pub mod db;
 pub mod migrations;
+pub mod photo;
 pub mod pin;
 pub mod secrets;
 pub mod smoke;
@@ -43,6 +44,10 @@ pub fn run() {
             backup::backup_local_make,
             backup::backup_local_list,
             backup::backup_local_restore,
+            photo::photo_save,
+            photo::photo_read,
+            photo::photo_delete,
+            photo::photo_list,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Azm Desk");

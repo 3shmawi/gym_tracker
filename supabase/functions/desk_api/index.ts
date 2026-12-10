@@ -53,6 +53,52 @@ function makeDeps(admin: Admin): Deps {
       const { error } = await admin.storage.from(SNAPSHOT_BUCKET).remove(paths);
       if (error) throw new Error("remove failed");
     },
+    async listPhotos() {
+      // desk-photos/<gym>/<photo_id>.jpg
+      const bucket = admin.storage.from(PHOTO_BUCKET);
+      const gyms: {
+        gym: string;
+        files: { name: string; createdAt: number }[];
+      }[] = [];
+      for (const gym of await listAll(bucket, "")) {
+        if (gym.id !== null) continue; // a stray file at the top
+        const files: { name: string; createdAt: number }[] = [];
+        for (const file of await listAll(bucket, gym.name)) {
+          if (file.id === null) continue;
+          const at = Date.parse(file.created_at ?? "");
+          // No usable time: treat it as brand new, so it is never deleted by mistake.
+          files.push({
+            name: file.name,
+            createdAt: Number.isFinite(at) ? at : Date.now(),
+          });
+        }
+        gyms.push({ gym: gym.name, files });
+      }
+      return gyms;
+    },
+    async livePhotoIds(gymId) {
+      const ids = new Set<string>();
+      for (let from = 0;; from += PAGE_ROWS) {
+        const { data, error } = await admin.from("desk_customers")
+          .select("photo_id")
+          .eq("gym_id", gymId)
+          .is("anonymized_at", null)
+          .not("photo_id", "is", null)
+          .order("id", { ascending: true })
+          .range(from, from + PAGE_ROWS - 1);
+        if (error) throw new Error("photo ids failed");
+        for (const row of data ?? []) {
+          if (typeof row.photo_id === "string") {
+            ids.add(row.photo_id.toLowerCase());
+          }
+        }
+        if ((data ?? []).length < PAGE_ROWS) return ids;
+      }
+    },
+    async removePhotos(paths) {
+      const { error } = await admin.storage.from(PHOTO_BUCKET).remove(paths);
+      if (error) throw new Error("remove failed");
+    },
     randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
     async pair({ code, deviceName, ip, keyHash }) {
       const { data, error } = await admin.rpc("desk_pair", {
@@ -143,13 +189,19 @@ function makeDeps(admin: Admin): Deps {
 }
 
 const SNAPSHOT_BUCKET = "desk-snapshots";
+const PHOTO_BUCKET = "desk-photos";
 const PAGE = 100;
+const PAGE_ROWS = 1000;
 
 type Bucket = ReturnType<Admin["storage"]["from"]>;
 
 /** Every entry under [prefix]: folders have `id === null`. Pages of 100. */
 async function listAll(bucket: Bucket, prefix: string) {
-  const out: { name: string; id: string | null }[] = [];
+  const out: {
+    name: string;
+    id: string | null;
+    created_at?: string | null;
+  }[] = [];
   for (let offset = 0;; offset += PAGE) {
     const { data, error } = await bucket.list(prefix, {
       limit: PAGE,
