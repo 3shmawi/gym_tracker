@@ -1,7 +1,7 @@
 import { Icon } from '../ui/icons';
 import { useI18n } from '../i18n';
 import type { LocalCopy } from '../desksync/backup';
-import { ago, formatWhen, megabytes } from './format';
+import { ago, dayWhen, megabytes } from './format';
 
 export interface BackupData {
   now: number;
@@ -86,7 +86,7 @@ export function BackupView({ data, selected, readOnly, busy, notice, report, onS
             </h2>
             <span class={`badge ${snapTone}`}>{t(snapKey)}</span>
           </div>
-          <div class="dk-big-v">{data.lastSnapshotAt === null ? t('dk.bk.never') : formatWhen(lang, data.lastSnapshotAt)}</div>
+          <div class="dk-big-v">{data.lastSnapshotAt === null ? t('dk.bk.never') : dayWhen(i18n, lang, data.now, data.lastSnapshotAt)}</div>
           <p class="cap">{t('dk.bk.snap.body')}</p>
         </section>
         <section class="dk-layer" aria-labelledby="dk-l3">
@@ -96,7 +96,7 @@ export function BackupView({ data, selected, readOnly, busy, notice, report, onS
             </h2>
             <span class={`badge ${data.lastLocalCopyAt === null ? 'warn' : 'ok'}`}>{t(data.lastLocalCopyAt === null ? 'dk.bk.local.none' : 'dk.bk.local.on')}</span>
           </div>
-          <div class="dk-big-v">{data.lastLocalCopyAt === null ? t('dk.bk.never') : formatWhen(lang, data.lastLocalCopyAt)}</div>
+          <div class="dk-big-v">{data.lastLocalCopyAt === null ? t('dk.bk.never') : dayWhen(i18n, lang, data.now, data.lastLocalCopyAt)}</div>
           <p class="cap">{t('dk.bk.local.body')}</p>
           <button type="button" class="btn sm self-start" disabled={busy} onClick={onMakeCopy}>
             {t('dk.bk.local.make')}
@@ -124,7 +124,7 @@ export function BackupView({ data, selected, readOnly, busy, notice, report, onS
               {data.copies.map((copy) => (
                 <label key={copy.name} class={`dk-copy${copy.name === selected ? ' on' : ''}`}>
                   <input type="radio" name="dk-copy" checked={copy.name === selected} onChange={() => { onSelect(copy.name); }} />
-                  <span class="grow">{formatWhen(lang, copy.at)}</span>
+                  <span class="grow">{dayWhen(i18n, lang, data.now, copy.at)}</span>
                   <span class="num cap">{t('dk.bk.restore.size', { n: megabytes(lang, copy.bytes) })}</span>
                 </label>
               ))}

@@ -140,6 +140,8 @@ export class StaffSession {
       ]);
     } catch (error: unknown) {
       // A read-only desk (trial over, revoked) cannot log; the PIN check stands.
+      // A lockout is already stored in Rust: a failed log never hides it.
+      if (kind === 'pin_lockout') return;
       if (!(error instanceof Error) || (error as { code?: string }).code !== 'read_only') throw error;
     }
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { makeLocalCopy } from '../desksync/backup';
 import { loadShellInput, shellState, type Banner, type ShellInput } from '../desksync/deskState';
 import type { StaffRow } from '../desksync/staff';
@@ -49,7 +49,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   useEffect(() => deps.syncer.subscribe(setStatus), [deps.syncer]);
 
   // F12 switches the person at the desk (not while someone is still to sign in).
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (who === null) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'F12') return;

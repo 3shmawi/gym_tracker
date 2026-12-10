@@ -97,7 +97,7 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
 .dk-dots span.on{background:var(--p-text)}
 .dk-pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
 .dk-key{height:56px;border-radius:18px;border:0;background:var(--ink2);color:var(--t1);font-family:"Inter","Cairo",sans-serif;font-size:22px;font-weight:700;cursor:pointer}
-.dk-pad.lg .dk-key{height:60px;font-size:24px}
+.dk-pad.roomy .dk-key{height:60px;font-size:24px}
 .dk-key:hover:not([disabled]){background:color-mix(in srgb,var(--ink2) 70%,#fff)}
 .dk-key.quiet{background:transparent;color:var(--t2);font-size:16px}
 .dk-key.go{background:var(--p);color:var(--on-p);font-weight:800}

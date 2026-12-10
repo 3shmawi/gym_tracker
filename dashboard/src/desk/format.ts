@@ -29,6 +29,20 @@ export function formatWhen(lang: Lang, ms: number): string {
   return `${date} · ${time}`;
 }
 
+/** "Today · 3:10 AM", "Yesterday · 3:05 AM", "7 December · 3:02 AM" (local days). */
+export function dayWhen(i18n: I18n, lang: Lang, now: number, ms: number): string {
+  const locale = numberLocale(lang);
+  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(ms);
+  const dayOf = (t: number) => new Date(t).toDateString();
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  let day: string;
+  if (dayOf(ms) === dayOf(now)) day = i18n.t('dk.day.today');
+  else if (dayOf(ms) === yesterday.toDateString()) day = i18n.t('dk.day.yesterday');
+  else day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).format(ms);
+  return `${day} · ${time}`;
+}
+
 /** m:ss for the lockout countdown. */
 export function mmss(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));

@@ -20,7 +20,8 @@ export function StaffSwitchPage({ deps, staff, closable, onUnlocked, onClose }: 
   const selected = staff.find((s) => s.id === selectedId) ?? null;
   const until = selectedId === null ? undefined : locks[selectedId];
   const now = useNow(until === undefined ? null : 1000);
-  const locked = selected !== null && until !== undefined && until > now;
+  const lock = selected !== null && until !== undefined && until > now ? { name: selected.name, until } : null;
+  const locked = lock !== null;
 
   const confirm = (): void => {
     if (selectedId === null || typed.length !== PIN_LENGTH || busy) return;
@@ -77,7 +78,7 @@ export function StaffSwitchPage({ deps, staff, closable, onUnlocked, onClose }: 
       digits={typed.length}
       busy={busy}
       message={message}
-      lock={locked && selected !== null && until !== undefined ? { name: selected.name, until } : null}
+      lock={lock}
       now={now}
       closable={closable}
       onSelect={(id) => {

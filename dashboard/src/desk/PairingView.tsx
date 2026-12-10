@@ -175,7 +175,7 @@ export function PinStep({ phase, digits, message, canGoBack, onDigit, onClear, o
           {t(ERROR_KEY[message])}
         </p>
       )}
-      <PinPad onDigit={onDigit} onClear={onClear} onConfirm={onConfirm} disabled={false} size="lg" />
+      <PinPad onDigit={onDigit} onClear={onClear} onConfirm={onConfirm} disabled={false} size="roomy" />
       <p class="dk-muted sm">{t('dk.pair.pinNote')}</p>
       {canGoBack ? (
         <button type="button" class="btn ghost dk-quiet" onClick={onBack}>

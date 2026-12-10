@@ -1222,6 +1222,8 @@ export const ar: Record<MessageKey, string> = {
   'dk.chip.error': 'الرفع واقف · افتح التفاصيل',
   'dk.chip.open': 'افتح صفحة النسخ الاحتياطي',
   'dk.ago.now': 'من لحظات',
+  'dk.day.today': 'النهارده',
+  'dk.day.yesterday': 'امبارح',
   'dk.ago.min': 'من {n} دقيقة',
   'dk.ago.hour': 'من {n} ساعة',
   'dk.ago.day': 'من {n} يوم',

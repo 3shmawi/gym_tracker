@@ -15,7 +15,7 @@ export function PinDots({ count }: { readonly count: number }) {
 }
 
 /** The on-screen keypad (1-9, clear, 0, confirm), left to right as drawn. The keyboard works too (`usePinKeys`). */
-export function PinPad({ onDigit, onClear, onConfirm, disabled, size = 'md' }: { readonly onDigit: (digit: string) => void; readonly onClear: () => void; readonly onConfirm: () => void; readonly disabled: boolean; readonly size?: 'md' | 'lg' }) {
+export function PinPad({ onDigit, onClear, onConfirm, disabled, size = 'md' }: { readonly onDigit: (digit: string) => void; readonly onClear: () => void; readonly onConfirm: () => void; readonly disabled: boolean; readonly size?: 'md' | 'roomy' }) {
   const { t } = useI18n();
   const digit = (d: string) => (
     <button key={d} type="button" class="dk-key" disabled={disabled} onClick={() => { onDigit(d); }}>

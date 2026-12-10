@@ -1221,6 +1221,8 @@ export const en = {
   'dk.chip.error': 'Upload stopped · open details',
   'dk.chip.open': 'Open the backup page',
   'dk.ago.now': 'a moment ago',
+  'dk.day.today': 'Today',
+  'dk.day.yesterday': 'Yesterday',
   'dk.ago.min': '{n} min ago',
   'dk.ago.hour': '{n} h ago',
   'dk.ago.day': '{n} days ago',

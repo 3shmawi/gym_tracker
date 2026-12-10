@@ -108,6 +108,16 @@ describe('StaffSession', () => {
     expect(JSON.stringify(await db.query('SELECT * FROM outbox'))).not.toContain('111111');
   });
 
+  it('a failed pin_lockout log still answers locked', async () => {
+    const { session, store } = await setup();
+    const write = store.write.bind(store);
+    store.write = () => Promise.reject(new Error('disk full'));
+    for (let i = 0; i < 4; i++) await session.unlock(ANA, '000000');
+    const locked = await session.unlock(ANA, '000000');
+    expect(locked).toMatchObject({ ok: false, newlyLocked: true });
+    store.write = write;
+  });
+
   it('a lockout of the owner PIN is recorded under the owner row', async () => {
     const { session, events } = await setup();
     for (let i = 0; i < 5; i++) await session.ownerApprove('000000', 'void');

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 /** The clock, re-read every [everyMs] (null: not ticking). */
 export function useNow(everyMs: number | null): number {
@@ -31,15 +31,21 @@ export interface KeyHandlers {
  * into a text field or pressed on a button are left alone.
  */
 export function usePinKeys(enabled: boolean, handlers: KeyHandlers, normalize: (key: string) => string): void {
-  useEffect(() => {
-    if (!enabled) return undefined;
+  // Always the handlers of the latest render, and a layout effect (not after paint): a fast typist
+  // or a barcode-style burst of keys must not fall between a screen appearing and its keys listening.
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  const on = useRef(enabled);
+  on.current = enabled;
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!on.current) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const inField = target?.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'radio';
       if (inField) return;
       if (event.key === 'Escape') {
-        if (handlers.onEscape()) {
+        if (latest.current.onEscape()) {
           event.preventDefault();
           event.stopPropagation();
         }
@@ -47,26 +53,26 @@ export function usePinKeys(enabled: boolean, handlers: KeyHandlers, normalize: (
       }
       if (event.key === 'Backspace') {
         event.preventDefault();
-        handlers.onBackspace();
+        latest.current.onBackspace();
         return;
       }
       if (event.key === 'Enter') {
         if (target?.tagName === 'BUTTON') return;
         event.preventDefault();
-        handlers.onEnter();
+        latest.current.onEnter();
         return;
       }
       const digit = normalize(event.key);
       if (/^[0-9]$/.test(digit)) {
         event.preventDefault();
-        handlers.onDigit(digit);
+        latest.current.onDigit(digit);
       }
     };
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
     };
-  }, [enabled, handlers, normalize]);
+  }, [normalize]);
 }
 
 /** `navigator.onLine`, kept current. */
