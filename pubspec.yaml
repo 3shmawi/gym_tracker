@@ -20,7 +20,7 @@ dependencies:
   meta: ^1.19.0
   liquid_glass_widgets: ^1.16.1
   package_info_plus: ^10.2.2
-  posthog_flutter: ^5.60.0
+  posthog_flutter: ^6.3.0
   sentry_flutter: ^10.7.0
   shared_preferences: ^2.5.6
   supabase_flutter: ^2.18.3
