@@ -841,6 +841,109 @@ const cashScreens: Screen[] = [
 ];
 screens.push(...cashScreens);
 
+// ---- W3b: the cashier, products and the stock purchase ----
+
+const shop = async (desk: DeskFake): Promise<void> => {
+  await desk.member('Mona Said');
+  const water = await desk.product('Water 1.5 L', 1_000, { barcode: '6221', low: 5 });
+  const creatine = await desk.product('Creatine 300 g', 85_000, { barcode: '6222' });
+  await desk.product('Protein Bar', 4_500);
+  await desk.stock(water, 4);
+  await desk.stock(creatine, 12);
+};
+
+const toSales = async (page: Page, lang: Lang): Promise<void> => {
+  await asOwner(page, lang);
+  await page.getByRole('button', { name: dk(lang, 'dk.nav.sales') }).click();
+  await expect(page.getByRole('heading', { name: dk(lang, 'dk.sale.title'), level: 1 })).toBeVisible();
+};
+
+const productScreens: Screen[] = [
+  { name: 'sales: empty basket', seed: {}, setup: shop, open: async (page, lang) => { await toSales(page, lang); await expect(page.locator('.dk-tile')).toHaveCount(3); } },
+  {
+    name: 'sales: basket with lines, a discount and a customer',
+    seed: {},
+    setup: shop,
+    open: async (page, lang) => {
+      await toSales(page, lang);
+      await page.locator('input[data-scan]').fill('6221');
+      await page.keyboard.press('Enter');
+      await page.locator('.dk-tile', { hasText: 'Creatine 300 g' }).click();
+      await page.getByLabel(dk(lang, 'dk.sale.discount')).fill('20');
+      await expect(page.locator('.dk-bill-lines li')).toHaveCount(2);
+    },
+  },
+  {
+    name: 'sales: credit without a customer, the customer picker',
+    seed: {},
+    setup: shop,
+    open: async (page, lang) => {
+      await toSales(page, lang);
+      await page.locator('.dk-tile').first().click();
+      await page.getByRole('button', { name: dk(lang, 'dk.sale.pay.credit') }).click();
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.sale.picker.title') })).toBeVisible();
+      await expect(page.getByRole('dialog').getByRole('button', { name: /Mona Said/ })).toBeVisible();
+    },
+  },
+  {
+    name: 'sales: no products yet (owner)',
+    seed: {},
+    open: async (page, lang) => {
+      await toSales(page, lang);
+      await expect(page.getByRole('heading', { name: dk(lang, 'dk.sale.empty.title') })).toBeVisible();
+    },
+  },
+  {
+    name: 'settings: products table',
+    seed: {},
+    setup: shop,
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await expect(page.locator('#dk-set-products tbody tr')).toHaveCount(3);
+    },
+  },
+  {
+    name: 'settings: new product dialog with errors',
+    seed: {},
+    setup: shop,
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.set.prod.add') }).click();
+      const dialog = page.getByRole('dialog', { name: dk(lang, 'dk.set.prod.new') });
+      await expect(dialog).toBeVisible();
+      await dialog.getByLabel(dk(lang, 'dk.set.prod.name'), { exact: true }).fill('water 1.5 l');
+      await page.keyboard.press('Enter');
+      await expect(dialog.getByRole('alert').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'settings: stock count dialog',
+    seed: {},
+    setup: shop,
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.set.prod.countFor', { name: 'Water 1.5 L' }) }).click();
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.set.prod.count.title', { name: 'Water 1.5 L' }) })).toBeVisible();
+    },
+  },
+  {
+    name: 'expenses: buy stock card and a purchase row',
+    seed: {},
+    setup: shop,
+    open: async (page, lang) => {
+      await toExpenses(page, lang);
+      await page.getByLabel(dk(lang, 'dk.pur.product')).selectOption({ label: 'Water 1.5 L' });
+      await page.getByLabel(dk(lang, 'dk.pur.qty')).fill('24');
+      await page.getByLabel(dk(lang, 'dk.pur.unit')).fill('4');
+      await page.getByRole('button', { name: dk(lang, 'dk.pur.submit') }).click();
+      await expect(page.locator('.dk-table.exp tbody tr')).toHaveCount(1);
+      await page.getByRole('button', { name: dk(lang, 'dk.pur.submit') }).click();
+      await expect(page.locator('.dk-pur [role="alert"]')).toBeVisible();
+    },
+  },
+];
+screens.push(...productScreens);
+
 for (const lang of ['ar', 'en'] as const) {
   for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {
     test.describe(`desk a11y: ${lang}, ${theme}`, () => {

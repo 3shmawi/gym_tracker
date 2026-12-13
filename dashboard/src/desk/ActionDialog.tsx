@@ -45,7 +45,7 @@ export function ActionDialogView({ ask, error, busy, onSubmit, onCancel }: { rea
         {ask.numberLabel === undefined ? null : (
           <div class="field">
             <label for="dk-action-number">{ask.numberLabel}</label>
-            <input id="dk-action-number" class="in narrow-field" inputMode="numeric" dir="ltr" autoComplete="off" maxLength={6} value={number} onInput={(e) => { setNumber(e.currentTarget.value); }} />
+            <input id="dk-action-number" class="in narrow-field" inputMode="numeric" dir="ltr" autoComplete="off" maxLength={7} value={number} onInput={(e) => { setNumber(e.currentTarget.value); }} />
           </div>
         )}
         {ask.reasonLabel === undefined ? (

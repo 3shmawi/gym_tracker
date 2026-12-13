@@ -100,7 +100,7 @@ export interface ShiftReport {
   subscriptions: Tally;
   /** Cash collected on a debt later. */
   collections: Tally;
-  /** Cash product sales (W3b: always 0 for now). */
+  /** Cash product sales. */
   sales: Tally;
   /** Cash refunds (count, sum). */
   refunds: Tally;
@@ -119,10 +119,17 @@ export type PaymentKindOf = 'subscription' | 'collection' | 'sale';
 /**
  * A payment whose `tx_id` equals its subscription's `tx_id` was paid at the
  * sale of that subscription; any other payment on a subscription is a debt
- * collection. `subsByTx` maps a subscription's `tx_id` to its id.
+ * collection. `subsByTx` maps a subscription's `tx_id` to its id. The same
+ * holds for product sales (`salesByTx`, W3b): a payment in the sale's own tx
+ * is a sale, a later one a collection of a credit sale.
  */
-export function paymentKind(p: { tx_id: string; subscription_id: string | null; sale_id: string | null }, subsByTx: ReadonlyMap<string, string>): PaymentKindOf {
-  if (p.sale_id !== null) return 'sale';
+export function paymentKind(
+  p: { tx_id: string; subscription_id: string | null; sale_id: string | null },
+  subsByTx: ReadonlyMap<string, string>,
+  salesByTx?: ReadonlyMap<string, string>,
+): PaymentKindOf {
+  // A payment on a sale made in another tx than the sale itself is a credit sale paid later.
+  if (p.sale_id !== null) return salesByTx === undefined || salesByTx.get(p.tx_id) === p.sale_id ? 'sale' : 'collection';
   if (p.subscription_id !== null && subsByTx.get(p.tx_id) === p.subscription_id) return 'subscription';
   return 'collection';
 }
@@ -150,6 +157,8 @@ export async function shiftReport(store: Pick<DeskStore, 'read'>, settings: Pick
   const payments = await store.read<ShiftPayment>(`SELECT kind, amount, method, tx_id, subscription_id, sale_id FROM payments WHERE cash_session_id = ?`, [sessionId]);
   const subs = await store.read<{ id: string; tx_id: string }>(`SELECT id, tx_id FROM subscriptions WHERE id IN (SELECT subscription_id FROM payments WHERE cash_session_id = ? AND subscription_id IS NOT NULL)`, [sessionId]);
   const subsByTx = new Map(subs.map((s) => [s.tx_id, s.id]));
+  const saleRows = await store.read<{ id: string; tx_id: string }>(`SELECT id, tx_id FROM sales WHERE id IN (SELECT sale_id FROM payments WHERE cash_session_id = ? AND sale_id IS NOT NULL)`, [sessionId]);
+  const salesByTx = new Map(saleRows.map((s) => [s.tx_id, s.id]));
 
   const subscriptions = none();
   const collections = none();
@@ -166,7 +175,7 @@ export async function shiftReport(store: Pick<DeskStore, 'read'>, settings: Pick
       refunds.sum += p.amount;
       continue;
     }
-    const tally = { subscription: subscriptions, collection: collections, sale: sales }[paymentKind(p, subsByTx)];
+    const tally = { subscription: subscriptions, collection: collections, sale: sales }[paymentKind(p, subsByTx, salesByTx)];
     tally.count += 1;
     tally.sum += p.amount;
   }

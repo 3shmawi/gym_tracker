@@ -262,5 +262,9 @@ describe('paymentKind', () => {
     expect(paymentKind({ tx_id: 'tx-later', subscription_id: 'sub-1', sale_id: null }, subsByTx)).toBe('collection');
     expect(paymentKind({ tx_id: 'tx-sale', subscription_id: 'sub-2', sale_id: null }, subsByTx)).toBe('collection');
     expect(paymentKind({ tx_id: 'tx-x', subscription_id: null, sale_id: 'sale-1' }, subsByTx)).toBe('sale');
+    // Product sales: a payment in the sale's own tx is a sale, a later one collects a credit sale.
+    const salesByTx = new Map([['tx-s', 'sale-1']]);
+    expect(paymentKind({ tx_id: 'tx-s', subscription_id: null, sale_id: 'sale-1' }, subsByTx, salesByTx)).toBe('sale');
+    expect(paymentKind({ tx_id: 'tx-later', subscription_id: null, sale_id: 'sale-1' }, subsByTx, salesByTx)).toBe('collection');
   });
 });

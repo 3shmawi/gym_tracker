@@ -533,3 +533,86 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 
 /* A hint on a danger button keeps the normal text colour (the chip behind it is translucent). */
 .dialog .btn.danger kbd{color:var(--t1)}
+
+/* ---- sales, products, stock purchases (W3b; boards Sales, Expenses, Settings) ---- */
+.dk-sales{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;min-width:0}
+.dk-sales-main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.dk-sale-scan{flex:0 1 420px;min-width:260px;display:flex;align-items:center;gap:10px;min-height:52px;padding-inline:14px;border-radius:16px;background:var(--surface);border:2px solid var(--p);color:var(--p-text)}
+.dk-sale-scan svg{flex:none}
+.dk-sale-scan input{flex:1;min-width:0;min-height:48px;border:0;outline:0;background:transparent;color:var(--t1);font-family:inherit;font-size:15px;font-weight:700}
+.dk-sale-scan input::placeholder{color:var(--t2);opacity:1}
+.dk-chips{display:flex;flex-wrap:wrap;gap:8px}
+.dk-chip-btn{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--edge);background:var(--surface);color:var(--t1);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.dk-chip-btn.on{background:var(--ink);color:#F2F7F3;border-color:transparent}
+.dk-tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.dk-tile{width:100%;min-height:118px;display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:start;padding:14px;border-radius:18px;border:1px solid var(--edge);background:var(--glass);color:var(--t1);font-family:inherit;box-shadow:0 8px 20px -14px rgba(0,0,0,.35);cursor:pointer}
+.dk-tile:disabled{cursor:not-allowed;opacity:.6}
+.dk-tile:hover:not([disabled]){border-color:var(--p)}
+.dk-tile-ini{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-size:15px;font-weight:800}
+.dk-tile-ini.t0{background:color-mix(in srgb,var(--up) 16%,transparent);color:var(--up)}
+.dk-tile-ini.t1{background:color-mix(in srgb,var(--keep) 16%,transparent);color:var(--keep)}
+.dk-tile-ini.t2{background:color-mix(in srgb,var(--new) 16%,transparent);color:var(--new)}
+.dk-tile-name{font-size:15px;font-weight:800;overflow-wrap:anywhere}
+.dk-tile-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;font-weight:600;color:var(--t2)}
+.dk-tile-row b{font-family:"Inter",sans-serif;font-size:16px;font-weight:800;color:var(--t1)}
+.dk-stock.low{color:var(--down)}
+.dk-stock.out{color:var(--err)}
+.dk-bill{flex:1 1 340px;min-width:320px;max-width:100%;display:flex;flex-direction:column;gap:14px;padding:20px;border-radius:24px;background:var(--surface);border:1px solid var(--edge);box-shadow:0 18px 40px -20px rgba(0,0,0,.35)}
+.dk-bill-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.dk-bill-cust{display:inline-flex;align-items:center;gap:2px;min-width:0}
+.dk-bill-lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.dk-bill-lines li{display:flex;align-items:center;gap:10px;padding:10px 0;border-block-end:1px solid var(--line)}
+.dk-bill-lines li:last-child{border-block-end:0}
+.dk-bill-name{flex:1;min-width:0;display:flex;flex-direction:column}
+.dk-bill-name b{overflow-wrap:anywhere}
+.dk-qty{display:flex;align-items:center;gap:6px}
+.dk-qty .btn{min-width:44px;padding:0}
+.dk-qty b{min-width:22px;text-align:center}
+.dk-line-total{min-width:56px;text-align:end;font-family:"Inter",sans-serif}
+.dk-bill-sums{margin:0;padding:12px 14px;border-radius:16px;background:var(--chip);display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.dk-bill-sums > div{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.dk-bill-sums dt,.dk-bill-sums dd{margin:0}
+.dk-bill-sums dd{font-family:"Inter",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.dk-bill-sums .grand{font-size:18px;font-weight:800}
+.dk-bill-sums .grand dd{font-size:24px;font-weight:800;color:var(--p-text)}
+.dk-disc-in{width:120px;min-height:44px;text-align:end;font-size:15px}
+/* Cash is the main button and carries its F9 key: it gets the wider column so its word never breaks. */
+.dk-pay-grid{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr));gap:8px}
+.dk-pay-grid .btn{min-height:56px;font-size:16px;font-weight:800;white-space:nowrap;gap:8px;padding-inline:10px}
+.dk-last-sale{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-block-start:12px;border-block-start:1px dashed var(--edge)}
+.dk-last-sale .cap{margin:0}
+.dialog.dk-pick{max-width:480px}
+.dk-pick-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dk-pick-list .btn{width:100%;justify-content:space-between}
+.dk-table.prod th:nth-child(n){width:auto}
+.dk-table.prod td.end,.dk-table.prod td.num{font-family:"Inter","Cairo",sans-serif;font-variant-numeric:tabular-nums}
+.dk-row-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.dk-pur{border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 18px 40px -20px rgba(0,0,0,.45)}
+.dk-pur h2{margin:0;font-size:18px;font-weight:800}
+.dk-pur .sub{margin:0;color:var(--t2)}
+.dk-pur .dk-fieldset{display:flex;flex-direction:column;gap:12px}
+.dk-pur-row{display:flex;gap:8px;flex-wrap:wrap}
+.dk-pur-row .field{flex:1 1 90px;min-width:0}
+.dk-pur-row .field:first-child{flex:2 1 160px}
+.dk-pur .in{background:var(--ink2);color:var(--t1)}
+.dk-pur-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;font-weight:600;color:var(--t2)}
+.dk-pur-foot b{font-family:"Inter",sans-serif;font-size:18px;font-weight:800;color:var(--p-text)}
+
+/* The printed receipt: 80 mm wide, as long as it needs. */
+@page receipt{size:80mm auto;margin:0}
+@media print{
+  .dk-receipt{page:receipt;box-sizing:border-box;width:72mm;margin:0 auto;padding:4mm 0;color:#000;background:#fff;font-size:9pt;display:flex;flex-direction:column;gap:3mm}
+  .dk-receipt header{text-align:center}
+  .dk-receipt p{margin:0}
+  .dk-receipt .gym{font-size:11pt;font-weight:800}
+  .dk-receipt .head,.dk-receipt .when{font-size:8pt}
+  .dk-receipt table{width:100%;border-collapse:collapse}
+  .dk-receipt th,.dk-receipt td{padding:1mm 0;text-align:start;vertical-align:top;border-block-end:.2mm dashed #000}
+  .dk-receipt .end{text-align:end}
+  .dk-receipt .qty{display:block;font-size:8pt}
+  .dk-receipt dl{margin:0;display:flex;flex-direction:column;gap:1mm}
+  .dk-receipt dl > div{display:flex;justify-content:space-between;gap:3mm}
+  .dk-receipt dt,.dk-receipt dd{margin:0}
+  .dk-receipt .tot{font-size:11pt;font-weight:800}
+  .dk-receipt .who,.dk-receipt .thanks{text-align:center;font-size:8pt}
+}

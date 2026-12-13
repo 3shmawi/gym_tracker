@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useI18n, type MessageKey } from '../i18n';
 import { EXPENSE_CATEGORIES, type ExpenseList, type ExpensePeriod } from '../desksync/expenses';
+import type { ProductStock } from '../desksync/products';
 import { StateBlock } from '../ui/states';
 import { dayWhen, formatMoney } from './format';
 
@@ -31,11 +32,26 @@ export interface ExpenseForm {
   busy: boolean;
 }
 
+/** The "buy stock" card: what is typed, and what went wrong. */
+export interface PurchaseForm {
+  productId: string;
+  qtyText: string;
+  /** Pounds per unit, as typed. */
+  unitText: string;
+  fromDrawer: boolean;
+  error: { key: MessageKey; field: 'product' | 'qty' | 'unit' | null } | null;
+  busy: boolean;
+  /** Piastres: quantity times unit price, or null while a field is wrong. */
+  total: number | null;
+}
+
 export interface ExpensesViewProps {
   period: ExpensePeriod;
   list: ExpenseList;
   now: number;
   form: ExpenseForm;
+  purchase: PurchaseForm;
+  products: ProductStock[];
   readOnly: boolean;
   onPeriod: (period: ExpensePeriod) => void;
   onCategory: (category: string) => void;
@@ -44,10 +60,12 @@ export interface ExpensesViewProps {
   onNote: (value: string) => void;
   onSubmit: () => void;
   onVoid: (id: string) => void;
+  onPurchase: (patch: Partial<Pick<PurchaseForm, 'productId' | 'qtyText' | 'unitText' | 'fromDrawer'>>) => void;
+  onBuy: () => void;
 }
 
 /** Board Expenses: the period, three numbers, the table and the new-expense form. */
-export function ExpensesView({ period, list, now, form, readOnly, onPeriod, onCategory, onAmount, onDrawer, onNote, onSubmit, onVoid }: ExpensesViewProps) {
+export function ExpensesView({ period, list, now, form, purchase, products, readOnly, onPeriod, onCategory, onAmount, onDrawer, onNote, onSubmit, onVoid, onPurchase, onBuy }: ExpensesViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const current = PERIODS.find((p) => p.period === period) ?? PERIODS[0];
@@ -191,6 +209,63 @@ export function ExpensesView({ period, list, now, form, readOnly, onPeriod, onCa
               {t('dk.exp.f.submit')}
             </button>
           </fieldset>
+        </form>
+        <form
+          class="dk-pur ink"
+          aria-labelledby="dk-pur-h"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onBuy();
+          }}
+        >
+          <h2 id="dk-pur-h">{t('dk.pur.title')}</h2>
+          <p class="sub">{t('dk.pur.note')}</p>
+          {products.length === 0 ? (
+            <p class="sub">{t('dk.pur.none')}</p>
+          ) : (
+            <fieldset class="dk-fieldset" disabled={readOnly}>
+              <div class="dk-pur-row">
+                <div class="field">
+                  <label for="dk-pur-product">{t('dk.pur.product')}</label>
+                  <select id="dk-pur-product" class={`in${purchase.error?.field === 'product' ? ' bad' : ''}`} value={purchase.productId} onChange={(e) => { onPurchase({ productId: e.currentTarget.value }); }}>
+                    <option value="" selected={purchase.productId === ''}>
+                      {t('dk.pur.choose')}
+                    </option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id} selected={purchase.productId === p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="dk-pur-qty">{t('dk.pur.qty')}</label>
+                  <input id="dk-pur-qty" class={`in dk-money-in${purchase.error?.field === 'qty' ? ' bad' : ''}`} dir="ltr" inputMode="numeric" autoComplete="off" value={purchase.qtyText} onInput={(e) => { onPurchase({ qtyText: e.currentTarget.value }); }} />
+                </div>
+                <div class="field">
+                  <label for="dk-pur-unit">{t('dk.pur.unit')}</label>
+                  <input id="dk-pur-unit" class={`in dk-money-in${purchase.error?.field === 'unit' ? ' bad' : ''}`} dir="ltr" inputMode="decimal" autoComplete="off" value={purchase.unitText} onInput={(e) => { onPurchase({ unitText: e.currentTarget.value }); }} />
+                </div>
+              </div>
+              <label class="dk-check" for="dk-pur-drawer">
+                <input id="dk-pur-drawer" type="checkbox" checked={purchase.fromDrawer} onChange={(e) => { onPurchase({ fromDrawer: e.currentTarget.checked }); }} />
+                <span>{t('dk.exp.f.drawer')}</span>
+              </label>
+              {purchase.error === null ? null : (
+                <p class="errt" role="alert">
+                  {t(purchase.error.key)}
+                </p>
+              )}
+              <div class="dk-pur-foot">
+                <span>
+                  {t('dk.pur.total')} <b class="num">{purchase.total === null ? '—' : formatMoney(lang, purchase.total)}</b>
+                </span>
+                <button type="submit" class="btn pri" disabled={purchase.busy}>
+                  {t('dk.pur.submit')}
+                </button>
+              </div>
+            </fieldset>
+          )}
         </form>
       </aside>
     </div>

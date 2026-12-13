@@ -19,6 +19,7 @@ export interface CreditSaleRow {
   id: string;
   total: number;
   voided: boolean;
+  created_at: number;
 }
 
 export interface CustomerData {
@@ -93,14 +94,14 @@ export async function loadCustomerData(store: DeskStore, customerIds?: string[])
     );
     for (const p of payments) slot(p.customer_id).payments.push(p);
 
-    const sales = await store.read<{ id: string; customer_id: string; total: number; voided: number }>(
-      `SELECT s.id, s.customer_id,
+    const sales = await store.read<{ id: string; customer_id: string; total: number; voided: number; created_at: number }>(
+      `SELECT s.id, s.customer_id, s.created_at,
               COALESCE((SELECT sum(l.agreed_price) FROM sale_lines l WHERE l.sale_id = s.id), 0) AS total,
               EXISTS (SELECT 1 FROM sales v WHERE v.kind = 'sale_void' AND v.void_of = s.id) AS voided
          FROM sales s WHERE s.kind = 'sale' AND s.on_credit = 1 AND s.customer_id IS NOT NULL ${and('s.customer_id')}`,
       params,
     );
-    for (const s of sales) slot(s.customer_id).creditSales.push({ id: s.id, total: s.total, voided: s.voided === 1 });
+    for (const s of sales) slot(s.customer_id).creditSales.push({ id: s.id, total: s.total, voided: s.voided === 1, created_at: s.created_at });
   }
   return result;
 }

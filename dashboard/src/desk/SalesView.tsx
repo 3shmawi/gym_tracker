@@ -1,0 +1,332 @@
+import type { Ref } from 'preact';
+import { Icon } from '../ui/icons';
+import { Dialog } from '../ui/Dialog';
+import { StateBlock } from '../ui/states';
+import { useI18n, type MessageKey } from '../i18n';
+import type { CustomerSummary } from '../desksync/customers';
+import type { ProductStock } from '../desksync/products';
+import type { SaleMethod, SaleSummary } from '../desksync/sales';
+import { formatMoney, formatPlain, timeOf } from './format';
+import { initialOf } from './memberText';
+import { searchKey } from '../desksync/text';
+
+export interface BasketLine {
+  productId: string;
+  name: string;
+  /** Piastres per unit. */
+  price: number;
+  qty: number;
+}
+
+export interface Note {
+  key: MessageKey;
+  error: boolean;
+}
+
+export interface SalesViewProps {
+  products: ProductStock[];
+  query: string;
+  lines: BasketLine[];
+  customer: { id: string; name: string } | null;
+  discountText: string;
+  discountError: MessageKey | null;
+  subtotal: number;
+  /** Piastres to pay; null while the discount is wrong. */
+  total: number | null;
+  note: Note | null;
+  last: SaleSummary | null;
+  busy: boolean;
+  readOnly: boolean;
+  /** The person at the counter is the owner (the empty state offers Settings). */
+  owner: boolean;
+  scanRef: Ref<HTMLInputElement>;
+  onQuery: (value: string) => void;
+  onScan: () => void;
+  onAdd: (productId: string) => void;
+  onQty: (productId: string, delta: number) => void;
+  onRemove: (productId: string) => void;
+  onDiscount: (value: string) => void;
+  onPay: (method: SaleMethod) => void;
+  onPickCustomer: () => void;
+  onClearCustomer: () => void;
+  onVoidLast: () => void;
+  onPrintLast: () => void;
+  onOpenSettings: () => void;
+}
+
+/** What a tile says about the stock: the count, "only n" in the warning colour when low, "out" at zero or less. */
+export function stockText(product: Pick<ProductStock, 'stock' | 'low'>): { key: MessageKey; n: number; tone: 'ok' | 'low' | 'out' } {
+  if (product.stock <= 0) return { key: 'dk.sale.stock.out', n: 0, tone: 'out' };
+  if (product.low) return { key: 'dk.sale.stock.low', n: product.stock, tone: 'low' };
+  return { key: 'dk.sale.stock.in', n: product.stock, tone: 'ok' };
+}
+
+/** The products the search leaves: the typed text is in the name or the barcode. */
+export function filterProducts(products: readonly ProductStock[], query: string): ProductStock[] {
+  const key = searchKey(query);
+  if (key === '') return [...products];
+  return products.filter((p) => searchKey(p.name).includes(key) || (p.barcode !== null && p.barcode.toLowerCase().includes(query.trim().toLowerCase())));
+}
+
+/** Board Sales: the product grid on the start side, the bill on the end side. */
+export function SalesView(props: SalesViewProps) {
+  const { t, lang } = useI18n();
+  const { products, query, lines, customer, last, busy, readOnly, note } = props;
+  const shown = filterProducts(products, query);
+  const empty = lines.length === 0;
+  const blocked = busy || readOnly || empty || props.total === null;
+
+  if (products.length === 0) {
+    return (
+      <div class="dk-sales">
+        <h1 class="dk-title">{t('dk.sale.title')}</h1>
+        <section class="dk-card-s dk-cash-none">
+          <StateBlock icon="cart" title={t('dk.sale.empty.title')}>
+            <p class="sub">{t(props.owner ? 'dk.sale.empty.body' : 'dk.sale.empty.staff')}</p>
+            {props.owner ? (
+              <button type="button" class="btn pri" onClick={props.onOpenSettings}>
+                {t('dk.sale.empty.action')}
+              </button>
+            ) : null}
+          </StateBlock>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div class="dk-sales">
+      <section class="dk-sales-main" aria-label={t('dk.sale.grid')}>
+        <div class="dk-pagehead">
+          <h1 class="dk-title">{t('dk.sale.title')}</h1>
+          <form
+            class="dk-sale-scan"
+            onSubmit={(event) => {
+              event.preventDefault();
+              props.onScan();
+            }}
+          >
+            <Icon name="scan" />
+            <input
+              ref={props.scanRef}
+              data-scan="1"
+              type="text"
+              dir="auto"
+              autoComplete="off"
+              maxLength={100}
+              aria-label={t('dk.sale.scan.label')}
+              placeholder={t('dk.sale.scan.placeholder')}
+              value={query}
+              onInput={(event) => {
+                props.onQuery(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && query !== '') {
+                  event.preventDefault();
+                  props.onQuery('');
+                }
+              }}
+            />
+          </form>
+        </div>
+        <div class="dk-chips" role="group" aria-label={t('dk.sale.chips')}>
+          <button type="button" class="dk-chip-btn on" aria-pressed="true">
+            {t('dk.sale.chip.all')}
+          </button>
+        </div>
+        {note === null ? null : (
+          <p class={note.error ? 'errt' : 'sub'} role={note.error ? 'alert' : 'status'}>
+            {t(note.key)}
+          </p>
+        )}
+        {shown.length === 0 ? (
+          <p class="sub dk-empty-line">{t('dk.sale.noMatch')}</p>
+        ) : (
+          <ul class="dk-tiles">
+            {shown.map((p, index) => {
+              const stock = stockText(p);
+              return (
+                <li key={p.id}>
+                  <button type="button" class="dk-tile" disabled={readOnly || busy} onClick={() => { props.onAdd(p.id); }}>
+                    <span class={`dk-tile-ini t${String(index % 3)}`} aria-hidden="true">
+                      {initialOf(p.name)}
+                    </span>
+                    <span class="dk-tile-name" dir="auto">
+                      {p.name}
+                    </span>
+                    <span class="dk-tile-row">
+                      <b class="num">{formatPlain(lang, p.price)}</b>
+                      <span class={`dk-stock ${stock.tone}`}>{t(stock.key, { n: stock.n })}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <aside class="dk-bill" aria-label={t('dk.sale.bill')}>
+        <div class="dk-bill-head">
+          <h2 class="h2">{t('dk.sale.bill')}</h2>
+          {customer === null ? (
+            <button type="button" class="btn sm" disabled={readOnly} onClick={props.onPickCustomer}>
+              {t('dk.sale.customer.add')}
+            </button>
+          ) : (
+            <span class="dk-bill-cust">
+              <button type="button" class="btn sm" disabled={readOnly} onClick={props.onPickCustomer}>
+                <bdi>{t('dk.sale.customer.set', { name: customer.name })}</bdi>
+              </button>
+              <button type="button" class="ib" aria-label={t('dk.sale.customer.remove')} onClick={props.onClearCustomer}>
+                <Icon name="close" />
+              </button>
+            </span>
+          )}
+        </div>
+        {empty ? (
+          <p class="sub dk-empty-line">{t('dk.sale.empty')}</p>
+        ) : (
+          <ul class="dk-bill-lines">
+            {lines.map((line) => (
+              <li
+                key={line.productId}
+                onKeyDown={(event) => {
+                  if (event.key === 'Delete') {
+                    event.preventDefault();
+                    props.onRemove(line.productId);
+                  }
+                }}
+              >
+                <div class="dk-bill-name">
+                  <b dir="auto">{line.name}</b>
+                  <span class="cap num">{t('dk.sale.line.price', { price: formatPlain(lang, line.price), qty: line.qty })}</span>
+                </div>
+                <div class="dk-qty">
+                  <button type="button" class="btn sm" aria-label={`${t('dk.sale.line.minus')}: ${line.name}`} onClick={() => { props.onQty(line.productId, -1); }}>
+                    −
+                  </button>
+                  <b class="num">{line.qty}</b>
+                  <button type="button" class="btn sm" aria-label={`${t('dk.sale.line.plus')}: ${line.name}`} onClick={() => { props.onQty(line.productId, 1); }}>
+                    +
+                  </button>
+                </div>
+                <b class="num dk-line-total">{formatPlain(lang, line.price * line.qty)}</b>
+              </li>
+            ))}
+          </ul>
+        )}
+        <dl class="dk-bill-sums">
+          <div>
+            <dt>{t('dk.sale.subtotal')}</dt>
+            <dd class="num">{formatPlain(lang, props.subtotal)}</dd>
+          </div>
+          <div>
+            <dt>
+              <label for="dk-sale-discount">{t('dk.sale.discount')}</label>
+            </dt>
+            <dd>
+              <input
+                id="dk-sale-discount"
+                class={`in dk-money-in dk-disc-in${props.discountError === null ? '' : ' bad'}`}
+                dir="ltr"
+                inputMode="decimal"
+                autoComplete="off"
+                disabled={readOnly || empty}
+                value={props.discountText}
+                aria-invalid={props.discountError !== null}
+                aria-describedby={props.discountError === null ? undefined : 'dk-sale-discount-err'}
+                onInput={(event) => {
+                  props.onDiscount(event.currentTarget.value);
+                }}
+              />
+            </dd>
+          </div>
+          <div class="grand">
+            <dt>{t('dk.sale.total')}</dt>
+            <dd class="num">{props.total === null ? '—' : formatMoney(lang, props.total)}</dd>
+          </div>
+        </dl>
+        {props.discountError === null ? null : (
+          <p id="dk-sale-discount-err" class="errt" role="alert">
+            {t(props.discountError)}
+          </p>
+        )}
+        <div class="dk-pay-grid" role="group" aria-label={t('dk.sale.pay')}>
+          <button type="button" class="btn pri" disabled={blocked} onClick={() => { props.onPay('cash'); }}>
+            {t('dk.sale.pay.cash')} <kbd>F9</kbd>
+          </button>
+          <button type="button" class="btn" disabled={blocked} onClick={() => { props.onPay('card'); }}>
+            {t('dk.sale.pay.card')}
+          </button>
+          <button type="button" class="btn danger" disabled={blocked} onClick={() => { props.onPay('credit'); }}>
+            {t('dk.sale.pay.credit')}
+          </button>
+        </div>
+        <p class="cap">{t('dk.sale.creditNote')}</p>
+        <div class="dk-last-sale">
+          {last === null ? (
+            <span class="cap">{t('dk.sale.last.none')}</span>
+          ) : (
+            <>
+              <span class="cap dk-grow">{t('dk.sale.last', { time: timeOf(lang, last.at), total: formatMoney(lang, last.total) })}</span>
+              <button type="button" class="btn sm" onClick={props.onPrintLast}>
+                {t('dk.sale.print')}
+              </button>
+              <button type="button" class="btn sm danger" disabled={readOnly} onClick={props.onVoidLast}>
+                {t('dk.sale.void')}
+              </button>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+export interface CustomerPickerProps {
+  query: string;
+  rows: CustomerSummary[] | null;
+  onQuery: (value: string) => void;
+  onPick: (row: CustomerSummary) => void;
+  onCancel: () => void;
+}
+
+/** The small member picker of the bill: a search box and the matches. */
+export function CustomerPickerView({ query, rows, onQuery, onPick, onCancel }: CustomerPickerProps) {
+  const { t } = useI18n();
+  return (
+    <Dialog titleId="dk-pick-title" onClose={onCancel} initialFocus="input" className="dk-pick">
+      <div class="stack">
+        <h2 id="dk-pick-title" class="h2">
+          {t('dk.sale.picker.title')}
+        </h2>
+        <div class="field">
+          <label for="dk-pick-q">{t('dk.sale.picker.label')}</label>
+          <input id="dk-pick-q" class="in" type="search" dir="auto" autoComplete="off" value={query} onInput={(event) => { onQuery(event.currentTarget.value); }} />
+        </div>
+        {rows === null ? null : rows.length === 0 ? (
+          <p class="sub">{t('dk.sale.picker.none')}</p>
+        ) : (
+          <ul class="dk-pick-list">
+            {rows.map((row) => (
+              <li key={row.id}>
+                <button type="button" class="btn" onClick={() => { onPick(row); }}>
+                  <b dir="auto">{row.name}</b>
+                  <span class="cap" dir="ltr">
+                    {row.barcode}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div class="acts">
+          <button type="button" class="btn" onClick={onCancel}>
+            {t('dk.cancel')} <kbd>Esc</kbd>
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

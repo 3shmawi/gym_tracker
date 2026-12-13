@@ -42,7 +42,7 @@ export async function ownerStaffId(store: DeskStore): Promise<string> {
 }
 
 /** The stored row of a mutable table (an update carries the whole row, `created_at` kept). */
-export async function storedRow(store: DeskStore, table: 'customers' | 'packages' | 'desk_staff' | 'settings', id: string): Promise<Row | null> {
+export async function storedRow(store: DeskStore, table: 'customers' | 'packages' | 'desk_staff' | 'settings' | 'products', id: string): Promise<Row | null> {
   const rows = await store.read<Row>(`SELECT * FROM "${table}" WHERE id = ?`, [id]);
   return rows[0] ?? null;
 }

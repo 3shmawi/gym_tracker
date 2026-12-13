@@ -1,26 +1,33 @@
 import { useState } from 'preact/hooks';
 import { useI18n, type MessageKey } from '../i18n';
 import type { Actor } from '../desksync/ctx';
+import { DeskError } from '../desksync/errors';
 import { listPackages, savePackage } from '../desksync/packages';
+import { addProduct, adjustStock, editProduct, listProducts } from '../desksync/products';
 import { loadSettings, saveSettings } from '../desksync/settings';
 import { normalizePin } from '../desksync/pin';
 import { listAllStaff, saveStaff, setStaffPin } from '../desksync/staffAdmin';
 import { toLatinDigits } from '../desksync/text';
+import { useActionDialog } from './ActionDialog';
 import { errorField, errorKey, pinErrorKey } from './errorText';
 import { moneyText, parseMoney } from './format';
 import { useLoad } from './hooks';
 import { EMPTY_PACKAGE, PackageFormView, type PackageField, type PackageValues } from './PackageFormView';
 import type { PageEnv } from './pageEnv';
+import { EMPTY_PRODUCT, ProductFormView, type ProductField, type ProductValues } from './ProductFormView';
 import { setReduceEffects, useReduceEffects } from './prefs';
 import { SettingsView, type DiscountField, type SettingsSection } from './SettingsView';
+import { can } from '../desksync/staff';
 import { EMPTY_STAFF, StaffFormView, StaffPinView, type StaffField, type StaffValues } from './StaffFormView';
 
 type Dialog =
   | { kind: 'package'; id: string | null; initial: PackageValues }
+  | { kind: 'product'; id: string | null; initial: ProductValues }
   | { kind: 'staff'; id: string | null; ownerRow: boolean; initial: StaffValues }
   | { kind: 'pin'; id: string; name: string; ownerRow: boolean; afterSave: boolean };
 
 const PACKAGE_FIELD: Record<string, PackageField> = { name: 'name', days: 'days', sessions: 'sessions', max_freeze_days: 'freeze', list_price: 'price' };
+const PRODUCT_FIELD: Record<string, ProductField> = { name: 'name', barcode: 'barcode', price: 'price', cost: 'cost', low_stock_level: 'low' };
 const DISCOUNT_FIELD: Record<string, DiscountField> = { discount_limit_pct: 'limit', cash_diff_alert: 'cash', time_zone: 'tz' };
 
 /** A whole number typed in the form: its value, `empty`, or `bad`. */
@@ -42,6 +49,8 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [busy, setBusy] = useState(false);
   const [pkgErrors, setPkgErrors] = useState<Partial<Record<PackageField, MessageKey>>>({});
+  const [prodErrors, setProdErrors] = useState<Partial<Record<ProductField, MessageKey>>>({});
+  const { ask: askCount, dialog: countDialog } = useActionDialog();
   const [staffErrors, setStaffErrors] = useState<Partial<Record<StaffField, MessageKey>>>({});
   const [general, setGeneral] = useState<MessageKey | null>(null);
   const [note, setNote] = useState<MessageKey | null>(null);
@@ -57,12 +66,14 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
 
   const { state, retry } = useLoad(async () => ({
     packages: await listPackages(ctx.store, { includeInactive: true }),
+    products: await listProducts(ctx.store),
     staff: await listAllStaff(ctx.store),
     settings: await loadSettings(ctx.store),
   }), [ctx.store, env.refresh]);
 
   const open = (next: Dialog): void => {
     setPkgErrors({});
+    setProdErrors({});
     setStaffErrors({});
     setGeneral(null);
     setNote(null);
@@ -134,6 +145,78 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
         else setPkgErrors({ [field]: errorKey(failure) });
       } finally {
         setBusy(false);
+      }
+    })();
+  };
+
+  // ---- products ----
+  const editProductRow = (id: string): void => {
+    const p = data?.products.find((x) => x.id === id);
+    if (p === undefined) return;
+    open({ kind: 'product', id, initial: { name: p.name, barcode: p.barcode ?? '', price: moneyText(p.price), cost: p.cost === null ? '' : moneyText(p.cost), low: p.low_stock_level === null ? '' : String(p.low_stock_level), active: p.active } });
+  };
+
+  const submitProduct = (values: ProductValues): void => {
+    if (dialog?.kind !== 'product') return;
+    const id = dialog.id;
+    const errors: Partial<Record<ProductField, MessageKey>> = {};
+    const price = values.price.trim() === '' ? 'empty' : parseMoney(values.price);
+    const cost = values.cost.trim() === '' ? 'empty' : parseMoney(values.cost);
+    const low = whole(values.low);
+    if (price === 'empty') errors.price = 'dk.err.required';
+    else if (price === null) errors.price = 'dk.sub.err.money';
+    if (cost === null) errors.cost = 'dk.sub.err.money';
+    if (low === 'bad') errors.low = 'dk.err.invalid';
+    setProdErrors(errors);
+    setGeneral(null);
+    if (Object.keys(errors).length > 0 || typeof price !== 'number' || cost === null || low === 'bad') return;
+    setBusy(true);
+    void (async () => {
+      try {
+        const actor = await settingsActor();
+        if (actor === null) return;
+        const input = { name: values.name, barcode: values.barcode, price, cost: cost === 'empty' ? null : cost, low_stock_level: low === 'empty' ? null : low, active: values.active };
+        if (id === null) await addProduct(ctx, actor, input);
+        else await editProduct(ctx, actor, id, input);
+        close();
+        env.changed();
+        env.notify(t('dk.set.prod.saved'));
+      } catch (failure: unknown) {
+        const field = PRODUCT_FIELD[errorField(failure) ?? ''];
+        if (field === undefined) setGeneral(errorKey(failure));
+        else setProdErrors({ [field]: errorKey(failure) });
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  /** The stock count: the `stock` permission itself, or the owner's PIN once. */
+  const countProduct = (id: string): void => {
+    const p = data?.products.find((x) => x.id === id);
+    if (p === undefined) return;
+    void (async () => {
+      let actor: Actor = { staff };
+      if (!can(staff, 'stock')) {
+        if (!(await env.requestOwner({ code: 'stock', label: t('dk.owner.action.stock') }))) return;
+        actor = { staff, ownerApproved: true };
+      }
+      let diff = 0;
+      const done = await askCount({
+        title: t('dk.set.prod.count.title', { name: p.name }),
+        body: t('dk.set.prod.count.body', { n: p.stock }),
+        numberLabel: t('dk.set.prod.count.label'),
+        confirm: t('dk.set.prod.count.confirm'),
+        run: async (_reason, number) => {
+          const counted = whole(number);
+          if (counted === 'empty') throw new DeskError('required', 'counted');
+          if (counted === 'bad') throw new DeskError('invalid', 'counted');
+          diff = await adjustStock(ctx, actor, p.id, counted);
+        },
+      });
+      if (done) {
+        env.changed();
+        env.notify(t(diff === 0 ? 'dk.set.prod.count.same' : 'dk.set.prod.count.done'));
       }
     })();
   };
@@ -326,7 +409,7 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
   return (
     <>
       <SettingsView
-        state={state.kind === 'ready' ? { kind: 'ready', data: { packages: state.data.packages, staff: state.data.staff } } : state}
+        state={state.kind === 'ready' ? { kind: 'ready', data: { packages: state.data.packages, products: state.data.products, staff: state.data.staff } } : state}
         active={active}
         readOnly={readOnly}
         discount={{ limit, cash, tz: zone, errors: discErrors, dirty: discountDirty, busy: saving === 'discount' }}
@@ -336,6 +419,9 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
         onRetry={retry}
         onAddPackage={() => { open({ kind: 'package', id: null, initial: EMPTY_PACKAGE }); }}
         onEditPackage={editPackage}
+        onAddProduct={() => { open({ kind: 'product', id: null, initial: EMPTY_PRODUCT }); }}
+        onEditProduct={editProductRow}
+        onCountProduct={countProduct}
         onAddStaff={() => { open({ kind: 'staff', id: null, ownerRow: false, initial: EMPTY_STAFF }); }}
         onEditStaff={editStaff}
         onChangePin={changePin}
@@ -354,8 +440,10 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
         onReduce={setReduceEffects}
       />
       {dialog?.kind === 'package' ? <PackageFormView mode={dialog.id === null ? 'new' : 'edit'} initial={dialog.initial} errors={pkgErrors} general={general} busy={busy} onSubmit={submitPackage} onCancel={cancel} /> : null}
+      {dialog?.kind === 'product' ? <ProductFormView mode={dialog.id === null ? 'new' : 'edit'} initial={dialog.initial} errors={prodErrors} general={general} busy={busy} onSubmit={submitProduct} onCancel={cancel} /> : null}
       {dialog?.kind === 'staff' ? <StaffFormView mode={dialog.id === null ? 'new' : 'edit'} ownerRow={dialog.ownerRow} signedInOwner={signedInOwner} initial={dialog.initial} errors={staffErrors} general={general} busy={busy} onSubmit={submitStaff} onCancel={cancel} /> : null}
       {dialog?.kind === 'pin' ? <StaffPinView key={`${dialog.id}:${dialog.afterSave ? 'set' : 'change'}`} name={dialog.name} ownerRow={dialog.ownerRow} signedInOwner={signedInOwner} note={note} errors={staffErrors} general={general} busy={busy} onSubmit={submitPin} onCancel={cancel} /> : null}
+      {countDialog}
     </>
   );
 }

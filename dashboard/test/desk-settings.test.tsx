@@ -103,7 +103,7 @@ describe('the page', () => {
     await open(rig);
     expect(q('h1').textContent).toBe('Settings');
     const nav = q('nav[aria-label="Settings sections"]');
-    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Packages', 'Staff and permissions', 'Discount and alerts', 'Receipt', 'Appearance']);
+    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Packages', 'Products', 'Staff and permissions', 'Discount and alerts', 'Receipt', 'Appearance']);
     expect(text()).toContain('Changes here need the owner PIN.');
     expect(nav.querySelector('[aria-current=page]')?.textContent).toBe('Packages');
 
@@ -126,7 +126,6 @@ describe('the page', () => {
     expect(anaCard?.querySelector('.dk-perm.off')?.textContent).toBe('Not allowed: Subscriptions');
     const gina = cards.find((c) => c.querySelector('b')?.textContent === 'Gone Gina');
     expect(gina?.querySelector('.cap')?.textContent).toBe('Staff · inactive');
-    expect(text()).not.toContain('Products');
     expect(text()).not.toContain('WhatsApp');
   });
 

@@ -2,17 +2,38 @@ import { useRef, useState } from 'preact/hooks';
 import { useI18n } from '../i18n';
 import type { Actor } from '../desksync/ctx';
 import { listExpenses, recordExpense, voidExpense, type ExpensePeriod } from '../desksync/expenses';
+import { DeskError } from '../desksync/errors';
+import { listProducts } from '../desksync/products';
+import { recordPurchase } from '../desksync/purchases';
 import { loadSettings } from '../desksync/settings';
 import { can, type Permission } from '../desksync/staff';
 import { useActionDialog } from './ActionDialog';
 import { errorField, errorKey } from './errorText';
-import { ExpensesView, type ExpenseForm } from './ExpensesView';
+import { ExpensesView, type ExpenseForm, type PurchaseForm } from './ExpensesView';
 import { parseMoney } from './format';
+import { toLatinDigits } from '../desksync/text';
 import { useLoad } from './hooks';
 import type { PageEnv } from './pageEnv';
 import { LoadingBlock, PageError } from './StateViews';
 
 const EMPTY: ExpenseForm = { category: 'cleaning', amountText: '', fromDrawer: true, note: '', error: null, busy: false };
+
+interface PurchaseDraft {
+  productId: string;
+  qtyText: string;
+  unitText: string;
+  fromDrawer: boolean;
+  error: PurchaseForm['error'];
+  busy: boolean;
+}
+
+const EMPTY_PURCHASE: PurchaseDraft = { productId: '', qtyText: '', unitText: '', fromDrawer: true, error: null, busy: false };
+
+/** A whole quantity typed in the card, or null. */
+const wholeQty = (text: string): number | null => {
+  const typed = toLatinDigits(text.trim());
+  return /^\d{1,7}$/.test(typed) ? Number(typed) : null;
+};
 
 /** Wires board Expenses: the list of a period, the new-expense form, voiding. */
 export function ExpensesPage({ env }: { readonly env: PageEnv }) {
@@ -20,10 +41,18 @@ export function ExpensesPage({ env }: { readonly env: PageEnv }) {
   const { ctx, staff, readOnly } = env;
   const [period, setPeriod] = useState<ExpensePeriod>('today');
   const [form, setForm] = useState<ExpenseForm>(EMPTY);
+  const [purchase, setPurchase] = useState<PurchaseDraft>(EMPTY_PURCHASE);
   const running = useRef(false);
+  const buying = useRef(false);
   const { ask, dialog } = useActionDialog();
 
-  const { state, retry } = useLoad(async () => listExpenses(ctx.store, await loadSettings(ctx.store), period, ctx.clock()), [ctx.store, env.refresh, period]);
+  const { state, retry } = useLoad(
+    async () => ({
+      list: await listExpenses(ctx.store, await loadSettings(ctx.store), period, ctx.clock()),
+      products: await listProducts(ctx.store, { activeOnly: true }),
+    }),
+    [ctx.store, env.refresh, period],
+  );
 
   /** The permission itself, or the owner's PIN once for this action. */
   const actorFor = async (permission: Permission, code: string, label: string): Promise<Actor | null> => {
@@ -62,13 +91,56 @@ export function ExpensesPage({ env }: { readonly env: PageEnv }) {
     }
   };
 
+  const qty = wholeQty(purchase.qtyText);
+  const unit = purchase.unitText.trim() === '' ? null : parseMoney(purchase.unitText);
+  const purchaseTotal = qty === null || unit === null ? null : qty * unit;
+
+  const buy = async (): Promise<void> => {
+    if (readOnly || buying.current) return;
+    const fail = (key: PurchaseForm['error'] & object): void => {
+      setPurchase((now) => ({ ...now, busy: false, error: key }));
+    };
+    if (purchase.productId === '') {
+      fail({ key: 'dk.err.required', field: 'product' });
+      return;
+    }
+    if (qty === null) {
+      fail({ key: purchase.qtyText.trim() === '' ? 'dk.err.required' : 'dk.err.invalid', field: 'qty' });
+      return;
+    }
+    if (unit === null) {
+      fail({ key: purchase.unitText.trim() === '' ? 'dk.err.required' : 'dk.err.invalid', field: 'unit' });
+      return;
+    }
+    buying.current = true;
+    setPurchase((now) => ({ ...now, busy: true, error: null }));
+    try {
+      const actor = await actorFor('stock', 'stock', t('dk.owner.action.stock'));
+      if (actor === null) {
+        setPurchase((now) => ({ ...now, busy: false }));
+        return;
+      }
+      await recordPurchase(ctx, actor, { productId: purchase.productId, qty, unitCost: unit, fromDrawer: purchase.fromDrawer });
+      setPurchase((now) => ({ ...EMPTY_PURCHASE, fromDrawer: now.fromDrawer }));
+      env.changed();
+      env.notify(t('dk.pur.recorded'));
+    } catch (failure: unknown) {
+      const field = errorField(failure);
+      const free = failure instanceof DeskError && field === 'total' && purchaseTotal !== null && purchaseTotal < 1;
+      fail({ key: free ? 'dk.pur.err.free' : errorKey(failure), field: free ? 'unit' : field === 'qty' ? 'qty' : field === 'unitCost' ? 'unit' : null });
+    } finally {
+      buying.current = false;
+    }
+  };
+
   const voidIt = async (id: string): Promise<void> => {
     if (readOnly) return;
     const actor = await actorFor('void', 'void_expense', t('dk.owner.action.voidExpense'));
     if (actor === null) return;
+    const isPurchase = state.kind === 'ready' && state.data.list.rows.some((r) => r.id === id && r.category === 'stock_purchase');
     const done = await ask({
       title: t('dk.exp.void.title'),
-      body: t('dk.exp.void.body'),
+      body: t(isPurchase ? 'dk.exp.void.purchaseBody' : 'dk.exp.void.body'),
       reasonLabel: t('dk.exp.void.reason'),
       confirm: t('dk.exp.void.confirm'),
       danger: true,
@@ -88,7 +160,9 @@ export function ExpensesPage({ env }: { readonly env: PageEnv }) {
     <>
       <ExpensesView
         period={period}
-        list={state.data}
+        list={state.data.list}
+        products={state.data.products}
+        purchase={{ ...purchase, total: purchaseTotal }}
         now={ctx.clock()}
         form={form}
         readOnly={readOnly}
@@ -99,6 +173,10 @@ export function ExpensesPage({ env }: { readonly env: PageEnv }) {
         onNote={(note) => { edit({ note }); }}
         onSubmit={() => { void submit(); }}
         onVoid={(id) => { void voidIt(id); }}
+        onPurchase={(patch) => {
+          setPurchase((now) => ({ ...now, error: null, ...patch }));
+        }}
+        onBuy={() => { void buy(); }}
       />
       {dialog}
     </>

@@ -445,6 +445,31 @@ cases on both):
 - **Cash close.** The expected amount is recomputed at close; a note is required when the
   count differs; a snapshot is due at the close (`cash_close_pending` meta flag, read by the backup sync).
 
+**W3b decisions (2026-12-13)**
+- **Discount spread.** A sale's discount is an integer from 0 to the gross total. It is spread over
+  the lines in proportion to their gross amounts, largest remainder first (ties to the earlier
+  line), so the parts add up to the discount exactly and no line goes below zero. Over the gym's
+  limit it needs `discount_over_limit` or the owner PIN (one PIN for the whole sale); the server
+  raises the alert by itself (`sale_lines` has no approver column).
+- **Selling below zero is allowed.** A stock count never blocks the counter; the tile shows
+  "out" at zero or less. Stock is always the sum of `stock_moves`.
+- **Credit.** A credit sale needs a live customer, has `on_credit = 1` and no payment. Debt
+  payments go to subscriptions first, then credit sales, oldest first; such a payment carries
+  `sale_id` and no `subscription_id`. In the shift report a payment on a sale made in a later tx
+  is a collection, not a cash sale.
+- **Sale void.** The reason is required and shown, not stored (no column), like refunds. A
+  `sale_void` row, a reversing `sale_void` stock move per line, and a `refund` of what was paid
+  (less earlier refunds). A credit sale refunds only what was already collected on it (nothing,
+  usually): its debt disappears because the sale is voided.
+- **Purchase.** One tx: a `purchase` stock move, a `stock_purchase` expense (`note` = "name × qty")
+  and the product's `cost` set to the new unit cost (the whole row). A zero total is refused: a free
+  item is a stock count. Voiding the expense also writes an `adjust` move of `-qty` in the same tx,
+  found by the expense's `tx_id`.
+- **No product categories.** The board's chips (drinks, supplements, accessories) need a column the
+  schema doesn't have; only "All" is shown until a later phase adds one.
+- **Receipt.** 80 mm wide (`@page receipt { size: 80mm auto }`): the gym's receipt header, date and
+  time, lines, discount, total, method and the staff's first name. No customer and no phone.
+
 ### 6.4 Server objects
 
 There is one migration per phase. Every table has RLS on, all grants

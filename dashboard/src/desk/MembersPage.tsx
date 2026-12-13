@@ -4,6 +4,7 @@ import { customerCheckIns } from '../desksync/checkin';
 import type { Actor } from '../desksync/ctx';
 import { archiveCustomer, customerOverview, listCustomers, unarchiveCustomer, type CustomerFilter } from '../desksync/customers';
 import { businessDate } from '../desksync/days';
+import { customerCreditSales } from '../desksync/sales';
 import { collectPayment, customerPayments, refundPayment, type PaymentLine } from '../desksync/payments';
 import { can } from '../desksync/staff';
 import { anonymizeMember, removeMemberPhoto, setMemberPhoto } from '../desksync/photos';
@@ -59,7 +60,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     if (selected === null) return null;
     const overview = await customerOverview(ctx, selected);
     if (overview === null) return null;
-    return { overview, visits: await customerCheckIns(ctx.store, selected), payments: await customerPayments(ctx.store, selected), today: businessDate(ctx, await loadSettings(ctx.store)) };
+    return { overview, visits: await customerCheckIns(ctx.store, selected), payments: await customerPayments(ctx.store, selected), creditSales: await customerCreditSales(ctx.store, selected), today: businessDate(ctx, await loadSettings(ctx.store)) };
   }, [ctx.store, env.refresh, selected]);
 
   const fail = (error: unknown): void => {
