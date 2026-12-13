@@ -1490,3 +1490,12 @@ Per-tx `rejected` codes:
 | `desk_paired` | pair | device name |
 | `app_checkin_pending` | cron: requests pending more than 2 days | count |
 | `app_checkin_far` | cron heuristic (§6.14), the owner can turn it off | member (owner only), count |
+
+## W4a decisions (owner web Desk page, `desk_reports`)
+
+- `desk_reports` stays outside the presets so choosing a preset never grants money access by accident.
+- The pairing countdown counts from the moment the code arrives (not the server `expires_at`),
+  so a wrong browser clock cannot show a dead code as live.
+- Open: `gym_desk_status` has no last-snapshot time or pending-upload count; add them if the
+  owner needs them (a later phase).
+- Open: a captain with only `desk_reports` still lands on "no access yet" until W4b adds the screens.

@@ -43,11 +43,28 @@ test.describe('owner: what this captain can do', () => {
     expect(mock.members.find((m) => m.id === M.captain)?.staff_permissions).toEqual(['templates_exercises', 'members_view', 'members_plans']);
   });
 
+  test('Money and reports is its own switch: off by default, saved with the rest, and the Full preset never turns it on', async ({ page }) => {
+    const mock = await open(page, { path: memberPath(M.captain) });
+    const panel = page.getByTestId('staff-access');
+    const money = panel.getByRole('checkbox', { name: new RegExp(en('staff.permReports')) });
+    await expect(money).not.toBeChecked();
+    await expect(panel.getByText(en('staff.permReportsHint'))).toBeVisible();
+    await expect(panel.getByRole('button', { name: en('staff.presetFull') })).toHaveAttribute('aria-pressed', 'true');
+    await money.check();
+    // The preset still reads as Full: the money switch is not part of it.
+    await expect(panel.getByRole('button', { name: en('staff.presetFull') })).toHaveAttribute('aria-pressed', 'true');
+    await panel.getByRole('button', { name: en('staff.presetPlans') }).click();
+    await expect(money).toBeChecked();
+    await panel.getByRole('button', { name: en('staff.save') }).click();
+    await expect(panel.getByText(en('staff.saved'))).toBeVisible();
+    expect(mock.members.find((m) => m.id === M.captain)?.staff_permissions).toEqual(['templates_exercises', 'members_view', 'members_plans', 'desk_reports']);
+  });
+
   test('turning on Manage trainees turns See trainees on; a custom mix says Custom', async ({ page }) => {
     await open(page, { path: memberPath(M.captain) });
     const panel = page.getByTestId('staff-access');
     await panel.getByRole('checkbox', { name: new RegExp(en('staff.permTemplates')) }).uncheck();
-    await expect(panel.getByText(en('staff.presetCustom'))).toBeVisible();
+    await expect(panel.getByText(en('staff.presetCustom'), { exact: true })).toBeVisible();
     await panel.getByRole('checkbox', { name: new RegExp(en('staff.permManage')) }).uncheck();
     await panel.getByRole('checkbox', { name: new RegExp(en('staff.permPlans')) }).uncheck();
     await panel.getByRole('checkbox', { name: new RegExp(en('staff.permView')) }).uncheck();

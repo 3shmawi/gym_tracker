@@ -1,0 +1,340 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { CodedError, isMissingFunction } from '../core/failure';
+import { failed, guard, unwrap, type Result } from '../core/result';
+import { isGymId } from '../gyms/gyms';
+
+// The owner's side of Azm Desk (migrations 0035 and 0036, design
+// docs/designs/gym_desk.md §6.4): the front-desk PC (pairing, lock, status),
+// the records held from an old PC, and the report and alert RPCs that the
+// Today and Alerts pages use. The database decides who may call each one;
+// this file asks, and parses every reply defensively: a reply of the wrong
+// shape is a typed failure (`server`, reason `bad_reply`), never a crash.
+// Money is integer piastres. No customer name or phone is ever in a reply.
+
+// ---------------------------------------------------------------- shapes ----
+
+export type DeskState = 'active' | 'retired' | 'revoked';
+
+/** One PC of the gym, as gym_desk_status lists it (never the key). */
+export interface DeskEntry {
+  readonly id: string;
+  readonly deviceName: string;
+  readonly status: DeskState;
+  readonly pairedAt: Date | null;
+  readonly lastSeenAt: Date | null;
+  /** Records from this PC waiting for the owner's decision. */
+  readonly held: number;
+  readonly rejected: number;
+  readonly blocked: number;
+}
+
+/** A pairing code: 8 characters of the server's alphabet. The 10 minutes start when it arrives. */
+export interface PairingCode {
+  readonly code: string;
+  readonly expiresAt: Date;
+}
+
+export interface HeldTx {
+  readonly txId: string;
+  readonly deviceName: string;
+  readonly receivedAt: Date | null;
+  readonly ops: number;
+  readonly tables: Readonly<Record<string, number>>;
+  readonly paymentTotal: number;
+}
+
+export type Method = 'cash' | 'card' | 'wallet' | 'transfer';
+export const METHODS: readonly Method[] = ['cash', 'card', 'wallet', 'transfer'];
+
+export const ALERT_KINDS = [
+  'void', 'refund', 'check_in_void', 'override', 'discount_over_limit', 'extended', 'owner_pin_used', 'pin_lockout', 'cash_difference',
+  'ops_gap', 'ops_break', 'ops_rollback', 'restore_from_local', 'desk_conflict', 'late_ops', 'clock_wrong', 'desk_silent', 'desk_paired',
+  'app_checkin_pending', 'app_checkin_far',
+] as const;
+export type AlertKind = (typeof ALERT_KINDS)[number];
+
+export interface AttentionAlert {
+  readonly id: number;
+  readonly kind: AlertKind;
+  readonly at: Date;
+  readonly staffName: string | null;
+  readonly amount: number | null;
+  readonly reason: string | null;
+}
+
+export interface ReportToday {
+  /** The active desk's last sync, or null. */
+  readonly asOf: Date | null;
+  readonly desk: { readonly state: 'active' | 'none'; readonly deviceName: string | null; readonly lastSeenAt: Date | null };
+  /** The gym's business date, YYYY-MM-DD. */
+  readonly date: string;
+  readonly moneyIn: { readonly total: number; readonly subscriptions: number; readonly sales: number; readonly collections: number; readonly byMethod: Readonly<Record<Method, number>> };
+  readonly refunds: number;
+  readonly moneyOut: number;
+  readonly cash: { readonly open: boolean; readonly expected: number | null; readonly openedAt: Date | null; readonly staffName: string | null };
+  readonly checkIns: { readonly today: number; readonly yesterday: number; /** 24 counts, hour 0 first, in the gym's clock. */ readonly byHour: readonly number[] };
+  readonly newSubscriptions: { readonly total: number; readonly renewals: number; readonly new: number };
+  readonly expiringWeek: number;
+  readonly debts: { readonly total: number; readonly customers: number };
+  /** Up to 3 of today's unseen alerts. */
+  readonly attention: readonly AttentionAlert[];
+}
+
+export interface GymAlert {
+  readonly id: number;
+  readonly kind: AlertKind;
+  readonly at: Date;
+  readonly staffName: string | null;
+  readonly amount: number | null;
+  readonly reason: string | null;
+  /** Ids and counters only. */
+  readonly refs: Readonly<Record<string, string | number | boolean>>;
+  readonly seen: boolean;
+}
+
+export interface AlertsPage {
+  readonly alerts: readonly GymAlert[];
+  /** The page after this one starts below this id; null when there is none. */
+  readonly next: number | null;
+  readonly unseen: number;
+  /** Records from the old PC waiting for the owner (0 for a captain). */
+  readonly held: number;
+}
+
+export const ALERTS_PAGE_SIZE = 50;
+export const MAX_SEEN_IDS = 200;
+
+// --------------------------------------------------------------- parsing ----
+
+const MAX_MONEY = 1_000_000_000_000;
+const KIND_SET: ReadonlySet<string> = new Set(ALERT_KINDS);
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** The server's code alphabet (private.generate_code): no 0, 1, I, L, O. */
+const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/;
+const TABLE_NAME = /^[a-z_]{1,40}$/;
+
+const bad = (): never => {
+  throw new CodedError('XX000', 'bad_reply');
+};
+
+const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : bad());
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? (value as unknown[]) : bad());
+const int = (value: unknown, min = 0, max = MAX_MONEY): number => (typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : bad());
+const when = (value: unknown): Date => {
+  if (typeof value !== 'string' || !ISO.test(value)) return bad();
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? bad() : at;
+};
+const whenOrNull = (value: unknown): Date | null => (value === null || value === undefined ? null : when(value));
+/** Free text from a staff member: plain text only, trimmed, capped. Anything else is dropped to null. */
+const textOrNull = (value: unknown, max: number): string | null => (typeof value === 'string' && value.length > 0 ? value.slice(0, max) : null);
+
+const DESK_STATES: readonly string[] = ['active', 'retired', 'revoked'];
+
+export function toDeskEntry(raw: unknown): DeskEntry {
+  const row = record(raw);
+  const { id, status } = row;
+  if (typeof id !== 'string' || !isGymId(id) || typeof status !== 'string' || !DESK_STATES.includes(status)) return bad();
+  return {
+    id,
+    // Shown as text, never as markup; a huge name is cut (the table allows 80).
+    deviceName: typeof row.device_name === 'string' ? row.device_name.slice(0, 80) : bad(),
+    status: status as DeskState,
+    pairedAt: whenOrNull(row.paired_at),
+    lastSeenAt: whenOrNull(row.last_seen_at),
+    held: int(row.held, 0, 1_000_000),
+    rejected: int(row.rejected, 0, 1_000_000),
+    blocked: int(row.blocked, 0, 1_000_000),
+  };
+}
+
+export const toDeskEntries = (raw: unknown): readonly DeskEntry[] => list(raw).map(toDeskEntry);
+
+/** The PC that is working now, if any. */
+export const activeDesk = (desks: readonly DeskEntry[]): DeskEntry | null => desks.find((d) => d.status === 'active') ?? null;
+
+export function toPairingCode(raw: unknown): PairingCode {
+  const row = record(raw);
+  const { code } = row;
+  if (typeof code !== 'string' || !CODE.test(code)) return bad();
+  return { code, expiresAt: when(row.expires_at) };
+}
+
+export function toHeldTx(raw: unknown): HeldTx {
+  const row = record(raw);
+  if (typeof row.tx_id !== 'string' || row.tx_id.length < 1 || row.tx_id.length > 64) return bad();
+  const tables: Record<string, number> = {};
+  for (const [name, n] of Object.entries(record(row.tables ?? {}))) {
+    if (TABLE_NAME.test(name)) tables[name] = int(n, 0, 1_000_000);
+  }
+  return {
+    txId: row.tx_id,
+    deviceName: typeof row.device_name === 'string' ? row.device_name.slice(0, 80) : bad(),
+    receivedAt: whenOrNull(row.received_at),
+    ops: int(row.ops, 0, 1_000_000),
+    tables,
+    paymentTotal: int(row.payment_total),
+  };
+}
+
+const isAlertKind = (value: unknown): value is AlertKind => typeof value === 'string' && KIND_SET.has(value);
+
+function toAttention(raw: unknown): AttentionAlert {
+  const row = record(raw);
+  if (!isAlertKind(row.kind)) return bad();
+  return {
+    id: int(row.id, 0, Number.MAX_SAFE_INTEGER),
+    kind: row.kind,
+    at: when(row.at),
+    staffName: textOrNull(row.staff_name, 80),
+    amount: row.amount === null || row.amount === undefined ? null : int(row.amount, -MAX_MONEY),
+    reason: textOrNull(row.reason, 200),
+  };
+}
+
+export function toReportToday(raw: unknown): ReportToday {
+  const r = record(raw);
+  const desk = record(r.desk);
+  if (desk.state !== 'active' && desk.state !== 'none') return bad();
+  if (typeof r.date !== 'string' || !DATE.test(r.date)) return bad();
+  const money = record(r.money_in);
+  const methods = record(money.by_method);
+  const cash = record(r.cash);
+  const checkIns = record(r.check_ins);
+  const byHour = list(checkIns.by_hour).map((n) => int(n, 0, 1_000_000));
+  if (byHour.length !== 24) return bad();
+  const subs = record(r.new_subscriptions);
+  const debts = record(r.debts);
+  return {
+    asOf: whenOrNull(r.as_of),
+    desk: { state: desk.state, deviceName: textOrNull(desk.device_name, 80), lastSeenAt: whenOrNull(desk.last_seen_at) },
+    date: r.date,
+    moneyIn: {
+      total: int(money.total),
+      subscriptions: int(money.subscriptions),
+      sales: int(money.sales),
+      collections: int(money.collections),
+      byMethod: { cash: int(methods.cash), card: int(methods.card), wallet: int(methods.wallet), transfer: int(methods.transfer) },
+    },
+    refunds: int(r.refunds),
+    moneyOut: int(r.money_out),
+    cash: {
+      open: typeof cash.open === 'boolean' ? cash.open : bad(),
+      expected: cash.expected === null || cash.expected === undefined ? null : int(cash.expected, -MAX_MONEY),
+      openedAt: whenOrNull(cash.opened_at),
+      staffName: textOrNull(cash.staff_name, 80),
+    },
+    checkIns: { today: int(checkIns.today, 0, 1_000_000), yesterday: int(checkIns.yesterday, 0, 1_000_000), byHour },
+    newSubscriptions: { total: int(subs.total, 0, 1_000_000), renewals: int(subs.renewals, 0, 1_000_000), new: int(subs.new, 0, 1_000_000) },
+    expiringWeek: int(r.expiring_week, 0, 1_000_000),
+    debts: { total: int(debts.total), customers: int(debts.customers, 0, 1_000_000) },
+    attention: list(r.attention).slice(0, 3).map(toAttention),
+  };
+}
+
+function toRefs(raw: unknown): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>).slice(0, 20)) {
+    if (!/^[a-z_]{1,40}$/.test(key)) continue;
+    if (typeof value === 'string') out[key] = value.slice(0, 80);
+    else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value;
+    else if (typeof value === 'boolean') out[key] = value;
+  }
+  return out;
+}
+
+export function toGymAlert(raw: unknown): GymAlert {
+  const row = record(raw);
+  const alert = toAttention(row);
+  return { ...alert, refs: toRefs(row.refs), seen: typeof row.seen === 'boolean' ? row.seen : bad() };
+}
+
+export function toAlertsPage(raw: unknown): AlertsPage {
+  const r = record(raw);
+  const alerts = list(r.alerts).map(toGymAlert);
+  const last = alerts[alerts.length - 1];
+  return {
+    alerts,
+    next: r.has_more === true && last ? last.id : null,
+    unseen: int(r.unseen, 0, 1_000_000_000),
+    held: int(r.held, 0, 1_000_000_000),
+  };
+}
+
+// ------------------------------------------------------------ repository ----
+
+export type HeldDecision = 'applied' | 'dropped' | 'rejected';
+
+/** Calls the owner and report RPCs. Every call is checked here before it is sent, and never throws. */
+export class DeskOwnerRepository {
+  constructor(private readonly supabase: SupabaseClient) {}
+
+  /** The gym's PCs, newest first. */
+  async status(gymId: string): Promise<Result<readonly DeskEntry[]>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => toDeskEntries(this.data(await this.supabase.rpc('gym_desk_status', { p_gym_id: gymId }))));
+  }
+
+  /** A new code for a new PC (older unused codes stop working). Owner only. */
+  async createPairing(gymId: string): Promise<Result<PairingCode>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => toPairingCode(this.data(await this.supabase.rpc('desk_pairing_create', { p_gym_id: gymId }))));
+  }
+
+  /** "Stolen or lost": the PC's key stops working at once. Owner only. */
+  async revoke(gymId: string, deskId: string): Promise<Result<void>> {
+    if (!isGymId(gymId) || !isGymId(deskId)) return failed({ kind: 'invalid' });
+    return guard(async () => {
+      this.data(await this.supabase.rpc('desk_revoke', { p_gym_id: gymId, p_desk_id: deskId }));
+    });
+  }
+
+  /** Records from a retired PC, waiting for the owner. */
+  async heldTxs(gymId: string): Promise<Result<readonly HeldTx[]>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => list(this.data(await this.supabase.rpc('desk_held_txs', { p_gym_id: gymId }))).map(toHeldTx));
+  }
+
+  async decideHeld(txId: string, accept: boolean): Promise<Result<HeldDecision>> {
+    if (typeof txId !== 'string' || txId.length < 1 || txId.length > 64) return failed({ kind: 'invalid' });
+    return guard(async () => {
+      const status = this.data(await this.supabase.rpc('desk_held_decide', { p_tx_id: txId, p_accept: accept }));
+      return status === 'applied' || status === 'dropped' || status === 'rejected' ? status : bad();
+    });
+  }
+
+  /** Today's numbers (owner, or a captain with desk_reports). */
+  async reportToday(gymId: string): Promise<Result<ReportToday>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => toReportToday(this.data(await this.supabase.rpc('report_today', { p_gym_id: gymId }))));
+  }
+
+  /** One page of alerts, newest first. `before` is the `next` of the page before. */
+  async alerts(gymId: string, before?: number): Promise<Result<AlertsPage>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (before !== undefined && (!Number.isSafeInteger(before) || before < 1)) return failed({ kind: 'invalid' });
+    return guard(async () =>
+      toAlertsPage(this.data(await this.supabase.rpc('gym_alerts_list', { p_gym_id: gymId, p_before: before ?? null, p_limit: ALERTS_PAGE_SIZE }))),
+    );
+  }
+
+  /** Marks alerts as seen; returns how many changed. */
+  async markSeen(gymId: string, ids: readonly number[]): Promise<Result<number>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (ids.length > MAX_SEEN_IDS || ids.some((id) => !Number.isSafeInteger(id) || id < 1)) return failed({ kind: 'invalid' });
+    return guard(async () => int(this.data(await this.supabase.rpc('gym_alert_seen', { p_gym_id: gymId, p_ids: [...new Set(ids)] })), 0, MAX_SEEN_IDS));
+  }
+
+  /** The data of an RPC answer; an error is thrown for guard() to classify. */
+  private data(response: { data: unknown; error: unknown }): unknown {
+    const error = response.error;
+    // The functions come with migrations 0035 / 0036; a server without them is "the feature is not there yet".
+    if (error && isMissingFunction(error)) throw new CodedError('XX000', 'not_deployed');
+    return unwrap(response);
+  }
+}
+
+/** "K7QM-R2XD" from "K7QMR2XD". */
+export const formatCode = (code: string): string => `${code.slice(0, 4)}-${code.slice(4)}`;

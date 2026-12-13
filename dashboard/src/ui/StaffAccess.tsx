@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Failure } from '../core/failure';
 import { cleanName } from '../core/text';
 import type { ManagedGym } from '../gyms/gyms';
-import { ALL_PERMISSIONS, PLANS_AND_EXERCISES, presetOf, toggled, type Permission } from '../gyms/permissions';
+import { ALL_PERMISSIONS, PLANS_AND_EXERCISES, applyPreset, presetOf, toggled, type Permission } from '../gyms/permissions';
 import { useI18n, type MessageKey } from '../i18n';
 import type { Member, MembersRepository, ScopeRow } from '../members/members';
 import { Icon } from './icons';
@@ -103,8 +103,8 @@ export function StaffAccessFields({
       <div class="field">
         <span class="lbl" id="staff-preset-label"><b>{t('staff.preset')}</b></span>
         <div class="acts-row" role="group" aria-labelledby="staff-preset-label">
-          <button type="button" class="btn sm" aria-pressed={preset === 'plans_exercises'} onClick={() => { onPerms(PLANS_AND_EXERCISES); }}>{t('staff.presetPlans')}</button>
-          <button type="button" class="btn sm" aria-pressed={preset === 'full'} onClick={() => { onPerms(ALL_PERMISSIONS); }}>{t('staff.presetFull')}</button>
+          <button type="button" class="btn sm" aria-pressed={preset === 'plans_exercises'} onClick={() => { onPerms(applyPreset(perms, PLANS_AND_EXERCISES)); }}>{t('staff.presetPlans')}</button>
+          <button type="button" class="btn sm" aria-pressed={preset === 'full'} onClick={() => { onPerms(applyPreset(perms, ALL_PERMISSIONS)); }}>{t('staff.presetFull')}</button>
           {preset === 'custom' ? <span class="badge">{t('staff.presetCustom')}</span> : null}
         </div>
       </div>
@@ -124,6 +124,17 @@ export function StaffAccessFields({
             </label>
           );
         })}
+      </fieldset>
+
+      <fieldset class="perms bare">
+        <legend class="h2">{t('staff.deskLegend')}</legend>
+        <label class="chk">
+          <input type="checkbox" data-testid="perm-desk-reports" checked={perms.has('desk_reports')} disabled={busy} onChange={(event) => { onPerms(toggled(perms, 'desk_reports', event.currentTarget.checked)); }} />
+          <span>
+            <b>{t('staff.permReports')}</b>
+            <span class="cap">{t('staff.permReportsHint')}</span>
+          </span>
+        </label>
       </fieldset>
 
       <fieldset class="perms bare">

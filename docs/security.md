@@ -1038,6 +1038,22 @@ Design: `docs/designs/review_sign_in.md`.
   file within about a day (24 h grace so a photo not yet referenced by a synced row is
   not lost). It deletes only files named `<uuid>.jpg` under the gym's folder.
 
+## Azm Desk reports permission (W4a)
+
+- `desk_reports` is a 5th value of `memberships.staff_permissions` (constraint
+  `memberships_staff_shape_ok`: at most 5, from the allowed set). Only the owner sets it
+  (`set_staff_access`). It is off for new captains and not part of any preset.
+- `report_today`, `gym_alerts_list` and `gym_alert_seen` are `security definer` with
+  `search_path = ''`; execute is revoked from `public` and `anon`, granted to `authenticated`,
+  and each checks `private.can_reports(gym)` (owner, or captain with `desk_reports`) before
+  reading; otherwise `forbidden` (42501). A trainee, a captain without it, or another gym's
+  owner gets nothing. `gym_alert_seen` only touches the caller's gym and takes at most 200 ids.
+- Captains never receive a customer's name, phone or photo from these RPCs, and alert `refs`
+  lose `customer_id`, `member_id` and `membership_id` for them (checked by a regex over the JSON
+  in `supabase/tests/desk_reports.test.sql`). `gym_alerts` itself stays closed (RLS, no policies).
+- The owner Desk page (`/g/:gymId/desk`) is owner only; a pairing code is never logged or stored
+  in the browser, and a reply with a code of the wrong shape is refused.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.

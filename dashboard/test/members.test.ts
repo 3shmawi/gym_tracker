@@ -359,3 +359,18 @@ describe('MembersRepository staff access (migration 0028)', () => {
     expect(await repo.setStaffAccess(id(1), ALL_PERMISSIONS, true, [])).toEqual({ ok: false, failure: { kind: 'invalid', reason: 'invalid_permissions' } });
   });
 });
+
+describe('MembersRepository.setStaffAccess with desk_reports (migration 0036)', () => {
+  it('sends the five permissions in the stored order, money last', async () => {
+    const { repo, calls } = make();
+    const all = new Set(['desk_reports', 'members_manage', 'members_view', 'templates_exercises', 'members_plans'] as const);
+    await repo.setStaffAccess(id(2), all, true, []);
+    const sent = calls.find((c) => c.kind === 'rpc')?.payload as Record<string, unknown>;
+    expect(sent.p_permissions).toEqual(['templates_exercises', 'members_view', 'members_plans', 'members_manage', 'desk_reports']);
+  });
+  it('sends money and reports alone', async () => {
+    const { repo, calls } = make();
+    await repo.setStaffAccess(id(2), new Set(['desk_reports'] as const), true, []);
+    expect((calls.find((c) => c.kind === 'rpc')?.payload as Record<string, unknown>).p_permissions).toEqual(['desk_reports']);
+  });
+});

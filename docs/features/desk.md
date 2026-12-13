@@ -783,6 +783,33 @@ Vitest `test/desksync/photos.test.ts`, `test/desk-photo.test.tsx`; Playwright
 - **Tests**: Vitest `test/desksync/{products,sales,purchases}.test.ts`, `test/desk-sales.test.tsx`;
   Playwright `e2e/desk-sales.spec.ts` (ar + en) and 7 screens in `desk-a11y.spec.ts`.
 
+## Owner web: Desk page and reports permission (W4a)
+
+- **Page**: `/g/:gymId/desk` in the web dashboard, owner only (nav link "Front desk"; a captain,
+  even with every permission, gets the not-found page). It shows the paired PC (name, Working or
+  not, relative last sync, held transactions only when above 0), "Move to a new PC" / "Set up the
+  front desk" (makes a pairing code through `desk_pairing_create`, shown as `XXXX-XXXX` with a
+  10:00 countdown that starts when the code arrives; copy button; "make a new code" after expiry)
+  and "Lock this PC (stolen / lost)" behind a confirm dialog (`desk_revoke`). Loading, error with
+  retry, offline (buttons disabled) and no-desk states. Code: `dashboard/src/desk-owner/`.
+- **Left out**: "last backup" and "waiting to upload" — `gym_desk_status` returns neither.
+- **Permission `desk_reports`** (migration `0036_desk_reports.sql`): the 5th captain permission,
+  off by default and not part of any preset (`presetOf` ignores it; presets keep the owner's
+  choice). Staff access panel: separate "Money and reports" checkbox. `private.can_reports(gym)`.
+  Nothing in the desk or the app reads it yet; the captain views come in W4b.
+- **RPCs** (all `security definer`, `search_path = ''`, anon revoked, `forbidden` 42501 without
+  the permission): `report_today(gym)` (money in/out by method, refunds, cash session, check-ins
+  by hour, new subscriptions and renewals, expiring this week, debts, up to 3 attention items),
+  `gym_alerts_list(gym, before, limit)` (keyset pagination, limit 1..100) and
+  `gym_alert_seen(gym, ids[])` (max 200). Business day and subscription end follow
+  `desk_settings.time_zone`. For captains there is no customer name/phone/photo, and alert refs
+  lose `customer_id`, `member_id` and `membership_id`; `held` is 0.
+- **Activity**: new kinds `desk_pairing_created` and `desk_revoked` (group "Front desk").
+- **Analytics**: the dashboard has no analytics layer, so no events were added.
+- **Tests**: `supabase/tests/desk_reports.test.sql` (124), `staff_permissions.test.sql`;
+  dashboard `test/desk-owner-api.test.ts`, `desk-owner-ui.test.tsx`, `staff-access-ui.test.tsx`;
+  Playwright `e2e/owner-desk.spec.ts` (en, ar, axe) and a case in `e2e/staff-access.spec.ts`.
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 

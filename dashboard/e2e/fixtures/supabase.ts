@@ -84,6 +84,46 @@ export interface FakeActivityRow {
   details: Record<string, unknown>;
 }
 
+/** Migration 0035: a front desk PC of gym A, as gym_desk_status lists it (never the key). */
+export interface FakeDesk {
+  id: string;
+  gym_id: string;
+  device_name: string;
+  status: 'active' | 'retired' | 'revoked';
+  paired_at: string;
+  retired_at: string | null;
+  revoked_at: string | null;
+  last_seen_at: string | null;
+  chain_seq: number;
+  held: number;
+  rejected: number;
+  blocked: number;
+}
+
+export const DESK_ID = '55555555-5555-4555-8555-555555555555';
+
+/** The gym's working front desk PC: synced two minutes ago. */
+export function seedDesk(over: Partial<FakeDesk> = {}, now = Date.now()): FakeDesk {
+  return {
+    id: DESK_ID,
+    gym_id: GYM_A.id,
+    device_name: 'Reception PC',
+    status: 'active',
+    paired_at: new Date(now - 12 * DAY).toISOString().replace('Z', '+00:00'),
+    retired_at: null,
+    revoked_at: null,
+    last_seen_at: new Date(now - 2 * 60_000).toISOString().replace('Z', '+00:00'),
+    chain_seq: 41,
+    held: 0,
+    rejected: 0,
+    blocked: 0,
+    ...over,
+  };
+}
+
+/** The codes pairing hands out, in order (8 characters of the server's alphabet). */
+export const PAIRING_CODES = ['K7QMR2XD', 'M4NPQ8WX', 'T3VYZ9AB'];
+
 export interface FakePictureRow {
   gym_id: string;
   exercise_id: string;
@@ -361,6 +401,10 @@ export interface MockOptions {
   activity?: FakeActivityRow[];
   /** Answer as before migration 0031 (no gym_activity table). */
   noActivity?: boolean;
+  /** Migration 0035: the gym's front desk PCs (default: none). */
+  desks?: FakeDesk[];
+  /** What desk_pairing_create and desk_revoke answer. */
+  deskOwner?: { pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' };
   /** Migration 0034: the review sign-in of the demo gym. Absent = the caller may not see it (null). */
   review?: { email: string; rotated_at: string | null; enabled: boolean };
 }
@@ -407,11 +451,13 @@ export interface Mock {
   readonly removed: string[];
   /** Migration 0031: the activity rows (read only; the page never writes). */
   readonly activity: FakeActivityRow[];
+  /** Migration 0035: the live front desk PCs. */
+  readonly desks: FakeDesk[];
   /** Migration 0030: the live email invites (owner side) and the ones waiting for the signed-in person. */
   readonly captainInvites: FakeCaptainInvite[];
   readonly myInvites: FakeMyInvite[];
   /** Changes failure options in the middle of a test. */
-  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'>): void;
+  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
 }
 
@@ -466,7 +512,10 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     setStaff: options.setStaff ?? 'ok',
     answerInvite: options.answerInvite ?? 'ok',
     inviteCaptain: options.inviteCaptain ?? 'ok',
+    pairing: options.deskOwner?.pairing ?? 'ok',
+    revoke: options.deskOwner?.revoke ?? 'ok',
   };
+  let pairingCount = 0;
   const uploaded = new Map<string, Buffer>();
   const catalog: Record<string, unknown>[] = [...CATALOG.map((r) => ({ ...r })), ...(options.catalogExtra ?? [])];
   const seed = seedMembers();
@@ -493,6 +542,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     templates: options.templates ?? [],
     gymRows: Object.fromEntries(gyms.map((g) => [g.id, { name: g.name, logo_path: g.logo ? `${g.id}/logo.png` : null, history_after_end: g.historyAfterEnd ?? 'readable', brand_color: g.brandColor ?? null }])),
     activity: options.activity ?? [],
+    desks: options.desks ?? [],
     captainInvites: options.captainInvites ?? [],
     myInvites: options.myInvites ?? [],
     uploads: [],
@@ -519,6 +569,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
   };
   // Migration 0028: what the signed-in person may do in a gym (owner: all; captain: their permissions and scope).
   const ALL4 = ['templates_exercises', 'members_view', 'members_plans', 'members_manage'];
+  // Migration 0036: the fifth permission, money and reports.
+  const ALL5 = [...ALL4, 'desk_reports'];
   const mine = (gymId: string) => gyms.find((g) => g.id === gymId);
   const can = (gymId: string, perm: string): boolean => {
     const g = mine(gymId);
@@ -784,7 +836,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (!captain || captain.role !== 'captain') return error(route, 400, '22023', 'invalid_membership');
       if (mine(captain.gym_id)?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
       const wantedPerms = record.p_permissions as string[];
-      captain.staff_permissions = ALL4.filter((p) => wantedPerms.includes(p));
+      captain.staff_permissions = ALL5.filter((p) => wantedPerms.includes(p));
       captain.all_trainees = record.p_all_trainees === true;
       for (let i = mock.scope.length - 1; i >= 0; i--) if (mock.scope[i]?.captain === captain.id) mock.scope.splice(i, 1);
       if (!captain.all_trainees) for (const t of record.p_trainees as string[]) mock.scope.push({ captain: captain.id, trainee: t });
@@ -854,6 +906,29 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       mock.rpcs.push({ name: 'revoke_invite', body: record });
       const invite = mock.invites.find((i) => i.id === record.p_invite_id);
       if (invite) invite.revoked_at = new Date().toISOString();
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    // ---- Migration 0035: the owner's front desk RPCs (owner only; the key hash is never listed) ----
+    if (path === '/rest/v1/rpc/gym_desk_status') {
+      mock.rpcs.push({ name: 'gym_desk_status', body: record });
+      if (mine(String(record.p_gym_id))?.role !== 'owner') return error(route, 403, '42501', 'not allowed');
+      return json(route, 200, mock.desks.filter((d) => d.gym_id === record.p_gym_id));
+    }
+    if (path === '/rest/v1/rpc/desk_pairing_create') {
+      mock.rpcs.push({ name: 'desk_pairing_create', body: record });
+      if (mine(String(record.p_gym_id))?.role !== 'owner' || behaviour.pairing === 'forbidden') return error(route, 403, '42501', 'not allowed');
+      if (behaviour.pairing === 'server_error') return error(route, 500, 'XX000', 'boom');
+      const code = behaviour.pairing === 'bad_code' ? 'SHORT' : (PAIRING_CODES[pairingCount++ % PAIRING_CODES.length] as string);
+      return json(route, 200, { code, expires_at: new Date(Date.now() + 10 * 60_000).toISOString().replace('Z', '+00:00') });
+    }
+    if (path === '/rest/v1/rpc/desk_revoke') {
+      mock.rpcs.push({ name: 'desk_revoke', body: record });
+      if (mine(String(record.p_gym_id))?.role !== 'owner' || behaviour.revoke === 'forbidden') return error(route, 403, '42501', 'not allowed');
+      if (behaviour.revoke === 'server_error') return error(route, 500, 'XX000', 'boom');
+      const desk = mock.desks.find((d) => d.id === record.p_desk_id && d.gym_id === record.p_gym_id && d.status !== 'revoked');
+      if (!desk) return error(route, 404, 'P0002', 'unknown desk');
+      desk.status = 'revoked';
+      desk.revoked_at = new Date().toISOString().replace('Z', '+00:00');
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
     }
     // ---- Migration 0034: review sign-in (the code is made once and never recorded here) ----

@@ -97,6 +97,8 @@ describe('ActivityPage sentences', () => {
     row('exercise_video_set', { targetId: null, details: { exerciseId: 'ex-abc12' } }),
     row('invite_created', { details: { codeKind: 'recover' } }),
     row('gym_settings_changed', { targetId: null, actorId: id(1), details: { fields: ['name', 'brand_color'] } }),
+    row('desk_pairing_created', { targetId: null, actorId: id(1) }),
+    row('desk_revoked', { targetId: null, actorId: id(1) }),
   ];
 
   it('writes each line in English: the actor, the sentence with the target\'s name, a date', async () => {
@@ -117,6 +119,8 @@ describe('ActivityPage sentences', () => {
     expect(lines[11]).toContain('set a video for an exercise');
     expect(lines[12]).toContain('made a recovery code for Ahmed Samir');
     expect(lines[13]).toContain("Mohamed Hassan changed the gym's settings (name, colour)");
+    expect(lines[14]).toContain('Mohamed Hassan made a code for a front desk PC');
+    expect(lines[15]).toContain('Mohamed Hassan locked the front desk PC');
   });
 
   it('writes the lines in Arabic', async () => {
@@ -129,6 +133,8 @@ describe('ActivityPage sentences', () => {
     expect(lines[7]).toContain('(يوم واحد)');
     expect(lines[10]).toContain('حفظ صور دفع دمبل مستوي');
     expect(lines[13]).toContain('غيّر إعدادات الجيم (الاسم، اللون)');
+    expect(lines[14]).toContain('عمل كود لكمبيوتر الريسبشن');
+    expect(lines[15]).toContain('قفل كمبيوتر الريسبشن');
   });
 
   it('puts each time in a <time> with a datetime', async () => {
@@ -234,7 +240,7 @@ describe('ActivityPage filters', () => {
     const options = (selector: string) => [...(m as unknown as (s: string) => HTMLSelectElement)(selector).options].map((o) => o.textContent);
     expect(options('[data-testid=activity-filter-person]')).toEqual(['Everyone', 'Mohamed Hassan', 'Karim Adel', 'Old Captain']);
     expect(options('[data-testid=activity-filter-member]')).toEqual(['Every member', 'Ahmed Samir', 'Mona Youssef']);
-    expect(options('[data-testid=activity-filter-kind]')).toHaveLength(8);
+    expect(options('[data-testid=activity-filter-kind]')).toHaveLength(9);
   });
 
   it('every control has a label', async () => {

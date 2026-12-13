@@ -24,6 +24,9 @@ export function routeAllowed(route: Route, gym: Access): boolean {
     case 'activity':
       // Who changed what: the owner only (RLS on gym_activity says the same).
       return gym.role === 'owner';
+    case 'desk':
+      // The front desk PC: pairing and locking it is the owner's (desk_pairing_create and desk_revoke say the same).
+      return gym.role === 'owner';
     case 'settings':
       // Read for every captain (they see the gym's name and colour); only the owner changes it.
       return true;

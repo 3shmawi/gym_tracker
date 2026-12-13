@@ -3,10 +3,10 @@
 // rules so the UI offers what will work and hides what will not (a missing
 // permission is "not found", never an error page).
 
-export type Permission = 'templates_exercises' | 'members_view' | 'members_plans' | 'members_manage';
+export type Permission = 'templates_exercises' | 'members_view' | 'members_plans' | 'members_manage' | 'desk_reports';
 
-/** In the order they are listed and stored. */
-export const PERMISSIONS: readonly Permission[] = ['templates_exercises', 'members_view', 'members_plans', 'members_manage'];
+/** In the order they are listed and stored. `desk_reports` (migration 0036) is the money and reports switch, apart from the four training ones. */
+export const PERMISSIONS: readonly Permission[] = ['templates_exercises', 'members_view', 'members_plans', 'members_manage', 'desk_reports'];
 
 const KNOWN: ReadonlySet<string> = new Set(PERMISSIONS);
 
@@ -44,13 +44,25 @@ export function parsePermissions(raw: unknown): ReadonlySet<Permission> {
   return withImplied(new Set((raw as unknown[]).filter(isPermission)));
 }
 
-export const ALL_PERMISSIONS: ReadonlySet<Permission> = new Set(PERMISSIONS);
+/** The "Full captain" preset: the four training permissions. It never includes `desk_reports` (money and reports are a separate choice). */
+export const ALL_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(['templates_exercises', 'members_view', 'members_plans', 'members_manage']);
 /** Preset "Plans & exercises only": templates, exercises, and trainees' plans (no adding or ending members). */
 export const PLANS_AND_EXERCISES: ReadonlySet<Permission> = new Set<Permission>(['templates_exercises', 'members_view', 'members_plans']);
 
 export type Preset = 'plans_exercises' | 'full' | 'custom';
 
-export function presetOf(set: ReadonlySet<Permission>): Preset {
+/** The set without the money switch: what the presets compare. */
+export const withoutReports = (set: ReadonlySet<Permission>): ReadonlySet<Permission> => new Set([...set].filter((p) => p !== 'desk_reports'));
+
+/** A preset's permissions, keeping the person's money-and-reports choice as it is. */
+export function applyPreset(current: ReadonlySet<Permission>, preset: ReadonlySet<Permission>): ReadonlySet<Permission> {
+  const next = new Set(preset);
+  if (current.has('desk_reports')) next.add('desk_reports');
+  return next;
+}
+
+export function presetOf(all: ReadonlySet<Permission>): Preset {
+  const set = withoutReports(all);
   const same = (other: ReadonlySet<Permission>) => other.size === set.size && [...other].every((p) => set.has(p));
   if (same(ALL_PERMISSIONS)) return 'full';
   if (same(PLANS_AND_EXERCISES)) return 'plans_exercises';
@@ -81,6 +93,9 @@ export function landingOf(gym: Access): Landing {
   if (can(gym, 'templates_exercises')) return 'exercises';
   return 'none';
 }
+
+/** The money pages (Today, Alerts): the owner, or a captain with `desk_reports` (migration 0036). */
+export const canReports = (gym: Access): boolean => can(gym, 'desk_reports');
 
 /** Templates are listed for anyone who may change them or apply them. */
 export const canSeeTemplates = (gym: Access): boolean => can(gym, 'templates_exercises') || can(gym, 'members_plans');

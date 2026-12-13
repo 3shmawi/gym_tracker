@@ -29,6 +29,14 @@ describe('parsePath', () => {
       expect(parsePath(bad).name, bad).toBe('not_found');
     }
   });
+  it('opens the front desk page; the gym id must be a UUID and nothing may follow', () => {
+    expect(parsePath(`/g/${ID}/desk`)).toEqual({ name: 'desk', gymId: ID });
+    expect(parsePath(`/g/${ID}/desk/`)).toEqual({ name: 'desk', gymId: ID });
+    expect(pathOf({ name: 'desk', gymId: ID })).toBe(`/g/${ID}/desk`);
+    for (const bad of ['/g/x/desk', `/g/${ID}/desk/extra`, `/g/${ID.toUpperCase()}/desk`, `/g/${ID}/desk?x=1/../`, `/g/${ID}/desk%2f..`, '//desk', `/g/${ID}//desk`]) {
+      expect(parsePath(bad).name, bad).toBe('not_found');
+    }
+  });
   it('opens a member\'s plan (D3); both ids must be UUIDs', () => {
     expect(parsePath(`/g/${ID}/members/${ID}/plan`)).toEqual({ name: 'member_plan', gymId: ID, memberId: ID });
     expect(parsePath(`/g/${ID}/members/${ID}/plan/`)).toEqual({ name: 'member_plan', gymId: ID, memberId: ID });

@@ -9,6 +9,7 @@ import { loadLogo } from '../invites/logo';
 import { GymSectionsRepository } from '../exercises/gymSections';
 import { MediaRepository } from '../exercises/media';
 import { ActivityRepository } from '../activity/activity';
+import { DeskOwnerRepository } from '../desk-owner/api';
 import { CaptainInvitesRepository } from '../members/captainInvites';
 import { MembersRepository } from '../members/members';
 import { PlansRepository } from '../plans/plans';
@@ -40,6 +41,7 @@ export function start(): void {
       progress: new ProgressRepository(supabase),
       gymSettings: new GymSettingsRepository(supabase),
       activity: new ActivityRepository(supabase),
+      deskOwner: new DeskOwnerRepository(supabase),
     };
     render(<App services={services} />, root);
   } catch (error: unknown) {

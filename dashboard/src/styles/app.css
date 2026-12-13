@@ -609,3 +609,23 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .sec-row .meta{display:flex;flex-direction:column;gap:2px;min-width:160px}
 .move-row{align-items:flex-end}
 .move-row .field{flex:1;min-width:200px}
+
+/* owner Desk page (docs/designs/gym_desk.md §6.2) */
+.owd-head{display:flex;align-items:center;gap:12px}
+.owd-head .meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.owd-ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--up) 14%,var(--surface));color:var(--up)}
+.owd-ic svg{width:22px;height:22px}
+.owd-state{font-size:13px;color:var(--t2)}
+.owd-state b{color:var(--up)}
+.owd-stats{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.owd-stats dt{font-size:12px;font-weight:600;color:var(--t2)}
+.owd-stats dd{margin:2px 0 0;font-weight:700}
+.owd-card{border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.owd-code{background:var(--ink);color:#F2F7F3;border:1px solid var(--ink2);align-items:flex-start}
+.owd-code .h2{color:#F2F7F3}
+.owd-code-text{font-family:"Inter",sans-serif;font-weight:800;font-size:34px;letter-spacing:.18em;line-height:1.1;color:#4ADE80;align-self:center;margin-block:6px}
+.owd-hint{font-size:13px;color:#A9B8AF}
+.owd-code .btn{background:transparent;color:#F2F7F3;border-color:rgba(255,255,255,.35)}
+.owd-code .btn.pri{background:var(--p);color:var(--on-p);border-color:transparent}
+.owd-code .btn.ghost{border-color:transparent;text-decoration:underline}
+.owd-code .btn[disabled]{opacity:.55}
