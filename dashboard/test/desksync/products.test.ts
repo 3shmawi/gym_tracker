@@ -57,7 +57,7 @@ describe('addProduct / editProduct', () => {
     expect(await codeOf(addProduct(desk.ctx, desk.owner, { ...ok, name: 'n'.repeat(1_000) }))).toBe('too_long:name');
     expect(await codeOf(addProduct(desk.ctx, desk.owner, { ...ok, name: '   ' }))).toBe('required:name');
     expect(await codeOf(addProduct(desk.ctx, desk.owner, { ...ok, name: 5 }))).toBe('invalid:name');
-    for (const barcode of ['ab\ncd', 'a\u0000b', 'tab\there', 'ع123', '‮abc', 5]) expect(await codeOf(addProduct(desk.ctx, desk.owner, { ...ok, barcode }))).toBe('invalid:barcode');
+    for (const barcode of ['ab\ncd', 'a\u0000b', 'tab\there', 'ع123', '\u202eabc', 5]) expect(await codeOf(addProduct(desk.ctx, desk.owner, { ...ok, barcode }))).toBe('invalid:barcode');
     expect(await codeOf(addProduct(desk.ctx, desk.owner, { ...ok, barcode: 'x'.repeat(41) }))).toBe('too_long:barcode');
     for (const price of [-1, 1.5, 50_000_001, '5', null, undefined, Number.NaN]) expect(await codeOf(addProduct(desk.ctx, desk.owner, { ...ok, price }))).toMatch(/^(invalid|out_of_range):price$/);
     expect(await codeOf(addProduct(desk.ctx, desk.owner, { ...ok, cost: -1 }))).toBe('out_of_range:cost');
