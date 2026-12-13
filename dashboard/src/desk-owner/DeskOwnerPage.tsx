@@ -169,7 +169,7 @@ export function DeskOwnerPage({ gym, desk, online }: { readonly gym: ManagedGym;
           <dl class="owd-stats">
             <div>
               <dt>{t('owd.deviceLabel')}</dt>
-              <dd class="plain" data-testid="desk-device-name">{active.deviceName}</dd>
+              <dd data-testid="desk-device-name"><bdi>{active.deviceName}</bdi></dd>
             </div>
             {active.pairedAt ? (
               <div>
@@ -236,7 +236,7 @@ export function DeskOwnerPage({ gym, desk, online }: { readonly gym: ManagedGym;
             <Icon name="alert" />
             <span>{t('owd.lockBody')}</span>
           </div>
-          <p class="plain" data-testid="lock-device">{active.deviceName}</p>
+          <p data-testid="lock-device"><bdi>{active.deviceName}</bdi></p>
           {lockError ? <div class="banner err" role="alert"><Icon name="alert" />{lockError}</div> : null}
           <div class="acts">
             <button
