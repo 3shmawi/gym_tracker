@@ -371,6 +371,26 @@ describe('Shell', () => {
     expect(q('a[href$="/desk"]')).toBeNull();
   });
 
+  it('shows Today and Alerts first, to an owner and to a captain with money and reports, and to no other captain', async () => {
+    const links = () => [...host.querySelectorAll('nav.nav-side a')].map((a) => a.textContent);
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={first} gyms={[first]} nav="today">x</Shell>);
+    expect(links().slice(0, 3)).toEqual(['Today', 'Alerts', 'Members']);
+    expect(q('nav a[aria-current=page]')?.textContent).toBe('Today');
+    expect(q('nav a[href$="/today"]')).not.toBeNull();
+    expect(q('nav a[href$="/alerts"]')).not.toBeNull();
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={first} gyms={[first]} nav="alerts">x</Shell>);
+    expect(q('nav a[aria-current=page]')?.textContent).toBe('Alerts');
+    const money = { ...gym(2, 'captain', 'Elite'), permissions: new Set(['desk_reports' as const]) };
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={money} gyms={[money]} nav="today">x</Shell>);
+    expect(links()).toEqual(['Today', 'Alerts', 'Settings']);
+    const plain = gym(3, 'captain', 'Plain');
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={plain} gyms={[plain]} nav="members">x</Shell>);
+    expect(links()).not.toContain('Today');
+    expect(links()).not.toContain('Alerts');
+    expect(q('a[href$="/today"]')).toBeNull();
+    expect(q('a[href$="/alerts"]')).toBeNull();
+  });
+
   it('shows the offline banner only when offline', async () => {
     await mount(<Shell {...base} online={false} onPrefs={vi.fn()}>x</Shell>);
     expect(q('[role=status]')?.textContent).toContain(messageTables.en['state.offline']);

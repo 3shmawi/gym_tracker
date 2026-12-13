@@ -85,12 +85,13 @@ export const can = (gym: Access, permission: Permission): boolean => gym.role ==
 export const canFor = (gym: Access, permission: Permission, targetRole: 'owner' | 'captain' | 'trainee'): boolean =>
   gym.role === 'owner' || (targetRole === 'trainee' && gym.permissions.has(permission));
 
-/** Where the person lands: Members, else Exercises, else the "no access yet" page. */
-export type Landing = 'members' | 'exercises' | 'none';
+/** Where the person lands: Members, else Exercises, else Today (a captain with only desk_reports), else the "no access yet" page. */
+export type Landing = 'members' | 'exercises' | 'today' | 'none';
 
 export function landingOf(gym: Access): Landing {
   if (can(gym, 'members_view')) return 'members';
   if (can(gym, 'templates_exercises')) return 'exercises';
+  if (can(gym, 'desk_reports')) return 'today';
   return 'none';
 }
 

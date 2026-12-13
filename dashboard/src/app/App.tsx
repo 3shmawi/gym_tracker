@@ -9,6 +9,8 @@ import { I18nContext, makeI18n } from '../i18n';
 import { GymPickerPage } from '../pages/GymPickerPage';
 import type { ActivityRepository } from '../activity/activity';
 import { DeskOwnerPage } from '../desk-owner/DeskOwnerPage';
+import { TodayPage } from '../desk-owner/TodayPage';
+import { AlertsPage } from '../desk-owner/AlertsPage';
 import type { DeskOwnerRepository } from '../desk-owner/api';
 import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/captainInvites';
 import type { MembersRepository } from '../members/members';
@@ -254,6 +256,8 @@ export function App({ services }: { readonly services: AppServices }) {
       case 'settings':
       case 'activity':
       case 'desk':
+      case 'today':
+      case 'alerts':
       case 'templates':
       case 'exercises':
       case 'exerciseSections':
@@ -292,6 +296,18 @@ export function App({ services }: { readonly services: AppServices }) {
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="desk">
                 <DeskOwnerPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} />
+              </Shell>
+            );
+          case 'today':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="today">
+                <TodayPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} />
+              </Shell>
+            );
+          case 'alerts':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="alerts">
+                <AlertsPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} />
               </Shell>
             );
           case 'activity':

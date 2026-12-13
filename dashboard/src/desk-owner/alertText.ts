@@ -1,0 +1,78 @@
+import type { Lang } from '../core/prefs';
+import type { I18n, MessageKey } from '../i18n';
+import type { IconName } from '../ui/icons';
+import type { AlertKind } from './api';
+import { egp } from './money';
+
+// The words of the 20 alert kinds (Appendix C of docs/designs/gym_desk.md), shared
+// by the Today and Alerts pages. Everything the server sent (staff name, reason) is
+// plain text: cut here, wrapped in <bdi> by the pages, never markup. The `refs`
+// of an alert are ids and counters and never go on screen.
+
+type T = I18n['t'];
+
+/** The longest piece of server text that is shown. */
+export const MAX_TEXT = 120;
+
+export const clip = (text: string): string => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
+
+/** The part of an alert the line needs. */
+export interface AlertLike {
+  readonly kind: AlertKind;
+  readonly staffName: string | null;
+  readonly amount: number | null;
+  readonly reason: string | null;
+}
+
+const titleKey = (kind: AlertKind): MessageKey => `owa.k.${kind}`;
+
+/** The title of a kind. For a cash difference, the sign of the amount says short (negative) or over. */
+export function alertTitle(t: T, kind: AlertKind, amount?: number | null): string {
+  if (kind === 'cash_difference' && typeof amount === 'number' && amount !== 0) return t(amount < 0 ? 'owa.k.cash_short' : 'owa.k.cash_over');
+  return t(titleKey(kind));
+}
+
+export interface DetailPart {
+  readonly type: 'staff' | 'amount' | 'reason';
+  /** Plain text. Staff and reason are server text: show them inside <bdi>. */
+  readonly text: string;
+}
+
+/** Who, how much and why, in that order; what is missing is left out. */
+export function alertParts(lang: Lang, alert: AlertLike): DetailPart[] {
+  const parts: DetailPart[] = [];
+  if (alert.staffName) parts.push({ type: 'staff', text: clip(alert.staffName) });
+  if (alert.amount !== null) parts.push({ type: 'amount', text: egp(lang, alert.kind === 'cash_difference' ? Math.abs(alert.amount) : alert.amount) });
+  if (alert.reason) parts.push({ type: 'reason', text: clip(alert.reason) });
+  return parts;
+}
+
+/** The detail line as one string ("Sara · 75 EGP · closing the shift"). */
+export const alertDetail = (_t: T, lang: Lang, alert: AlertLike): string => alertParts(lang, alert).map((p) => p.text).join(' · ');
+
+const ICONS: Readonly<Record<AlertKind, IconName>> = {
+  void: 'close',
+  refund: 'receipt',
+  check_in_void: 'close',
+  override: 'shield',
+  discount_over_limit: 'receipt',
+  extended: 'clock',
+  owner_pin_used: 'lock',
+  pin_lockout: 'lock',
+  cash_difference: 'cash',
+  ops_gap: 'alert',
+  ops_break: 'alert',
+  ops_rollback: 'alert',
+  restore_from_local: 'backup',
+  desk_conflict: 'alert',
+  late_ops: 'swap',
+  clock_wrong: 'clock',
+  desk_silent: 'offline',
+  desk_paired: 'monitor',
+  app_checkin_pending: 'clock',
+  app_checkin_far: 'scan',
+};
+
+export const alertIcon = (kind: AlertKind): IconName => ICONS[kind];
+
+

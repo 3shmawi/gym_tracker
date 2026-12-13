@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { ALERT_KINDS } from '../src/desk-owner/api';
+import { MAX_TEXT, alertDetail, alertIcon, alertParts, alertTitle, clip } from '../src/desk-owner/alertText';
+import { makeI18n, messageTables } from '../src/i18n';
+
+const en = makeI18n('en');
+const ar = makeI18n('ar');
+const alert = (over: Partial<{ staffName: string | null; amount: number | null; reason: string | null }> = {}) => ({ kind: 'void' as const, staffName: null, amount: null, reason: null, ...over });
+
+describe('alert kind texts', () => {
+  it('has an English and an Arabic title for each of the 20 kinds, and an icon', () => {
+    expect(ALERT_KINDS).toHaveLength(20);
+    for (const kind of ALERT_KINDS) {
+      expect(messageTables.en[`owa.k.${kind}`], kind).toBeTruthy();
+      expect(messageTables.ar[`owa.k.${kind}`], kind).toBeTruthy();
+      expect(alertTitle(en.t, kind), kind).toBe(messageTables.en[`owa.k.${kind}`]);
+      expect(alertTitle(ar.t, kind), kind).toBe(messageTables.ar[`owa.k.${kind}`]);
+      expect(alertIcon(kind), kind).toBeTruthy();
+    }
+  });
+  it('a cash difference is short for a negative amount and over for a positive one', () => {
+    expect(alertTitle(en.t, 'cash_difference', -7_500)).toBe('Drawer is short');
+    expect(alertTitle(en.t, 'cash_difference', 2_000)).toBe('Drawer is over');
+    expect(alertTitle(ar.t, 'cash_difference', -7_500)).toBe('الدرج ناقص');
+    expect(alertTitle(ar.t, 'cash_difference', 2_000)).toBe('الدرج زايد');
+    expect(alertTitle(ar.t, 'cash_difference')).toBe('الدرج ناقص/زايد');
+    expect(alertTitle(en.t, 'cash_difference', 0)).toBe('Drawer is short or over');
+    expect(alertTitle(en.t, 'refund', -100)).toBe('Refund');
+  });
+  it('uses the board wording in Arabic', () => {
+    expect(alertTitle(ar.t, 'ops_break')).toBe('تسلسل السجلات اتكسر');
+    expect(alertTitle(ar.t, 'late_ops')).toBe('سجلات من الجهاز القديم');
+  });
+  it('the detail line is staff, amount, reason; the amount of a cash difference has no sign', () => {
+    expect(alertDetail(en.t, 'en', alert({ staffName: 'Sara', amount: 7_500, reason: 'closing' }))).toBe('Sara · 75 EGP · closing');
+    expect(alertDetail(en.t, 'en', { ...alert({ staffName: 'Sara', amount: -7_500 }), kind: 'cash_difference' })).toBe('Sara · 75 EGP');
+    expect(alertDetail(ar.t, 'ar', alert({ amount: 12_550 }))).toBe('125.50 ج.م');
+    expect(alertDetail(en.t, 'en', alert())).toBe('');
+    expect(alertParts('en', alert({ staffName: 'Sara', reason: 'why' })).map((p) => p.type)).toEqual(['staff', 'reason']);
+  });
+  it('server text stays plain text: hostile strings are kept as text, cut to 120 characters, never parsed', () => {
+    const rtl = '\u202Eabc';
+    const markup = '<img src=x onerror=alert(1)>';
+    const huge = 'x'.repeat(10_000);
+    expect(alertParts('en', alert({ staffName: rtl }))[0]?.text).toBe(rtl);
+    expect(alertParts('en', alert({ reason: markup }))[0]?.text).toBe(markup);
+    const cut = alertParts('en', alert({ staffName: huge, reason: huge }));
+    for (const part of cut) {
+      expect(part.text.length).toBe(MAX_TEXT + 1);
+      expect(part.text.endsWith('…')).toBe(true);
+    }
+    expect(clip('short')).toBe('short');
+    expect(clip('y'.repeat(MAX_TEXT))).toHaveLength(MAX_TEXT);
+  });
+});

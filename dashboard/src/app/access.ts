@@ -1,4 +1,4 @@
-import { canSeeTemplates, can, landingOf, type Access } from '../gyms/permissions';
+import { canSeeTemplates, can, canReports, landingOf, type Access } from '../gyms/permissions';
 import type { Route } from './router';
 
 /**
@@ -27,6 +27,10 @@ export function routeAllowed(route: Route, gym: Access): boolean {
     case 'desk':
       // The front desk PC: pairing and locking it is the owner's (desk_pairing_create and desk_revoke say the same).
       return gym.role === 'owner';
+    case 'today':
+    case 'alerts':
+      // Money and reports: the owner, or a captain with desk_reports (report_today, gym_alerts_list say the same).
+      return canReports(gym);
     case 'settings':
       // Read for every captain (they see the gym's name and colour); only the owner changes it.
       return true;
@@ -37,5 +41,8 @@ export function routeAllowed(route: Route, gym: Access): boolean {
 
 /** The page a person lands on in a gym. With no access at all it is Members, which shows "No access yet". */
 export function landingRoute(gym: Access & { readonly id: string }): Route {
-  return landingOf(gym) === 'exercises' ? { name: 'exercises', gymId: gym.id } : { name: 'members', gymId: gym.id };
+  const landing = landingOf(gym);
+  if (landing === 'exercises') return { name: 'exercises', gymId: gym.id };
+  if (landing === 'today') return { name: 'today', gymId: gym.id };
+  return { name: 'members', gymId: gym.id };
 }

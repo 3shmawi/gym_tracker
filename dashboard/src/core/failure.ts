@@ -107,6 +107,10 @@ export function toFailure(error: unknown, online: boolean = typeof navigator ===
       return { kind: 'invalid', ...reasonOf(message) };
     case 'PGRST116':
       return { kind: 'not_found' };
+    case 'XX000':
+      // The desk RPCs (0035/0036) are not deployed yet: a typed server failure the pages can tell apart.
+      if (message === 'not_deployed') return { kind: 'server', reason: 'not_deployed' };
+      break;
     default:
       break;
   }

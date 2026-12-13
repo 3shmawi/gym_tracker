@@ -121,6 +121,80 @@ export function seedDesk(over: Partial<FakeDesk> = {}, now = Date.now()): FakeDe
   };
 }
 
+/** Migration 0036: one alert as gym_alerts_list returns it. */
+export interface FakeAlert {
+  id: number;
+  gym_id: string;
+  kind: string;
+  at: string;
+  staff_name: string | null;
+  amount: number | null;
+  reason: string | null;
+  refs: Record<string, string | number | boolean>;
+  seen: boolean;
+}
+
+/** Migration 0035: a transaction from a retired PC, waiting for the owner (what desk_held_txs returns). */
+export interface FakeHeldTx {
+  tx_id: string;
+  gym_id: string;
+  device_name: string;
+  received_at: string;
+  ops: number;
+  tables: Record<string, number>;
+  payment_total: number;
+}
+
+/** A row of the fake tables as the server returns it: without the gym column the RPCs filter on. */
+const withoutGym = <T extends { gym_id: string }>(row: T): Omit<T, 'gym_id'> => {
+  const copy: Partial<T> = { ...row };
+  delete copy.gym_id;
+  return copy as Omit<T, 'gym_id'>;
+};
+
+const ago = (minutes: number, now = Date.now()) => new Date(now - minutes * 60_000).toISOString().replace('Z', '+00:00');
+
+/** report_today as the server answers it: the numbers of a busy day, with a working desk. */
+export function seedReport(over: Record<string, unknown> = {}, now = Date.now()): Record<string, unknown> {
+  return {
+    as_of: ago(2, now),
+    desk: { state: 'active', device_name: 'Reception PC', last_seen_at: ago(2, now) },
+    date: '2026-12-13',
+    money_in: { total: 745_000, subscriptions: 580_000, sales: 165_000, collections: 0, by_method: { cash: 500_000, card: 245_000, wallet: 0, transfer: 0 } },
+    refunds: 0,
+    money_out: 32_000,
+    cash: { open: true, expected: 123_400, opened_at: ago(180, now), staff_name: 'Sara' },
+    check_ins: { today: 86, yesterday: 74, by_hour: [0, 0, 0, 0, 0, 0, 4, 9, 12, 7, 3, 2, 1, 0, 0, 2, 5, 11, 20, 8, 2, 0, 0, 0] },
+    new_subscriptions: { total: 7, renewals: 3, new: 4 },
+    expiring_week: 14,
+    debts: { total: 230_000, customers: 9 },
+    attention: [
+      { id: 3, kind: 'cash_difference', at: ago(5, now), staff_name: 'Sara', amount: -7_500, reason: null },
+      { id: 2, kind: 'discount_over_limit', at: ago(9, now), staff_name: 'Ahmed', amount: null, reason: 'owner pin' },
+    ],
+    ...over,
+  };
+}
+
+/** Three unseen alerts of gym A and one seen, newest first by id. */
+export function seedAlerts(now = Date.now()): FakeAlert[] {
+  const base = { gym_id: GYM_A.id, refs: {}, seen: false };
+  return [
+    { ...base, id: 4, kind: 'late_ops', at: ago(3, now), staff_name: null, amount: null, reason: null },
+    { ...base, id: 3, kind: 'cash_difference', at: ago(5, now), staff_name: 'Sara', amount: -7_500, reason: null },
+    { ...base, id: 2, kind: 'discount_over_limit', at: ago(9, now), staff_name: 'Ahmed', amount: null, reason: 'owner pin' },
+    { ...base, id: 1, kind: 'desk_paired', at: ago(600, now), staff_name: null, amount: null, reason: null, seen: true },
+  ];
+}
+
+/** Two batches from the old laptop (4 + 3 records, 500 + 250 EGP). */
+export function seedHeld(now = Date.now()): FakeHeldTx[] {
+  return [
+    { tx_id: 'held-tx-1', gym_id: GYM_A.id, device_name: 'Office laptop', received_at: ago(40, now), ops: 4, tables: { subscriptions: 3, sales: 1 }, payment_total: 50_000 },
+    { tx_id: 'held-tx-2', gym_id: GYM_A.id, device_name: 'Office laptop', received_at: ago(30, now), ops: 3, tables: { subscriptions: 1, expenses: 2 }, payment_total: 25_000 },
+  ];
+}
+
 /** The codes pairing hands out, in order (8 characters of the server's alphabet). */
 export const PAIRING_CODES = ['K7QMR2XD', 'M4NPQ8WX', 'T3VYZ9AB'];
 
@@ -403,6 +477,14 @@ export interface MockOptions {
   noActivity?: boolean;
   /** Migration 0035: the gym's front desk PCs (default: none). */
   desks?: FakeDesk[];
+  /** Migration 0036: make gym_alert_seen fail, or desk_held_decide fail after this many decisions. */
+  reports?: { markSeenFails?: boolean; decideFailsAt?: number };
+  /** Migration 0036: what report_today answers (default: seedReport()). */
+  report?: Record<string, unknown>;
+  /** Migration 0036: the gym's alerts (default: none). */
+  alerts?: FakeAlert[];
+  /** Migration 0035: transactions held from a retired PC (default: none). */
+  held?: FakeHeldTx[];
   /** What desk_pairing_create and desk_revoke answer. */
   deskOwner?: { pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' };
   /** Migration 0034: the review sign-in of the demo gym. Absent = the caller may not see it (null). */
@@ -453,11 +535,16 @@ export interface Mock {
   readonly activity: FakeActivityRow[];
   /** Migration 0035: the live front desk PCs. */
   readonly desks: FakeDesk[];
+  /** Migration 0036: the alerts, and the held transactions the owner still has to decide. */
+  readonly alerts: FakeAlert[];
+  readonly held: FakeHeldTx[];
+  /** Migration 0035/0036: the decisions made, in order: tx id and accept. */
+  readonly decisions: { txId: string; accept: boolean }[];
   /** Migration 0030: the live email invites (owner side) and the ones waiting for the signed-in person. */
   readonly captainInvites: FakeCaptainInvite[];
   readonly myInvites: FakeMyInvite[];
   /** Changes failure options in the middle of a test. */
-  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
+  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
 }
 
@@ -514,6 +601,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     inviteCaptain: options.inviteCaptain ?? 'ok',
     pairing: options.deskOwner?.pairing ?? 'ok',
     revoke: options.deskOwner?.revoke ?? 'ok',
+    markSeenFails: options.reports?.markSeenFails ?? false,
+    decideFailsAt: options.reports?.decideFailsAt,
   };
   let pairingCount = 0;
   const uploaded = new Map<string, Buffer>();
@@ -543,6 +632,9 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     gymRows: Object.fromEntries(gyms.map((g) => [g.id, { name: g.name, logo_path: g.logo ? `${g.id}/logo.png` : null, history_after_end: g.historyAfterEnd ?? 'readable', brand_color: g.brandColor ?? null }])),
     activity: options.activity ?? [],
     desks: options.desks ?? [],
+    alerts: options.alerts ?? [],
+    held: options.held ?? [],
+    decisions: [],
     captainInvites: options.captainInvites ?? [],
     myInvites: options.myInvites ?? [],
     uploads: [],
@@ -930,6 +1022,55 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       desk.status = 'revoked';
       desk.revoked_at = new Date().toISOString().replace('Z', '+00:00');
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    // ---- Migration 0036: reports and alerts (owner, or a captain with desk_reports) ----
+    if (path === '/rest/v1/rpc/report_today') {
+      mock.rpcs.push({ name: 'report_today', body: record });
+      if (!can(String(record.p_gym_id), 'desk_reports')) return error(route, 403, '42501', 'forbidden');
+      return json(route, 200, options.report ?? seedReport());
+    }
+    if (path === '/rest/v1/rpc/gym_alerts_list') {
+      mock.rpcs.push({ name: 'gym_alerts_list', body: record });
+      const gymId = String(record.p_gym_id);
+      if (!can(gymId, 'desk_reports')) return error(route, 403, '42501', 'forbidden');
+      const before = typeof record.p_before === 'number' ? record.p_before : Number.MAX_SAFE_INTEGER;
+      const limit = typeof record.p_limit === 'number' ? record.p_limit : 50;
+      const rows = mock.alerts.filter((a) => a.gym_id === gymId && a.id < before).sort((a, b) => b.id - a.id);
+      const shown = rows.slice(0, limit);
+      return json(route, 200, {
+        alerts: shown.map((a) => withoutGym(a)),
+        has_more: rows.length > shown.length,
+        unseen: mock.alerts.filter((a) => a.gym_id === gymId && !a.seen).length,
+        held: mine(gymId)?.role === 'owner' ? mock.held.filter((h) => h.gym_id === gymId).length : 0,
+      });
+    }
+    if (path === '/rest/v1/rpc/gym_alert_seen') {
+      mock.rpcs.push({ name: 'gym_alert_seen', body: record });
+      const gymId = String(record.p_gym_id);
+      if (!can(gymId, 'desk_reports')) return error(route, 403, '42501', 'forbidden');
+      if (behaviour.markSeenFails) return error(route, 500, 'XX000', 'boom');
+      let changed = 0;
+      for (const a of mock.alerts) {
+        if (a.gym_id === gymId && !a.seen && (record.p_ids as number[]).includes(a.id)) {
+          a.seen = true;
+          changed++;
+        }
+      }
+      return json(route, 200, changed);
+    }
+    if (path === '/rest/v1/rpc/desk_held_txs') {
+      mock.rpcs.push({ name: 'desk_held_txs', body: record });
+      if (mine(String(record.p_gym_id))?.role !== 'owner') return error(route, 403, '42501', 'not allowed');
+      return json(route, 200, mock.held.filter((h) => h.gym_id === record.p_gym_id).map((h) => withoutGym(h)));
+    }
+    if (path === '/rest/v1/rpc/desk_held_decide') {
+      mock.rpcs.push({ name: 'desk_held_decide', body: record });
+      const tx = mock.held.find((h) => h.tx_id === record.p_tx_id);
+      if (!tx || mine(tx.gym_id)?.role !== 'owner') return error(route, 403, '42501', 'not allowed');
+      if (behaviour.decideFailsAt !== undefined && mock.decisions.length >= behaviour.decideFailsAt) return error(route, 500, 'XX000', 'boom');
+      mock.decisions.push({ txId: tx.tx_id, accept: record.p_accept === true });
+      mock.held.splice(mock.held.indexOf(tx), 1);
+      return json(route, 200, record.p_accept === true ? 'applied' : 'rejected');
     }
     // ---- Migration 0034: review sign-in (the code is made once and never recorded here) ----
     if (path === '/rest/v1/rpc/review_sign_in_status') return json(route, 200, options.review ?? null);
