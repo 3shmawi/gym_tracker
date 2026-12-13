@@ -3,6 +3,7 @@
 // network comes back and on "Sync now"; only one run at a time.
 import { DeskApiError, type DeskApi, type PushOpWire, type PushRequest } from './api';
 import { downloadMissingPhotos, uploadDuePhotos, type PhotoCommands } from './photos';
+import { CASH_CLOSE_META } from './cash';
 import { localCopyDue, makeLocalCopy, RETRY_AFTER_MS, snapshotDue, syncKeys, uploadSnapshot, type BackupCommands } from './backup';
 import { recordRevoked, recordStatus } from './deskState';
 import type { Secrets } from './secrets';
@@ -288,7 +289,12 @@ export class Syncer {
 
     const { api, secrets } = this.deps;
     if (!synced || this.cloudExpired || now < this.snapshotRetryAt || api.snapshotPutUrl === undefined || api.snapshotGetUrl === undefined) return;
-    if (!snapshotDue(now, await number('last_snapshot_at'))) return;
+    // A cash close (cash.ts) marks the next snapshot as due "at cash close": a snapshot older than 20 h goes up now.
+    const atCashClose = (await store.getMeta(CASH_CLOSE_META)) !== null;
+    if (!snapshotDue(now, await number('last_snapshot_at'), atCashClose)) {
+      if (atCashClose) await store.deleteMeta(CASH_CLOSE_META);
+      return;
+    }
     try {
       if (secrets !== undefined) {
         const status = await syncKeys(api, secrets, deskId);
@@ -307,6 +313,7 @@ export class Syncer {
         clock: this.clock,
         ...(this.deps.fetch === undefined ? {} : { fetch: this.deps.fetch }),
       });
+      if (atCashClose) await store.deleteMeta(CASH_CLOSE_META);
       if (result === 'cloud_expired') {
         this.cloudExpired = true;
         this.set({ state: 'cloud_expired', lastError: 'cloud_expired' });

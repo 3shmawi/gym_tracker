@@ -4,12 +4,16 @@ import { customerCheckIns } from '../desksync/checkin';
 import type { Actor } from '../desksync/ctx';
 import { archiveCustomer, customerOverview, listCustomers, unarchiveCustomer, type CustomerFilter } from '../desksync/customers';
 import { businessDate } from '../desksync/days';
+import { collectPayment, customerPayments, refundPayment, type PaymentLine } from '../desksync/payments';
+import { can } from '../desksync/staff';
 import { anonymizeMember, removeMemberPhoto, setMemberPhoto } from '../desksync/photos';
 import { loadSettings } from '../desksync/settings';
 import { useActionDialog } from './ActionDialog';
+import { useAmountDialog } from './AmountDialog';
 import { CardPrintDialog, currentCardSlot, rememberPrinted, useCardPrinter } from './CardPrintDialog';
 import type { CardData } from './CardView';
 import { errorKey } from './errorText';
+import { formatMoney } from './format';
 import { useLoad } from './hooks';
 import type { PanelTab } from './MemberPanelView';
 import { PhotoDialog } from './PhotoDialog';
@@ -19,7 +23,7 @@ import type { PageEnv } from './pageEnv';
 
 /** Wires board 4: list + search + tabs, the member panel and its actions. */
 export function MembersPage({ env, customerId, query: initialQuery }: { readonly env: PageEnv; readonly customerId: string | null; readonly query: string }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { ctx, staff, readOnly } = env;
   const [query, setQueryState] = useState(initialQuery);
   const [filter, setFilterState] = useState<CustomerFilter>('all');
@@ -41,6 +45,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
   const [tab, setTab] = useState<PanelTab>('subs');
   const search = useRef<HTMLInputElement>(null);
   const { ask, dialog } = useActionDialog();
+  const { ask: askAmount, dialog: amountDialog } = useAmountDialog();
 
   const { state: list, retry: retryList } = useLoad(async () => {
     const result = await listCustomers(ctx, { query, filter });
@@ -54,7 +59,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     if (selected === null) return null;
     const overview = await customerOverview(ctx, selected);
     if (overview === null) return null;
-    return { overview, visits: await customerCheckIns(ctx.store, selected), today: businessDate(ctx, await loadSettings(ctx.store)) };
+    return { overview, visits: await customerCheckIns(ctx.store, selected), payments: await customerPayments(ctx.store, selected), today: businessDate(ctx, await loadSettings(ctx.store)) };
   }, [ctx.store, env.refresh, selected]);
 
   const fail = (error: unknown): void => {
@@ -111,6 +116,61 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
         env.changed();
         setSelected(null);
         env.notify(t('dk.mp.deleted.note'));
+      }
+    })();
+  };
+
+  /** The permission itself (or the owner's PIN once) for a payment action; null when the PIN was refused. */
+  const actorFor = async (allowedBy: boolean, code: string, label: string): Promise<Actor | null> => {
+    if (allowedBy) return { staff };
+    return (await env.requestOwner({ code, label })) ? { staff, ownerApproved: true } : null;
+  };
+
+  const collect = (id: string, debt: number): void => {
+    void (async () => {
+      const actor = await actorFor(can(staff, 'subscribe') || can(staff, 'sell'), 'collect_payment', t('dk.owner.action.collect'));
+      if (actor === null) return;
+      let collected = 0;
+      const done = await askAmount({
+        title: t('dk.collect.title'),
+        body: t('dk.collect.body', { amount: formatMoney(lang, debt) }),
+        amountLabel: t('dk.collect.amount'),
+        amount: debt,
+        methods: true,
+        confirm: t('dk.collect.confirm'),
+        run: async ({ amount, method }) => {
+          await collectPayment(ctx, actor, id, amount, method);
+          collected = amount;
+        },
+      });
+      if (done) {
+        env.changed();
+        env.notify(t('dk.collect.done', { amount: formatMoney(lang, collected) }));
+      }
+    })();
+  };
+
+  const refund = (payment: PaymentLine): void => {
+    void (async () => {
+      const actor = await actorFor(can(staff, 'void'), 'refund_payment', t('dk.owner.action.refund'));
+      if (actor === null) return;
+      let refunded = 0;
+      const done = await askAmount({
+        title: t('dk.refund.title'),
+        body: t('dk.refund.body', { amount: formatMoney(lang, payment.refundable) }),
+        amountLabel: t('dk.refund.amount'),
+        amount: payment.refundable,
+        textLabel: t('dk.refund.reason'),
+        confirm: t('dk.refund.confirm'),
+        danger: true,
+        run: async ({ amount, text }) => {
+          await refundPayment(ctx, actor, payment.id, amount, text);
+          refunded = amount;
+        },
+      });
+      if (done) {
+        env.changed();
+        env.notify(t('dk.refund.done', { amount: formatMoney(lang, refunded) }));
       }
     })();
   };
@@ -195,7 +255,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     else if (panelLoad.data !== null) {
       const id = selected;
       const { customer } = panelLoad.data.overview;
-      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onEdit: () => { env.editMember(id); }, onPrintCard: () => { void loadPhotoUrl(env.deps.photos, customer.photo_id).then((photoUrl) => { setCardFor({ card: { name: customer.name, barcode: customer.barcode, photoUrl }, slot: currentCardSlot() }); }); }, onPhoto: () => { setPhotoFor({ id, name: customer.name, barcode: customer.barcode }); }, onRemovePhoto: () => { removePhoto(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
+      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onCollect: () => { collect(id, panelLoad.data?.overview.debt ?? 0); }, onRefund: refund, onEdit: () => { env.editMember(id); }, onPrintCard: () => { void loadPhotoUrl(env.deps.photos, customer.photo_id).then((photoUrl) => { setCardFor({ card: { name: customer.name, barcode: customer.barcode, photoUrl }, slot: currentCardSlot() }); }); }, onPhoto: () => { setPhotoFor({ id, name: customer.name, barcode: customer.barcode }); }, onRemovePhoto: () => { removePhoto(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
     }
   }
 
@@ -222,6 +282,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
         onRetryPanel={retryPanel}
       />
       {dialog}
+      {amountDialog}
       {photoFor === null ? null : <PhotoDialog camera={env.deps.camera} name={photoFor.name} barcode={photoFor.barcode} onUse={savePhoto} onCancel={() => { setPhotoFor(null); }} />}
       {cardFor === null ? null : <CardPrintDialog gymName={env.gymName} card={cardFor.card} initialSlot={cardFor.slot} onPrint={printOne} onCancel={() => { setCardFor(null); }} />}
     </>

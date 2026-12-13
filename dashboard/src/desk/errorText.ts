@@ -22,6 +22,7 @@ const BY_CODE: Record<DeskErrorCode, MessageKey> = {
   freeze_limit: 'dk.err.freeze_limit',
   discount_limit: 'dk.err.discount_limit',
   overpaid: 'dk.err.overpaid',
+  cash_open: 'dk.err.cash_open',
   owner_row: 'dk.err.generic',
 };
 

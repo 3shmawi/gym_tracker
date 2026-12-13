@@ -42,8 +42,9 @@ export function daysBetween(a: string, b: string): number {
 }
 
 /**
- * Today in the gym's zone. W3 stamps the open cash session's date/id instead
- * (a shift past midnight stays on its day); until then `cash_session_id` is null.
+ * The calendar date in the gym's zone. The date a row is stamped with is
+ * `stampOf` (cash.ts): the open cash shift's date, so a shift past midnight
+ * stays on its day, and this date only when no shift is open.
  */
 export function businessDate(ctx: Pick<DeskCtx, 'clock'>, settings: { time_zone: string }): string {
   return localDate(ctx.clock(), settings.time_zone);

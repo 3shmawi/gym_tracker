@@ -1,9 +1,9 @@
-import { render } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { I18nContext, useI18n } from '../i18n';
+import { useCallback, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useI18n } from '../i18n';
 import { Dialog } from '../ui/Dialog';
 import { CARDS_PER_SHEET, CardSheet, MemberCard, type CardData } from './CardView';
 import { initialOf } from './memberText';
+import { usePrintHost } from './printHost';
 
 // The slot the next dialog opens on, kept for this computer session (module memory, no storage).
 let nextSlot = 1;
@@ -41,7 +41,8 @@ export function CardPrintDialog({ gymName, card, initialSlot, onPrint, onCancel 
   print.current = onPrint;
 
   // Ctrl+P is Print here: the browser's own print of the page must not open.
-  useEffect(() => {
+  // A layout effect: the key handler is in place before the dialog is painted (no window for a key press).
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.key.toLowerCase() !== 'p' && event.code !== 'KeyP') return;
@@ -120,66 +121,17 @@ export function CardPrintDialog({ gymName, card, initialSlot, onPrint, onCancel 
 
 const localDate = (now: Date): string => `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-const nextFrame = (): Promise<void> =>
-  new Promise<void>((resolve) => {
-    // A hidden window may never get a frame: the timer is the way out.
-    const timer = setTimeout(resolve, 60);
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        clearTimeout(timer);
-        resolve();
-      });
-    }
-  });
-
 /**
- * Prints cards: renders the sheet into the document (only while printing), waits one frame,
+ * Prints cards: renders the sheet into the print host (only shown while printing), waits one frame,
  * calls the injected `print`; the sheet is cleared on `afterprint`, the next print or unmount.
  * `cards` has `null` for the slots to leave blank.
  */
 export function useCardPrinter(print: () => void, gymName: string): (cards: readonly (CardData | null)[]) => Promise<void> {
-  const i18n = useI18n();
-  const i18nRef = useRef(i18n);
-  i18nRef.current = i18n;
-  const printRef = useRef(print);
-  printRef.current = print;
+  const printNode = usePrintHost(print);
   const gymRef = useRef(gymName);
   gymRef.current = gymName;
-  const host = useRef<HTMLDivElement | null>(null);
-
-  const clear = useCallback((): void => {
-    if (host.current === null) return;
-    render(null, host.current);
-    host.current.remove();
-    host.current = null;
-  }, []);
-
-  useEffect(() => {
-    window.addEventListener('afterprint', clear);
-    return () => {
-      window.removeEventListener('afterprint', clear);
-      clear();
-    };
-  }, [clear]);
-
   return useCallback(
-    async (cards) => {
-      clear();
-      const el = document.createElement('div');
-      el.className = 'dk-print-host';
-      document.body.appendChild(el);
-      host.current = el;
-      render(
-        <I18nContext.Provider value={i18nRef.current}>
-          <CardSheet gymName={gymRef.current} date={localDate(new Date())} cards={cards} />
-        </I18nContext.Provider>,
-        el,
-      );
-      await nextFrame();
-      // Not cleared here: a WebView's print() may return before the page is printed.
-      // The sheet is hidden on screen; `afterprint`, the next print or leaving the page clears it.
-      printRef.current();
-    },
-    [clear],
+    (cards) => printNode(<CardSheet gymName={gymRef.current} date={localDate(new Date())} cards={cards} />),
+    [printNode],
   );
 }

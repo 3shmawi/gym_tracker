@@ -8,7 +8,9 @@ import { expect, test as base, type Page, type Route } from '@playwright/test';
 import { fakeBackup, type FakeBackup } from '../../test/desksync/fakeBackup';
 import { fakePin, type FakePin } from '../../test/desksync/fakePin';
 import { nodeSqliteDb } from '../../test/desksync/nodeDb';
+import { openShift } from '../../src/desksync/cash';
 import { createCustomer } from '../../src/desksync/customers';
+import { recordExpense, voidExpense } from '../../src/desksync/expenses';
 import type { Actor } from '../../src/desksync/ctx';
 import { addDays, businessDate } from '../../src/desksync/days';
 import { uuidv7 } from '../../src/desksync/ids';
@@ -154,6 +156,23 @@ export class DeskFake {
     const actor: Actor = { staff: { id: OWNER_ID, name: 'Owner', role: 'owner', permissions: [], active: true } };
     const packageId = await savePackage(ctx, actor, { name: `Plan ${uuidv7().slice(-6)}`, days: options.days ?? 30, list_price: 50_000 });
     await sellSubscription(ctx, actor, { customerId: id, packageId, startDate: addDays(businessDate(ctx, await loadSettings(store)), options.start ?? 0), discount: 0 });
+  }
+
+  /** Test-only: the owner opens a cash shift (before or after the page opens). */
+  async shift(float: number): Promise<string> {
+    const store = new DeskStore(this.db);
+    const ctx = { store, clock: () => Date.now(), newId: uuidv7 };
+    const actor: Actor = { staff: { id: OWNER_ID, name: 'Owner', role: 'owner', permissions: [], active: true } };
+    return (await openShift(ctx, actor, float)).sessionId;
+  }
+
+  /** Test-only: an expense (optionally voided), written through the desk's own functions. */
+  async expense(category: string, amount: number, options: { note?: string; fromDrawer?: boolean; voided?: boolean } = {}): Promise<void> {
+    const store = new DeskStore(this.db);
+    const ctx = { store, clock: () => Date.now(), newId: uuidv7 };
+    const actor: Actor = { staff: { id: OWNER_ID, name: 'Owner', role: 'owner', permissions: [], active: true } };
+    const id = await recordExpense(ctx, actor, { category, amount, fromDrawer: options.fromDrawer ?? true, ...(options.note === undefined ? {} : { note: options.note }) });
+    if (options.voided === true) await voidExpense(ctx, actor, id, 'entered twice');
   }
 
   /** Installs the Tauri bridge, the language/theme and the API routes on [page]. */

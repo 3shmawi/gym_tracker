@@ -1,6 +1,7 @@
 // Customers: create, edit, archive, anonymize, find and list (board 4).
 // Debt and subscription state come from the derived views, never stored.
 import { requireActive, requireOwner, storedRow, type Actor, type DeskCtx } from './ctx';
+import { currentDay } from './cash';
 import { businessDate } from './days';
 import { latest, pickForCheckIn, type SubView } from './derive';
 import { DeskError } from './errors';
@@ -384,7 +385,7 @@ export async function todayStats(ctx: DeskCtx): Promise<TodayStats> {
     `SELECT count(*) AS n FROM check_ins c
       WHERE c.business_date = ? AND c.result IN ('ok', 'override')
         AND NOT EXISTS (SELECT 1 FROM check_in_voids v WHERE v.check_in_id = c.id)`,
-    [today],
+    [await currentDay(ctx, await loadSettings(store))],
   );
   return { checkedIn: counted[0]?.n ?? 0, active, expiringWeek, subs, members: customers.length };
 }

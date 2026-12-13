@@ -2,6 +2,7 @@
 // snapshots, local copies and new backup keys.
 import { describe, expect, it, vi } from 'vitest';
 import { DeskApiError, type PullRequest, type PushRequest, type PushResult, type StatusResult } from '../../src/desksync/api';
+import { CASH_CLOSE_META } from '../../src/desksync/cash';
 import { DeskStore } from '../../src/desksync/store';
 import { Syncer } from '../../src/desksync/sync';
 import { fakeBackup } from './fakeBackup';
@@ -196,6 +197,31 @@ describe('backups after a sync', () => {
     await syncer.runOnce();
     expect(backup.copies.size).toBe(1);
     expect(api.puts).toHaveLength(1);
+  });
+
+  it('a cash close makes a snapshot due when the last one is over 20 h old (once)', async () => {
+    const { store, api, syncer, advance } = await setup(true);
+    // 02:00 the next day, the last snapshot at 05:00 the day before (21 h): not due by the daily rule.
+    advance(16 * 3_600_000);
+    await store.setMeta('last_snapshot_at', String(NOON - 5 * 3_600_000));
+    await store.write([customer(1)]);
+    await syncer.runOnce();
+    expect(api.puts).toHaveLength(0);
+    await store.setMeta(CASH_CLOSE_META, '1');
+    await syncer.runOnce();
+    expect(api.puts).toHaveLength(1);
+    expect(await store.getMeta(CASH_CLOSE_META)).toBeNull();
+    await syncer.runOnce();
+    expect(api.puts).toHaveLength(1);
+  });
+
+  it('a cash close with a fresh snapshot just clears the mark', async () => {
+    const { store, api, syncer } = await setup(true);
+    await store.setMeta('last_snapshot_at', String(NOON - 3_600_000));
+    await store.setMeta(CASH_CLOSE_META, '1');
+    await syncer.runOnce();
+    expect(api.puts).toHaveLength(0);
+    expect(await store.getMeta(CASH_CLOSE_META)).toBeNull();
   });
 
   it('runs a local copy offline but no snapshot', async () => {

@@ -152,3 +152,15 @@ export function moneyText(piastres: number): string {
   const cents = piastres % 100;
   return cents === 0 ? String(whole) : `${whole}.${String(cents).padStart(2, '0').replace(/0$/, '')}`;
 }
+
+/** Piastres as a plain number for a table cell: "3,420", "12.5" (digits 0-9, no unit). */
+export function formatPlain(lang: Lang, piastres: number): string {
+  const value = piastres / 100;
+  return new Intl.NumberFormat(numberLocale(lang), { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
+}
+
+/** Like `formatPlain` with the sign always shown: "+10", "−75", "0". */
+export function formatSigned(lang: Lang, piastres: number): string {
+  if (piastres === 0) return formatPlain(lang, 0);
+  return `${piastres > 0 ? '+' : '−'}${formatPlain(lang, Math.abs(piastres))}`;
+}

@@ -80,8 +80,8 @@ function latestBoundary(now: number): number {
 /**
  * A snapshot is due once per business day: at the first run after 03:00 local
  * time, when the last one is older than that 03:00. At cash close it is also
- * due when the last one is more than 20 h old (`atCashClose`; cash close
- * itself comes in W3). Before 03:00 the business day is still yesterday's.
+ * due when the last one is more than 20 h old (`atCashClose`; cash.ts sets
+ * `cash_close_pending` and sync.ts reads it). Before 03:00 the business day is still yesterday's.
  */
 export function snapshotDue(now: number, lastAt: number | null, atCashClose = false): boolean {
   if (lastAt === null) return true;
