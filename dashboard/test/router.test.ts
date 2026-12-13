@@ -37,6 +37,16 @@ describe('parsePath', () => {
       expect(parsePath(bad).name, bad).toBe('not_found');
     }
   });
+  it('opens Today and Alerts (W4b); the gym id must be a UUID and nothing may follow', () => {
+    for (const name of ['today', 'alerts'] as const) {
+      expect(parsePath(`/g/${ID}/${name}`)).toEqual({ name, gymId: ID });
+      expect(parsePath(`/g/${ID}/${name}/`)).toEqual({ name, gymId: ID });
+      expect(pathOf({ name, gymId: ID })).toBe(`/g/${ID}/${name}`);
+      for (const bad of [`/g/x/${name}`, `/g/${ID}/${name}/extra`, `/g/${ID.toUpperCase()}/${name}`, `/g/${ID}/${name}?x=1/../`, `/g/${ID}/${name}%2f..`, `/g/${ID}//${name}`]) {
+        expect(parsePath(bad).name, bad).toBe('not_found');
+      }
+    }
+  });
   it('opens a member\'s plan (D3); both ids must be UUIDs', () => {
     expect(parsePath(`/g/${ID}/members/${ID}/plan`)).toEqual({ name: 'member_plan', gymId: ID, memberId: ID });
     expect(parsePath(`/g/${ID}/members/${ID}/plan/`)).toEqual({ name: 'member_plan', gymId: ID, memberId: ID });

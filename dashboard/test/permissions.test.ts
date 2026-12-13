@@ -100,6 +100,8 @@ describe('routeAllowed (a page without the permission is not found)', () => {
     settings: { name: 'settings', gymId: GYM },
     activity: { name: 'activity', gymId: GYM },
     desk: { name: 'desk', gymId: GYM },
+    today: { name: 'today', gymId: GYM },
+    alerts: { name: 'alerts', gymId: GYM },
   };
   const open = (gym: Access) => Object.entries(routes).filter(([, r]) => routeAllowed(r, gym)).map(([k]) => k);
 
@@ -171,7 +173,22 @@ describe('desk_reports (migration 0036): the fifth permission, apart from the tr
     expect(routeAllowed(desk, captain('desk_reports'))).toBe(false);
     expect(routeAllowed(desk, captain())).toBe(false);
   });
-  it('a captain with only money and reports lands on "no access yet" until the money pages arrive (W4b)', () => {
-    expect(landingOf(captain('desk_reports'))).toBe('none');
+  it('a captain with only money and reports lands on Today; with training pages the old order stays (W4b)', () => {
+    expect(landingOf(captain('desk_reports'))).toBe('today');
+    expect(landingRoute(captain('desk_reports'))).toEqual({ name: 'today', gymId: GYM });
+    expect(landingOf(captain('desk_reports', 'members_view'))).toBe('members');
+    expect(landingOf(captain('desk_reports', 'templates_exercises'))).toBe('exercises');
+    expect(landingOf(owner)).toBe('members');
+    expect(landingOf(captain())).toBe('none');
+  });
+  it('Today and Alerts open for the owner and for a captain with money and reports, and are not found for any other captain', () => {
+    for (const route of [{ name: 'today', gymId: GYM }, { name: 'alerts', gymId: GYM }] as const) {
+      expect(routeAllowed(route, owner)).toBe(true);
+      expect(routeAllowed(route, captain('desk_reports'))).toBe(true);
+      expect(routeAllowed(route, captain('templates_exercises', 'members_view', 'members_plans', 'members_manage'))).toBe(false);
+      expect(routeAllowed(route, captain())).toBe(false);
+    }
+    const probes: Route[] = [{ name: 'settings', gymId: GYM }, { name: 'desk', gymId: GYM }, { name: 'members', gymId: GYM }];
+    expect(probes.filter((r) => routeAllowed(r, captain('desk_reports'))).map((r) => r.name)).toEqual(['settings']);
   });
 });

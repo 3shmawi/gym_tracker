@@ -1,0 +1,16 @@
+import type { Lang } from '../core/prefs';
+import { alertParts, type AlertLike } from './alertText';
+
+/** Who, how much and why, as plain text. Server text (staff, reason) is inside <bdi>, so Arabic and Latin mix safely. */
+export function AlertDetail({ lang, alert }: { readonly lang: Lang; readonly alert: AlertLike }) {
+  return (
+    <>
+      {alertParts(lang, alert).map((part, i) => (
+        <span key={part.type}>
+          {i > 0 ? ' · ' : ''}
+          {part.type === 'amount' ? <span class="num">{part.text}</span> : <bdi>{part.text}</bdi>}
+        </span>
+      ))}
+    </>
+  );
+}

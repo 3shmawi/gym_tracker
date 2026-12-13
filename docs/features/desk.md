@@ -796,7 +796,7 @@ Vitest `test/desksync/photos.test.ts`, `test/desk-photo.test.tsx`; Playwright
 - **Permission `desk_reports`** (migration `0036_desk_reports.sql`): the 5th captain permission,
   off by default and not part of any preset (`presetOf` ignores it; presets keep the owner's
   choice). Staff access panel: separate "Money and reports" checkbox. `private.can_reports(gym)`.
-  Nothing in the desk or the app reads it yet; the captain views come in W4b.
+  The web Today and Alerts pages read it (W4b); the desk and the app do not.
 - **RPCs** (all `security definer`, `search_path = ''`, anon revoked, `forbidden` 42501 without
   the permission): `report_today(gym)` (money in/out by method, refunds, cash session, check-ins
   by hour, new subscriptions and renewals, expiring this week, debts, up to 3 attention items),
@@ -809,6 +809,50 @@ Vitest `test/desksync/photos.test.ts`, `test/desk-photo.test.tsx`; Playwright
 - **Tests**: `supabase/tests/desk_reports.test.sql` (124), `staff_permissions.test.sql`;
   dashboard `test/desk-owner-api.test.ts`, `desk-owner-ui.test.tsx`, `staff-access-ui.test.tsx`;
   Playwright `e2e/owner-desk.spec.ts` (en, ar, axe) and a case in `e2e/staff-access.spec.ts`.
+
+## Owner web: Today and Alerts (W4b)
+
+- **Who sees what**: `/g/:gymId/today` and `/g/:gymId/alerts` open for the owner and for a captain
+  with `desk_reports` (`canReports`); any other captain gets the not-found page and no nav items.
+  The two nav items come first in the menu. A captain with only `desk_reports` now lands on Today
+  (landing order: Members, Exercises, Today, "no access yet"); the owner still lands on Members.
+  The Desk page, the "set up the desk" link on Today and the held records stay owner only.
+- **Today** (`TodayPage.tsx`, `report_today`): gym name and business date, the desk line
+  ("Front desk connected - 2 minutes ago", "never synced", or "No front desk PC yet"), "as of the
+  last sync", the money-in card (total, subscriptions, sales, debt payments only above 0, money out
+  as a negative, refunds only above 0, a row per method above 0), four KPI tiles (check-ins with the
+  change from yesterday, new subscriptions with renewals and new, expiring this week, debts), the
+  cash card (expected in the drawer and who opened it, or "No shift open"), 24 CSS bars of check-ins
+  by hour (`role="img"` with the busiest hour in its label, no chart library) and "Needs your
+  attention" (up to 3 alerts and a link to the Alerts page). Refresh button (disabled offline or
+  while loading); the page also reloads when the tab becomes visible again, at most every 30 s, and
+  keeps the last good numbers on screen while it refreshes.
+- **Alerts** (`AlertsPage.tsx`, `gym_alerts_list`, `gym_alert_seen`): "Needs a decision - N" (unseen
+  alerts, plus one when there are held records), chips "Unseen" (default) and "All" (a client-side
+  filter of the loaded pages), newest first, "Load more" while the server has more, a "Seen" button
+  per alert and "Mark all seen" (the loaded unseen ids, in chunks of 200). A failed mark shows a
+  notice and keeps the alert unseen.
+- **Held records** ("Records from the old PC", owner only; `desk_held_txs`, `desk_held_decide`):
+  one card per PC name with the number of records, the payment total, the table counts
+  (subscriptions, sales, expenses, payments, check-ins, other) and the time range. "Add them" and
+  "Reject them" each open a confirm dialog with the count and the amount. Confirming decides each
+  batch one at a time, oldest first, with progress "3 / 12" and the buttons disabled; the first
+  failure stops it, reloads both lists and says how many batches were done. A `late_ops` alert has a
+  "Review" button that scrolls to and focuses the held card. A captain's page never calls
+  `desk_held_txs`.
+- **Alert texts** (`alertText.ts`): English and Egyptian Arabic titles for all 20 kinds; a cash
+  difference reads "Drawer is short" for a negative amount and "Drawer is over" for a positive one.
+  Staff names and reasons are plain text inside `<bdi>`, cut to 120 characters; the `refs` ids are
+  never shown. Money: piastres / 100 through `desk-owner/money.ts` (the desk's formatter).
+- **Failures**: `not_deployed` (the RPCs are missing) shows "Reports aren't set up yet" or "Alerts
+  aren't set up yet"; `core/failure.ts` now keeps that reason for the typed server failure.
+- **Left out**: an unseen badge in the nav and any polling from the shell (Web Push in W7); the
+  same pages inside the desk app (`reports` permission), a later phase.
+- **Analytics**: none (the dashboard has no analytics layer).
+- **Tests**: `test/desk-owner-money.test.ts`, `desk-owner-alert-text.test.ts`,
+  `desk-owner-reports-ui.test.tsx`, cases in `router`, `permissions`, `ui` (nav) and `failure`
+  tests; Playwright `e2e/owner-reports.spec.ts` (owner flows, held records, captain, phone width,
+  ar, axe).
 
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).

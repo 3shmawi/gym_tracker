@@ -4,7 +4,7 @@ import { linkHandler, pathOf, type Route } from '../app/router';
 import type { Prefs } from '../core/prefs';
 import { initials, maskEmail } from '../core/text';
 import type { ManagedGym } from '../gyms/gyms';
-import { can, canSeeTemplates } from '../gyms/permissions';
+import { can, canReports, canSeeTemplates } from '../gyms/permissions';
 import { useI18n } from '../i18n';
 import { Icon } from './icons';
 import { CONTACT_EMAIL } from './rich';
@@ -18,7 +18,7 @@ export interface ShellProps {
   readonly gym?: ManagedGym;
   readonly gyms?: readonly ManagedGym[];
   /** The page that is open; 'none' shows the menu with nothing marked (a page the person may not open). */
-  readonly nav?: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'none';
+  readonly nav?: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'alerts' | 'none';
   readonly children: ComponentChildren;
 }
 
@@ -91,7 +91,7 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
       </a>
     ) : null;
 
-  const navLink = (key: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk') => {
+  const navLink = (key: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'alerts') => {
     const route: Route = gym ? { name: key, gymId: gym.id } : { name: 'home' };
     const on = nav === key;
     return (
@@ -104,13 +104,15 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
           if (gym) linkHandler(route)(event);
         }}
       >
-        <Icon name={key === 'members' ? 'members' : key === 'exercises' ? 'dumbbell' : key === 'templates' ? 'copy' : key === 'activity' ? 'clock' : key === 'desk' ? 'monitor' : 'gear'} />
-        {key === 'members' ? t('nav.members') : key === 'exercises' ? t('nav.exercises') : key === 'templates' ? t('nav.templates') : key === 'activity' ? t('nav.activity') : key === 'desk' ? t('nav.desk') : t('nav.settings')}
+        <Icon name={key === 'today' ? 'today' : key === 'alerts' ? 'bell' : key === 'members' ? 'members' : key === 'exercises' ? 'dumbbell' : key === 'templates' ? 'copy' : key === 'activity' ? 'clock' : key === 'desk' ? 'monitor' : 'gear'} />
+        {key === 'today' ? t('nav.today') : key === 'alerts' ? t('nav.alerts') : key === 'members' ? t('nav.members') : key === 'exercises' ? t('nav.exercises') : key === 'templates' ? t('nav.templates') : key === 'activity' ? t('nav.activity') : key === 'desk' ? t('nav.desk') : t('nav.settings')}
       </a>
     );
   };
   const navLinks = (
     <>
+      {gym && canReports(gym) ? navLink('today') : null}
+      {gym && canReports(gym) ? navLink('alerts') : null}
       {!gym || can(gym, 'members_view') ? navLink('members') : null}
       {!gym || can(gym, 'templates_exercises') ? navLink('exercises') : null}
       {!gym || canSeeTemplates(gym) ? navLink('templates') : null}

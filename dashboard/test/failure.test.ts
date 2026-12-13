@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toFailure } from '../src/core/failure';
+import { CodedError, toFailure } from '../src/core/failure';
 
 describe('toFailure', () => {
   it('maps auth codes', () => {
@@ -24,6 +24,13 @@ describe('toFailure', () => {
     expect(toFailure({ code: 'weird' }, true).kind).toBe('server');
     expect(toFailure(undefined, true).kind).toBe('server');
     expect(toFailure('boom', true).kind).toBe('server');
+  });
+});
+
+describe('a feature that is not on the server yet', () => {
+  it('is a server failure with the reason not_deployed; any other XX000 stays a plain server failure', () => {
+    expect(toFailure(new CodedError('XX000', 'not_deployed'), true)).toEqual({ kind: 'server', reason: 'not_deployed' });
+    expect(toFailure(new CodedError('XX000', 'bad_reply'), true)).toEqual({ kind: 'server' });
   });
 });
 

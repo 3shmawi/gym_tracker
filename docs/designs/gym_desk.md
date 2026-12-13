@@ -1498,4 +1498,15 @@ Per-tx `rejected` codes:
   so a wrong browser clock cannot show a dead code as live.
 - Open: `gym_desk_status` has no last-snapshot time or pending-upload count; add them if the
   owner needs them (a later phase).
-- Open: a captain with only `desk_reports` still lands on "no access yet" until W4b adds the screens.
+
+## W4b decisions (owner web Today and Alerts)
+
+- Landing order: `members_view` -> Members, then `templates_exercises` -> Exercises, then
+  `desk_reports` -> Today, else "no access yet". The owner still lands on Members; a captain with
+  only `desk_reports` lands on Today.
+- "Unseen" on the Alerts page is a client-side filter of the pages already loaded; "Needs a
+  decision" counts the server's `unseen` plus one when held records are shown.
+- Bulk held decisions are sequential (oldest first, one `desk_held_decide` per batch) and stop at
+  the first failure, then both lists reload; the notice says how many batches were done.
+- No unseen badge in the nav and no polling from the shell; that waits for Web Push (W7).
+- The desk-side Today and Alerts (`reports` permission) are deferred to a later phase.
