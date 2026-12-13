@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { makeLocalCopy } from '../desksync/backup';
+import { openSession } from '../desksync/cash';
 import { getCustomer } from '../desksync/customers';
+import { loadSettings } from '../desksync/settings';
 import { loadShellInput, shellState, type Banner, type ShellInput } from '../desksync/deskState';
 import type { StaffRow } from '../desksync/staff';
 import type { SyncStatus } from '../desksync/sync';
 import { useI18n } from '../i18n';
 import { BackupPage } from './BackupPage';
+import { CashPage } from './CashPage';
 import { CheckInPage } from './CheckInPage';
+import { ExpensesPage } from './ExpensesPage';
 import type { DeskDeps } from './deps';
 import { useNow, useOnlineNow } from './hooks';
 import { EMPTY_FORM, type FormValues } from './MemberFormView';
@@ -45,6 +49,8 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   const [status, setStatus] = useState<SyncStatus>(deps.syncer.getStatus());
   const [input, setInput] = useState<ShellInput | null>(null);
   const [gym, setGym] = useState('');
+  // null until the first read; then whether a cash shift is open.
+  const [shiftOpen, setShiftOpen] = useState<boolean | null>(null);
   const [staffList, setStaffList] = useState<StaffRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [who, setWho] = useState<StaffRow | null>(deps.staff.current);
@@ -63,11 +69,13 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
 
   const reload = useCallback(async () => {
     try {
-      const [next, name, staff] = await Promise.all([
+      const [next, name, staff, shift] = await Promise.all([
         loadShellInput({ store: deps.store, sync: deps.syncer.getStatus(), step: 'done', online }),
         deps.store.getMeta('gym_name'),
         deps.staff.listStaff(),
+        loadSettings(deps.store).then((settings) => openSession(deps.store, settings)),
       ]);
+      setShiftOpen(shift !== null);
       setInput(next);
       setGym(name ?? '');
       setStaffList(staff);
@@ -221,6 +229,10 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
       <SettingsPage env={env} />
     ) : page === 'sell' && route.customerId !== null ? (
       <SubscriptionPage key={route.nonce} env={env} customerId={route.customerId} />
+    ) : page === 'cash' ? (
+      <CashPage env={env} />
+    ) : page === 'expenses' ? (
+      <ExpensesPage env={env} />
     ) : page === 'checkin' ? (
       <CheckInPage env={env} focusTick={route.focus} />
     ) : page === 'members' ? (
@@ -240,6 +252,8 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
         chip={state.chip}
         lastSyncAt={lastSyncAt}
         banners={state.banners}
+        noShift={shiftOpen === false && !readOnly && (page === 'today' || page === 'checkin' || page === 'members')}
+        onOpenShift={() => { go('cash'); }}
         page={page}
         busy={busy}
         onNavigate={(next) => { go(next); }}

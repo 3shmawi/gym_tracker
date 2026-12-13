@@ -9,9 +9,11 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.getByRole('radio')).toHaveCount(2);
       await signInAs(page, 'Ana', ANA_PIN);
       const rail = page.getByRole('navigation', { name: dk(lang, 'dk.nav.label') });
-      await expect(rail.getByRole('button')).toHaveCount(6);
+      // Today, Check-in, Members, Cash, Expenses, Backup, Settings, the staff avatar.
+      await expect(rail.getByRole('button')).toHaveCount(8);
       await expect(page.getByText('Iron Gym')).toBeVisible();
-      await expect(page.getByRole('status').filter({ has: page.getByRole('button') })).toContainText(dk(lang, 'dk.chip.syncedNow').split(' ')[0] ?? '');
+      // The sync chip (the "no shift" banner is a status with a button too).
+      await expect(page.locator('.dk-chip-wrap[role=status]')).toContainText(dk(lang, 'dk.chip.syncedNow').split(' ')[0] ?? '');
       await expect(page.getByRole('heading', { name: dk(lang, 'dk.today.title') })).toBeVisible();
     });
 
@@ -72,6 +74,8 @@ for (const lang of ['ar', 'en'] as const) {
     test('banners in order: trial info, then the server says retired and the clock is off', async ({ page, desk }) => {
       await desk.seed({ license: 'none', pairedAgo: 9 * 86_400_000 });
       desk.status = { ...desk.status, desk_state: 'retired' };
+      // A shift is open, so the "no shift" info banner stays out of this check.
+      await desk.shift(0);
       await openDesk(page, desk, lang);
       await signInAs(page, 'Ana', ANA_PIN);
       const banners = page.locator('.dk-banner');

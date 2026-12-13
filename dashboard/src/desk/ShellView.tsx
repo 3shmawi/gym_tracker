@@ -6,12 +6,14 @@ import type { StaffRow } from '../desksync/staff';
 import { bannerText, chipText, clockParts } from './format';
 
 /** `sell` is reached from a member, not from the rail (the rail keeps Members lit). */
-export type DeskPage = 'today' | 'checkin' | 'members' | 'sell' | 'backup' | 'settings';
+export type DeskPage = 'today' | 'checkin' | 'members' | 'sell' | 'cash' | 'expenses' | 'backup' | 'settings';
 
 const NAV: { page: DeskPage; icon: IconName; label: MessageKey }[] = [
   { page: 'today', icon: 'home', label: 'dk.nav.today' },
   { page: 'checkin', icon: 'scan', label: 'dk.nav.checkin' },
   { page: 'members', icon: 'members', label: 'dk.nav.members' },
+  { page: 'cash', icon: 'cash', label: 'dk.nav.cash' },
+  { page: 'expenses', icon: 'receipt', label: 'dk.nav.expenses' },
   { page: 'backup', icon: 'backup', label: 'dk.nav.backup' },
 ];
 
@@ -38,12 +40,15 @@ export interface ShellViewProps {
   chip: Chip;
   lastSyncAt: number | null;
   banners: Banner[];
+  /** No cash shift is open: a slim info banner offers to open one (the shell shows it on a few pages only). */
+  noShift?: boolean | undefined;
   page: DeskPage;
   /** A banner action is running. */
   busy: boolean;
   onNavigate: (page: DeskPage) => void;
   onSwitch: () => void;
   onBannerAction: (kind: Banner['kind']) => void;
+  onOpenShift?: (() => void) | undefined;
   search?: TopSearch | undefined;
   notice?: Notice | null | undefined;
   /** "Reduce effects" is on (Settings, Appearance). */
@@ -55,7 +60,7 @@ export interface ShellViewProps {
 const initial = (name: string): string => Array.from(name.trim())[0] ?? '?';
 
 /** The window: the dark rail, the top bar (gym, clock, sync chip, staff), the banners and the page. */
-export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, page, busy, onNavigate, onSwitch, onBannerAction, search, notice, reduceEffects, onDismissNotice, children }: ShellViewProps) {
+export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notice, reduceEffects, onDismissNotice, children }: ShellViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const clock = clockParts(lang, now);
@@ -129,7 +134,7 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, page
             </span>
           </div>
         </header>
-        {banners.length === 0 ? null : (
+        {banners.length === 0 && noShift !== true ? null : (
           <section class="dk-banners" aria-label={t('dk.banner.list')}>
             {banners.map((banner) => {
               const text = bannerText(banner, i18n);
@@ -150,6 +155,20 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, page
                 </div>
               );
             })}
+            {noShift === true ? (
+              <div class="dk-banner info" role="status" data-banner="no_shift">
+                <span class="dk-banner-ic" aria-hidden="true">
+                  !
+                </span>
+                <div class="dk-grow">
+                  <div class="dk-banner-t">{t('dk.banner.noShift.title')}</div>
+                  <div class="dk-banner-b">{t('dk.banner.noShift.body')}</div>
+                </div>
+                <button type="button" class="btn sm" onClick={onOpenShift}>
+                  {t('dk.banner.noShift.action')}
+                </button>
+              </div>
+            ) : null}
           </section>
         )}
         {notice === null || notice === undefined ? null : (

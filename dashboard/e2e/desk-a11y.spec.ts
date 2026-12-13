@@ -116,7 +116,7 @@ const screens: Screen[] = [
     },
     open: async (page, lang) => {
       await signedIn(page, lang);
-      await expect(page.locator('.dk-banner')).toHaveCount(4);
+      await expect(page.locator('.dk-banner')).toHaveCount(5); // the four, and the no-shift one
     },
   },
   {
@@ -127,7 +127,7 @@ const screens: Screen[] = [
     },
     open: async (page, lang) => {
       await signedIn(page, lang);
-      await expect(page.locator('.dk-banner.info')).toContainText(dk(lang, 'dk.banner.offline.title'));
+      await expect(page.locator('.dk-banner.info').first()).toContainText(dk(lang, 'dk.banner.offline.title'));
     },
   },
   {
@@ -699,6 +699,147 @@ const sellScreens: Screen[] = [
   },
 ];
 screens.push(...sellScreens);
+
+// ---- W3a: cash, expenses, debts ----
+
+const toCash = async (page: Page, lang: Lang): Promise<void> => {
+  await asOwner(page, lang);
+  await page.getByRole('button', { name: dk(lang, 'dk.nav.cash') }).click();
+};
+
+const toExpenses = async (page: Page, lang: Lang): Promise<void> => {
+  await asOwner(page, lang);
+  await page.getByRole('button', { name: dk(lang, 'dk.nav.expenses') }).click();
+};
+
+const cashScreens: Screen[] = [
+  {
+    name: 'cash: no shift open',
+    seed: {},
+    open: async (page, lang) => {
+      await toCash(page, lang);
+      await expect(page.getByRole('button', { name: dk(lang, 'dk.cash.open'), exact: true })).toBeVisible();
+    },
+  },
+  {
+    name: 'cash: open-shift dialog',
+    seed: {},
+    open: async (page, lang) => {
+      await toCash(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.cash.open'), exact: true }).click();
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.cash.open.title') })).toBeVisible();
+    },
+  },
+  {
+    name: 'cash: open shift, a short count over the alert, past shifts',
+    seed: {},
+    setup: async (desk) => {
+      await desk.shift(50_000);
+      await desk.expense('cleaning', 6_000);
+    },
+    open: async (page, lang) => {
+      await toCash(page, lang);
+      await page.getByLabel(dk(lang, 'dk.cash.count.label')).fill('400');
+      await expect(page.locator('.dk-diff.short')).toBeVisible();
+      await expect(page.locator('.dk-table.cash')).toHaveCount(0);
+    },
+  },
+  {
+    name: 'cash: a matching count and the note field',
+    seed: {},
+    setup: async (desk) => {
+      await desk.shift(50_000);
+    },
+    open: async (page, lang) => {
+      await toCash(page, lang);
+      await page.getByLabel(dk(lang, 'dk.cash.count.label')).fill('500');
+      await expect(page.locator('.dk-diff.ok')).toBeVisible();
+    },
+  },
+  {
+    name: 'cash: could not load, retry offered',
+    seed: {},
+    setup: (desk) => {
+      desk.failReads = /c\.session_id, c\.created_at AS closed_at/;
+    },
+    open: async (page, lang) => {
+      await toCash(page, lang);
+      await expect(page.getByRole('button', { name: dk(lang, 'dk.retry') })).toBeVisible();
+    },
+  },
+  {
+    name: 'expenses: the list with a voided row and a stock-free total',
+    seed: {},
+    setup: async (desk) => {
+      await desk.expense('rent', 800_000, { note: 'December rent', fromDrawer: false });
+      await desk.expense('cleaning', 6_000, { note: 'Soap' });
+      await desk.expense('maintenance', 40_000, { note: 'Belt', voided: true });
+    },
+    open: async (page, lang) => {
+      await toExpenses(page, lang);
+      await expect(page.locator('.dk-table.exp tbody tr')).toHaveCount(3);
+    },
+  },
+  {
+    name: 'expenses: empty period',
+    seed: {},
+    open: async (page, lang) => {
+      await toExpenses(page, lang);
+      await expect(page.getByText(dk(lang, 'dk.exp.none.title'))).toBeVisible();
+    },
+  },
+  {
+    name: 'expenses: the form with an error',
+    seed: {},
+    open: async (page, lang) => {
+      await toExpenses(page, lang);
+      await page.getByLabel(dk(lang, 'dk.exp.f.amount')).fill('abc');
+      await page.getByRole('button', { name: dk(lang, 'dk.exp.f.submit') }).click();
+      await expect(page.locator('#dk-exp-amount-err')).toBeVisible();
+    },
+  },
+  {
+    name: 'expenses: void dialog with an error',
+    seed: {},
+    setup: async (desk) => {
+      await desk.expense('cleaning', 6_000, { note: 'Soap' });
+    },
+    open: async (page, lang) => {
+      await toExpenses(page, lang);
+      await page.getByRole('button', { name: `${dk(lang, 'dk.exp.void')}: Soap` }).click();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+    },
+  },
+  {
+    name: 'members: collect dialog',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: new RegExp(dk(lang, 'dk.members.tab.debt')) }).click();
+      await page.getByRole('tab', { name: dk(lang, 'dk.mp.tab.payments') }).click();
+      await page.getByRole('button', { name: dk(lang, 'dk.mp.collect'), exact: true }).click();
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.collect.title') })).toBeVisible();
+    },
+  },
+  {
+    name: 'members: refund dialog with a missing reason',
+    seed: {},
+    setup: gym,
+    open: async (page, lang) => {
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: new RegExp(dk(lang, 'dk.members.tab.debt')) }).click();
+      await page.getByRole('tab', { name: dk(lang, 'dk.mp.tab.payments') }).click();
+      await page.locator('#dk-mp-body li').getByRole('button').click();
+      const dialog = page.getByRole('dialog', { name: dk(lang, 'dk.refund.title') });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press('Enter');
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    },
+  },
+];
+screens.push(...cashScreens);
 
 for (const lang of ['ar', 'en'] as const) {
   for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {

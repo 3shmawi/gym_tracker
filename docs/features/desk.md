@@ -747,6 +747,22 @@ customer uses it and it is older than 24 h; the response adds `photos_deleted`.
 Vitest `test/desksync/photos.test.ts`, `test/desk-photo.test.tsx`; Playwright
 `e2e/desk-photo.spec.ts` (ar + en) and 4 screens in `desk-a11y.spec.ts`. No analytics events.
 
+## W3a — Cash, expenses, debts (boards 6, 7 and the payment dialogs)
+- **Code**: `src/desksync/cash.ts` (open and close a shift, the report, past shifts),
+  `payments.ts` (collect a debt oldest first, refund, a member's payments),
+  `expenses.ts` (record, void, period lists); `src/desk/CashPage.tsx` / `CashView.tsx`,
+  `ExpensesPage.tsx` / `ExpensesView.tsx`, `AmountDialog.tsx` (collect, refund and open-shift
+  dialogs), `printHost.tsx` (shared by the card sheet and the shift report).
+- **Flow**: open a shift with a float; sales, collections and drawer expenses are stamped with it;
+  closing counts the drawer, shows the difference live (a note is needed when it is not zero;
+  a difference over the alert limit is flagged in past shifts), prints the report, makes a local copy
+  and asks for a snapshot. With no shift open, a banner on Today, Check-in and Members offers to open one.
+- **Permissions**: `cash`, `expenses`, `void` (refund and void), `subscribe`/`sell` (collect);
+  without the permission the owner's PIN is asked once.
+- **Not here**: sales of products, the cashier and purchases are W3b.
+- **Tests**: Vitest `test/desksync/{cash,payments,expenses}.test.ts`, `test/desk-cash.test.tsx`;
+  Playwright `e2e/desk-cash.spec.ts`, `e2e/desk-expenses.spec.ts` (ar + en) and 11 screens in `desk-a11y.spec.ts`.
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 

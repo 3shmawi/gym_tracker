@@ -1,6 +1,7 @@
 // Selling and managing subscriptions (docs/designs/gym_desk.md §6.3
 // "Packages and subscription actions"). Subscriptions are append-only: what
 // happens afterwards is an event row, and status/end date are derived.
+import { stampOf } from './cash';
 import { allowed, ownerStaffId, requireOwner, requirePermission, type Actor, type DeskCtx } from './ctx';
 import { addDays, businessDate, isDate } from './days';
 import { subscriptionView, type SubView } from './derive';
@@ -66,6 +67,7 @@ export async function sellSubscription(ctx: DeskCtx, actor: Actor, input: SellIn
 
   const settings = await loadSettings(store);
   const today = businessDate(ctx, settings);
+  const stamp = await stampOf(ctx, settings);
   if (!isDate(input.startDate)) throw new DeskError('invalid', 'startDate');
   if (input.startDate < addDays(today, -START_BEFORE) || input.startDate > addDays(today, START_AFTER)) throw new DeskError('out_of_range', 'startDate');
   const q = quote(pkg, settings, input.discount, input.startDate);
@@ -128,8 +130,8 @@ export async function sellSubscription(ctx: DeskCtx, actor: Actor, input: SellIn
               subscription_id: subscriptionId,
               sale_id: null,
               refund_of: null,
-              cash_session_id: null,
-              business_date: today,
+              cash_session_id: stamp.cash_session_id,
+              business_date: stamp.business_date,
               source: 'desk',
             },
           },

@@ -463,3 +463,73 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-mcard-photo{overflow:hidden}
 .dk-mcard-photo img{display:block;width:100%;height:100%;object-fit:cover}
 .dk-ph-thumb{width:160px;height:160px;border-radius:24px;object-fit:cover;background:var(--chip)}
+
+/* ---- cash, expenses, debts (W3a; boards Cash and Expenses) ---- */
+.dk-money-in{font-family:"Inter","Cairo",sans-serif;font-weight:800;font-variant-numeric:tabular-nums}
+.dk-money-in.big{min-height:64px;font-size:30px;border-radius:16px;border:2px solid var(--p)}
+.dk-money-in.big.bad{border-color:var(--err)}
+.dk-cash{display:flex;flex-direction:column;gap:20px;min-width:0}
+.dk-cash-kicker{margin:0 0 2px;font-size:14px}
+.dk-cash-cols{align-items:stretch}
+.dk-cash-card{flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.dk-cash-none{max-width:560px}
+.dk-count{border-radius:24px;padding:20px;box-shadow:0 18px 40px rgba(7,18,12,.25)}
+.dk-count .cap{margin:0}
+.dk-close-btn{width:100%;min-height:56px;font-size:17px;font-weight:800}
+.dk-diff{display:flex;align-items:center;gap:12px;margin:0;border-radius:16px;padding:12px 14px;border:1px solid var(--edge);font-size:14px;font-weight:600}
+.dk-diff b{font-family:"Inter",sans-serif;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.dk-diff.idle{color:var(--t2)}
+.dk-diff.ok{background:color-mix(in srgb,var(--p-text) 14%,transparent);border-color:color-mix(in srgb,var(--p-text) 50%,transparent)}
+.dk-diff.ok b{color:var(--p-text)}
+.dk-diff.short{background:color-mix(in srgb,var(--err) 14%,transparent);border-color:color-mix(in srgb,var(--err) 50%,transparent)}
+.dk-diff.short b{color:var(--err)}
+.dk-diff.over{background:color-mix(in srgb,var(--keep) 14%,transparent);border-color:color-mix(in srgb,var(--keep) 50%,transparent)}
+.dk-diff.over b{color:var(--keep)}
+.dk-cash-lines{margin:0;display:flex;flex-direction:column;gap:10px;font-size:15px;font-weight:600}
+.dk-cash-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.dk-cash-line dt,.dk-cash-line dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.dk-cash-line dd{font-family:"Inter","Cairo",sans-serif;font-weight:700;font-variant-numeric:tabular-nums;text-align:end;direction:ltr}
+.dk-cash-line dd.plus{color:var(--up)}
+.dk-cash-line dd.minus{color:var(--err)}
+.dk-cash-rule{border:0;height:1px;margin:2px 0;background:var(--line)}
+.dk-cash-total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:18px;font-weight:800}
+.dk-cash-total b{font-family:"Inter",sans-serif;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.dk-cash-nc{display:flex;justify-content:space-between;gap:12px;font-size:13px;font-weight:600;color:var(--t2)}
+.dk-cash-nc b{font-family:"Inter",sans-serif;font-weight:600}
+.dk-tablebox{min-width:0}
+.dk-table.cash th:nth-child(1){width:26%}.dk-table.cash th:nth-child(2){width:18%}.dk-table.cash th:nth-child(3){width:18%}.dk-table.cash th:nth-child(4){width:18%}.dk-table.cash th:nth-child(5){width:20%}
+.dk-d-ok{color:var(--up)}.dk-d-short{color:var(--err)}.dk-d-over{color:var(--keep)}
+.dk-table.cash td.end{font-family:"Inter",sans-serif;font-variant-numeric:tabular-nums}
+.dk-flag{color:var(--err)}
+.dk-exp{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;min-width:0}
+.dk-exp-main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.dk-exp-side{flex:1 1 340px;min-width:320px;display:flex;flex-direction:column;gap:16px}
+.dk-exp-form{display:flex;flex-direction:column;gap:12px}
+.dk-exp-form .dk-fieldset{display:flex;flex-direction:column;gap:12px}
+.dk-exp-submit{min-height:52px;font-size:16px;font-weight:800}
+.dk-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:700}
+.dk-check input{width:22px;height:22px;accent-color:var(--p)}
+.dk-kpi-text{font-size:22px;font-weight:800;margin-block-start:6px}
+.dk-table.exp th:nth-child(1){width:25%}.dk-table.exp th:nth-child(2){width:15%}.dk-table.exp th:nth-child(3){width:25%}.dk-table.exp th:nth-child(4){width:11%}.dk-table.exp th:nth-child(5){width:14%}.dk-table.exp th:nth-child(6){width:10%}
+.dk-table.exp th[scope="row"]{font-weight:700;overflow-wrap:anywhere}
+.dk-table.exp td.end{font-family:"Inter",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.dk-table.exp tr.voided th,.dk-table.exp tr.voided td{color:var(--t2)}
+.struck{text-decoration:line-through}
+.dk-debt-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;border:1px solid var(--edge);background:color-mix(in srgb,var(--err) 10%,var(--surface));font-size:14px;font-weight:700}
+.dk-subs li .btn.sm{flex:none}
+
+/* The printed shift report (a small A4 page, black on white). */
+@media print{
+  .dk-shiftrep{box-sizing:border-box;width:150mm;margin:18mm auto 0;color:#000;background:#fff;font-size:11pt;display:flex;flex-direction:column;gap:5mm}
+  .dk-shiftrep header{text-align:center}
+  .dk-shiftrep .gym{margin:0;font-size:12pt;font-weight:800}
+  .dk-shiftrep h1{margin:1mm 0;font-size:18pt;font-weight:800}
+  .dk-shiftrep header p{margin:0}
+  .dk-shiftrep .dk-cash-line dd.plus,.dk-shiftrep .dk-cash-line dd.minus{color:#000}
+  .dk-shiftrep .dk-cash-rule{background:#000;height:.3mm}
+  .dk-shiftrep .note{margin:0;font-weight:700}
+  .dk-shiftrep .sign{margin:12mm 0 0;font-weight:700}
+}
+
+/* A hint on a danger button keeps the normal text colour (the chip behind it is translucent). */
+.dialog .btn.danger kbd{color:var(--t1)}

@@ -2,7 +2,8 @@ import { useI18n, type MessageKey } from '../i18n';
 import type { CustomerCheckIn } from '../desksync/checkin';
 import { type CustomerOverview } from '../desksync/customers';
 import { latest, pickForCheckIn } from '../desksync/derive';
-import { formatMoney, shortDay, timeOf } from './format';
+import type { PaymentLine } from '../desksync/payments';
+import { dayWhen, formatMoney, shortDay, timeOf } from './format';
 import { resultChip, statusChip, subLine } from './memberText';
 import { PhotoAvatar } from './PhotoAvatar';
 
@@ -11,6 +12,8 @@ export type PanelTab = 'subs' | 'payments' | 'visits' | 'notes';
 export interface PanelData {
   overview: CustomerOverview;
   visits: CustomerCheckIn[];
+  /** Payments and refunds, newest first. */
+  payments: PaymentLine[];
   today: string;
 }
 
@@ -20,6 +23,8 @@ export interface MemberPanelProps {
   readOnly: boolean;
   onTab: (tab: PanelTab) => void;
   onSell: () => void;
+  onCollect: () => void;
+  onRefund: (payment: PaymentLine) => void;
   onEdit: () => void;
   onPrintCard: () => void;
   onPhoto: () => void;
@@ -36,6 +41,12 @@ const TABS: { tab: PanelTab; label: MessageKey }[] = [
   { tab: 'notes', label: 'dk.mp.tab.notes' },
 ];
 
+const WHAT: Record<PaymentLine['what'], MessageKey> = {
+  subscription: 'dk.mp.pay.subscription',
+  collection: 'dk.mp.pay.collection',
+  sale: 'dk.mp.pay.sale',
+};
+
 const METHOD: Record<string, MessageKey> = {
   cash: 'dk.pay.cash',
   card: 'dk.pay.card',
@@ -44,10 +55,11 @@ const METHOD: Record<string, MessageKey> = {
 };
 
 /** Board 4, the member panel: who, status, the three stats, the actions, the four tabs. */
-export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onEdit, onPrintCard, onPhoto, onRemovePhoto, onArchive, onUnarchive, onDelete }: MemberPanelProps) {
+export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect, onRefund, onEdit, onPrintCard, onPhoto, onRemovePhoto, onArchive, onUnarchive, onDelete }: MemberPanelProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
-  const { overview, visits, today } = data;
+  const { overview, visits, payments, today } = data;
+  const now = Date.now();
   const { customer } = overview;
   const deleted = customer.anonymized_at !== null;
   const name = deleted ? t('dk.deletedMember') : customer.name;
@@ -168,26 +180,46 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onEdit, on
           )
         ) : null}
         {tab === 'payments' ? (
-          overview.payments.length === 0 ? (
-            <p class="sub">{t('dk.mp.payments.none')}</p>
-          ) : (
-            <ul class="dk-subs">
-              {overview.payments.map((p) => (
-                <li key={p.id}>
-                  <span class={`dot ${p.kind === 'payment' ? 'ok' : 'warn'}`} aria-hidden="true" />
-                  <div class="dk-sub-main">
-                    <b>
-                      {p.kind === 'refund' ? '− ' : ''}
-                      {formatMoney(lang, p.amount)}
-                    </b>
-                    <span class="dk-note-s">
-                      {t(p.kind === 'refund' ? 'dk.mp.refund' : 'dk.mp.payment')} · {t(METHOD[p.method] ?? 'dk.pay.cash')} · {shortDay(lang, p.business_date)}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )
+          <>
+            {overview.debt > 0 && !deleted ? (
+              <div class="dk-debt-bar" role="status">
+                <span class="dk-grow">{t('dk.mp.debtLine', { amount: formatMoney(lang, overview.debt) })}</span>
+                <button type="button" class="btn sm pri" disabled={readOnly || customer.archived_at !== null} onClick={onCollect}>
+                  {t('dk.mp.collect')}
+                </button>
+              </div>
+            ) : null}
+            {payments.length === 0 ? (
+              <p class="sub">{t('dk.mp.payments.none')}</p>
+            ) : (
+              <ul class="dk-subs">
+                {payments.map((p) => {
+                  const original = p.refundOf === null ? undefined : payments.find((x) => x.id === p.refundOf);
+                  return (
+                    <li key={p.id}>
+                      <span class={`dot ${p.kind === 'payment' ? 'ok' : 'warn'}`} aria-hidden="true" />
+                      <div class="dk-sub-main">
+                        <b>
+                          {p.kind === 'refund' ? '− ' : ''}
+                          {formatMoney(lang, p.amount)}
+                        </b>
+                        <span class="dk-note-s">
+                          {p.kind === 'refund' ? t('dk.mp.refund') : t(WHAT[p.what])} · {t(METHOD[p.method] ?? 'dk.pay.cash')} · {dayWhen(i18n, lang, now, p.at)}
+                          {p.staffName === '' ? '' : ` · ${p.staffName}`}
+                          {original === undefined ? '' : ` · ${t('dk.mp.refundOf', { when: shortDay(lang, original.businessDate) })}`}
+                        </span>
+                      </div>
+                      {p.kind === 'payment' && p.refundable > 0 && !deleted ? (
+                        <button type="button" class="btn sm" disabled={readOnly} aria-label={`${t('dk.mp.refund.action')}: ${formatMoney(lang, p.amount)} · ${shortDay(lang, p.businessDate)}`} onClick={() => { onRefund(p); }}>
+                          {t('dk.mp.refund.action')}
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
         ) : null}
         {tab === 'visits' ? (
           visits.length === 0 ? (

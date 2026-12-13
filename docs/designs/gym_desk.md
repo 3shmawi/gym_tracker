@@ -428,6 +428,23 @@ cases on both):
 - **Pruning**: sent outbox rows are pruned after 30 days if a later
   snapshot exists.
 
+**W3a decisions (2026-12-13)**
+- **Stamping.** A payment, check-in or expense carries the open shift's
+  `cash_session_id` and its `business_date`. With no shift open the id is null
+  and the date is the local date in the gym's time zone.
+  A shift left open 20 hours or more (forgotten) keeps its drawer id, but rows
+  go back to the calendar date, so check-ins and Today don't stay on an old day.
+- **Allocation.** A debt payment is split over the unpaid subscriptions, oldest
+  first, one `payments` row per subscription in one transaction. Overpaying is refused.
+- **Refund reason.** The reason is required and shown to the owner in the
+  dialog but not stored (the `payments` row has no column for it). A refund is
+  a `refund` row linked by `refund_of`; the total refunded never passes the payment.
+- **Expense void.** An `expense_void` row (same amount, category and drawer flag,
+  `void_of` set) carries the reason in `note`.
+- **Weeks start on Saturday** in the expenses period tabs.
+- **Cash close.** The expected amount is recomputed at close; a note is required when the
+  count differs; a snapshot is due at the close (`cash_close_pending` meta flag, read by the backup sync).
+
 ### 6.4 Server objects
 
 There is one migration per phase. Every table has RLS on, all grants
@@ -1370,6 +1387,8 @@ Adjustments for a gym counter:
   Money records need at least Pro with daily backups before the pilot.
   Do we upgrade?
 - Q7. Are sales (water, creatine) needed in the pilot (W3)?
+  **Decided 2026-12-13: yes.** Sales are in W3, split into W3a (cash shifts,
+  expenses, debt payments, refunds) and W3b (products, cashier, purchases).
 
 ---
 

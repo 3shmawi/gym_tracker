@@ -1,6 +1,7 @@
 // Check-in (board 3, docs/designs/gym_desk.md §6.3 "Check-in"). Nothing here
 // shows UI; the page maps the outcome to a screen.
 import { allowed, requireActive, requirePermission, type Actor, type DeskCtx } from './ctx';
+import { currentDay, stampOf, type Stamp } from './cash';
 import { businessDate } from './days';
 import { latest, pickForCheckIn, subscriptionView, type SubView } from './derive';
 import { DeskError } from './errors';
@@ -63,13 +64,13 @@ interface CheckInRow {
   override_reason: string | null;
 }
 
-async function writeCheckIn(ctx: DeskCtx, actor: Actor, customerId: string, today: string, fields: CheckInRow): Promise<string> {
+async function writeCheckIn(ctx: DeskCtx, actor: Actor, customerId: string, stamp: Stamp, fields: CheckInRow): Promise<string> {
   const id = ctx.newId();
   await ctx.store.write([
     {
       table: 'check_ins',
       action: 'insert',
-      row: { id, staff_id: actor.staff.id, customer_id: customerId, at: ctx.clock(), cash_session_id: null, business_date: today, ...fields },
+      row: { id, staff_id: actor.staff.id, customer_id: customerId, at: ctx.clock(), cash_session_id: stamp.cash_session_id, business_date: stamp.business_date, ...fields },
     },
   ]);
   return id;
@@ -82,8 +83,11 @@ export async function checkInCustomer(ctx: DeskCtx, actor: Actor, customerId: st
 
 async function checkInNow(ctx: DeskCtx, actor: Actor, customerId: string): Promise<CheckInOutcome> {
   const customer = await liveCustomer(ctx, customerId);
-  const today = businessDate(ctx, await loadSettings(ctx.store));
-  const at = await inToday(ctx, customer.id, today);
+  const settings = await loadSettings(ctx.store);
+  const today = businessDate(ctx, settings);
+  // The business day (an open shift's day) decides "already in"; the calendar day decides subscriptions.
+  const stamp = await stampOf(ctx, settings);
+  const at = await inToday(ctx, customer.id, stamp.business_date);
   if (at !== null) return { kind: 'already', customer, at };
 
   const data = (await loadCustomerData(ctx.store, [customer.id])).get(customer.id) ?? emptyData();
@@ -91,7 +95,7 @@ async function checkInNow(ctx: DeskCtx, actor: Actor, customerId: string): Promi
   const views = all.filter((v) => v.status !== 'voided');
   const picked = pickForCheckIn(views);
   if (picked !== null) {
-    const checkInId = await writeCheckIn(ctx, actor, customer.id, today, { result: 'ok', subscription_id: picked.id, override_reason: null });
+    const checkInId = await writeCheckIn(ctx, actor, customer.id, stamp, { result: 'ok', subscription_id: picked.id, override_reason: null });
     // The view counts this check-in: sessions left already dropped.
     const sub = data.subscriptions.find((s) => s.id === picked.id);
     const events = data.events.filter((e) => e.subscription_id === picked.id);
@@ -102,7 +106,7 @@ async function checkInNow(ctx: DeskCtx, actor: Actor, customerId: string): Promi
   const last = latest(views);
   // `active` cannot be the latest here: an active one would have been picked.
   const result: RefusedResult = last === null || last.status === 'active' || last.status === 'voided' ? 'none' : last.status;
-  const checkInId = await writeCheckIn(ctx, actor, customer.id, today, { result, subscription_id: last?.id ?? null, override_reason: null });
+  const checkInId = await writeCheckIn(ctx, actor, customer.id, stamp, { result, subscription_id: last?.id ?? null, override_reason: null });
   return { kind: 'refused', customer, checkInId, result, view: last, subscriptionId: last?.id ?? null, debt: debtOf(data, all).debtShown };
 }
 
@@ -115,7 +119,8 @@ export async function overrideCheckIn(ctx: DeskCtx, actor: Actor, customerId: st
   if (!allowed(actor, 'check_in_override')) throw new DeskError('forbidden');
   const text = cleanText(reason, 200, 'reason', { required: true });
   const customer = await liveCustomer(ctx, customerId);
-  const today = businessDate(ctx, await loadSettings(ctx.store));
+  const settings = await loadSettings(ctx.store);
+  const today = businessDate(ctx, settings);
   const data = (await loadCustomerData(ctx.store, [customer.id])).get(customer.id) ?? emptyData();
   const all = viewsOf(data, today);
   let view: SubView | null = null;
@@ -124,9 +129,10 @@ export async function overrideCheckIn(ctx: DeskCtx, actor: Actor, customerId: st
     if (view === null || view.status === 'voided') throw new DeskError('not_found');
   }
   return oneAtATime(ctx.store, async () => {
-    const at = await inToday(ctx, customer.id, today);
+    const stamp = await stampOf(ctx, settings);
+    const at = await inToday(ctx, customer.id, stamp.business_date);
     if (at !== null) return { kind: 'already', customer, at };
-    const checkInId = await writeCheckIn(ctx, actor, customer.id, today, { result: 'override', subscription_id: subscriptionId, override_reason: text });
+    const checkInId = await writeCheckIn(ctx, actor, customer.id, stamp, { result: 'override', subscription_id: subscriptionId, override_reason: text });
     return { kind: 'override', customer, checkInId, view, debt: debtOf(data, all).debtShown };
   });
 }
@@ -157,7 +163,7 @@ export interface TodayCheckIn {
 }
 
 export async function todayCheckIns(ctx: DeskCtx): Promise<{ rows: TodayCheckIn[]; counts: { all: number; override: number; refused: number } }> {
-  const today = businessDate(ctx, await loadSettings(ctx.store));
+  const today = await currentDay(ctx, await loadSettings(ctx.store));
   const found = await ctx.store.read<{
     id: string;
     customer_id: string;
