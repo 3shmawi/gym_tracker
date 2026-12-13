@@ -76,6 +76,10 @@ export function activitySentence(t: T, lang: Lang, row: ActivityRow, ctx: Activi
       return d.codeKind === 'recover' ? t('activity.s.invite_created_recover', { member }) : t('activity.s.invite_created_join', { member });
     case 'invite_revoked':
       return t('activity.s.invite_revoked', { member });
+    case 'desk_pairing_created':
+      return t('activity.s.desk_pairing_created');
+    case 'desk_revoked':
+      return t('activity.s.desk_revoked');
     case 'gym_settings_changed': {
       if (!d.fields || d.fields.length === 0) return t('activity.s.gym_settings_changed');
       return t('activity.s.gym_settings_fields', { fields: d.fields.map((f) => t(FIELD_KEYS[f])).join(lang === 'ar' ? '، ' : ', ') });

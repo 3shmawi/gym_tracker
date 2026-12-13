@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { landingRoute, routeAllowed } from '../src/app/access';
 import type { Route } from '../src/app/router';
-import { ALL_PERMISSIONS, PLANS_AND_EXERCISES, can, canFor, canSeeTemplates, landingOf, parsePermissions, presetOf, sorted, toggled, withImplied, type Access, type Permission } from '../src/gyms/permissions';
+import { ALL_PERMISSIONS, PERMISSIONS, PLANS_AND_EXERCISES, applyPreset, can, canFor, canReports, canSeeTemplates, landingOf, parsePermissions, presetOf, sorted, toggled, withImplied, type Access, type Permission } from '../src/gyms/permissions';
 
 const GYM = 'b0000000-0000-4000-8000-000000000001';
 const MEMBER = 'a0000000-0000-4000-8000-000000000001';
@@ -99,6 +99,7 @@ describe('routeAllowed (a page without the permission is not found)', () => {
     templates: { name: 'templates', gymId: GYM },
     settings: { name: 'settings', gymId: GYM },
     activity: { name: 'activity', gymId: GYM },
+    desk: { name: 'desk', gymId: GYM },
   };
   const open = (gym: Access) => Object.entries(routes).filter(([, r]) => routeAllowed(r, gym)).map(([k]) => k);
 
@@ -127,5 +128,50 @@ describe('routeAllowed (a page without the permission is not found)', () => {
   it('the pages that are not gym pages stay open', () => {
     expect(routeAllowed({ name: 'gyms' }, captain())).toBe(true);
     expect(routeAllowed({ name: 'not_found' }, captain())).toBe(true);
+  });
+});
+
+describe('desk_reports (migration 0036): the fifth permission, apart from the training four', () => {
+  it('is the fifth value, stored last', () => {
+    expect(PERMISSIONS).toHaveLength(5);
+    expect(PERMISSIONS[4]).toBe('desk_reports');
+  });
+  it('is parsed, stands alone and is kept in order', () => {
+    expect(sorted(parsePermissions(['desk_reports']))).toEqual(['desk_reports']);
+    expect(sorted(parsePermissions(['desk_reports', 'members_manage', 'bogus']))).toEqual(['members_view', 'members_manage', 'desk_reports']);
+  });
+  it('the Full captain preset stays the four training permissions', () => {
+    expect([...ALL_PERMISSIONS]).toEqual(['templates_exercises', 'members_view', 'members_plans', 'members_manage']);
+    expect(ALL_PERMISSIONS.has('desk_reports')).toBe(false);
+  });
+  it('a preset is named by the training permissions only; money and reports ride along', () => {
+    expect(presetOf(new Set<Permission>([...ALL_PERMISSIONS, 'desk_reports']))).toBe('full');
+    expect(presetOf(new Set<Permission>([...PLANS_AND_EXERCISES, 'desk_reports']))).toBe('plans_exercises');
+    expect(presetOf(new Set<Permission>(['desk_reports']))).toBe('custom');
+  });
+  it('choosing a preset keeps the person\'s money choice as it is', () => {
+    expect(sorted(applyPreset(new Set<Permission>(['desk_reports']), ALL_PERMISSIONS))).toEqual(PERMISSIONS);
+    expect(sorted(applyPreset(new Set<Permission>(['members_view']), ALL_PERMISSIONS))).toEqual(sorted(ALL_PERMISSIONS));
+  });
+  it('turning it on or off touches nothing else', () => {
+    expect(sorted(toggled(ALL_PERMISSIONS, 'desk_reports', true))).toEqual(PERMISSIONS);
+    expect(sorted(toggled(new Set<Permission>(PERMISSIONS), 'desk_reports', false))).toEqual(sorted(ALL_PERMISSIONS));
+    expect(sorted(toggled(new Set(), 'desk_reports', true))).toEqual(['desk_reports']);
+  });
+  it('an owner always may; a captain only with it', () => {
+    expect(canReports(owner)).toBe(true);
+    expect(canReports(captain('desk_reports'))).toBe(true);
+    expect(canReports(captain('templates_exercises', 'members_view', 'members_plans', 'members_manage'))).toBe(false);
+    expect(can(captain('desk_reports'), 'members_view')).toBe(false);
+  });
+  it('the Desk page is the owner\'s alone, even for a captain with money and reports', () => {
+    const desk: Route = { name: 'desk', gymId: GYM };
+    expect(routeAllowed(desk, owner)).toBe(true);
+    expect(routeAllowed(desk, captain('templates_exercises', 'members_view', 'members_plans', 'members_manage', 'desk_reports'))).toBe(false);
+    expect(routeAllowed(desk, captain('desk_reports'))).toBe(false);
+    expect(routeAllowed(desk, captain())).toBe(false);
+  });
+  it('a captain with only money and reports lands on "no access yet" until the money pages arrive (W4b)', () => {
+    expect(landingOf(captain('desk_reports'))).toBe('none');
   });
 });

@@ -359,6 +359,18 @@ describe('Shell', () => {
     expect(q('a[href$="/activity"]')).toBeNull();
   });
 
+  it('shows the Front desk link to an owner and not to a captain', async () => {
+    const links = () => [...host.querySelectorAll('nav.nav-side a')].map((a) => a.textContent);
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={first} gyms={[first]} nav="desk">x</Shell>);
+    expect(links()).toContain('Front desk');
+    expect(q('nav a[aria-current=page]')?.textContent).toBe('Front desk');
+    expect(q('nav a[href$="/desk"]')).not.toBeNull();
+    const captain = gym(2, 'captain', 'Elite');
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={captain} gyms={[captain]} nav="members">x</Shell>);
+    expect(links()).not.toContain('Front desk');
+    expect(q('a[href$="/desk"]')).toBeNull();
+  });
+
   it('shows the offline banner only when offline', async () => {
     await mount(<Shell {...base} online={false} onPrefs={vi.fn()}>x</Shell>);
     expect(q('[role=status]')?.textContent).toContain(messageTables.en['state.offline']);

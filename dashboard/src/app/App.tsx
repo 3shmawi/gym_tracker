@@ -8,6 +8,8 @@ import type { GymsRepository, ManagedGym } from '../gyms/gyms';
 import { I18nContext, makeI18n } from '../i18n';
 import { GymPickerPage } from '../pages/GymPickerPage';
 import type { ActivityRepository } from '../activity/activity';
+import { DeskOwnerPage } from '../desk-owner/DeskOwnerPage';
+import type { DeskOwnerRepository } from '../desk-owner/api';
 import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/captainInvites';
 import type { MembersRepository } from '../members/members';
 import type { MediaRepository } from '../exercises/media';
@@ -61,6 +63,8 @@ export interface AppServices {
   readonly gymSettings: GymSettingsRepository;
   /** Who changed what in the gym, owner only (migration 0031). */
   readonly activity: ActivityRepository;
+  /** The front desk PC, owner side: status, pairing, lock, reports and alerts (migrations 0035, 0036). */
+  readonly deskOwner: DeskOwnerRepository;
 }
 
 type Session =
@@ -249,6 +253,7 @@ export function App({ services }: { readonly services: AppServices }) {
       case 'add_members':
       case 'settings':
       case 'activity':
+      case 'desk':
       case 'templates':
       case 'exercises':
       case 'exerciseSections':
@@ -281,6 +286,12 @@ export function App({ services }: { readonly services: AppServices }) {
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="settings">
                 <SettingsPage key={gym.id} gym={gym} settings={services.gymSettings} loadLogo={services.loadLogo} online={online} onChanged={refreshGyms} />
+              </Shell>
+            );
+          case 'desk':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="desk">
+                <DeskOwnerPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} />
               </Shell>
             );
           case 'activity':
