@@ -20,6 +20,9 @@ export type DeskErrorCode =
   | 'overpaid'
   | 'barcode_taken'
   | 'cash_open'
+  | 'duplicate'
+  | 'customer_required'
+  | 'product_unavailable'
   | 'owner_row';
 
 export class DeskError extends Error {

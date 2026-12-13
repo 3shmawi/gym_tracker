@@ -15,6 +15,7 @@ import type { Actor } from '../../src/desksync/ctx';
 import { addDays, businessDate } from '../../src/desksync/days';
 import { uuidv7 } from '../../src/desksync/ids';
 import { savePackage } from '../../src/desksync/packages';
+import { addProduct, adjustStock } from '../../src/desksync/products';
 import { loadSettings } from '../../src/desksync/settings';
 import { DeskStore } from '../../src/desksync/store';
 import { sellSubscription } from '../../src/desksync/subscriptions';
@@ -173,6 +174,22 @@ export class DeskFake {
     const actor: Actor = { staff: { id: OWNER_ID, name: 'Owner', role: 'owner', permissions: [], active: true } };
     const id = await recordExpense(ctx, actor, { category, amount, fromDrawer: options.fromDrawer ?? true, ...(options.note === undefined ? {} : { note: options.note }) });
     if (options.voided === true) await voidExpense(ctx, actor, id, 'entered twice');
+  }
+
+  /** Test-only: a product (price and cost in piastres), written through the desk's own functions. */
+  async product(name: string, price: number, options: { barcode?: string; cost?: number; low?: number } = {}): Promise<string> {
+    const store = new DeskStore(this.db);
+    const ctx = { store, clock: () => Date.now(), newId: uuidv7 };
+    const actor: Actor = { staff: { id: OWNER_ID, name: 'Owner', role: 'owner', permissions: [], active: true } };
+    return addProduct(ctx, actor, { name, price, ...(options.barcode === undefined ? {} : { barcode: options.barcode }), ...(options.cost === undefined ? {} : { cost: options.cost }), ...(options.low === undefined ? {} : { low_stock_level: options.low }) });
+  }
+
+  /** Test-only: a stock count (the stock becomes [counted]). */
+  async stock(productId: string, counted: number): Promise<void> {
+    const store = new DeskStore(this.db);
+    const ctx = { store, clock: () => Date.now(), newId: uuidv7 };
+    const actor: Actor = { staff: { id: OWNER_ID, name: 'Owner', role: 'owner', permissions: [], active: true } };
+    await adjustStock(ctx, actor, productId, counted);
   }
 
   /** Installs the Tauri bridge, the language/theme and the API routes on [page]. */

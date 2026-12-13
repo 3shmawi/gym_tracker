@@ -763,6 +763,26 @@ Vitest `test/desksync/photos.test.ts`, `test/desk-photo.test.tsx`; Playwright
 - **Tests**: Vitest `test/desksync/{cash,payments,expenses}.test.ts`, `test/desk-cash.test.tsx`;
   Playwright `e2e/desk-cash.spec.ts`, `e2e/desk-expenses.spec.ts` (ar + en) and 11 screens in `desk-a11y.spec.ts`.
 
+## W3b — Sales and purchases (boards Sales, Expenses "buy stock", Settings "products")
+- **Code**: `src/desksync/products.ts` (add/edit, list with stock, barcode lookup, stock count),
+  `sales.ts` (sell, void, last sale, receipt data, a customer's credit sales), `purchases.ts`
+  (buy stock); `voidExpense` reverses the stock of a voided purchase; `payments.ts` allocates debt
+  payments to credit sales after subscriptions; `src/desk/SalesPage.tsx` / `SalesView.tsx` (the
+  cashier and the customer picker), `ReceiptView.tsx` (80 mm receipt), `ProductFormView.tsx`, the
+  products section of Settings and the "buy stock" card of Expenses.
+- **Flow**: scan or click products into the bill, pick a customer (needed for credit), type a
+  discount, press Cash (F9), Card or Credit; the bill clears and a notice offers "Print receipt". The
+  last sale of the business day shows with Void sale (needs `void`, with a reason) and Print receipt.
+  Stock is the sum of stock moves; Settings → Products has Edit and Count (needs `stock`).
+- **Permissions**: `sell` (cashier), `discount_over_limit` (discount past the limit), `void`
+  (sale and purchase voids), `stock` (count, buy stock); products themselves are owner only.
+  Without the permission the owner's PIN is asked once.
+- **Deviations from the board**: only the "All" chip (no category column); sales are never blocked
+  by stock; the English rail label is "Sales" (the Arabic one is "الكاشير").
+- **Keys**: F9 cash, Esc clears the search, Delete removes the line in focus.
+- **Tests**: Vitest `test/desksync/{products,sales,purchases}.test.ts`, `test/desk-sales.test.tsx`;
+  Playwright `e2e/desk-sales.spec.ts` (ar + en) and 7 screens in `desk-a11y.spec.ts`.
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 

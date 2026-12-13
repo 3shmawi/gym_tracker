@@ -6,11 +6,12 @@ import type { StaffRow } from '../desksync/staff';
 import { bannerText, chipText, clockParts } from './format';
 
 /** `sell` is reached from a member, not from the rail (the rail keeps Members lit). */
-export type DeskPage = 'today' | 'checkin' | 'members' | 'sell' | 'cash' | 'expenses' | 'backup' | 'settings';
+export type DeskPage = 'today' | 'checkin' | 'sales' | 'members' | 'sell' | 'cash' | 'expenses' | 'backup' | 'settings';
 
 const NAV: { page: DeskPage; icon: IconName; label: MessageKey }[] = [
   { page: 'today', icon: 'home', label: 'dk.nav.today' },
   { page: 'checkin', icon: 'scan', label: 'dk.nav.checkin' },
+  { page: 'sales', icon: 'cart', label: 'dk.nav.sales' },
   { page: 'members', icon: 'members', label: 'dk.nav.members' },
   { page: 'cash', icon: 'cash', label: 'dk.nav.cash' },
   { page: 'expenses', icon: 'receipt', label: 'dk.nav.expenses' },

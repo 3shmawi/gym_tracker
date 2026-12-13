@@ -12,7 +12,7 @@ import { cleanInt, cleanText } from './text';
 /** What the form offers. */
 export const EXPENSE_CATEGORIES = ['cleaning', 'maintenance', 'salaries', 'utilities', 'rent', 'other'] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
-/** Written only by W3b's purchase; shown here, never offered in the form. */
+/** Written only by a stock purchase (`purchases.ts`); shown here, never offered in the form. */
 export const STOCK_PURCHASE = 'stock_purchase';
 
 export const MAX_EXPENSE = 1_000_000_000;
@@ -47,8 +47,8 @@ export async function recordExpense(ctx: DeskCtx, actor: Actor, input: ExpenseIn
 export async function voidExpense(ctx: DeskCtx, actor: Actor, expenseId: string, reason: unknown): Promise<string> {
   requirePermission(actor, 'void');
   const text = cleanText(reason, 200, 'reason', { required: true });
-  const rows = await ctx.store.read<{ kind: string; category: string; amount: number; paid_from_drawer: number; voided: number }>(
-    `SELECT e.kind, e.category, e.amount, e.paid_from_drawer, EXISTS (SELECT 1 FROM expenses v WHERE v.kind = 'expense_void' AND v.void_of = e.id) AS voided FROM expenses e WHERE e.id = ?`,
+  const rows = await ctx.store.read<{ kind: string; category: string; amount: number; paid_from_drawer: number; tx_id: string; voided: number }>(
+    `SELECT e.kind, e.category, e.amount, e.paid_from_drawer, e.tx_id, EXISTS (SELECT 1 FROM expenses v WHERE v.kind = 'expense_void' AND v.void_of = e.id) AS voided FROM expenses e WHERE e.id = ?`,
     [expenseId],
   );
   const found = rows[0];
@@ -56,7 +56,17 @@ export async function voidExpense(ctx: DeskCtx, actor: Actor, expenseId: string,
   if (found.voided === 1) throw new DeskError('already_voided');
   const stamp = await stampOf(ctx, await loadSettings(ctx.store));
   const id = ctx.newId();
+  // A voided stock purchase takes its goods back out of the stock (an `adjust` move, W3b).
+  const back =
+    found.category === STOCK_PURCHASE
+      ? await ctx.store.read<{ product_id: string; qty: number }>(`SELECT product_id, qty FROM stock_moves WHERE kind = 'purchase' AND tx_id = ?`, [found.tx_id])
+      : [];
   await ctx.store.write([
+    ...back.map((move) => ({
+      table: 'stock_moves',
+      action: 'insert' as const,
+      row: { id: ctx.newId(), staff_id: actor.staff.id, product_id: move.product_id, qty: -move.qty, kind: 'adjust', unit_cost: null, sale_id: null },
+    })),
     {
       table: 'expenses',
       action: 'insert',

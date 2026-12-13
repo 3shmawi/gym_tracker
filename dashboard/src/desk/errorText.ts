@@ -23,6 +23,9 @@ const BY_CODE: Record<DeskErrorCode, MessageKey> = {
   discount_limit: 'dk.err.discount_limit',
   overpaid: 'dk.err.overpaid',
   cash_open: 'dk.err.cash_open',
+  duplicate: 'dk.err.duplicate',
+  customer_required: 'dk.err.customer_required',
+  product_unavailable: 'dk.err.product_unavailable',
   owner_row: 'dk.err.generic',
 };
 

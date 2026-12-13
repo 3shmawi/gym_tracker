@@ -21,6 +21,7 @@ import { ctxOf, type PageEnv } from './pageEnv';
 import { PhotosContext } from './PhotoAvatar';
 import { useReduceEffects } from './prefs';
 import { ShellView, type DeskPage, type Notice } from './ShellView';
+import { SalesPage } from './SalesPage';
 import { SettingsPage } from './SettingsPage';
 import { StaffSwitchPage } from './StaffSwitchPage';
 import { BootView, FailView, RevokedView } from './StateViews';
@@ -233,6 +234,8 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
       <CashPage env={env} />
     ) : page === 'expenses' ? (
       <ExpensesPage env={env} />
+    ) : page === 'sales' ? (
+      <SalesPage env={env} />
     ) : page === 'checkin' ? (
       <CheckInPage env={env} focusTick={route.focus} />
     ) : page === 'members' ? (
@@ -252,7 +255,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
         chip={state.chip}
         lastSyncAt={lastSyncAt}
         banners={state.banners}
-        noShift={shiftOpen === false && !readOnly && (page === 'today' || page === 'checkin' || page === 'members')}
+        noShift={shiftOpen === false && !readOnly && (page === 'today' || page === 'checkin' || page === 'members' || page === 'sales')}
         onOpenShift={() => { go('cash'); }}
         page={page}
         busy={busy}

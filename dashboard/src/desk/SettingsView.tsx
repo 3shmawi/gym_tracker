@@ -1,5 +1,6 @@
 import { useI18n, type MessageKey } from '../i18n';
 import type { Package } from '../desksync/packages';
+import type { ProductStock } from '../desksync/products';
 import type { StaffRow } from '../desksync/staff';
 import { PERMISSIONS } from '../desksync/staff';
 import { formatMoney } from './format';
@@ -7,10 +8,11 @@ import { PERM_TEXT } from './permText';
 import { initialOf } from './memberText';
 import { LoadingBlock, PageError } from './StateViews';
 
-export type SettingsSection = 'packages' | 'staff' | 'discount' | 'receipt' | 'appearance';
+export type SettingsSection = 'packages' | 'products' | 'staff' | 'discount' | 'receipt' | 'appearance';
 
 const NAV: { section: SettingsSection; label: MessageKey }[] = [
   { section: 'packages', label: 'dk.set.nav.packages' },
+  { section: 'products', label: 'dk.set.nav.products' },
   { section: 'staff', label: 'dk.set.nav.staff' },
   { section: 'discount', label: 'dk.set.nav.discount' },
   { section: 'receipt', label: 'dk.set.nav.receipt' },
@@ -19,6 +21,7 @@ const NAV: { section: SettingsSection; label: MessageKey }[] = [
 
 export interface SettingsData {
   packages: Package[];
+  products: ProductStock[];
   staff: StaffRow[];
 }
 
@@ -52,6 +55,9 @@ export interface SettingsViewProps {
   onRetry: () => void;
   onAddPackage: () => void;
   onEditPackage: (id: string) => void;
+  onAddProduct: () => void;
+  onEditProduct: (id: string) => void;
+  onCountProduct: (id: string) => void;
   onAddStaff: () => void;
   onEditStaff: (id: string) => void;
   onChangePin: (id: string) => void;
@@ -74,6 +80,7 @@ export function SettingsView(props: SettingsViewProps) {
     body = (
       <>
         <PackagesSection {...props} packages={props.state.data.packages} />
+        <ProductsSection {...props} products={props.state.data.products} />
         <StaffSection {...props} staff={props.state.data.staff} />
         <DiscountSection {...props} />
         <ReceiptSection {...props} />
@@ -155,6 +162,67 @@ function PackagesSection({ packages, readOnly, onAddPackage, onEditPackage }: Se
                   <td class="num">{p.max_freeze_days}</td>
                   <td class="end">{formatMoney(lang, p.list_price)}</td>
                   <td>{t(p.active ? 'dk.set.yes' : 'dk.set.no')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ProductsSection({ products, readOnly, onAddProduct, onEditProduct, onCountProduct }: SettingsViewProps & { products: ProductStock[] }) {
+  const { t, lang } = useI18n();
+  return (
+    <section id="dk-set-products" class="dk-set-card" aria-labelledby="dk-set-products-h">
+      <SectionHead id="dk-set-products" title={t('dk.set.prod.title')} action={{ label: t('dk.set.prod.add'), onClick: onAddProduct, disabled: readOnly }} />
+      {products.length === 0 ? (
+        <p class="sub dk-empty-line">{t('dk.set.prod.empty')}</p>
+      ) : (
+        <div class="dk-tablebox">
+          <table class="dk-table prod" aria-labelledby="dk-set-products-h">
+            <thead>
+              <tr>
+                <th scope="col">{t('dk.set.prod.name')}</th>
+                <th scope="col">{t('dk.set.prod.barcode')}</th>
+                <th scope="col" class="end">
+                  {t('dk.set.prod.price')}
+                </th>
+                <th scope="col" class="end">
+                  {t('dk.set.prod.stock')}
+                </th>
+                <th scope="col">{t('dk.set.prod.status')}</th>
+                <th scope="col">
+                  <span class="sr-only">{t('dk.set.prod.actions')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((p) => (
+                <tr key={p.id} class={p.active ? '' : 'dk-quiet'}>
+                  <th scope="row" dir="auto">
+                    <b class="dk-ell">{p.name}</b>
+                  </th>
+                  <td class="num" dir="ltr">
+                    {p.barcode ?? '—'}
+                  </td>
+                  <td class="end num">{formatMoney(lang, p.price)}</td>
+                  <td class={`end num${p.low ? ' dk-d-short' : ''}`}>
+                    {p.stock}
+                    {p.low ? <span class="sr-only"> {t('dk.set.prod.low')}</span> : null}
+                  </td>
+                  <td>{t(p.active ? 'dk.set.prod.on' : 'dk.set.prod.off')}</td>
+                  <td class="end">
+                    <span class="dk-row-btns">
+                      <button type="button" class="btn sm" disabled={readOnly} aria-label={t('dk.set.prod.editFor', { name: p.name })} onClick={() => { onEditProduct(p.id); }}>
+                        {t('dk.set.prod.editRow')}
+                      </button>
+                      <button type="button" class="btn sm" disabled={readOnly} aria-label={t('dk.set.prod.countFor', { name: p.name })} onClick={() => { onCountProduct(p.id); }}>
+                        {t('dk.set.prod.count')}
+                      </button>
+                    </span>
+                  </td>
                 </tr>
               ))}
             </tbody>

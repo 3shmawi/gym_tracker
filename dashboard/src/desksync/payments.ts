@@ -16,9 +16,9 @@ export type Method = (typeof METHODS)[number];
 
 export const isMethod = (value: unknown): value is Method => typeof value === 'string' && (METHODS as readonly string[]).includes(value);
 
-/** Something a customer owes money on, oldest first (W3b adds credit sales to the list). */
+/** Something a customer owes money on: subscriptions first, then credit sales, each oldest first. */
 export interface OwedItem {
-  kind: 'subscription';
+  kind: 'subscription' | 'sale';
   id: string;
   owed: number;
 }
@@ -42,7 +42,7 @@ export function allocate(items: readonly OwedItem[], amount: number): { parts: A
   return { parts, left };
 }
 
-/** What each non-voided subscription of the customer still owes: agreed − payments + refunds, oldest first. */
+/** What each non-voided subscription and credit sale of the customer still owes: agreed − payments + refunds. */
 export async function owedItems(store: DeskStore, customerId: string, today: string): Promise<{ items: OwedItem[]; debt: number }> {
   const data = (await loadCustomerData(store, [customerId])).get(customerId) ?? emptyData();
   const views = viewsOf(data, today);
@@ -55,7 +55,15 @@ export async function owedItems(store: DeskStore, customerId: string, today: str
       for (const p of data.payments) if (p.subscription_id === s.id) owed += p.kind === 'payment' ? -p.amount : p.amount;
       return { kind: 'subscription', id: s.id, owed };
     });
-  return { items, debt: debtOf(data, views).debtShown };
+  const sales = data.creditSales
+    .filter((sale) => !sale.voided)
+    .sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id))
+    .map((sale): OwedItem => {
+      let owed = sale.total;
+      for (const p of data.payments) if (p.sale_id === sale.id) owed += p.kind === 'payment' ? -p.amount : p.amount;
+      return { kind: 'sale', id: sale.id, owed };
+    });
+  return { items: [...items, ...sales], debt: debtOf(data, views).debtShown };
 }
 
 /** Collects [amount] of the customer's debt. Returns the payment ids (one per allocation, one tx). */
@@ -86,8 +94,8 @@ export async function collectPayment(ctx: DeskCtx, actor: Actor, customerId: str
         kind: 'payment',
         amount: part.amount,
         method,
-        subscription_id: part.item.id,
-        sale_id: null,
+        subscription_id: part.item.kind === 'subscription' ? part.item.id : null,
+        sale_id: part.item.kind === 'sale' ? part.item.id : null,
         refund_of: null,
         cash_session_id: stamp.cash_session_id,
         business_date: stamp.business_date,
@@ -194,9 +202,11 @@ export async function customerPayments(store: DeskStore, customerId: string, lim
   );
   const subs = await store.read<{ id: string; tx_id: string }>('SELECT id, tx_id FROM subscriptions WHERE customer_id = ?', [customerId]);
   const subsByTx = new Map(subs.map((s) => [s.tx_id, s.id]));
+  const saleRows = await store.read<{ id: string; tx_id: string }>('SELECT id, tx_id FROM sales WHERE customer_id = ?', [customerId]);
+  const salesByTx = new Map(saleRows.map((s) => [s.tx_id, s.id]));
   const refunded = new Map<string, number>();
   for (const r of rows) if (r.kind === 'refund' && r.refund_of !== null) refunded.set(r.refund_of, (refunded.get(r.refund_of) ?? 0) + r.amount);
-  const whatOf = new Map(rows.filter((r) => r.kind === 'payment').map((r) => [r.id, paymentKind(r, subsByTx)]));
+  const whatOf = new Map(rows.filter((r) => r.kind === 'payment').map((r) => [r.id, paymentKind(r, subsByTx, salesByTx)]));
   return rows.slice(0, cap).map((r) => ({
     id: r.id,
     kind: r.kind,
@@ -208,6 +218,6 @@ export async function customerPayments(store: DeskStore, customerId: string, lim
     refundOf: r.refund_of,
     refundable: r.kind === 'payment' ? r.amount - (refunded.get(r.id) ?? 0) : 0,
     // A refund is what its payment was.
-    what: (r.refund_of === null ? undefined : whatOf.get(r.refund_of)) ?? paymentKind(r, subsByTx),
+    what: (r.refund_of === null ? undefined : whatOf.get(r.refund_of)) ?? paymentKind(r, subsByTx, salesByTx),
   }));
 }

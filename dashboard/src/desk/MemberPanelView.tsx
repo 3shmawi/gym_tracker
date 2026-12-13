@@ -3,6 +3,7 @@ import type { CustomerCheckIn } from '../desksync/checkin';
 import { type CustomerOverview } from '../desksync/customers';
 import { latest, pickForCheckIn } from '../desksync/derive';
 import type { PaymentLine } from '../desksync/payments';
+import type { CustomerSale } from '../desksync/sales';
 import { dayWhen, formatMoney, shortDay, timeOf } from './format';
 import { resultChip, statusChip, subLine } from './memberText';
 import { PhotoAvatar } from './PhotoAvatar';
@@ -14,6 +15,8 @@ export interface PanelData {
   visits: CustomerCheckIn[];
   /** Payments and refunds, newest first. */
   payments: PaymentLine[];
+  /** Credit product sales (an owed item each; a voided one is flagged). */
+  creditSales?: CustomerSale[];
   today: string;
 }
 
@@ -59,6 +62,7 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
   const i18n = useI18n();
   const { t, lang } = i18n;
   const { overview, visits, payments, today } = data;
+  const creditSales = data.creditSales ?? [];
   const now = Date.now();
   const { customer } = overview;
   const deleted = customer.anonymized_at !== null;
@@ -189,9 +193,25 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
                 </button>
               </div>
             ) : null}
-            {payments.length === 0 ? (
+            {creditSales.length === 0 ? null : (
+              <ul class="dk-subs" aria-label={t('dk.mp.creditSale')}>
+                {creditSales.map((sale) => (
+                  <li key={sale.id} class={sale.voided ? 'past' : ''}>
+                    <span class={`dot ${sale.voided ? 'warn' : 'err'}`} aria-hidden="true" />
+                    <div class="dk-sub-main">
+                      <b class={sale.voided ? 'struck' : ''}>{formatMoney(lang, sale.total)}</b>
+                      <span class="dk-note-s">
+                        {t('dk.mp.creditSale')}
+                        {sale.voided ? ` · ${t('dk.mp.creditSale.voided')}` : ''} · {dayWhen(i18n, lang, now, sale.at)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {payments.length === 0 && creditSales.length === 0 ? (
               <p class="sub">{t('dk.mp.payments.none')}</p>
-            ) : (
+            ) : payments.length === 0 ? null : (
               <ul class="dk-subs">
                 {payments.map((p) => {
                   const original = p.refundOf === null ? undefined : payments.find((x) => x.id === p.refundOf);
