@@ -95,7 +95,12 @@ void main() {
     final toml = read('$tauriDir/Cargo.toml');
     expect(
       toml,
-      matches(RegExp(r'^windows-sys\s*=\s*\{[^}]*version\s*=\s*"=0\.101\.0"', multiLine: true)),
+      matches(
+        RegExp(
+          r'^windows-sys\s*=\s*\{[^}]*version\s*=\s*"=0\.101\.0"',
+          multiLine: true,
+        ),
+      ),
     );
     for (final plugin in ['tauri-plugin-opener', 'tauri-plugin-shell']) {
       expect(toml, isNot(contains(plugin)), reason: plugin);
