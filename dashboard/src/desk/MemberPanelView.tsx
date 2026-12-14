@@ -4,7 +4,7 @@ import { type CustomerOverview } from '../desksync/customers';
 import { latest, pickForCheckIn } from '../desksync/derive';
 import type { PaymentLine } from '../desksync/payments';
 import type { CustomerSale } from '../desksync/sales';
-import { dayWhen, formatMoney, shortDay, timeOf } from './format';
+import { dayOfMoment, dayWhen, formatMoney, shortDay, timeOf } from './format';
 import { resultChip, statusChip, subLine } from './memberText';
 import { PhotoAvatar } from './PhotoAvatar';
 
@@ -18,6 +18,8 @@ export interface PanelData {
   /** Credit product sales (an owed item each; a voided one is flagged). */
   creditSales?: CustomerSale[];
   today: string;
+  /** When the customer's Azm account was linked (UTC ms), or null. */
+  linkedAt?: number | null;
 }
 
 export interface MemberPanelProps {
@@ -30,6 +32,7 @@ export interface MemberPanelProps {
   onRefund: (payment: PaymentLine) => void;
   onEdit: () => void;
   onPrintCard: () => void;
+  onLink?: () => void;
   onPhoto: () => void;
   onRemovePhoto: () => void;
   onArchive: () => void;
@@ -58,7 +61,7 @@ const METHOD: Record<string, MessageKey> = {
 };
 
 /** Board 4, the member panel: who, status, the three stats, the actions, the four tabs. */
-export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect, onRefund, onEdit, onPrintCard, onPhoto, onRemovePhoto, onArchive, onUnarchive, onDelete }: MemberPanelProps) {
+export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect, onRefund, onEdit, onPrintCard, onLink, onPhoto, onRemovePhoto, onArchive, onUnarchive, onDelete }: MemberPanelProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const { overview, visits, payments, today } = data;
@@ -95,6 +98,7 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
               </span>
             )}
             {customer.archived_at === null ? null : <span class="badge">{t('dk.mp.archived')}</span>}
+            {deleted || data.linkedAt === undefined || data.linkedAt === null ? null : <span class="badge ok">{t('dk.link.badge', { date: dayOfMoment(lang, data.linkedAt) })}</span>}
           </div>
         </div>
       </div>
@@ -135,6 +139,11 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
           <button type="button" class="btn sm" onClick={onPrintCard}>
             {t('dk.card.open')}
           </button>
+          {onLink === undefined || customer.archived_at !== null || (data.linkedAt !== undefined && data.linkedAt !== null) ? null : (
+            <button type="button" class="btn sm" disabled={readOnly} onClick={onLink}>
+              {t('dk.link.open')}
+            </button>
+          )}
           {customer.archived_at === null ? (
             <button type="button" class="btn sm" disabled={readOnly} onClick={onArchive}>
               {t('dk.mp.archive')}

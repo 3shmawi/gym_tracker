@@ -582,6 +582,24 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
 - **Read-only desk**: `DeskStore.write` refuses writes when the desk is revoked
   or the 14-day trial is over, in the store and not only in the UI.
 
+### Azm Desk gym card links and app check-in (W6a, migration 0039)
+- **New tables** (all RLS on; pgTAP `gym_card_links.test.sql`): `desk_customer_links` and
+  `checkin_requests` (select for `authenticated` only through a policy: the linked trainee's own rows or
+  the gym owner's; no insert/update/delete grants), `gym_checkin_codes` (nothing granted: owner RPCs only),
+  `desk_link_codes` and `gym_card_attempts` (no policies, nothing granted). `anon` can do nothing.
+- **Codes**: link codes (6 characters, 24 hours, single use) and gym check-in codes (16 characters) are
+  stored only as an HMAC (`private.hash_invite_code`, vault pepper); never logged. The owner
+  gets a check-in code once, in the `checkin_code_rotate` answer; the dashboard keeps it in memory and draws
+  the QR (`azm-checkin:<code>`, not a link).
+- **Functions**: all `security definer`, `search_path = ''`, revoked from `public` and `anon`.
+  `desk_link_code_create` is `service_role` only (called by `desk_api` after the desk key check);
+  the trainee RPCs need an active trainee membership; the owner RPCs check `private.i_own`.
+- **Throttles**: link and check-in attempts per account (failures are returned, so they are recorded);
+  20 link codes an hour per gym.
+- **Privacy**: no location; `app_checkin_pending` and `app_checkin_far` alerts hold ids and counters only.
+- **Hostile input**: the desk and web parse every reply defensively (a wrong-shape code is refused, nothing
+  is drawn); tests cover injection-like, over-long and bidi input.
+
 ### Captain dashboard (`dashboard/`, azmm-dash.pages.dev)
 Docs read 2026-11-04: Supabase email OTP
 (https://supabase.com/docs/guides/auth/auth-email-passwordless), Cloudflare

@@ -33,22 +33,24 @@ export function alertTitle(t: T, kind: AlertKind, amount?: number | null): strin
 }
 
 export interface DetailPart {
-  readonly type: 'staff' | 'amount' | 'reason';
+  readonly type: 'staff' | 'amount' | 'count' | 'reason';
   /** Plain text. Staff and reason are server text: show them inside <bdi>. */
   readonly text: string;
 }
 
 /** Who, how much and why, in that order; what is missing is left out. */
-export function alertParts(lang: Lang, alert: AlertLike): DetailPart[] {
+export function alertParts(lang: Lang, alert: AlertLike, t?: T): DetailPart[] {
   const parts: DetailPart[] = [];
   if (alert.staffName) parts.push({ type: 'staff', text: clip(alert.staffName) });
-  if (alert.amount !== null) parts.push({ type: 'amount', text: egp(lang, alert.kind === 'cash_difference' ? Math.abs(alert.amount) : alert.amount) });
+  // The pending app check-ins keep their number in `amount`: a count, not money.
+  if (alert.kind === 'app_checkin_pending' && alert.amount !== null && t) parts.push({ type: 'count', text: t('owa.pendingCount', { n: alert.amount }) });
+  else if (alert.amount !== null) parts.push({ type: 'amount', text: egp(lang, alert.kind === 'cash_difference' ? Math.abs(alert.amount) : alert.amount) });
   if (alert.reason) parts.push({ type: 'reason', text: clip(alert.reason) });
   return parts;
 }
 
 /** The detail line as one string ("Sara · 75 EGP · closing the shift"). */
-export const alertDetail = (_t: T, lang: Lang, alert: AlertLike): string => alertParts(lang, alert).map((p) => p.text).join(' · ');
+export const alertDetail = (_t: T, lang: Lang, alert: AlertLike): string => alertParts(lang, alert, _t).map((p) => p.text).join(' · ');
 
 const ICONS: Readonly<Record<AlertKind, IconName>> = {
   void: 'close',

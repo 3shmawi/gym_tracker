@@ -30,4 +30,4 @@ export interface PageEnv {
   gymName: string;
 }
 
-export const ctxOf = (deps: DeskDeps): DeskCtx => ({ store: deps.store, clock: () => Date.now(), newId: uuidv7 });
+export const ctxOf = (deps: Pick<DeskDeps, 'store'>): DeskCtx => ({ store: deps.store, clock: () => Date.now(), newId: uuidv7 });

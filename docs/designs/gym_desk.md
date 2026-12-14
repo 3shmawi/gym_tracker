@@ -1050,6 +1050,30 @@ at most one active link.
 `checkin_request` and `my_gym_card` read the mirrors **only through definer
 functions** that return the caller's own customer.
 
+**W6a decisions** (migration `0039_gym_card_links.sql`, built 2026-12-14)
+
+- **Printing the QR is rotating it.** The server keeps only the HMAC of the code, so it cannot show the
+  old code again. "Print QR" asks first, makes a new code (`checkin_code_rotate`), shows the QR once and
+  prints it; the QR already hanging at the door stops working at once. The code lives in the page's memory
+  only, never in storage, logs or the URL. `checkin_code_print` returns only `{exists, rotated_at, far_alert}`.
+- **The owner's staff row is the system actor.** The desk records app requests as the owner row
+  (`meta.owner_staff_id`), after each pull. There is no separate "system" staff row.
+- **`app_checkin_far` switch**: a column `far_alert` on `gym_checkin_codes` (default on), set by
+  `checkin_far_alert_set` from the owner's Desk page.
+- **Failures are returned, not raised**, by `link_gym_card` and `checkin_request`
+  (`{ok:false, error}`), so the failed-attempt row is kept for the throttle. Attempts live in an extra table,
+  `gym_card_attempts` (no policies, nothing granted), purged after 30 days.
+- **`source` is optional** on a pushed `check_ins` row (absent = `desk`), so desks built before W6a keep
+  working. `source = app` needs `request_id` and the reverse.
+- **An expired request is still recordable.** After 2 days a pending request becomes `expired` and the owner
+  gets one `app_checkin_pending` alert a day (its `amount` is a count, not money); a desk that comes back
+  can still record it with the original time. Requests of a customer who already has a counted check-in on
+  that day are expired without counting.
+- **Link rules**: the desk asks for a code only for a customer that reached the server (`unknown_customer`
+  otherwise); a new code ends the older unused ones; 20 codes an hour per gym. The desk never unlinks;
+  the owner unlinks from the web member page (`unlink_gym_card(gym, customer)`), the trainee from the app.
+
+
 ### 6.15 Notifications
 
 | Who | What | How | Cost |
@@ -1434,7 +1458,7 @@ The common columns, on every synced row, are `id text(uuid) pk`,
 | subscriptions | customer_id, package_id, pkg_name text, pkg_days int, pkg_sessions int?, start_date text(date), list_price int, discount int, agreed_price int, discount_approved_by text?, coach_name text(80)?, source text, source_id text? |
 | subscription_events | subscription_id, kind text, on_date text(date), days int?, reason text(200)? |
 | payments | customer_id?, kind text, amount int, method text, subscription_id?, sale_id?, refund_of?, cash_session_id?, business_date text, source text |
-| check_ins | customer_id, subscription_id?, at int, result text, override_reason text(200)?, cash_session_id?, business_date text |
+| check_ins | customer_id, subscription_id?, at int, result text, override_reason text(200)?, cash_session_id?, business_date text, source text(`desk`/`app`)? (absent = `desk`), request_id? (set exactly when `source = app`) |
 | check_in_voids | check_in_id, reason text(200) |
 | sales | customer_id?, kind text, void_of?, on_credit int(0/1), cash_session_id?, business_date text |
 | sale_lines | sale_id, product_id, qty int, unit_price int, discount int, agreed_price int |

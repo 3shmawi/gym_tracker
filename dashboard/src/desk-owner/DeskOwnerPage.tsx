@@ -8,6 +8,7 @@ import { Icon } from '../ui/icons';
 import { formatDate } from '../ui/memberText';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import { activeDesk, type DeskEntry, type DeskOwnerRepository, type PairingCode } from './api';
+import { CheckinQrCard } from './CheckinQrCard';
 import { PairingCodeCard } from './PairingCodeCard';
 
 // The owner's Desk page (docs/designs/gym_desk.md §6.2, §6.4): who the front
@@ -223,6 +224,8 @@ export function DeskOwnerPage({ gym, desk, online }: { readonly gym: ManagedGym;
       </div>
 
       {codeCard}
+
+      <CheckinQrCard gym={gym} desk={desk} online={online} failureKey={errorKey} />
 
       {lockOpen && active ? (
         <Dialog

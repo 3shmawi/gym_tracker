@@ -36,6 +36,9 @@ describe('alert kind texts', () => {
     expect(alertDetail(en.t, 'en', { ...alert({ staffName: 'Sara', amount: -7_500 }), kind: 'cash_difference' })).toBe('Sara · 75 EGP');
     expect(alertDetail(ar.t, 'ar', alert({ amount: 12_550 }))).toBe('125.50 ج.م');
     expect(alertDetail(en.t, 'en', alert())).toBe('');
+    // The pending app check-ins keep a count in `amount`: never shown as money.
+    expect(alertDetail(en.t, 'en', { ...alert({ amount: 3 }), kind: 'app_checkin_pending' })).toBe('3 waiting');
+    expect(alertDetail(ar.t, 'ar', { ...alert({ amount: 3 }), kind: 'app_checkin_pending' })).toBe('3 مستنيين');
     expect(alertParts('en', alert({ staffName: 'Sara', reason: 'why' })).map((p) => p.type)).toEqual(['staff', 'reason']);
   });
   it('server text stays plain text: hostile strings are kept as text, cut to 120 characters, never parsed', () => {

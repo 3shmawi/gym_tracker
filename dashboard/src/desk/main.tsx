@@ -3,6 +3,8 @@ import { render } from 'preact';
 import { ConfigError, parseConfig } from '../core/config';
 import { loadPrefs } from '../core/prefs';
 import { DeskApi } from '../desksync/api';
+import { recordPendingRequests } from '../desksync/appCheckin';
+import { ctxOf } from './pageEnv';
 import { restoreFromCloud, syncKeys, tauriBackup } from '../desksync/backup';
 import { tauriDb } from '../desksync/db';
 import { completePairing, pair } from '../desksync/pairing';
@@ -49,7 +51,8 @@ export function start(): void {
   const staff = new StaffSession({ store, pin });
   const appVersion = () => getVersion().catch(() => 'unknown');
   const photos = tauriPhotos();
-  const syncer = new Syncer({ store, api, backup, secrets, photos });
+  const ctx = ctxOf({ store });
+  const syncer = new Syncer({ store, api, backup, secrets, photos, afterPull: () => recordPendingRequests(ctx) });
   syncer.start();
   const refreshKeys = async (): Promise<void> => {
     const deskId = await store.getMeta('desk_id');
@@ -62,6 +65,7 @@ export function start(): void {
     backup,
     photos,
     camera: browserCamera(),
+    linkCode: (customerId) => api.linkCode(customerId),
     pin,
     staff,
     appVersion,

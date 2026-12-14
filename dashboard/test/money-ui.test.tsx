@@ -83,6 +83,15 @@ describe('Money page', () => {
     expect(m('h1').textContent).toBe('Money');
   });
 
+  it('moves a preset to the gym\'s date when the gym is already a day ahead', async () => {
+    // 12:00 UTC on 13 December is 02:00 on 14 December at UTC+14.
+    vi.setSystemTime(new Date('2026-12-13T12:00:00Z'));
+    const { repo, reportRange } = fake(() => Promise.resolve(ok(range({ time_zone: 'Pacific/Kiritimati' }))));
+    await mount(page(repo));
+    expect(reportRange).toHaveBeenLastCalledWith(GYM_ID, '2026-12-01', '2026-12-14', { from: '2026-11-01', to: '2026-11-14' });
+    expect(m('[data-testid=preset-this_month]').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('shows the money card, the chart, the day table and every section', async () => {
     const { repo } = fake();
     await mount(page(repo));

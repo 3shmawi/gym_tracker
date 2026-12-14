@@ -5,6 +5,7 @@ import type { TodayCheckIn } from '../desksync/checkin';
 import { DELETED_CUSTOMER_NAME } from '../desksync/customers';
 import { timeOf } from './format';
 import { initialOf, resultChip } from './memberText';
+import { AppCheckInMark } from './AppCheckInMark';
 
 export interface TodayData {
   stats: TodayStats;
@@ -119,6 +120,7 @@ export function TodayView({ data, readOnly, onNew, onCheckIn, onOpenMember }: To
                         <span class="dk-code-s" dir="ltr">
                           {row.barcode}
                         </span>
+                        <AppCheckInMark row={row} />
                       </span>
                       <span class={`badge ${chip.tone}`}>{t(chip.key)}</span>
                       <TimeText ms={row.at} />

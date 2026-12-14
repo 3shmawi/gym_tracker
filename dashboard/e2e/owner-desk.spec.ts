@@ -1,8 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { DESK_ID, GYM_A, PAIRING_CODES, expect, seedDesk, test } from './fixtures/supabase';
+import { CHECKIN_CODES, DESK_ID, GYM_A, M, PAIRING_CODES, expect, seedDesk, test } from './fixtures/supabase';
 import { msg, tools, type Lang, type Theme } from './fixtures/helpers';
-import { open } from './fixtures/members';
+import { memberPath, open } from './fixtures/members';
 
 // The owner's Desk page (migrations 0035 and 0036): the front desk PC, a code for a
 // new PC, and "stolen or lost". Not named desk-*.spec.ts: those run in the Azm Desk project.
@@ -164,3 +164,55 @@ for (const { lang, theme } of looks) {
     await check();
   });
 }
+
+test.describe('owner: self check-in QR and desk card link', () => {
+  test('asks first, then shows the QR once and prints it; the code is never in the page text', async ({ page }) => {
+    const mock = await open(page, { path: DESK_PATH, desks: [seedDesk()], checkinQr: { exists: true, rotatedAt: '2026-12-01T09:00:00+00:00' } });
+    await expect(page.getByTestId('qr-state')).toContainText('2026');
+    await page.getByTestId('qr-print').click();
+    await expect(page.getByRole('dialog')).toContainText(en('owd.qr.confirmChange'));
+    expect(mock.rpcs.filter((r) => r.name === 'checkin_code_rotate')).toEqual([]);
+    await page.getByTestId('qr-confirm').click();
+    await expect(page.getByTestId('qr-sheet').locator('svg')).toBeVisible();
+    expect(mock.rpcs.filter((r) => r.name === 'checkin_code_rotate')).toEqual([{ name: 'checkin_code_rotate', body: { p_gym_id: GYM_A.id } }]);
+    expect(await page.content()).not.toContain(CHECKIN_CODES[0] as string);
+    await page.getByTestId('qr-do-print').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __printCalls?: number }).__printCalls ?? 0)).toBe(1);
+    await expect(page.locator('.print-sheet svg')).toHaveCount(1);
+    await expect(page.locator('.print-sheet')).toContainText(GYM_A.name);
+  });
+
+  test('the far-alert switch saves, and a refused rotation shows an error and no QR', async ({ page }) => {
+    const mock = await open(page, { path: DESK_PATH, desks: [seedDesk()], checkinQr: { rotate: 'forbidden' } });
+    await page.getByTestId('far-alert').uncheck();
+    await expect.poll(() => mock.rpcs.filter((r) => r.name === 'checkin_far_alert_set').length).toBe(1);
+    await page.getByTestId('qr-print').click();
+    await page.getByTestId('qr-confirm').click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText(en('owd.errForbidden'));
+    await expect(page.getByTestId('qr-sheet')).toHaveCount(0);
+  });
+
+  test('a linked member shows the link; unlinking asks first and calls unlink_gym_card', async ({ page }) => {
+    const customer = '99999999-0000-4000-8000-000000000001';
+    const mock = await open(page, { path: memberPath(M.ahmed), deskLinks: [{ membership_id: M.ahmed, customer_id: customer, linked_at: '2026-12-01T10:00:00+00:00' }] });
+    await expect(page.getByTestId('desk-link')).toBeVisible();
+    await page.getByTestId('desk-unlink').click();
+    expect(mock.rpcs.filter((r) => r.name === 'unlink_gym_card')).toEqual([]);
+    await page.getByTestId('desk-unlink-confirm').click();
+    await expect(page.getByTestId('desk-link')).toContainText(en('member.deskLink.done'));
+    expect(mock.rpcs.filter((r) => r.name === 'unlink_gym_card')).toEqual([{ name: 'unlink_gym_card', body: { p_gym_id: GYM_A.id, p_customer_id: customer } }]);
+  });
+
+  test('a member with no link shows no desk card section', async ({ page }) => {
+    await open(page, { path: memberPath(M.ahmed) });
+    await expect(page.getByRole('heading', { name: en('member.sectionPlan') })).toBeVisible();
+    await expect(page.getByTestId('desk-link')).toHaveCount(0);
+  });
+
+  test('the QR card passes the accessibility check in Arabic', async ({ page }) => {
+    await open(page, { path: DESK_PATH, lang: 'ar', desks: [seedDesk()] });
+    await expect(page.getByTestId('checkin-qr')).toBeVisible();
+    const results = await new AxeBuilder({ page }).withTags(TAGS).include('[data-testid=checkin-qr]').analyze();
+    expect(results.violations).toEqual([]);
+  });
+});

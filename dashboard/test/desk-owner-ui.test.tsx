@@ -325,3 +325,96 @@ describe('Desk page: hostile replies', () => {
     expect(m('[data-testid=desk-device-name]').textContent).toContain('PC');
   });
 });
+
+describe('Desk page: self check-in QR', () => {
+  const info = (over: Record<string, unknown> = {}) => ({ data: { exists: true, rotated_at: '2026-12-10T09:00:00+00:00', far_alert: true, ...over } });
+  const rotated = { data: { code: 'ABCDEFGHJKMNPQRS', rotated_at: '2026-12-13T10:00:00+00:00' } };
+  const base = { gym_desk_status: [{ data: [deskRow()] }] };
+
+  it('shows the last print date and the far-alert switch', async () => {
+    const s = server({ ...base, checkin_code_print: [info()] });
+    await mount(page(s.repo));
+    expect(s.rpc).toHaveBeenCalledWith('checkin_code_print', { p_gym_id: GYM_ID });
+    expect(m('[data-testid=qr-state]').textContent).toContain('10 Dec 2026');
+    expect((m('[data-testid=far-alert]') as HTMLInputElement).checked).toBe(true);
+    expect(m('[data-testid=qr-print]').textContent).toBe('Print a new QR');
+  });
+
+  it('asks first; confirming rotates the code and shows the QR once, with no code text on screen', async () => {
+    const s = server({ ...base, checkin_code_print: [info()], checkin_code_rotate: [rotated] });
+    await mount(page(s.repo));
+    await click(m('[data-testid=qr-print]'));
+    expect(s.rpc).not.toHaveBeenCalledWith('checkin_code_rotate', expect.anything());
+    expect(m('[role=dialog]').textContent).toContain('stops working');
+    await click(m('[data-testid=qr-confirm]'));
+    expect(s.rpc).toHaveBeenCalledWith('checkin_code_rotate', { p_gym_id: GYM_ID });
+    expect(m('[data-testid=qr-sheet] svg')).toBeTruthy();
+    expect(m('[data-testid=qr-sheet] svg').getAttribute('aria-label')).toContain('Power Gym');
+    expect(host.textContent).not.toContain('ABCDEFGHJKMNPQRS');
+    expect(new XMLSerializer().serializeToString(host)).not.toContain('ABCDEFGHJKMNPQRS');
+    await click(m('[role=dialog] .btn:not(.pri)'));
+    expect(q('[data-testid=qr-sheet]')).toBeNull();
+  });
+
+  it('print asks the browser to print and puts the sheet in both languages', async () => {
+    const printSpy = vi.fn();
+    window.print = printSpy;
+    const s = server({ ...base, checkin_code_print: [info({ exists: false, rotated_at: null })], checkin_code_rotate: [rotated] });
+    await mount(page(s.repo));
+    expect(m('[data-testid=qr-state]').textContent).toBe('No QR printed yet.');
+    await click(m('[data-testid=qr-print]'));
+    await click(m('[data-testid=qr-confirm]'));
+    await click(m('[data-testid=qr-do-print]'));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    const sheet = m('.print-sheet');
+    expect(sheet.textContent).toContain('Power Gym');
+    expect(sheet.querySelector('[lang=ar]')?.textContent).toContain('امسح');
+    expect(sheet.textContent).not.toContain('ABCDEFGHJKMNPQRS');
+  });
+
+  it('a failed rotation shows the error and no QR', async () => {
+    const s = server({ ...base, checkin_code_print: [info()], checkin_code_rotate: [{ error: { code: '42501', message: 'forbidden' } }] });
+    await mount(page(s.repo));
+    await click(m('[data-testid=qr-print]'));
+    await click(m('[data-testid=qr-confirm]'));
+    expect(m('[role=dialog] [role=alert]').textContent).toContain(en('owd.errForbidden'));
+    expect(q('[data-testid=qr-sheet]')).toBeNull();
+  });
+
+  it('a code of the wrong shape is refused: nothing is drawn', async () => {
+    const s = server({ ...base, checkin_code_print: [info()], checkin_code_rotate: [{ data: { code: '<img src=x onerror=1>', rotated_at: '2026-12-13T10:00:00+00:00' } }] });
+    await mount(page(s.repo));
+    await click(m('[data-testid=qr-print]'));
+    await click(m('[data-testid=qr-confirm]'));
+    expect(q('[data-testid=qr-sheet]')).toBeNull();
+    expect(q('[role=dialog] [role=alert]')).not.toBeNull();
+  });
+
+  it('the far-alert switch saves, and goes back when the server refuses', async () => {
+    const s = server({ ...base, checkin_code_print: [info()], checkin_far_alert_set: [{ data: false }, { error: { code: 'XX000', message: 'x' } }] });
+    await mount(page(s.repo));
+    await click(m('[data-testid=far-alert]'));
+    expect(s.rpc).toHaveBeenCalledWith('checkin_far_alert_set', { p_gym_id: GYM_ID, p_on: false });
+    expect((m('[data-testid=far-alert]') as HTMLInputElement).checked).toBe(false);
+    await click(m('[data-testid=far-alert]'));
+    expect((m('[data-testid=far-alert]') as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('offline: print and the switch are off; Arabic labels exist', async () => {
+    const s = server({ ...base, checkin_code_print: [info()] });
+    await mount(page(s.repo, false), 'ar');
+    expect((m('[data-testid=qr-print]') as HTMLButtonElement).disabled).toBe(true);
+    expect((m('[data-testid=far-alert]') as HTMLInputElement).disabled).toBe(true);
+    expect(m('[data-testid=checkin-qr]').textContent).toContain('QR');
+  });
+});
+
+describe('check-in code replies', () => {
+  it('parse the info and the code, and refuse the rest', async () => {
+    const { toCheckinCode, toCheckinInfo } = await import('../src/desk-owner/api');
+    expect(toCheckinInfo({ exists: false, rotated_at: null, far_alert: true })).toEqual({ exists: false, rotatedAt: null, farAlert: true });
+    expect(() => toCheckinInfo({ exists: 'yes', far_alert: true })).toThrow();
+    expect(() => toCheckinCode({ code: 'ABCDEFGH', rotated_at: '2026-12-13T10:00:00+00:00' })).toThrow();
+    expect(toCheckinCode({ code: 'ABCDEFGHJKMNPQRS', rotated_at: '2026-12-13T10:00:00+00:00' }).code).toHaveLength(16);
+  });
+});

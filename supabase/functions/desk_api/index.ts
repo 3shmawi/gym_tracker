@@ -10,6 +10,7 @@ import {
   type DeskAuth,
   DeskGoneError,
   handleDesk,
+  type LinkCodeResult,
   type PairResult,
   type PullResult,
   type StatusResult,
@@ -150,6 +151,15 @@ function makeDeps(admin: Admin): Deps {
       if ((error as RpcError)?.code === "28000") throw new DeskGoneError();
       if (error) throw new Error("pull failed");
       return asObject<PullResult>(data);
+    },
+    async linkCode(deskId, customerId) {
+      const { data, error } = await admin.rpc("desk_link_code_create", {
+        p_desk_id: deskId,
+        p_customer_id: customerId,
+      });
+      if ((error as RpcError)?.code === "28000") throw new DeskGoneError();
+      if (error) throw new Error("link code failed");
+      return asObject<LinkCodeResult>(data);
     },
     async signedUploadUrl(bucket, path) {
       const { data, error } = await admin.storage.from(bucket)

@@ -11,6 +11,7 @@ import {
   type DeskAuth,
   DeskGoneError,
   handleDesk,
+  type LinkCodeResult,
   type PairResult,
   type PullResult,
   type StatusResult,
@@ -45,6 +46,7 @@ type Opts = {
   snapshots?: { gym: string; paths: string[] }[];
   photos?: { gym: string; files: { name: string; createdAt: number }[] }[];
   livePhotos?: Record<string, string[]>;
+  link?: LinkCodeResult;
 };
 
 function setup(opts: Opts = {}) {
@@ -65,6 +67,7 @@ function setup(opts: Opts = {}) {
     removed: [] as string[][],
     removedPhotos: [] as string[][],
     livePhotoGyms: [] as string[],
+    link: [] as { deskId: string; customerId: string }[],
   };
   const boom = (name: string) => {
     if (opts.throwIn === name) throw new Error("secret detail: " + KEY);
@@ -125,6 +128,17 @@ function setup(opts: Opts = {}) {
         through: 9,
       };
       return Promise.resolve(r);
+    },
+    linkCode: (deskId, customerId) => {
+      boom("linkCode");
+      calls.link.push({ deskId, customerId });
+      return Promise.resolve(
+        opts.link ?? {
+          result: "ok",
+          code: "K7QX2M",
+          expires_at: "2026-12-10T12:00:00Z",
+        },
+      );
     },
     signedUploadUrl: (bucket, path) => {
       calls.upload.push({ bucket, path });
@@ -354,6 +368,7 @@ Deno.test("auth: missing, malformed or unknown keys are 401 desk_key_invalid", a
       "status",
       "snapshot_get_url",
       "photo_get_url",
+      "link_code",
     ]
   ) {
     for (
@@ -395,6 +410,7 @@ Deno.test("auth: revoked, or retired more than 30 days, is 401 desk_revoked", as
         "status",
         "snapshot_put_url",
         "photo_get_url",
+        "link_code",
       ]
     ) {
       const { res, json } = await call(route, {}, { auth });
@@ -422,6 +438,7 @@ Deno.test("state table: a retired desk may push and ask for its status only", as
       ["snapshot_get_url", {}],
       ["photo_put_url", { photo_id: U(3) }],
       ["photo_get_url", { photo_id: U(3) }],
+      ["link_code", { customer_id: U(3) }],
     ] as [string, unknown][]
   ) {
     const { res, json } = await call(route, body, { auth: retired });
@@ -728,6 +745,89 @@ Deno.test("photos: paths are the gym and a UUID", async () => {
     })).res.status,
     402,
   );
+});
+
+// ---- link_code ----------------------------------------------------------------------------
+
+Deno.test("link_code: the active desk gets a code for a customer", async () => {
+  const { res, json, calls } = await call("link_code", {
+    customer_id: U(0x42),
+  });
+  assertEquals(res.status, 200);
+  assertEquals(json, {
+    ok: true,
+    code: "K7QX2M",
+    expires_at: "2026-12-10T12:00:00Z",
+  });
+  assertEquals(calls.link, [{ deskId: DESK, customerId: U(0x42) }]);
+  assertEquals(res.headers.get("cache-control"), "no-store");
+});
+
+Deno.test("link_code: the database answers map to HTTP codes", async () => {
+  for (
+    const [result, status, error] of [
+      ["not_active", 403, "not_active"],
+      ["unknown_customer", 404, "unknown_customer"],
+      ["throttled", 429, "throttled"],
+      ["whatever", 500, "error"],
+    ] as [string, number, string][]
+  ) {
+    const { res, json } = await call("link_code", { customer_id: U(1) }, {
+      link: { result },
+    });
+    assertEquals(res.status, status, result);
+    assertEquals(json, { ok: false, error });
+    assert(!JSON.stringify(json).includes('code":"'), result);
+  }
+  const throttled = await call("link_code", { customer_id: U(1) }, {
+    link: { result: "throttled" },
+  });
+  assertEquals(throttled.res.headers.get("retry-after"), "600");
+  // an ok answer without a code is a server error, never a half answer
+  const half = await call("link_code", { customer_id: U(1) }, {
+    link: { result: "ok" },
+  });
+  assertEquals(half.res.status, 500);
+});
+
+Deno.test("link_code: hostile bodies are 400 and reach nothing", async () => {
+  for (
+    const bad of [
+      {},
+      { customer_id: 5 },
+      { customer_id: "" },
+      { customer_id: "x".repeat(65) },
+      { customer_id: "' or 1=1 --" },
+      { customer_id: `${U(1)}\u202E` },
+      { customer_id: U(1), desk_id: "nope" },
+      [],
+      "text",
+      null,
+    ]
+  ) {
+    const { res, calls } = await call("link_code", bad);
+    assertEquals(res.status, 400, JSON.stringify(bad));
+    assertEquals(calls.link.length, 0);
+  }
+  const other = await call("link_code", {
+    customer_id: U(1),
+    desk_id: U(0xbad),
+  });
+  assertEquals(other.res.status, 401);
+  assertEquals(other.calls.link.length, 0);
+});
+
+Deno.test("link_code: a refused desk is 401, a failure never echoes", async () => {
+  const gone = await call("link_code", { customer_id: U(1) }, {
+    auth: { ...ACTIVE, status: "revoked" },
+  });
+  assertEquals(gone.res.status, 401);
+  const boomed = await call("link_code", { customer_id: U(1) }, {
+    throwIn: "linkCode",
+  });
+  assertEquals(boomed.res.status, 500);
+  assertEquals(boomed.json, { ok: false, error: "error" });
+  assert(!JSON.stringify(boomed.json).includes(KEY));
 });
 
 // ---- HTTP details ----------------------------------------------------------------------

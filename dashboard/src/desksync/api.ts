@@ -74,6 +74,13 @@ export interface StatusResult {
   unseen_alerts: number;
 }
 
+/** `link_code`: the 6-character code that links a customer to an Azm account. Valid 24 hours, shown once, never logged. */
+export interface LinkCodeResult {
+  code: string;
+  /** ISO time. */
+  expires_at: string;
+}
+
 /** `snapshot_put_url` / `snapshot_get_url`: a signed Storage URL and its object path. The server does not know the file's `key_id`: it is in the file's header. */
 export interface SnapshotUrl {
   url: string;
@@ -130,6 +137,11 @@ export class DeskApi {
   /** A signed Storage URL to download one member photo. The URL carries a token: never log it. */
   photoGetUrl(request: { photo_id: string }): Promise<SnapshotUrl> {
     return this.call<SnapshotUrl>('photo_get_url', request, true);
+  }
+
+  /** 403 `not_active` (retired desk), 404 `unknown_customer` (not synced yet), 429 `throttled`. The code is a secret: never put it in a log. */
+  linkCode(customerId: string): Promise<LinkCodeResult> {
+    return this.call<LinkCodeResult>('link_code', { customer_id: customerId }, true);
   }
 
   private async call<T>(route: string, body: unknown, authed: boolean): Promise<T> {

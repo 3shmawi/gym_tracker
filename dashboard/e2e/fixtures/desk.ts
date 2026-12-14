@@ -68,6 +68,10 @@ export class DeskFake {
   pairError: { status: number; error: string } | null = null;
   /** What `desk_api/status` says. */
   status: Record<string, unknown> = { desk_state: 'active', license: 'perpetual', cloud_until: null, needs_full_upload: false, keys: [], unseen_alerts: 0 };
+  /** Rows the next `pull` hands out once (server-owned rows: links, check-in requests). */
+  pullRows: { table: string; row: Record<string, unknown> }[] = [];
+  /** What `link_code` answers: a code, or an HTTP error. */
+  linkCode: { status: number; error: string } | { code: string } = { code: 'K7QMR2' };
   /** Turns the network off for the desk API (the browser stays "online"). */
   apiDown = false;
   /** Local reads whose SQL matches this fail (a page's "could not load" state). */
@@ -122,6 +126,12 @@ export class DeskFake {
       );
     }
     if (options.integrity === 'corrupt') this.pin.integrityResult = 'corrupt';
+  }
+
+  /** The desk's business date today (the gym's zone, as the desk works it out). */
+  async today(): Promise<string> {
+    const store = new DeskStore(this.db);
+    return businessDate({ clock: () => Date.now() }, await loadSettings(store));
   }
 
   /**
@@ -348,8 +358,13 @@ export class DeskFake {
         const txs = (body.txs ?? []) as { tx_id: string }[];
         return reply(200, { ok: true, server_time: Date.now(), chain_seq: 0, results: txs.map((t) => ({ tx_id: t.tx_id, status: 'applied' })) });
       }
-      case 'pull':
-        return reply(200, { ok: true, rows: [], through: 0 });
+      case 'pull': {
+        const rows = this.pullRows.splice(0);
+        return reply(200, { ok: true, rows, through: rows.length });
+      }
+      case 'link_code':
+        if ('error' in this.linkCode) return reply(this.linkCode.status, { ok: false, error: this.linkCode.error });
+        return reply(200, { ok: true, code: this.linkCode.code, expires_at: new Date(Date.now() + 86_400_000).toISOString() });
       case 'snapshot_get_url':
         return reply(404, { ok: false, error: 'none' });
       case 'photo_put_url':

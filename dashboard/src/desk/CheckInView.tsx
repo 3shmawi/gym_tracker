@@ -11,6 +11,7 @@ import {
 import type { SubView } from "../desksync/derive";
 import { formatMoney, shortDay, timeOf } from "./format";
 import { resultChip, subLine } from "./memberText";
+import { AppCheckInMark } from "./AppCheckInMark";
 import { PhotoAvatar } from "./PhotoAvatar";
 import { LoadingBlock, PageError } from "./StateViews";
 
@@ -455,7 +456,11 @@ function TodayList({
                   key={row.id}
                   class={`dk-item${row.voided ? " voided" : ""}`}
                 >
-                  <span class={`dot ${chip.tone}`} aria-hidden="true" />
+                  {row.source === "app" ? (
+                    <PhotoAvatar photoId={row.photoId} name={name} className="dk-ini sm" />
+                  ) : (
+                    <span class={`dot ${chip.tone}`} aria-hidden="true" />
+                  )}
                   <div class="dk-item-main">
                     <b class="dk-ell" dir="auto" title={name}>
                       {name}
@@ -466,6 +471,7 @@ function TodayList({
                         ? ""
                         : ` · «${row.overrideReason}»`}
                     </span>
+                    <AppCheckInMark row={row} />
                   </div>
                   <span class="dk-time num">{timeOf(lang, row.at)}</span>
                   {voidable ? (
