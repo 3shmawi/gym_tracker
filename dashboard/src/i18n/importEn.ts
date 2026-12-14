@@ -25,7 +25,7 @@ export const importEn = {
   'dk.imp.pick.button': 'Choose file',
   'dk.imp.pick.label': 'Access file',
   'dk.imp.reading': 'Reading the file…',
-  'dk.imp.file.info': '{size} · Recognised: Access file',
+  'dk.imp.file.info': '{size} MB · Recognised: Access file',
   'dk.imp.file.other': 'Different file',
   'dk.imp.err.too_big': 'This file is bigger than 200 MB. Choose the right file, or compact it in Access first.',
   'dk.imp.err.empty': 'This file is empty or has no tables.',

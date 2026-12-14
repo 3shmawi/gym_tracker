@@ -26,7 +26,7 @@ export const importAr = {
   'dk.imp.pick.button': 'اختار الملف',
   'dk.imp.pick.label': 'ملف Access',
   'dk.imp.reading': 'بنقرا الملف…',
-  'dk.imp.file.info': '{size} · اتعرف عليه: ملف Access',
+  'dk.imp.file.info': '{size} ميجا · اتعرف عليه: ملف Access',
   'dk.imp.file.other': 'ملف تاني',
   'dk.imp.err.too_big': 'الملف أكبر من 200 ميجا. اختار الملف الصح أو اضغطه في Access الأول.',
   'dk.imp.err.empty': 'الملف فاضي أو مفيهوش جداول.',
