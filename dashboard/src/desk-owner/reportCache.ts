@@ -2,7 +2,7 @@ import type { ReportRange } from './api';
 import type { DateRange } from './ranges';
 
 // The last few Money replies, in memory only (M9): money data on a shared browser
-// must not reach localStorage. A page keeps one; it goes with the page (gym switch,
+// must never be written to browser storage. A page keeps one; it goes with the page (gym switch,
 // sign-out), and is emptied by a refresh and by any `forbidden`.
 
 export const CACHE_SIZE = 5;
