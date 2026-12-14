@@ -176,6 +176,42 @@ export function seedReport(over: Record<string, unknown> = {}, now = Date.now())
   };
 }
 
+/** Days of a range, `YYYY-MM-DD`, both ends. */
+const daysBetween = (from: string, to: string): string[] => {
+  const out: string[] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+};
+
+/** report_range (migration 0038) as the server answers it for a range: a busy gym, a loss on the rent day. `owner` false leaves out the categories and notes, as for a captain. */
+export function seedRange(from: string, to: string, owner = true, over: Record<string, unknown> = {}, now = Date.now(), prev?: { from: string; to: string }): Record<string, unknown> {
+  const dates = daysBetween(from, to);
+  const days = dates.map((date, i) => ({ date, in: i % 3 === 0 ? 300_000 : i % 3 === 1 ? 120_000 : 0, refunds: i === 1 ? 10_000 : 0, out: i === 0 ? 100_000 : 0, net: 0 }));
+  for (const d of days) d.net = d.in - d.refunds - d.out;
+  const sum = (key: 'in' | 'refunds' | 'out') => days.reduce((n, d) => n + d[key], 0);
+  const moneyIn = sum('in');
+  return {
+    as_of: ago(2, now),
+    from,
+    to,
+    time_zone: 'Africa/Cairo',
+    money_in: { total: moneyIn, subscriptions: Math.floor(moneyIn * 0.8), sales: Math.floor(moneyIn * 0.15), collections: moneyIn - Math.floor(moneyIn * 0.8) - Math.floor(moneyIn * 0.15), by_method: { cash: Math.floor(moneyIn * 0.6), card: Math.floor(moneyIn * 0.3), wallet: 0, transfer: moneyIn - Math.floor(moneyIn * 0.6) - Math.floor(moneyIn * 0.3) } },
+    refunds: { total: sum('refunds'), by_method: { cash: sum('refunds'), card: 0, wallet: 0, transfer: 0 } },
+    money_out: { total: sum('out'), stock_purchases: Math.floor(sum('out') / 4), ...(owner ? { by_category: [{ category: 'rent', amount: sum('out') - Math.floor(sum('out') / 4) }, { category: 'stock_purchase', amount: Math.floor(sum('out') / 4) }] } : {}) },
+    net: moneyIn - sum('refunds') - sum('out'),
+    days,
+    subscriptions: { count: 5, new: 4, renewals: 1, value: 145_000, by_package: [{ package: 'Monthly', count: 4, value: 120_000 }, { package: 'Ten sessions', count: 1, value: 25_000 }] },
+    products: [{ name: 'Protein bar', qty: 1, revenue: 6_000 }, { name: 'Water', qty: 5, revenue: 5_000 }],
+    cash_sessions: [
+      { opened_at: ago(600, now), closed_at: ago(300, now), business_date: to, staff_name: 'Sara', expected: 10_000, counted: 12_000, difference: 2_000, flagged: true, ...(owner ? { note: 'forgot to close' } : {}) },
+      { opened_at: ago(1400, now), closed_at: ago(900, now), business_date: from, staff_name: 'Mona', expected: 50_000, counted: 49_800, difference: -200, flagged: false, ...(owner ? { note: null } : {}) },
+    ],
+    cash_sessions_truncated: false,
+    previous: { from: prev?.from ?? from, to: prev?.to ?? to, money_in: 400_000, refunds: 0, money_out: 100_000, net: 300_000, subscriptions: 3 },
+    ...over,
+  };
+}
+
 /** Three unseen alerts of gym A and one seen, newest first by id. */
 export function seedAlerts(now = Date.now()): FakeAlert[] {
   const base = { gym_id: GYM_A.id, refs: {}, seen: false };
@@ -481,6 +517,8 @@ export interface MockOptions {
   reports?: { markSeenFails?: boolean; decideFailsAt?: number };
   /** Migration 0036: what report_today answers (default: seedReport()). */
   report?: Record<string, unknown>;
+  /** Migration 0038: what report_range answers for a range (default: seedRange(from, to)); `fails` answers 500, `missing` as before the migration. */
+  range?: { reply?: (from: string, to: string, owner: boolean) => Record<string, unknown>; fails?: boolean; missing?: boolean };
   /** Migration 0036: the gym's alerts (default: none). */
   alerts?: FakeAlert[];
   /** Migration 0035: transactions held from a retired PC (default: none). */
@@ -1028,6 +1066,18 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       mock.rpcs.push({ name: 'report_today', body: record });
       if (!can(String(record.p_gym_id), 'desk_reports')) return error(route, 403, '42501', 'forbidden');
       return json(route, 200, options.report ?? seedReport());
+    }
+    // ---- Migration 0038: money by date range ----
+    if (path === '/rest/v1/rpc/report_range') {
+      mock.rpcs.push({ name: 'report_range', body: record });
+      if (options.range?.missing) return error(route, 404, 'PGRST202', 'Could not find the function');
+      const gymId = String(record.p_gym_id);
+      if (!can(gymId, 'desk_reports')) return error(route, 403, '42501', 'forbidden');
+      if (options.range?.fails) return error(route, 500, 'XX000', 'boom');
+      const from = String(record.p_from);
+      const to = String(record.p_to);
+      const asOwner = mine(gymId)?.role === 'owner';
+      return json(route, 200, options.range?.reply ? options.range.reply(from, to, asOwner) : seedRange(from, to, asOwner, {}, Date.now(), typeof record.p_prev_from === 'string' && typeof record.p_prev_to === 'string' ? { from: record.p_prev_from, to: record.p_prev_to } : undefined));
     }
     if (path === '/rest/v1/rpc/gym_alerts_list') {
       mock.rpcs.push({ name: 'gym_alerts_list', body: record });

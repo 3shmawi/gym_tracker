@@ -136,6 +136,13 @@ jobs:
           supabase db start
           supabase test db
 
+      # Speed of the money report on two years of busy-gym data (a throw-away
+      # transaction on the local stack; fails when the median is over 2 s).
+      # Not part of `supabase test db`. docs/performance.md → "Money reports".
+      - name: Money report performance
+        if: steps.supabase.outputs.present == 'true'
+        run: ./scripts/perf_reports.sh
+
       # Edge Function (Deno) and invite tooling (Python) tests: no database,
       # no secrets. Run when a PR touches them, and on every push to main.
       - name: Backend code changes?

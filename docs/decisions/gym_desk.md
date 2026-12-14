@@ -43,3 +43,11 @@ third-party code in the window's reach; the read-only guard and the allow-list
 are ours to test (`test/security/desk_test.dart`).
 Why not `tauri-plugin-keyring` or similar: one more plugin, one more
 capability, for four lines of Rust.
+
+## Update 2026-12-14: money reports by date range (N3a)
+Spec `docs/designs/money_reports.md` (decisions M1-M10). One owner-side RPC, `report_range`, answers a whole range
+(money, per-day series, subscriptions, products, cash sessions, previous period) so a page is one request. Money rows
+use `business_date`; `created_at` filters use epoch-ms bounds from the gym's zone. Expense categories and cash notes
+are owner only; the CSV is built in the browser, owner only, with a `'` prefix on formula-like text. 14 named indexes
+(0037) back the lookups. The perf script is a CI step in `ci.yml` (where pgTAP already runs). Money-in classification
+uses left joins (measured 7x faster than correlated `EXISTS`).

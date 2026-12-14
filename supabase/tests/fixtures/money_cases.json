@@ -1,0 +1,97 @@
+{
+ "time_zone": "Africa/Cairo",
+ "cash_diff_alert": 500,
+ "customers": ["k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"],
+ "packages": [
+  {"id": "pk1", "name": "Monthly", "days": 30, "sessions": null, "price": 30000},
+  {"id": "pk2", "name": "Ten sessions", "days": 30, "sessions": 10, "price": 25000}
+ ],
+ "products": [
+  {"id": "pr1", "name": "Water", "price": 1000},
+  {"id": "pr2", "name": "Protein bar", "price": 7000},
+  {"id": "pr3", "name": "Gum", "price": 500}
+ ],
+ "staff": [
+  {"id": "st1", "name": "Mona"},
+  {"id": "st2", "name": "Sara <b>"}
+ ],
+ "subscriptions": [
+  {"id": "s1", "customer": "k1", "package": "pk1", "name": "Monthly", "days": 30, "sessions": null, "start": "2026-11-03", "created_at": 1793692800000, "price": 30000},
+  {"id": "s2", "customer": "k2", "package": "pk1", "name": "Monthly", "days": 30, "sessions": null, "start": "2026-11-01", "created_at": 1793485800000, "price": 30000},
+  {"id": "s3", "customer": "k3", "package": "pk1", "name": "Monthly", "days": 30, "sessions": null, "start": "2026-11-30", "created_at": 1796074200000, "price": 30000},
+  {"id": "s4", "customer": "k3", "package": "pk1", "name": "Monthly", "days": 30, "sessions": null, "start": "2026-12-01", "created_at": 1796077800000, "price": 30000},
+  {"id": "s5", "customer": "k1", "package": "pk2", "name": "Ten sessions", "days": 30, "sessions": 10, "start": "2026-11-15", "created_at": 1794736800000, "price": 25000},
+  {"id": "s6", "customer": "k4", "package": "pk1", "name": "Monthly", "days": 30, "sessions": null, "start": "2026-11-10", "created_at": 1794304800000, "price": 99999},
+  {"id": "s7", "customer": "k4", "package": "pk1", "name": "Monthly", "days": 30, "sessions": null, "start": "2026-11-12", "created_at": 1794477600000, "price": 30000},
+  {"id": "s8", "customer": "k5", "package": "pk1", "name": "Monthly", "days": 30, "sessions": null, "start": "2026-10-20", "created_at": 1792479600000, "price": 30000},
+  {"id": "s9", "customer": "k6", "package": "pk1", "name": "Monthly", "days": 30, "sessions": null, "start": "2026-10-31", "created_at": 1793482200000, "price": 30000},
+  {"id": "s10", "customer": "k7", "package": "pk1", "name": "Monthly", "days": 30, "sessions": null, "start": "2026-03-05", "created_at": 1772697600000, "price": 30000},
+  {"id": "s11", "customer": "k8", "package": "pk2", "name": "Ten sessions", "days": 30, "sessions": 10, "start": "2026-02-10", "created_at": 1770710400000, "price": 25000}
+ ],
+ "subscription_events": [
+  {"id": "ev1", "subscription": "s6", "kind": "voided", "created_at": 1794306600000}
+ ],
+ "sales": [
+  {"id": "sa1", "kind": "sale", "void_of": null, "customer": null, "on_credit": 0, "date": "2026-11-05", "tx": "tx-sa1"},
+  {"id": "sa2", "kind": "sale", "void_of": null, "customer": "k1", "on_credit": 1, "date": "2026-11-06", "tx": "tx-sa2"},
+  {"id": "sa3", "kind": "sale", "void_of": null, "customer": null, "on_credit": 0, "date": "2026-11-07", "tx": "tx-sa3"},
+  {"id": "sa3v", "kind": "sale_void", "void_of": "sa3", "customer": null, "on_credit": 0, "date": "2026-11-07", "tx": "tx-sa3v"}
+ ],
+ "sale_lines": [
+  {"id": "l1", "sale": "sa1", "product": "pr1", "qty": 3, "unit": 1000, "discount": 0},
+  {"id": "l2", "sale": "sa1", "product": "pr2", "qty": 1, "unit": 7000, "discount": 1000},
+  {"id": "l3", "sale": "sa2", "product": "pr1", "qty": 2, "unit": 1000, "discount": 0},
+  {"id": "l4", "sale": "sa3", "product": "pr1", "qty": 10, "unit": 1000, "discount": 0}
+ ],
+ "payments": [
+  {"id": "p1", "tx": "tx-s1", "kind": "payment", "amount": 30000, "method": "cash", "date": "2026-11-03", "subscription": "s1", "sale": null, "refund_of": null, "customer": null, "created_at": 1793700000000},
+  {"id": "p2", "tx": "tx-s5", "kind": "payment", "amount": 15000, "method": "card", "date": "2026-11-15", "subscription": "s5", "sale": null, "refund_of": null, "customer": null, "created_at": 1794736800000},
+  {"id": "p3", "tx": "tx-col1", "kind": "payment", "amount": 10000, "method": "cash", "date": "2026-11-20", "subscription": "s5", "sale": null, "refund_of": null, "customer": null, "created_at": 1795168800000},
+  {"id": "p4", "tx": "tx-sa1", "kind": "payment", "amount": 7000, "method": "cash", "date": "2026-11-05", "subscription": null, "sale": "sa1", "refund_of": null, "customer": null, "created_at": 1793872800000},
+  {"id": "p5", "tx": "tx-col2", "kind": "payment", "amount": 2000, "method": "transfer", "date": "2026-11-08", "subscription": null, "sale": "sa2", "refund_of": null, "customer": null, "created_at": 1794132000000},
+  {"id": "p6", "tx": "tx-sa3", "kind": "payment", "amount": 10000, "method": "cash", "date": "2026-11-07", "subscription": null, "sale": "sa3", "refund_of": null, "customer": null, "created_at": 1794045600000},
+  {"id": "r1", "tx": "tx-sa3v", "kind": "refund", "amount": 10000, "method": "cash", "date": "2026-11-07", "subscription": null, "sale": "sa3", "refund_of": "p6", "customer": null, "created_at": 1794045600000},
+  {"id": "p7", "tx": "tx-sa1", "kind": "payment", "amount": 1000, "method": "wallet", "date": "2026-11-05", "subscription": "s7", "sale": null, "refund_of": null, "customer": null, "created_at": 1793872800000},
+  {"id": "p8", "tx": "tx-s7", "kind": "payment", "amount": 30000, "method": "cash", "date": "2026-11-12", "subscription": "s7", "sale": null, "refund_of": null, "customer": null, "created_at": 1794477600000},
+  {"id": "p9", "tx": "tx-misc", "kind": "payment", "amount": 700, "method": "transfer", "date": "2026-11-30", "subscription": null, "sale": null, "refund_of": null, "customer": null, "created_at": 1796032800000},
+  {"id": "p10", "tx": "tx-old1", "kind": "payment", "amount": 5000, "method": "cash", "date": "2026-10-31", "subscription": null, "sale": null, "refund_of": null, "customer": null, "created_at": 1793440800000},
+  {"id": "p11", "tx": "tx-dec", "kind": "payment", "amount": 4000, "method": "cash", "date": "2026-12-01", "subscription": null, "sale": null, "refund_of": null, "customer": null, "created_at": 1796119200000},
+  {"id": "p12", "tx": "tx-s8", "kind": "payment", "amount": 30000, "method": "cash", "date": "2026-10-20", "subscription": "s8", "sale": null, "refund_of": null, "customer": null, "created_at": 1792486800000},
+  {"id": "r2", "tx": "tx-ref2", "kind": "refund", "amount": 1000, "method": "cash", "date": "2026-10-25", "subscription": "s8", "sale": null, "refund_of": "p12", "customer": null, "created_at": 1792918800000},
+  {"id": "p14", "tx": "tx-s9", "kind": "payment", "amount": 30000, "method": "card", "date": "2026-10-31", "subscription": "s9", "sale": null, "refund_of": null, "customer": null, "created_at": 1793482200000},
+  {"id": "p15", "tx": "tx-late", "kind": "payment", "amount": 700, "method": "cash", "date": "2026-10-31", "subscription": null, "sale": null, "refund_of": null, "customer": null, "created_at": 1793485800000},
+  {"id": "p16", "tx": "tx-s10", "kind": "payment", "amount": 40000, "method": "cash", "date": "2026-03-01", "subscription": null, "sale": null, "refund_of": null, "customer": null, "created_at": 1772359200000},
+  {"id": "p17", "tx": "tx-feb", "kind": "payment", "amount": 20000, "method": "cash", "date": "2026-02-28", "subscription": null, "sale": null, "refund_of": null, "customer": null, "created_at": 1772272800000}
+ ],
+ "expenses": [
+  {"id": "e1", "category": "Rent", "amount": 100000, "kind": "expense", "void_of": null, "date": "2026-11-02"},
+  {"id": "e2", "category": "rent", "amount": 20000, "kind": "expense", "void_of": null, "date": "2026-11-20"},
+  {"id": "e2b", "category": "Rent ", "amount": 5000, "kind": "expense", "void_of": null, "date": "2026-11-21"},
+  {"id": "e3", "category": "stock_purchase", "amount": 40000, "kind": "expense", "void_of": null, "date": "2026-11-10"},
+  {"id": "e4", "category": "cleaning", "amount": 2500, "kind": "expense", "void_of": null, "date": "2026-11-11"},
+  {"id": "e4v", "category": "cleaning", "amount": 2500, "kind": "expense_void", "void_of": "e4", "date": "2026-11-11"},
+  {"id": "e5", "category": "=HYPERLINK(\"http://x\")", "amount": 1500, "kind": "expense", "void_of": null, "date": "2026-11-12"},
+  {"id": "e6", "category": "salary Ahmed", "amount": 30000, "kind": "expense", "void_of": null, "date": "2026-11-28"},
+  {"id": "e7", "category": "rent", "amount": 100000, "kind": "expense", "void_of": null, "date": "2026-10-05"},
+  {"id": "e8", "category": "rent", "amount": 5000, "kind": "expense", "void_of": null, "date": "2026-12-01"}
+ ],
+ "cash_events": [
+  {"id": "cs1", "session": "cs1", "kind": "opened", "staff": "st1", "created_at": 1793858400000, "float": 5000, "expected": null, "counted": null, "note": null},
+  {"id": "c1", "session": "cs1", "kind": "closed", "staff": "st1", "created_at": 1793901600000, "float": null, "expected": 50000, "counted": 49800, "note": "short coins"},
+  {"id": "cs2", "session": "cs2", "kind": "opened", "staff": "st2", "created_at": 1793995200000, "float": 5000, "expected": null, "counted": null, "note": null},
+  {"id": "c2", "session": "cs2", "kind": "closed", "staff": "st1", "created_at": 1794009600000, "float": null, "expected": 30000, "counted": 29000, "note": "<b>x</b> =1+1"},
+  {"id": "cs3", "session": "cs3", "kind": "opened", "staff": "st1", "created_at": 1794294000000, "float": 0, "expected": null, "counted": null, "note": null},
+  {"id": "c3", "session": "cs3", "kind": "closed", "staff": "st1", "created_at": 1794322800000, "float": null, "expected": null, "counted": null, "note": null},
+  {"id": "cs4", "session": "cs4", "kind": "opened", "staff": "st1", "created_at": 1794466800000, "float": 5000, "expected": null, "counted": null, "note": null},
+  {"id": "cs5", "session": "cs5", "kind": "opened", "staff": "st1", "created_at": 1793469600000, "float": 5000, "expected": null, "counted": null, "note": null},
+  {"id": "c5", "session": "cs5", "kind": "closed", "staff": "st1", "created_at": 1793487600000, "float": null, "expected": 7000, "counted": 7000, "note": null},
+  {"id": "cs6", "session": "cs6", "kind": "opened", "staff": "st2", "created_at": 1795158000000, "float": 5000, "expected": null, "counted": null, "note": null},
+  {"id": "c6", "session": "cs6", "kind": "closed", "staff": "st2", "created_at": 1795420800000, "float": null, "expected": 10000, "counted": 12000, "note": "forgot to close"},
+  {"id": "cs7", "session": "cs7", "kind": "opened", "staff": "st1", "created_at": 1796077800000, "float": 5000, "expected": null, "counted": null, "note": null},
+  {"id": "c7", "session": "cs7", "kind": "closed", "staff": "st1", "created_at": 1796104800000, "float": null, "expected": 5000, "counted": 5000, "note": null}
+ ],
+ "cases": {
+  "november": {"from": "2026-11-01", "to": "2026-11-30", "prev_from": "2026-10-01", "prev_to": "2026-10-31", "money_in": {"total": 105700, "subscriptions": 75000, "sales": 17000, "collections": 13700, "by_method": {"cash": 87000, "card": 15000, "wallet": 1000, "transfer": 2700}}, "refunds": {"total": 10000, "by_method": {"cash": 10000, "card": 0, "wallet": 0, "transfer": 0}}, "money_out": {"total": 196500, "stock_purchases": 40000, "by_category": [{"category": "Rent", "amount": 125000}, {"category": "stock_purchase", "amount": 40000}, {"category": "salary Ahmed", "amount": 30000}, {"category": "=HYPERLINK(\"http://x\")", "amount": 1500}]}, "net": -100800, "subscriptions": {"count": 5, "new": 4, "renewals": 1, "value": 145000, "by_package": [{"package": "Monthly", "count": 4, "value": 120000}, {"package": "Ten sessions", "count": 1, "value": 25000}]}, "products": [{"name": "Protein bar", "qty": 1, "revenue": 6000}, {"name": "Water", "qty": 5, "revenue": 5000}], "cash_sessions": [{"staff_name": "Sara <b>", "expected": 10000, "counted": 12000, "difference": 2000, "flagged": true, "business_date": "2026-11-20", "note": "forgot to close"}, {"staff_name": "Mona", "expected": 0, "counted": 0, "difference": 0, "flagged": false, "business_date": "2026-11-10", "note": null}, {"staff_name": "Sara <b>", "expected": 30000, "counted": 29000, "difference": -1000, "flagged": true, "business_date": "2026-11-06", "note": "<b>x</b> =1+1"}, {"staff_name": "Mona", "expected": 50000, "counted": 49800, "difference": -200, "flagged": false, "business_date": "2026-11-05", "note": "short coins"}], "previous": {"from": "2026-10-01", "to": "2026-10-31", "money_in": 65700, "refunds": 1000, "money_out": 100000, "net": -35300, "subscriptions": 2}, "days": {"2026-11-02": {"in": 0, "refunds": 0, "out": 100000, "net": -100000}, "2026-11-05": {"in": 8000, "refunds": 0, "out": 0, "net": 8000}, "2026-11-07": {"in": 10000, "refunds": 10000, "out": 0, "net": 0}, "2026-11-25": {"in": 0, "refunds": 0, "out": 0, "net": 0}}},
+  "march": {"from": "2026-03-01", "to": "2026-03-31", "prev_from": "2026-02-01", "prev_to": "2026-02-28", "money_in_total": 40000, "subscriptions_count": 1, "previous": {"from": "2026-02-01", "to": "2026-02-28", "money_in": 20000, "refunds": 0, "money_out": 0, "net": 20000, "subscriptions": 1}}
+ }
+}

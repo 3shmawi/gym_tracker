@@ -847,6 +847,8 @@ The desk has the same pages (`reports` permission).
 - **Alerts**: the kinds in Appendix C. Each shows who, when, the amount,
   the reason and a link. It also has "Records from the old PC" for held txs
   (owner only: accept or reject).
+- **Money** (N3a, web): any date range with a comparison, a chart, tables and an owner CSV;
+  see [money_reports.md](money_reports.md) and `docs/features/desk.md`.
 - **Subscriptions** (after the pilot): expiring in 7 days with a WhatsApp
   button (owner), expired and not renewed, debts.
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { isCustomId, isGymExerciseId, isLibraryId } from '../exercises/catalog';
+import { parseRangeQuery } from '../desk-owner/ranges';
 import { isGymId } from '../gyms/gyms';
 
 /** A quick action that opens its dialog as the plan page loads. */
@@ -23,11 +24,12 @@ export type Route =
   | { readonly name: 'desk'; readonly gymId: string }
   | { readonly name: 'today'; readonly gymId: string }
   | { readonly name: 'alerts'; readonly gymId: string }
+  | { readonly name: 'money'; readonly gymId: string; readonly from?: string | undefined; readonly to?: string | undefined }
   | { readonly name: 'exercise'; readonly gymId: string; readonly exerciseId: string }
   | { readonly name: 'not_found' };
 
 /** Paths are fixed strings; a gym id must be a UUID, an exercise id one of the library, a plan's or a gym's own. Anything else is not found. */
-export function parsePath(pathname: string): Route {
+export function parsePath(pathname: string, search = ''): Route {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return { name: 'home' };
   if (path === '/sign-in') return { name: 'sign_in' };
@@ -51,6 +53,12 @@ export function parsePath(pathname: string): Route {
   if (desk?.[1] && isGymId(desk[1])) return { name: 'desk', gymId: desk[1] };
   const today = /^\/g\/([^/]+)\/today$/.exec(path);
   if (today?.[1] && isGymId(today[1])) return { name: 'today', gymId: today[1] };
+  const money = /^\/g\/([^/]+)\/money$/.exec(path);
+  if (money?.[1] && isGymId(money[1])) {
+    // A bad or too-long range in the address is dropped: the page then shows "This month".
+    const range = parseRangeQuery(search);
+    return range.from && range.to ? { name: 'money', gymId: money[1], from: range.from, to: range.to } : { name: 'money', gymId: money[1] };
+  }
   const alerts = /^\/g\/([^/]+)\/alerts$/.exec(path);
   if (alerts?.[1] && isGymId(alerts[1])) return { name: 'alerts', gymId: alerts[1] };
   const templates = /^\/g\/([^/]+)\/templates$/.exec(path);
@@ -97,6 +105,8 @@ export function pathOf(route: Route): string {
       return `/g/${route.gymId}/today`;
     case 'alerts':
       return `/g/${route.gymId}/alerts`;
+    case 'money':
+      return `/g/${route.gymId}/money${route.from && route.to ? `?from=${route.from}&to=${route.to}` : ''}`;
     case 'exercise':
       return `/g/${route.gymId}/exercises/${route.exerciseId}`;
     case 'not_found':
@@ -129,9 +139,9 @@ export function navigate(route: Route, replace = false): void {
 }
 
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parsePath(window.location.pathname));
+  const [route, setRoute] = useState(() => parsePath(window.location.pathname, window.location.search));
   useEffect(() => {
-    let current = window.location.pathname;
+    let current = window.location.pathname + window.location.search;
     const onPop = (event: PopStateEvent) => {
       const internal = (event.state as { azmInternal?: boolean } | null)?.azmInternal === true;
       if (!internal && leaveGuard && !leaveGuard()) {
@@ -139,8 +149,8 @@ export function useRoute(): Route {
         window.history.pushState(null, '', current);
         return;
       }
-      current = window.location.pathname;
-      setRoute(parsePath(current));
+      current = window.location.pathname + window.location.search;
+      setRoute(parsePath(window.location.pathname, window.location.search));
     };
     window.addEventListener('popstate', onPop);
     return () => {

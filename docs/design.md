@@ -155,6 +155,12 @@ background as the screens (the brand gradient, or the plain surface in lite
 mode), with no border or bar colour of its own; only the amber cloud icon
 and the text mark it.
 
+## Dashboard: Money page (2026-12-14)
+`/g/:gymId/money` follows the Today page's cards, chips and `.cap` captions: preset chips on top, a money card with
+coloured change chips (up is good for money in, bad for money out and refunds), a CSS bar chart (no chart library,
+always left to right), tables that become lists under 720 px, and a CSV menu for the owner. Checked in en/ar,
+light/dark, phone and desktop with axe (`e2e/owner-reports-range.spec.ts`).
+
 ## Screen checklist (each screen in the design → code)
 - Matches the design at 375×812, and still works on a small phone (320 wide),
   a large phone and a tablet.
