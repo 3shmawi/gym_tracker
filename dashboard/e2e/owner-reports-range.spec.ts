@@ -40,6 +40,9 @@ test.describe('owner: Money by date range', () => {
   test('switches presets and asks the server for each range', async ({ page }) => {
     const mock = await open(page, { path: MONEY });
     await expect(page.getByTestId('money-net')).toBeVisible();
+    // Near midnight the gym's date differs from the browser's: the page asks once more on the
+    // gym's date after the first reply. Start counting once that is done.
+    await page.waitForLoadState('networkidle');
     for (const preset of ['today', 'yesterday', 'this_week', 'last_week', 'last_month'] as const) {
       const before = rangeCalls(mock).length;
       await page.getByTestId(`preset-${preset}`).click();
