@@ -128,6 +128,12 @@ export class DeskFake {
     if (options.integrity === 'corrupt') this.pin.integrityResult = 'corrupt';
   }
 
+  /** The desk's business date today (the gym's zone, as the desk works it out). */
+  async today(): Promise<string> {
+    const store = new DeskStore(this.db);
+    return businessDate({ clock: () => Date.now() }, await loadSettings(store));
+  }
+
   /**
    * Test-only stand-in for the sale screen (W2b-2): a member, optionally with one
    * subscription, written through the desk's own functions (so every row passes

@@ -109,6 +109,21 @@ export function MoneyPage({
   const previous = previousRange(range, today);
   const preset = customOpen ? 'custom' : presetOf(range, today);
 
+  // The gym's zone arrives with the first reply. Near midnight its date can differ from
+  // the browser's, so a preset worked out on the browser's date is moved to the gym's
+  // (the same preset, its own dates). A custom range is kept as it is.
+  const shownZone = useRef<string | null>(null);
+  useEffect(() => {
+    if (zone === shownZone.current) return;
+    const before = todayIn(shownZone.current);
+    shownZone.current = zone;
+    setRange((cur) => {
+      const p = presetOf(cur, before);
+      const next = p === 'custom' ? null : presetRange(p, todayIn(zone));
+      return next === null || (next.from === cur.from && next.to === cur.to) ? cur : next;
+    });
+  }, [zone]);
+
   // The address changed (Back, a link): follow it.
   useEffect(() => {
     const next = resolveRange(from, to, todayIn(zone));

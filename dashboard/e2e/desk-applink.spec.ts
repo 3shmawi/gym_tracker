@@ -45,7 +45,7 @@ for (const lang of ['ar', 'en'] as const) {
       const requestId = '0194a1b2-0000-7000-8000-0000000000c1';
       desk.pullRows.push({
         table: 'checkin_requests',
-        row: { id: requestId, customer_id: member.id, at: Date.now() - 60_000, business_date: new Date().toISOString().slice(0, 10), hint: 'active', status: 'pending', recorded_at: null, server_seq: 1 },
+        row: { id: requestId, customer_id: member.id, at: Date.now() - 60_000, business_date: await desk.today(), hint: 'active', status: 'pending', recorded_at: null, server_seq: 1 },
       });
       await openDesk(page, desk, lang);
       await signInReady(page, 'Owner', OWNER_PIN);
