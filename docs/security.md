@@ -1054,6 +1054,11 @@ Design: `docs/designs/review_sign_in.md`.
 - The owner Desk page (`/g/:gymId/desk`) is owner only; a pairing code is never logged or stored
   in the browser, and a reply with a code of the wrong shape is refused.
 
+## Azm Desk import file (W5)
+
+The old program's Access file is read on this PC only: a Worker parses it, it is never uploaded, and no import events go to analytics. The size is capped (200 MB, checked before reading), the magic bytes are checked, every text is cleaned and length-capped, and failures are typed codes, never raw errors. Imported rows go through the same shared rules as desk-made ones. Tests cover hostile and corrupt bytes, SQL-like text, a password file and an oversize file; `test/importer/read.test.ts` also proves the importer source has no network, storage or HTML-injection calls. The import report kept in `meta` has counts only.
+
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.

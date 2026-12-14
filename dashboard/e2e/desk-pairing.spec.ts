@@ -19,7 +19,7 @@ for (const lang of ['ar', 'en'] as const) {
   test.describe(`pairing (${lang})`, () => {
     test('code → owner PIN → restore → the lock screen, then the shell', async ({ page, desk }) => {
       await openDesk(page, desk, lang);
-      expect(await page.locator('html').getAttribute('dir')).toBe(lang === 'ar' ? 'rtl' : 'ltr');
+      await expect(page.locator('html')).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
       await expect(page.getByRole('heading', { level: 1, name: dk(lang, 'dk.pair.codeTitle') })).toBeVisible();
       await expect(page.getByRole('button', { name: dk(lang, 'dk.pair.continue') })).toBeDisabled();
 

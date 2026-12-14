@@ -87,6 +87,8 @@ export function useOnlineNow(): boolean {
     };
     window.addEventListener('online', up);
     window.addEventListener('offline', down);
+    // The network may have changed between the first render and now: read it again.
+    setOnline(navigator.onLine);
     return () => {
       window.removeEventListener('online', up);
       window.removeEventListener('offline', down);

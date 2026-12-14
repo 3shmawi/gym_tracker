@@ -25,8 +25,10 @@
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",
     "@tauri-apps/api": "2.13.0",
+    "buffer": "6.0.3",
     "fflate": "0.8.3",
     "jsqr": "1.4.0",
+    "mdb-reader": "3.2.2",
     "preact": "11.3.0",
     "qrcode-generator": "2.0.4"
   },
