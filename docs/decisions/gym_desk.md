@@ -51,3 +51,20 @@ use `business_date`; `created_at` filters use epoch-ms bounds from the gym's zon
 are owner only; the CSV is built in the browser, owner only, with a `'` prefix on formula-like text. 14 named indexes
 (0037) back the lookups. The perf script is a CI step in `ci.yml` (where pgTAP already runs). Money-in classification
 uses left joins (measured 7x faster than correlated `EXISTS`).
+
+## Update 2026-12-14: renewals follow-up with WhatsApp (N2a)
+
+Spec: [designs/renewals_followup.md](../designs/renewals_followup.md), decisions F1-F12 as approved there:
+F1 one definition of the three lists (`followup.ts`, shared JSON cases); F2 the desk reads its local SQLite;
+F3 "contacted" is the append-only synced table `reminders` (mirror `desk_reminders`); F4 pressing WhatsApp marks
+the row (channel `whatsapp`), "Mark contacted" is channel `other`; F5 captains never see names or phones (N2b);
+F6 permission `remind`, the owner PIN unlocks it on the spot; F7 a custom Rust command `open_whatsapp(digits, text)`,
+no plugin, capability stays `core:default`; F8 at most 1,800 encoded characters; F9 three templates, four
+placeholders, one pass, plain text, caps on the desk only; F10 debt uses the server's attribution rule (the desk's
+`loadCustomerData` was changed to match); F11 `report_today` is unchanged; F12 `rules.ts` checks shapes only, the
+desk store checks the cap and ownership, the server relies on the composite FKs.
+Built differently from the spec text: the desk has no `app/deskRouter.ts` (routing is `ShellPage.tsx` and the
+`ShellView.tsx` menu); `windows-sys` needs three features (`Win32_Foundation`, `Win32_UI_Shell`,
+`Win32_UI_WindowsAndMessaging`); the encoder is stricter than `encodeURIComponent` (also `! \' ( ) *`) and a
+1,000 code-point cap matches Rust; a country-20 number that is not a mobile is refused.
+

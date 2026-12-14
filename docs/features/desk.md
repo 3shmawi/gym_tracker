@@ -944,6 +944,32 @@ Server, desk and owner web only; the Azm app side is W6b. Design: `docs/designs/
   `test/members-ui.test.tsx`; Playwright `e2e/desk-applink.spec.ts`, `e2e/owner-desk.spec.ts`; Deno
   `desk_api` and `_shared/desk` tests.
 
+## N2a: Follow-up with WhatsApp (renewals; spec [designs/renewals_followup.md](../designs/renewals_followup.md))
+
+The desk page **Follow-up** (menu, after Members) lists who to contact, in three lists on one shared definition (`src/desksync/followup.ts`; the same JSON cases in `supabase/tests/fixtures/` will run against the server function in N2b):
+
+- **Ending soon**: the subscription a check-in would use ends today or in the next 6 days, and no other live subscription renews it (a not-started, frozen or later-ending active one does; a session pack never does).
+- **Ended, not renewed**: nothing covers the member now and the last subscription ended in the last 30 days (a session pack: the date of its last counted check-in).
+- **Owes money**: debt above zero, over every member (archived and deleted too). The debt rule is the server's (a payment belongs to the customer of the subscription or credit sale it pays, never to `payments.customer_id`); `loadCustomerData` was changed to match (F10), and `debt_cases.json` runs on it.
+
+**Buttons.** *WhatsApp* builds the message from the template, calls the Rust command `open_whatsapp(digits, text)` and only when it worked writes a `reminders` row (channel `whatsapp`). *Mark contacted* writes channel `other` (a call, a word at the counter). A mark moves the row to **Contacted**: for the two renewal lists it is tied to that subscription (a new subscription starts a fresh row); for debt it lasts 6 days. Marks are append-only and never edited. Keys: arrows, `W`, `M`. A read-only desk can still open the chat but writes no mark.
+
+**Permission `remind`** (10th permission, off by default, listed in the staff editor). Staff without it see no menu item; the Today tile "Open Follow-up" asks the owner PIN and unlocks the page for that person until they switch away. The owner has it.
+
+**Today tile.** "Ending this week" shows how many of those are contacted and a link to the page. The Members tab "Ending soon" uses the same definition (7 days).
+
+**Templates.** Settings -> "Receipt and WhatsApp": one text per list, placeholders `{name}` `{package}` `{end_date}` `{amount}` (one pass, so a member named `{amount}` stays as typed), 500 code points and 15 lines, no control characters, bidi and zero-width characters removed. A live preview uses an 80-character name; the counter shows the encoded link length against 1,800; "Reset to default" removes the saved text. Defaults in English and Arabic.
+
+**Link rules** (`src/desksync/whatsapp.ts`, mirrored in `src-tauri/src/whatsapp.rs`): `waNumber` accepts Egyptian mobiles (`01[0125]`, `+20`, `0020`) and other countries' numbers with `+` or `00` (8-15 digits), and refuses a country-20 landline; the text is percent-encoded with the RFC 3986 unreserved set only, capped at 1,800 encoded characters and 1,000 code points, cut on whole characters (an emoji with its joiners is one) back to a space, then " ...". Rust validates again, builds the URL itself (only `https://wa.me/<digits>?text=<encoded>`), opens it with `ShellExecuteW` (`windows-sys` pinned `=0.101.0`, only on Windows, `unsupported` elsewhere) and logs nothing. No plugin; the capability stays `core:default`.
+
+**Data.** SQLite migration `0007_reminders.sql` (6 is reserved for W6a); server migration `0040_desk_reminders.sql` (`desk_reminders`, composite FKs, `private.desk_tables()` entry with `ord` 4, index `desk_reminders_customer_idx`, RLS on, no grants). `rules.ts` checks shapes only (closed sets, subscription set for the renewal lists and null for debt, one op per tx); the desk store checks the 1,000 marks a business day, that the customer and subscription exist and belong together, and `remind`. Deploy order: server migration and Edge Function first, then the desk release.
+
+**Analytics events.** None (desk).
+
+**Tests.** `test/desksync/followup.test.ts` (shared fixtures), `whatsapp.test.ts` (hostile input), `reminders.test.ts`, settings template caps, `test/desk-followup.test.tsx`, the settings editor and Today tile tests, `e2e/desk-followup.spec.ts` (ar + en, axe), three screens in `e2e/desk-a11y.spec.ts`, Rust `whatsapp.rs` tests, `supabase/tests/desk_reminders_rls.test.sql`, `gym_desk.test.sql` (reminders block), `_shared/desk/rules.test.ts`, `test/security/desk_test.dart` (windows-sys pinned, no opener plugin).
+
+Not in N2a: the web page (N2b), a WhatsApp button on the member panel, CSV.
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 

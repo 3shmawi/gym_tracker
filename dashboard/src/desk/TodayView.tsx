@@ -18,6 +18,8 @@ export interface TodayViewProps {
   readOnly: boolean;
   onNew: () => void;
   onCheckIn: () => void;
+  /** Opens the Follow-up page (the owner's PIN is asked first for staff without `remind`). */
+  onFollowup: () => void;
   onOpenMember: (customerId: string) => void;
 }
 
@@ -31,7 +33,7 @@ const SEGMENTS = [
 ] as const;
 
 /** Board "Main": the numbers, the latest check-ins, the subscriptions card. Income, packages and alerts come in later versions. */
-export function TodayView({ data, readOnly, onNew, onCheckIn, onOpenMember }: TodayViewProps) {
+export function TodayView({ data, readOnly, onNew, onCheckIn, onFollowup, onOpenMember }: TodayViewProps) {
   const { t } = useI18n();
   const { stats, recent } = data;
 
@@ -87,6 +89,14 @@ export function TodayView({ data, readOnly, onNew, onCheckIn, onOpenMember }: To
         <div class="dk-kpi ink">
           <div class="k">{t('dk.today.kpi.expiring')}</div>
           <div class="v num">{stats.expiringWeek}</div>
+          <div class="dk-kpi-foot">
+            <span class="num" data-testid="dk-expiring-contacted">
+              {t('dk.today.kpi.contacted', { n: stats.expiringContacted })}
+            </span>
+            <button type="button" class="dk-link" onClick={onFollowup}>
+              {t('dk.today.kpi.open')}
+            </button>
+          </div>
         </div>
       </section>
 

@@ -41,6 +41,11 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "checkin_source",
         include_str!("../migrations/0006_checkin_source.sql"),
     ),
+    (
+        7,
+        "reminders",
+        include_str!("../migrations/0007_reminders.sql"),
+    ),
 ];
 
 #[cfg(test)]

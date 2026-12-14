@@ -5,6 +5,7 @@ import { isTimeZone } from './days';
 import { DeskError } from './errors';
 import type { DeskStore } from './store';
 import { cleanInt, cleanText, isRecord } from './text';
+import { codePoints, hasBadControl, MAX_TEMPLATE_CODEPOINTS, MAX_TEMPLATE_LINES, stripInvisible, TEMPLATE_KEYS } from './whatsapp';
 
 export interface GymSettings {
   time_zone: string;
@@ -55,6 +56,18 @@ export async function loadSettings(store: DeskStore): Promise<GymSettings> {
 const MAX_TEMPLATES = 20;
 const MAX_TEMPLATE = 1000;
 
+/**
+ * One of the three follow-up templates (design 6.6, desk side only): bidi and
+ * zero-width marks are removed, control characters other than a newline are
+ * refused, at most 500 code points and 15 lines. The server only checks "an object".
+ */
+export function cleanFollowupTemplate(value: string): string {
+  const text = stripInvisible(value.replace(/\r\n?/g, '\n'));
+  if (hasBadControl(text)) throw new DeskError('invalid', 'wa_templates');
+  if (codePoints(text) > MAX_TEMPLATE_CODEPOINTS || text.split('\n').length > MAX_TEMPLATE_LINES) throw new DeskError('too_long', 'wa_templates');
+  return text;
+}
+
 function cleanTemplates(input: unknown): Record<string, string> {
   if (!isRecord(input)) throw new DeskError('invalid', 'wa_templates');
   const entries = Object.entries(input);
@@ -63,7 +76,7 @@ function cleanTemplates(input: unknown): Record<string, string> {
   for (const [key, value] of entries) {
     if (typeof value !== 'string') throw new DeskError('invalid', 'wa_templates');
     if (Array.from(value).length > MAX_TEMPLATE) throw new DeskError('too_long', 'wa_templates');
-    out[key] = value;
+    out[key] = (TEMPLATE_KEYS as readonly string[]).includes(key) ? cleanFollowupTemplate(value) : value;
   }
   return out;
 }

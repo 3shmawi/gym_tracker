@@ -6,13 +6,14 @@ import type { StaffRow } from '../desksync/staff';
 import { bannerText, chipText, clockParts } from './format';
 
 /** `sell` is reached from a member and `import` from the Backup page, not from the rail (the rail keeps Members / Backup lit). */
-export type DeskPage = 'today' | 'checkin' | 'sales' | 'members' | 'sell' | 'cash' | 'expenses' | 'backup' | 'import' | 'settings';
+export type DeskPage = 'today' | 'checkin' | 'sales' | 'members' | 'followup' | 'sell' | 'cash' | 'expenses' | 'backup' | 'import' | 'settings';
 
 const NAV: { page: DeskPage; icon: IconName; label: MessageKey }[] = [
   { page: 'today', icon: 'home', label: 'dk.nav.today' },
   { page: 'checkin', icon: 'scan', label: 'dk.nav.checkin' },
   { page: 'sales', icon: 'cart', label: 'dk.nav.sales' },
   { page: 'members', icon: 'members', label: 'dk.nav.members' },
+  { page: 'followup', icon: 'bell', label: 'dk.nav.followup' },
   { page: 'cash', icon: 'cash', label: 'dk.nav.cash' },
   { page: 'expenses', icon: 'receipt', label: 'dk.nav.expenses' },
   { page: 'backup', icon: 'backup', label: 'dk.nav.backup' },
@@ -44,6 +45,8 @@ export interface ShellViewProps {
   /** No cash shift is open: a slim info banner offers to open one (the shell shows it on a few pages only). */
   noShift?: boolean | undefined;
   page: DeskPage;
+  /** The Follow-up item is shown: the person has `remind`, or the owner PIN opened it for them. */
+  showFollowup?: boolean | undefined;
   /** A banner action is running. */
   busy: boolean;
   onNavigate: (page: DeskPage) => void;
@@ -63,7 +66,7 @@ export interface ShellViewProps {
 const initial = (name: string): string => Array.from(name.trim())[0] ?? '?';
 
 /** The window: the dark rail, the top bar (gym, clock, sync chip, staff), the banners and the page. */
-export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notice, parallelRun, reduceEffects, onDismissNotice, children }: ShellViewProps) {
+export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, showFollowup, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notice, parallelRun, reduceEffects, onDismissNotice, children }: ShellViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const clock = clockParts(lang, now);
@@ -79,7 +82,7 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noSh
         <div class="dk-logo sm" aria-hidden="true">
           ع
         </div>
-        {NAV.map(navButton)}
+        {NAV.filter((item) => item.page !== 'followup' || showFollowup === true).map(navButton)}
         <div class="dk-grow" />
         {navButton({ page: 'settings', icon: 'settings', label: 'dk.nav.settings' })}
         <button type="button" class="dk-avatar-btn" aria-label={t('dk.nav.switch', { name: staff.name })} title="F12" onClick={onSwitch}>

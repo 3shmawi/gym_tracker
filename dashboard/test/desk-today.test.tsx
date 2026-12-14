@@ -132,14 +132,28 @@ describe('Today', () => {
 });
 
 describe('TodayView alone', () => {
-  const stats = { checkedIn: 0, active: 0, expiringWeek: 0, subs: { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 }, members: 3 };
+  const stats = { checkedIn: 0, active: 0, expiringWeek: 0, expiringContacted: 0, subs: { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 }, members: 3 };
   it('draws no arcs for no subscriptions and no rows for no check-ins', async () => {
     await show(
       <I18nContext.Provider value={makeI18n('en')}>
-        <TodayView data={{ stats, recent: [] }} readOnly={false} onNew={() => undefined} onCheckIn={() => undefined} onOpenMember={() => undefined} />
+        <TodayView data={{ stats, recent: [] }} readOnly={false} onNew={() => undefined} onFollowup={() => undefined} onCheckIn={() => undefined} onOpenMember={() => undefined} />
       </I18nContext.Provider>,
     );
     expect(root().querySelectorAll('.seg')).toHaveLength(0);
     expect(text()).toContain('Nobody has checked in yet today.');
+  });
+
+  it('shows how many ending-soon members were contacted and opens Follow-up', async () => {
+    const onFollowup = vi.fn();
+    await show(
+      <I18nContext.Provider value={makeI18n('en')}>
+        <TodayView data={{ stats: { ...stats, expiringWeek: 5, expiringContacted: 2 }, recent: [] }} readOnly={false} onNew={() => undefined} onFollowup={onFollowup} onCheckIn={() => undefined} onOpenMember={() => undefined} />
+      </I18nContext.Provider>,
+    );
+    expect(root().querySelector('[data-testid=dk-expiring-contacted]')?.textContent).toContain('2');
+    const open = Array.from(root().querySelectorAll('button')).find((b) => b.textContent.includes('Open Follow-up'));
+    expect(open).toBeDefined();
+    if (open !== undefined) await click(open);
+    expect(onFollowup).toHaveBeenCalledTimes(1);
   });
 });

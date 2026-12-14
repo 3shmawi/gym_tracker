@@ -75,7 +75,7 @@ create temp table pairs (k text primary key, v jsonb);
 create temp table res (k text primary key, v jsonb);
 grant all on codes, pairs, res to authenticated, anon;
 
-select plan(232);
+select plan(239);
 
 -- Access: nobody but the service role ------------------------------------------------
 select is(
@@ -93,7 +93,7 @@ select is(
     where has_table_privilege('anon', 'public.desk_' || m.name, 'select,insert,update,delete')
        or has_table_privilege('authenticated', 'public.desk_' || m.name, 'select,insert,update,delete')),
   0, 'anon and authenticated have no privileges on any mirror table');
-select is((select count(*)::int from private.desk_tables()), 16, 'the mirror list has 16 tables');
+select is((select count(*)::int from private.desk_tables()), 17, 'the mirror list has 17 tables');
 select is(
   (select count(*)::int from private.desk_tables() m
     where not (select relrowsecurity from pg_class where oid = ('public.desk_' || m.name)::regclass)),
@@ -708,6 +708,41 @@ select is((select (v->'rows'->0->'row'->>'server_seq')::int from res where k = '
 select is((select (v->>'through')::int from res where k = 'pull_after'), 4, 'through is the last row of the window');
 select is((select v->>'through' from public.desk_pull((select (v->>'desk_id')::uuid from pairs where k = 'b'), 99999, true, 10) v), '99999', 'with nothing new, through stays at the cursor');
 select throws_ok(format($$ select public.desk_pull(%L, 0, true, 10) $$, (select v->>'desk_id' from pairs where k = 'a')), '28000', null, 'a retired desk cannot pull');
+
+-- Reminders (N2a, docs/designs/renewals_followup.md 6.2) ------------------------------------------------
+-- the chain of desk B is at 58; keep numbering from 59
+insert into res select 'rem_ok', public.desk_apply_batch(
+  (select (v->>'desk_id')::uuid from pairs where k = 'b'),
+  pg_temp.batch(jsonb_build_array(pg_temp.tx('rm1', jsonb_build_array(
+    pg_temp.op(59, 'reminders', 'insert', pg_temp.row('rem1', 'rm1', '{"customer_id":"c1","list":"expiring","subscription_id":"s1","channel":"whatsapp","business_date":"2026-12-14"}'))
+  )))));
+select is(pg_temp.st((select v from res where k = 'rem_ok')), 'applied', 'a reminders tx is applied');
+select is((select list || ':' || channel || ':' || business_date::text from public.desk_reminders where id = 'rem1'), 'expiring:whatsapp:2026-12-14', 'with its list, channel and business date');
+insert into res select 'rem_debt', public.desk_apply_batch(
+  (select (v->>'desk_id')::uuid from pairs where k = 'b'),
+  pg_temp.batch(jsonb_build_array(pg_temp.tx('rm2', jsonb_build_array(
+    pg_temp.op(60, 'reminders', 'insert', pg_temp.row('rem2', 'rm2', '{"customer_id":"c1","list":"debt","subscription_id":null,"channel":"other","business_date":"2026-12-14"}'))
+  )))));
+select is(pg_temp.st((select v from res where k = 'rem_debt')), 'applied', 'a debt mark has no subscription');
+-- the server has no ownership check (F12): the subscription s1 is c1's, the mark is for c-h2
+insert into res select 'rem_other', public.desk_apply_batch(
+  (select (v->>'desk_id')::uuid from pairs where k = 'b'),
+  pg_temp.batch(jsonb_build_array(pg_temp.tx('rm3', jsonb_build_array(
+    pg_temp.op(61, 'reminders', 'insert', pg_temp.row('rem3', 'rm3', '{"customer_id":"c-h2","list":"expired","subscription_id":"s1","channel":"whatsapp","business_date":"2026-12-14"}'))
+  )))));
+select is(pg_temp.st((select v from res where k = 'rem_other')), 'applied', 'a mark with a subscription of another customer still applies (no server ownership check)');
+-- a customer of another gym is refused by the composite foreign key
+insert into res select 'rem_gym', public.desk_apply_batch(
+  (select (v->>'desk_id')::uuid from pairs where k = 'b'),
+  pg_temp.batch(jsonb_build_array(pg_temp.tx('rm4', jsonb_build_array(
+    pg_temp.op(62, 'reminders', 'insert', pg_temp.row('rem4', 'rm4', '{"customer_id":"g2-cust","list":"debt","subscription_id":null,"channel":"other","business_date":"2026-12-14"}'))
+  )))));
+select is((select v->'results'->0->>'code' from res where k = 'rem_gym'), 'unknown_ref', 'a mark for a customer of another gym is rejected (the foreign key is per gym)');
+select is((select count(*)::int from public.desk_reminders where id = 'rem4'), 0, 'and writes nothing');
+select is(
+  (select count(*)::int from jsonb_array_elements((public.desk_pull((select (v->>'desk_id')::uuid from pairs where k = 'b'), 0, true, 1000))->'rows') e
+    where e->>'table' = 'reminders'),
+  3, 'pull returns the reminders rows of the gym');
 
 -- Jobs ------------------------------------------------------------------------------------------------
 update public.gym_desks set last_seen_at = now() - interval '25 hours' where key_hash = repeat('5', 64);

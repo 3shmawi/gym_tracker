@@ -1463,6 +1463,7 @@ The common columns, on every synced row, are `id text(uuid) pk`,
 | sales | customer_id?, kind text, void_of?, on_credit int(0/1), cash_session_id?, business_date text |
 | sale_lines | sale_id, product_id, qty int, unit_price int, discount int, agreed_price int |
 | stock_moves | product_id, qty int, kind text, unit_cost int?, sale_id? |
+| reminders | customer_id, list text(`expiring`/`expired`/`debt`), subscription_id?, channel text(`whatsapp`/`other`), business_date text(date) (append-only; N2a, [renewals_followup.md](renewals_followup.md) 6.2) |
 | expenses | category text(40), amount int, kind text, void_of?, paid_from_drawer int(0/1), note text(500)?, cash_session_id?, business_date text |
 | cash_session_events | session_id text, kind text, float int?, counted int?, expected int?, note text(500)? |
 | staff_events | kind text, details text(json) |

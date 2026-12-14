@@ -652,3 +652,26 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-appmark svg{width:14px;height:14px}
 .dk-appflag{display:block;font-size:12px;font-weight:700;color:var(--warn,var(--t2))}
 .dk-linkcode{font-family:"Inter",sans-serif;font-size:44px;font-weight:800;letter-spacing:.3em;text-align:center;direction:ltr;unicode-bidi:isolate;background:var(--chip);border-radius:16px;padding:18px 12px;user-select:all}
+
+/* Follow-up page (N2a) */
+.dk-fu{display:flex;flex-direction:column;gap:12px;min-width:0}
+.dk-fu-filters{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dk-fu-filters .dk-tabs-s{margin-block:0}
+.dk-tabs-s.sub button{min-height:44px;font-weight:600}
+.dk-fu-pkg{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
+.dk-fu-pkg .in{min-height:44px;max-width:220px}
+.dk-fu-note{margin:0}
+.dk-fu-date,.dk-fu-contacted{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.dk-table.fu th:nth-child(n){width:auto}
+.dk-table.fu th:nth-child(1){width:26%}
+.dk-table.fu td .dk-row-btns{justify-content:flex-end}
+.dk-kpi-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-block-start:6px;font-size:13px;font-weight:600;color:var(--t2)}
+.dk-kpi.ink .dk-kpi-foot{color:var(--p-text)}
+
+/* WhatsApp template editor (Settings) */
+.dk-wa{gap:8px}
+.dk-wa-chips{display:flex;gap:6px;flex-wrap:wrap}
+.dk-wa-chips .btn{font-family:"Inter",sans-serif;unicode-bidi:isolate}
+.dk-wa textarea.in{min-height:84px;resize:vertical}
+.dk-wa-preview{display:flex;flex-direction:column;gap:4px}
+.dk-wa-bubble{margin:0;padding:10px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--edge);white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;font-weight:600}

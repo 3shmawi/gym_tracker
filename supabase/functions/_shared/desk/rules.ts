@@ -272,6 +272,19 @@ export const TABLES: Readonly<Record<string, TableDef>> = {
       details: json("object"),
     },
   },
+  // "Contacted" marks of the renewals follow-up (N2a, docs/designs/renewals_followup.md
+  // 6.2). Append-only. Shape checks only (F12): the cap per day and the
+  // ownership of the subscription are the desk's; the server has its FKs.
+  reminders: {
+    mutable: false,
+    cols: {
+      customer_id: id(),
+      list: oneOf(["expiring", "expired", "debt"]),
+      subscription_id: id(NULL),
+      channel: oneOf(["whatsapp", "other"]),
+      business_date: date(),
+    },
+  },
 };
 
 /** Columns every synced row has. */
@@ -435,6 +448,17 @@ function checkTxRules(ops: CheckedOp[]): string | null {
     const app = c.source === "app";
     const named = c.request_id !== undefined && c.request_id !== null;
     if (app !== named) return "checkin_request";
+  }
+
+  // A mark is alone in its tx, and names a subscription unless it is a debt one.
+  const marks = rows(ops, "reminders");
+  if (marks.length > 0) {
+    if (ops.length !== 1) return "reminder_tx";
+    for (const m of marks) {
+      if ((m.list === "debt") !== ((m.subscription_id ?? null) === null)) {
+        return "reminder_subscription";
+      }
+    }
   }
 
   if (moves.some((m) => m.kind === "purchase")) {

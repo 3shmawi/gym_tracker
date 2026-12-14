@@ -26,6 +26,7 @@ const BY_CODE: Record<DeskErrorCode, MessageKey> = {
   duplicate: 'dk.err.duplicate',
   customer_required: 'dk.err.customer_required',
   product_unavailable: 'dk.err.product_unavailable',
+  limit: 'dk.err.limit',
   owner_row: 'dk.err.generic',
 };
 

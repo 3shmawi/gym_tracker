@@ -37,6 +37,7 @@ export interface Rig {
   db: ReturnType<typeof nodeSqliteDb>;
   photos: FakePhotos;
   camera: FakeCamera;
+  whatsapp: { calls: { digits: string; text: string }[]; fail: boolean };
 }
 
 export function fakeBackupCommands(copies: LocalCopy[] = []): Rig['backup'] {
@@ -119,6 +120,7 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
   const photos = fakePhotos();
   const camera = fakeCamera();
   const syncer = new Syncer({ store, api });
+  const whatsapp: { calls: { digits: string; text: string }[]; fail: boolean } = { calls: [], fail: false };
   const deps: DeskDeps = {
     store,
     syncer,
@@ -133,12 +135,17 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
     appVersion: () => Promise.resolve('0.1.0'),
     print: () => undefined,
     linkCode: () => Promise.resolve({ code: 'K7QMR2', expires_at: new Date(Date.now() + 86_400_000).toISOString() }),
+    openWhatsapp: (digits, text) => {
+      if (whatsapp.fail) return Promise.reject(new Error('open_failed'));
+      whatsapp.calls.push({ digits, text });
+      return Promise.resolve();
+    },
     copyText: (text) => {
       copied.push(text);
       return Promise.resolve();
     },
   };
-  return { deps, store, pin, backup, copied, db, photos, camera };
+  return { deps, store, pin, backup, copied, db, photos, camera, whatsapp };
 }
 
 let host: HTMLElement | null = null;

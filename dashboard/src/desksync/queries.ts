@@ -5,7 +5,7 @@ import type { DeskStore } from './store';
 
 export interface PaymentRow {
   id: string;
-  customer_id: string;
+  customer_id: string | null;
   kind: 'payment' | 'refund';
   amount: number;
   method: string;
@@ -27,11 +27,20 @@ export interface CustomerData {
   events: SubEventRow[];
   /** Check-ins that used a session (ok/override, not voided), per subscription id. */
   used: Map<string, number>;
+  /** The business date of the last of those check-ins, per subscription id. */
+  lastUse: Map<string, string>;
+  /** The business date of the customer's last counted check-in. */
+  lastVisit: string | null;
+  /**
+   * Payments the customer has a part in: the ones that pay one of their
+   * subscriptions or credit sales (whatever `customer_id` says), and the ones
+   * with their `customer_id`. Debt only counts the first kind.
+   */
   payments: PaymentRow[];
   creditSales: CreditSaleRow[];
 }
 
-export const emptyData = (): CustomerData => ({ subscriptions: [], events: [], used: new Map(), payments: [], creditSales: [] });
+export const emptyData = (): CustomerData => ({ subscriptions: [], events: [], used: new Map(), lastUse: new Map(), lastVisit: null, payments: [], creditSales: [] });
 
 const CHUNK = 500;
 
@@ -76,23 +85,22 @@ export async function loadCustomerData(store: DeskStore, customerIds?: string[])
       if (customer !== undefined) slot(customer).events.push(e);
     }
 
-    const used = await store.read<{ subscription_id: string; n: number }>(
-      `SELECT c.subscription_id, count(*) AS n FROM check_ins c
-        WHERE c.result IN ('ok', 'override') AND c.subscription_id IS NOT NULL ${and('c.customer_id')}
+    const used = await store.read<{ customer_id: string; subscription_id: string | null; n: number; last: string }>(
+      `SELECT c.customer_id, c.subscription_id, count(*) AS n, max(c.business_date) AS last FROM check_ins c
+        WHERE c.result IN ('ok', 'override') ${and('c.customer_id')}
           AND NOT EXISTS (SELECT 1 FROM check_in_voids v WHERE v.check_in_id = c.id)
-        GROUP BY c.subscription_id`,
+        GROUP BY c.customer_id, c.subscription_id`,
       params,
     );
     for (const u of used) {
+      const mine = slot(u.customer_id);
+      if (mine.lastVisit === null || u.last > mine.lastVisit) mine.lastVisit = u.last;
+      if (u.subscription_id === null) continue;
       const customer = owner.get(u.subscription_id);
-      if (customer !== undefined) slot(customer).used.set(u.subscription_id, u.n);
+      if (customer === undefined) continue;
+      slot(customer).used.set(u.subscription_id, u.n);
+      slot(customer).lastUse.set(u.subscription_id, u.last);
     }
-
-    const payments = await store.read<PaymentRow>(
-      `SELECT id, customer_id, kind, amount, method, subscription_id, sale_id, created_at, business_date FROM payments WHERE customer_id IS NOT NULL ${and('customer_id')}`,
-      params,
-    );
-    for (const p of payments) slot(p.customer_id).payments.push(p);
 
     const sales = await store.read<{ id: string; customer_id: string; total: number; voided: number; created_at: number }>(
       `SELECT s.id, s.customer_id, s.created_at,
@@ -102,6 +110,29 @@ export async function loadCustomerData(store: DeskStore, customerIds?: string[])
       params,
     );
     for (const s of sales) slot(s.customer_id).creditSales.push({ id: s.id, total: s.total, voided: s.voided === 1, created_at: s.created_at });
+    const saleOwner = new Map(sales.map((s) => [s.id, s.customer_id]));
+
+    // A payment belongs to the customer of the subscription or credit sale it
+    // pays, whatever its own customer_id says (the server rule, migration 0036,
+    // F10); the payment's own customer sees it in the history too.
+    const payments = await store.read<PaymentRow>(
+      chunk === null
+        ? `SELECT id, customer_id, kind, amount, method, subscription_id, sale_id, created_at, business_date FROM payments`
+        : `SELECT id, customer_id, kind, amount, method, subscription_id, sale_id, created_at, business_date FROM payments
+            WHERE customer_id IN (${marks})
+               OR subscription_id IN (SELECT id FROM subscriptions WHERE customer_id IN (${marks}))
+               OR sale_id IN (SELECT id FROM sales WHERE customer_id IN (${marks}))`,
+      chunk === null ? [] : [...params, ...params, ...params],
+    );
+    for (const p of payments) {
+      const people = new Set<string>();
+      const bySub = p.subscription_id === null ? undefined : owner.get(p.subscription_id);
+      const bySale = p.sale_id === null ? undefined : saleOwner.get(p.sale_id);
+      if (bySub !== undefined) people.add(bySub);
+      if (bySale !== undefined) people.add(bySale);
+      if (p.customer_id !== null) people.add(p.customer_id);
+      for (const person of people) if (chunk === null || chunk.includes(person)) slot(person).payments.push(p);
+    }
   }
   return result;
 }

@@ -963,6 +963,41 @@ const productScreens: Screen[] = [
   },
 ];
 screens.push(...productScreens);
+screens.push(
+  {
+    name: 'follow-up: lists with a contacted member',
+    seed: { anaRemind: true },
+    setup: async (desk) => {
+      await desk.member('Sara Ali', { phone: '01012345678', start: -27, days: 30, pay: 50_000 });
+      await desk.member('Omar Nabil', { start: -28, days: 30, pay: 50_000 });
+    },
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.followup') }).click();
+      await expect(page.locator('.dk-table tbody tr')).toHaveCount(2);
+      await page.getByRole('button', { name: dk(lang, 'dk.fu.mark.for', { name: 'Omar Nabil' }) }).click();
+      await expect(page.locator('.dk-table tbody tr')).toHaveCount(1);
+    },
+  },
+  {
+    name: 'follow-up: empty list',
+    seed: {},
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.followup') }).click();
+      await expect(page.getByText(dk(lang, 'dk.fu.empty.expiring.title'))).toBeVisible();
+    },
+  },
+  {
+    name: 'settings: WhatsApp messages',
+    seed: {},
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.locator('#dk-set-wa-debt').fill('Hi {name}, {amount}');
+      await expect(page.getByTestId('dk-wa-preview-debt')).toBeVisible();
+    },
+  },
+);
 
 for (const lang of ['ar', 'en'] as const) {
   for (const theme of ['light', 'dark'] as const satisfies readonly Theme[]) {

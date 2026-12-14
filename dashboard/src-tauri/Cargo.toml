@@ -31,6 +31,11 @@ argon2 = "=0.6.0"
 # `keyring` crate would also pull the Linux Secret Service stack (zbus).
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "=1.1.0"
+# `open_whatsapp` (src/whatsapp.rs) opens a URL with ShellExecuteW. Pinned exactly
+# (latest on crates.io, 2026-12-14). The `Win32_UI_Shell` module alone is not enough:
+# in 0.101 `ShellExecuteW` is also gated on `Win32_Foundation` (HWND, HINSTANCE) and
+# `Win32_UI_WindowsAndMessaging` (SW_SHOWNORMAL). Nothing else is enabled.
+windows-sys = { version = "=0.101.0", default-features = false, features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # Argon2 at 19 MiB is slow unoptimised: keep `cargo test` quick.
 [profile.dev.package.argon2]

@@ -8,10 +8,10 @@ import { TodayView } from './TodayView';
 const RECENT = 8;
 
 /** Wires the Today page: the numbers and the last 8 check-ins, read again when data changes. */
-export function TodayPage({ env, onCheckIn }: { readonly env: PageEnv; readonly onCheckIn: () => void }) {
+export function TodayPage({ env, onCheckIn, onFollowup }: { readonly env: PageEnv; readonly onCheckIn: () => void; readonly onFollowup: () => void }) {
   const { ctx } = env;
   const { state, retry } = useLoad(async () => ({ stats: await todayStats(ctx), recent: (await todayCheckIns(ctx)).rows.slice(0, RECENT) }), [ctx.store, env.refresh]);
   if (state.kind === 'loading') return <LoadingBlock />;
   if (state.kind === 'error') return <PageError onRetry={retry} />;
-  return <TodayView data={state.data} readOnly={env.readOnly} onNew={env.newMember} onCheckIn={onCheckIn} onOpenMember={env.openMember} />;
+  return <TodayView data={state.data} readOnly={env.readOnly} onNew={env.newMember} onCheckIn={onCheckIn} onFollowup={onFollowup} onOpenMember={env.openMember} />;
 }

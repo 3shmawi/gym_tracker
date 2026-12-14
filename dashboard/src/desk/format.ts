@@ -132,6 +132,13 @@ export function dayOfMoment(lang: Lang, ms: number): string {
   return new Intl.DateTimeFormat(numberLocale(lang), { day: 'numeric', month: 'long' }).format(ms);
 }
 
+/** "27 December 2026" for a `YYYY-MM-DD` day (digits 0-9 in both languages; the day is read as UTC). */
+export function longDay(lang: Lang, day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  if (y === undefined || m === undefined || d === undefined) return day;
+  return new Intl.DateTimeFormat(numberLocale(lang), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, d));
+}
+
 /** "5:38 PM" in the PC's zone. */
 export function timeOf(lang: Lang, ms: number): string {
   return new Intl.DateTimeFormat(numberLocale(lang), { hour: 'numeric', minute: '2-digit' }).format(ms);

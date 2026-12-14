@@ -34,8 +34,8 @@ async function setup() {
 }
 
 describe('permissions', () => {
-  it('has the 9 permissions of the design, no more', () => {
-    expect([...PERMISSIONS]).toEqual(['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports']);
+  it('has the 10 permissions of the design, no more', () => {
+    expect([...PERMISSIONS]).toEqual(['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports', 'remind']);
   });
 
   it('can(): the owner has all, staff only what is listed and while active, nobody has none', () => {

@@ -56,6 +56,8 @@ export interface Seed {
   /** Refused txs in the outbox (a customer row with a name that must never be reported). */
   refused?: number;
   integrity?: 'ok' | 'corrupt';
+  /** Ana (staff) may send follow-up messages (the `remind` permission). */
+  anaRemind?: boolean;
 }
 
 export class DeskFake {
@@ -80,6 +82,10 @@ export class DeskFake {
   camera: 'ok' | 'none' | 'blocked' = 'ok';
   /** The photos on this PC (the Rust `photos/` folder), by id. */
   readonly photoFiles = new Map<string, number[]>();
+  /** What `open_whatsapp` was asked to open (the Rust command opens the browser; here it only records). */
+  readonly whatsapp: { digits: string; text: string }[] = [];
+  /** `open_whatsapp` answers this error code instead of opening. */
+  whatsappError: string | null = null;
   /** Photo ids the page PUT to the (fake) bucket. */
   readonly uploadedPhotos: string[] = [];
 
@@ -93,8 +99,8 @@ export class DeskFake {
           params: [id, id, `tx-${id}`, name, role, JSON.stringify(permissions)],
         },
       ]);
-    await insert(OWNER_ID, 'Owner', 'owner', ['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports']);
-    await insert(ANA_ID, 'Ana', 'staff', ['sell']);
+    await insert(OWNER_ID, 'Owner', 'owner', ['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports', 'remind']);
+    await insert(ANA_ID, 'Ana', 'staff', options.anaRemind === true ? ['sell', 'remind'] : ['sell']);
     const meta: Record<string, string> = {
       desk_id: '0194a1b2-0000-7000-8000-0000000000d0',
       gym_id: '0194a1b2-0000-7000-8000-0000000000b0',
@@ -326,6 +332,10 @@ export class DeskFake {
         return undefined;
       case 'photo_list':
         return [...this.photoFiles.keys()].sort();
+      case 'open_whatsapp':
+        if (this.whatsappError !== null) throw new Error(this.whatsappError);
+        this.whatsapp.push({ digits: text('digits'), text: text('text') });
+        return undefined;
       case 'plugin:app|version':
         return '0.1.0-e2e';
       default:

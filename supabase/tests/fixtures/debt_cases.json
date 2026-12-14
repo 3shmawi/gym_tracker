@@ -1,0 +1,668 @@
+{
+ "today": "2026-12-14",
+ "cases": [
+  {
+   "name": "unpaid_subscription",
+   "why": "nothing paid",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "sales": [],
+   "payments": [],
+   "expect": {
+    "debt": [
+     {
+      "customer_id": "c1",
+      "debt": 50000
+     }
+    ]
+   }
+  },
+  {
+   "name": "part_paid",
+   "why": "a part payment",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "sales": [],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 20000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": [
+     {
+      "customer_id": "c1",
+      "debt": 30000
+     }
+    ]
+   }
+  },
+  {
+   "name": "paid_in_full",
+   "why": "paid in full: not in the list",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "sales": [],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 50000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": []
+   }
+  },
+  {
+   "name": "payment_without_customer_id",
+   "why": "a payment with no customer id belongs to the customer of its subscription",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "sales": [],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": null,
+     "kind": "payment",
+     "amount": 50000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": []
+   }
+  },
+  {
+   "name": "payment_with_another_customer_id",
+   "why": "the payment's own customer_id is ignored: it pays c1's subscription, c2 owes nothing",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    },
+    {
+     "id": "c2",
+     "name": "C2",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "sales": [],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c2",
+     "kind": "payment",
+     "amount": 50000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": []
+   }
+  },
+  {
+   "name": "payment_with_no_target",
+   "why": "a payment for neither a subscription nor a sale is not counted",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "sales": [],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 50000,
+     "subscription_id": null,
+     "sale_id": null,
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": [
+     {
+      "customer_id": "c1",
+      "debt": 50000
+     }
+    ]
+   }
+  },
+  {
+   "name": "credit_sale_and_collection",
+   "why": "a credit sale of 10000 and a collection of 4000",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [],
+   "sales": [
+    {
+     "id": "a1",
+     "customer_id": "c1",
+     "kind": "sale",
+     "void_of": null,
+     "on_credit": 1,
+     "total": 10000
+    }
+   ],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 4000,
+     "subscription_id": null,
+     "sale_id": "a1",
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": [
+     {
+      "customer_id": "c1",
+      "debt": 6000
+     }
+    ]
+   }
+  },
+  {
+   "name": "credit_sale_collected_by_another_customer_id",
+   "why": "the collection belongs to the customer of the sale",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    },
+    {
+     "id": "c2",
+     "name": "C2",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [],
+   "sales": [
+    {
+     "id": "a1",
+     "customer_id": "c1",
+     "kind": "sale",
+     "void_of": null,
+     "on_credit": 1,
+     "total": 10000
+    }
+   ],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c2",
+     "kind": "payment",
+     "amount": 4000,
+     "subscription_id": null,
+     "sale_id": "a1",
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": [
+     {
+      "customer_id": "c1",
+      "debt": 6000
+     }
+    ]
+   }
+  },
+  {
+   "name": "cash_sale_payment_is_not_debt",
+   "why": "a cash sale and its payment are not debt",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [],
+   "sales": [
+    {
+     "id": "a1",
+     "customer_id": "c1",
+     "kind": "sale",
+     "void_of": null,
+     "on_credit": 0,
+     "total": 10000
+    }
+   ],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 10000,
+     "subscription_id": null,
+     "sale_id": "a1",
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": []
+   }
+  },
+  {
+   "name": "voided_credit_sale",
+   "why": "a voided credit sale is not owed, and its collections are not counted",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [],
+   "sales": [
+    {
+     "id": "a1",
+     "customer_id": "c1",
+     "kind": "sale",
+     "void_of": null,
+     "on_credit": 1,
+     "total": 10000
+    },
+    {
+     "id": "a2",
+     "customer_id": "c1",
+     "kind": "sale_void",
+     "void_of": "a1",
+     "on_credit": 1,
+     "total": 0
+    }
+   ],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 4000,
+     "subscription_id": null,
+     "sale_id": "a1",
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": []
+   }
+  },
+  {
+   "name": "voided_subscription",
+   "why": "a voided subscription is not owed, and its payments are not counted",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000,
+     "events": [
+      {
+       "kind": "voided",
+       "on_date": "2026-12-02"
+      }
+     ]
+    }
+   ],
+   "sales": [],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 50000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": []
+   }
+  },
+  {
+   "name": "refund_on_a_subscription",
+   "why": "a refund allocated to the subscription puts the money back to owed",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "sales": [],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 50000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": null
+    },
+    {
+     "id": "p2",
+     "customer_id": "c1",
+     "kind": "refund",
+     "amount": 20000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": "p1"
+    }
+   ],
+   "expect": {
+    "debt": [
+     {
+      "customer_id": "c1",
+      "debt": 20000
+     }
+    ]
+   }
+  },
+  {
+   "name": "overpaid",
+   "why": "paid ahead: not in the list",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "sales": [],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 50000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": null
+    },
+    {
+     "id": "p2",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 1000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": []
+   }
+  },
+  {
+   "name": "archived_and_anonymized_owe",
+   "why": "archived and anonymized customers are counted (the count equals report_today.debts.customers)",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": true,
+     "anonymized": false
+    },
+    {
+     "id": "c2",
+     "name": "C2",
+     "archived": false,
+     "anonymized": true
+    },
+    {
+     "id": "c3",
+     "name": "C3",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c2",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 70000
+    },
+    {
+     "id": "s3",
+     "customer_id": "c3",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 10000
+    }
+   ],
+   "sales": [],
+   "payments": [],
+   "expect": {
+    "debt": [
+     {
+      "customer_id": "c2",
+      "debt": 70000
+     },
+     {
+      "customer_id": "c1",
+      "debt": 50000
+     },
+     {
+      "customer_id": "c3",
+      "debt": 10000
+     }
+    ]
+   }
+  },
+  {
+   "name": "two_subscriptions_one_payment",
+   "why": "a debt adds up over the live subscriptions",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 20000
+    }
+   ],
+   "sales": [],
+   "payments": [
+    {
+     "id": "p1",
+     "customer_id": "c1",
+     "kind": "payment",
+     "amount": 30000,
+     "subscription_id": "s1",
+     "sale_id": null,
+     "refund_of": null
+    }
+   ],
+   "expect": {
+    "debt": [
+     {
+      "customer_id": "c1",
+      "debt": 40000
+     }
+    ]
+   }
+  }
+ ]
+}
