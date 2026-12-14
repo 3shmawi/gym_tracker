@@ -1491,6 +1491,15 @@ Per-tx `rejected` codes:
 | `app_checkin_pending` | cron: requests pending more than 2 days | count |
 | `app_checkin_far` | cron heuristic (§6.14), the owner can turn it off | member (owner only), count |
 
+## W5 decisions (import and Go live)
+
+- A generic Access mapper ships while Q3 (the pilot's exact schema) is open; the pilot's mapper becomes a second registry entry later.
+- Re-import voids the replaced imported subscriptions with the reason `import_replaced`; the void alerts that follow are accepted.
+- No desk analytics for import or Go live (no `import_finished` / `go_live` events).
+- `import_index` (source id to bundle hash), `import_last` (counts and time) and `go_live_at` live in the local `meta` table; nothing about the import goes to the server except the normal rows.
+- `mdb-reader@3.2.2` and `buffer@6.0.3` checked on 2026-12-14; loaded only on the desk, inside a Worker.
+
+
 ## W4a decisions (owner web Desk page, `desk_reports`)
 
 - `desk_reports` stays outside the presets so choosing a preset never grants money access by accident.

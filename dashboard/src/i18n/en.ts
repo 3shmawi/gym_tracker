@@ -1,6 +1,8 @@
 // English strings (the template). Every key must exist in ar.ts with the
 // same {placeholders}: test/i18n.test.ts checks it. Tone: the app's.
-export const en = {
+import { importEn } from './importEn';
+
+const base = {
   'app.name': 'Azm Dashboard',
   'app.switchLanguage': 'العربية',
   'app.switchLanguageLabel': 'Switch to Arabic',
@@ -2066,6 +2068,13 @@ export const en = {
   'owa.k.desk_paired': 'A PC was connected',
   'owa.k.app_checkin_pending': 'App check-ins are waiting',
   'owa.k.app_checkin_far': 'Check-in from far away',
+
 } as const;
+
+// The import wizard's strings are desk-only: the web dashboard build leaves them out (vite.config.ts defines
+// VITE_SHELL). Tests and Node tools have no `import.meta.env` or another shell, and get them.
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+const webBuild = import.meta.env?.VITE_SHELL === 'web';
+export const en = { ...base, ...((webBuild ? {} : importEn) as typeof importEn) } as const;
 
 export type MessageKey = keyof typeof en;

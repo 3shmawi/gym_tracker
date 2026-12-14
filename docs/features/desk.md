@@ -854,6 +854,23 @@ Vitest `test/desksync/photos.test.ts`, `test/desk-photo.test.tsx`; Playwright
   tests; Playwright `e2e/owner-reports.spec.ts` (owner flows, held records, captain, phone width,
   ar, axe).
 
+## W5 - Import from the old program and Go live (`src/importer/`, `src/desk/Import*.tsx`)
+
+The owner moves members, subscriptions and payments from the old Access
+program, checks the numbers, then presses "Start working". Reached from the
+Backup page (owner PIN), not from the rail. Imported rows are normal desk
+transactions (`DeskStore.write`, the shared rules, the sync chain): no SQL or
+server change.
+
+- **Reader.** `mdb-reader@3.2.2` + `buffer@6.0.3` (exact, checked 2026-12-14, OSV clean) run in a same-origin module Worker (`worker.ts`); the desk CSP's `default-src 'self'` covers it, so the CSP is unchanged. The importer and its two dependencies load only on the desk through a dynamic `import()` (`ImportLoader`): the web dashboard build is byte-identical. A small `bufferShim.ts` gives the worker `Buffer` and a minimal `process`.
+- **Files.** `.accdb` / `.mdb`, at most 200 MB (checked before reading), magic bytes checked, text cleaned (`tidy`: control and bidi characters removed, capped). Typed errors: `too_big`, `empty`, `password`, `corrupt`, `not_access`. A file with a password is refused with a message to remove it in Access first.
+- **Mapping.** The generic mapper guesses the members, subscriptions and payments tables and columns from names (Arabic and English synonyms) and shows them under "Columns" so the owner can change any. A pilot-specific mapper becomes a second entry in `MAPPERS` once Q3 is answered.
+- **Plan.** `buildPlan(db, mapping, existing, today)` is pure and fast (5,000 members and 20,000 subscriptions in under 2 s). Members get `source = 'import'`, `source_id = 'm:<key>'`; the old card number becomes the barcode when it is free, else a new desk number. Packages are reused by name or created hidden (`active = 0`, `private = 0`, "Old package" for rows without one). Subscription length: end - start + 1, else the days column, else the package days (1 to 3650); sessions left become the session count, zero sessions left ends yesterday. Payments come from the payments table (oldest subscription first, the rest on the newest) or, without one, from paid / price - remaining. The debt check compares the desk's debts with the file's "remaining" column.
+- **Run.** `runImport`: packages in one transaction, then one transaction per member, owner actor, progress "N of M". Re-import is idempotent: `import_index` (meta) keeps a hash per member; a changed member is voided (`import_replaced`) and rewritten; a member missing from the file is archived only if the desk has no rows of its own for them; desk-made members are never touched. The report in `import_last` has counts and a time only.
+- **Go live.** Step 4 needs the owner PIN and a confirmation, sets `go_live_at` and closes the import (`ImportError('live')`). Before it, the shell shows a "Parallel run" chip and the Backup page an import card; after it, "Live since <date>" and the last report.
+- **Tests.** `test/importer/*` (values, guessing, plan, run, reader on `test/fixtures/import/`), `test/desk-import.test.tsx`, `e2e/desk-import.spec.ts` (ar + en) and two import screens in `e2e/desk-a11y.spec.ts`.
+
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 

@@ -1,6 +1,7 @@
 import { Icon } from '../ui/icons';
 import { useI18n } from '../i18n';
 import type { LocalCopy } from '../desksync/backup';
+import type { ImportState } from '../importer/run';
 import { ago, dayWhen, megabytes } from './format';
 
 export interface BackupData {
@@ -19,6 +20,8 @@ export interface BackupData {
   extraDir: string | null;
   /** Member photos waiting in the upload queue. */
   photosPending?: number;
+  /** The import card (the old program): the last report and Go live. Left out: no card. */
+  importCard?: ImportState;
 }
 
 export type Notice = 'making' | 'made' | 'extra_failed' | 'make_failed' | 'restored' | 'restore_failed' | null;
@@ -34,6 +37,8 @@ export interface BackupViewProps {
   onRestore: () => void;
   onMakeCopy: () => void;
   onSendReport: () => void;
+  /** Opens the import wizard (the owner PIN is asked first). */
+  onOpenImport?: () => void;
 }
 
 const NOTICE_KEY = {
@@ -46,7 +51,7 @@ const NOTICE_KEY = {
 } as const;
 
 /** Board 10, the backup page: three layers, restore from a local copy, refused txs, the extra folder. */
-export function BackupView({ data, selected, readOnly, busy, notice, report, onSelect, onRestore, onMakeCopy, onSendReport }: BackupViewProps) {
+export function BackupView({ data, selected, readOnly, busy, notice, report, onSelect, onRestore, onMakeCopy, onSendReport, onOpenImport }: BackupViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const liveBadge = { on: ['ok', 'dk.bk.live.on'], offline: ['warn', 'dk.bk.live.offline'], error: ['err', 'dk.bk.live.error'], ended: ['warn', 'dk.bk.live.ended'] } as const;
@@ -156,6 +161,23 @@ export function BackupView({ data, selected, readOnly, busy, notice, report, onS
               )}
             </section>
           ) : null}
+          {data.importCard === undefined || onOpenImport === undefined ? null : (
+            <section class="panel" aria-labelledby="dk-import" data-testid="dk-import-card">
+              <h2 id="dk-import" class="dk-h3">
+                {t('dk.imp.card.title')}
+              </h2>
+              <p class="cap">
+                {data.importCard.goLiveAt !== null
+                  ? t('dk.imp.card.live', { date: dayWhen(i18n, lang, data.now, data.importCard.goLiveAt) })
+                  : data.importCard.last === null
+                    ? t('dk.imp.card.none')
+                    : t('dk.imp.card.last', { members: data.importCard.last.members, subs: data.importCard.last.subscriptions, payments: data.importCard.last.payments })}
+              </p>
+              <button type="button" class="btn sm self-start" onClick={onOpenImport}>
+                {t('dk.imp.card.open')}
+              </button>
+            </section>
+          )}
           <section class="panel" aria-labelledby="dk-extra">
             <h2 id="dk-extra" class="dk-h3">
               {t('dk.bk.extra.title')}

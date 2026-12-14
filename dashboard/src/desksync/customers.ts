@@ -73,13 +73,13 @@ function clean(ctx: DeskCtx, input: unknown): Cleaned {
 
 const BARCODE = /^A\d{8}$/;
 const MAX_BARCODE = 99_999_999;
-const formatBarcode = (n: number): string => `A${String(n).padStart(8, '0')}`;
+export const formatBarcode = (n: number): string => `A${String(n).padStart(8, '0')}`;
 
 /**
  * The next free `A` + 8 digits: after the counter in `meta` and after the
  * highest existing one (a restore without a snapshot has no counter).
  */
-async function nextBarcode(store: DeskStore): Promise<number> {
+export async function nextBarcode(store: DeskStore): Promise<number> {
   const counter = Number(await store.getMeta('next_barcode'));
   const top = await store.read<{ m: string | null }>("SELECT max(barcode) AS m FROM customers WHERE barcode GLOB 'A[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'");
   const highest = top[0]?.m ?? null;

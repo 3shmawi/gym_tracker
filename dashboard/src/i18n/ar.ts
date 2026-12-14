@@ -1,7 +1,8 @@
 import type { MessageKey } from './en';
+import { importAr } from './importAr';
 
 // Arabic (Egyptian, the app's tone). Same keys and {placeholders} as en.ts.
-export const ar: Record<MessageKey, string> = {
+const base = {
   'app.name': 'لوحة عزم',
   'app.switchLanguage': 'English',
   'app.switchLanguageLabel': 'Switch to English',
@@ -2067,4 +2068,10 @@ export const ar: Record<MessageKey, string> = {
   'owa.k.desk_paired': 'جهاز اتوصل',
   'owa.k.app_checkin_pending': 'حضور من التطبيق مستني',
   'owa.k.app_checkin_far': 'حضور من بعيد',
-};
+
+} as const;
+
+// Desk-only strings: see en.ts.
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+const webBuild = import.meta.env?.VITE_SHELL === 'web';
+export const ar: Record<MessageKey, string> = { ...base, ...((webBuild ? {} : importAr) as typeof importAr) };

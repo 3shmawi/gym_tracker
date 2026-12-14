@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { ANA_PIN, CODE, dk, expect, openDesk, OWNER_PIN, signInAs, test, type DeskFake, type Lang, type Seed, type Theme } from './fixtures/desk';
@@ -40,6 +41,15 @@ const backupPage = async (page: Page, lang: Lang): Promise<void> => {
   await signedIn(page, lang);
   await page.getByRole('button', { name: dk(lang, 'dk.nav.backup') }).click();
   await heading(page, lang, 'dk.bk.live.title');
+};
+
+const importPage = async (page: Page, lang: Lang): Promise<void> => {
+  await backupPage(page, lang);
+  await page.getByRole('button', { name: dk(lang, 'dk.imp.card.open') }).click();
+  const dialog = page.getByRole('dialog', { name: dk(lang, 'dk.owner.title') });
+  await dialog.getByLabel(dk(lang, 'dk.owner.label'), { exact: true }).fill(OWNER_PIN);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('imp-file')).toBeAttached();
 };
 
 const screens: Screen[] = [
@@ -166,6 +176,16 @@ const screens: Screen[] = [
     },
   },
   { name: 'backup', seed: { copies: 2, refused: 2, meta: { backup_extra_dir: 'E:\\Azm Backups' } }, open: backupPage },
+  { name: 'import: choose the file', seed: {}, open: importPage },
+  {
+    name: 'import: review',
+    seed: {},
+    open: async (page, lang) => {
+      await importPage(page, lang);
+      await page.getByTestId('imp-file').setInputFiles(join(process.cwd(), 'test', 'fixtures', 'import', 'gym_small.accdb'));
+      await expect(page.getByTestId('imp-debt-ok')).toBeVisible();
+    },
+  },
   { name: 'backup: nothing yet', seed: { meta: { last_local_copy_at: '', last_snapshot_at: '' } }, open: backupPage },
   { name: 'backup: read-only after the trial', seed: { license: 'none', pairedAgo: 30 * 86_400_000, copies: 1 }, open: backupPage },
   {

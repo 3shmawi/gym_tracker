@@ -5,8 +5,8 @@ import type { Banner, Chip } from '../desksync/deskState';
 import type { StaffRow } from '../desksync/staff';
 import { bannerText, chipText, clockParts } from './format';
 
-/** `sell` is reached from a member, not from the rail (the rail keeps Members lit). */
-export type DeskPage = 'today' | 'checkin' | 'sales' | 'members' | 'sell' | 'cash' | 'expenses' | 'backup' | 'settings';
+/** `sell` is reached from a member and `import` from the Backup page, not from the rail (the rail keeps Members / Backup lit). */
+export type DeskPage = 'today' | 'checkin' | 'sales' | 'members' | 'sell' | 'cash' | 'expenses' | 'backup' | 'import' | 'settings';
 
 const NAV: { page: DeskPage; icon: IconName; label: MessageKey }[] = [
   { page: 'today', icon: 'home', label: 'dk.nav.today' },
@@ -52,6 +52,8 @@ export interface ShellViewProps {
   onOpenShift?: (() => void) | undefined;
   search?: TopSearch | undefined;
   notice?: Notice | null | undefined;
+  /** An import was done and Go live is not: the old program runs next to the desk. */
+  parallelRun?: boolean | undefined;
   /** "Reduce effects" is on (Settings, Appearance). */
   reduceEffects?: boolean | undefined;
   onDismissNotice?: (() => void) | undefined;
@@ -61,11 +63,11 @@ export interface ShellViewProps {
 const initial = (name: string): string => Array.from(name.trim())[0] ?? '?';
 
 /** The window: the dark rail, the top bar (gym, clock, sync chip, staff), the banners and the page. */
-export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notice, reduceEffects, onDismissNotice, children }: ShellViewProps) {
+export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notice, parallelRun, reduceEffects, onDismissNotice, children }: ShellViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const clock = clockParts(lang, now);
-  const lit: DeskPage = page === 'sell' ? 'members' : page;
+  const lit: DeskPage = page === 'sell' ? 'members' : page === 'import' ? 'backup' : page;
   const navButton = (item: { page: DeskPage; icon: IconName; label: MessageKey }) => (
     <button key={item.page} type="button" class={`dk-nav-btn${lit === item.page ? ' on' : ''}`} aria-label={t(item.label)} title={t(item.label)} aria-current={lit === item.page ? 'page' : undefined} onClick={() => { onNavigate(item.page); }}>
       <Icon name={item.icon} />
@@ -119,6 +121,11 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noSh
               <kbd>Ctrl K</kbd>
             </div>
           )}
+          {parallelRun === true ? (
+            <span class="dk-parallel" title={t('dk.chip.parallelTitle')} data-testid="dk-parallel">
+              {t('dk.chip.parallel')}
+            </span>
+          ) : null}
           <div role="status" class="dk-chip-wrap">
             <button type="button" class={`dk-chip ${chip.kind}`} title={t('dk.chip.open')} onClick={() => { onNavigate('backup'); }}>
               <span class="dot" aria-hidden="true" />

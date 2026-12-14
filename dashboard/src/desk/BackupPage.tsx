@@ -3,6 +3,7 @@ import { StateBlock } from '../ui/states';
 import { useI18n } from '../i18n';
 import { makeLocalCopy, restoreFromLocal, type LocalCopy } from '../desksync/backup';
 import { buildDiagnostics } from '../desksync/diagnostics';
+import { importState, type ImportState } from '../importer/run';
 import type { ShellState } from '../desksync/deskState';
 import type { SyncStatus } from '../desksync/sync';
 import { BackupView, type BackupData, type Notice } from './BackupView';
@@ -18,10 +19,10 @@ export interface OwnerRequest {
 }
 export type RequestOwner = (request: OwnerRequest) => Promise<boolean>;
 
-type Load = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; copies: LocalCopy[]; refused: number; extraDir: string | null };
+type Load = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; copies: LocalCopy[]; refused: number; extraDir: string | null; imports: ImportState };
 
 /** Wires the backup page to the desk: reads the copies and the refused txs, runs the copy, the restore and the support report. */
-export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChanged }: { readonly deps: DeskDeps; readonly status: SyncStatus; readonly shell: ShellState; readonly readOnly: boolean; readonly requestOwner: RequestOwner; readonly onChanged: () => void }) {
+export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChanged, onOpenImport }: { readonly deps: DeskDeps; readonly status: SyncStatus; readonly shell: ShellState; readonly readOnly: boolean; readonly requestOwner: RequestOwner; readonly onChanged: () => void; readonly onOpenImport?: () => void }) {
   const { t } = useI18n();
   const now = useNow(30_000);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -35,7 +36,8 @@ export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChan
       const copies = await deps.backup.localList();
       const rows = await deps.store.read<{ n: number }>("SELECT count(*) AS n FROM outbox WHERE status IN ('rejected', 'blocked')");
       const extraDir = await deps.store.getMeta('backup_extra_dir');
-      setLoad({ kind: 'ready', copies, refused: rows[0]?.n ?? 0, extraDir: extraDir === null || extraDir === '' ? null : extraDir });
+      const imports = await importState({ store: deps.store });
+      setLoad({ kind: 'ready', copies, refused: rows[0]?.n ?? 0, extraDir: extraDir === null || extraDir === '' ? null : extraDir, imports });
       setSelected((current) => (current !== null && copies.some((c) => c.name === current) ? current : (copies[0]?.name ?? null)));
     } catch {
       setLoad({ kind: 'error' });
@@ -81,6 +83,7 @@ export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChan
     refused: load.refused,
     extraDir: load.extraDir,
     photosPending: status.photosPending,
+    ...(onOpenImport === undefined ? {} : { importCard: load.imports }),
   };
 
   const makeCopy = async (): Promise<void> => {
@@ -157,6 +160,7 @@ export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChan
       onRestore={() => void restore()}
       onMakeCopy={() => void makeCopy()}
       onSendReport={() => void sendReport()}
+      {...(onOpenImport === undefined ? {} : { onOpenImport })}
     />
   );
 }

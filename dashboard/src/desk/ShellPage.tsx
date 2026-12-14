@@ -3,6 +3,7 @@ import { makeLocalCopy } from '../desksync/backup';
 import { openSession } from '../desksync/cash';
 import { getCustomer } from '../desksync/customers';
 import { loadSettings } from '../desksync/settings';
+import { importState } from '../importer/run';
 import { loadShellInput, shellState, type Banner, type ShellInput } from '../desksync/deskState';
 import type { StaffRow } from '../desksync/staff';
 import type { SyncStatus } from '../desksync/sync';
@@ -11,6 +12,7 @@ import { BackupPage } from './BackupPage';
 import { CashPage } from './CashPage';
 import { CheckInPage } from './CheckInPage';
 import { ExpensesPage } from './ExpensesPage';
+import { ImportLoader } from './ImportLoader';
 import type { DeskDeps } from './deps';
 import { useNow, useOnlineNow } from './hooks';
 import { EMPTY_FORM, type FormValues } from './MemberFormView';
@@ -63,6 +65,9 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   const [form, setForm] = useState<FormState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [version, setVersion] = useState(0);
+  // The owner opened the import (PIN asked on the way in); the page is mounted only then.
+  const [importOk, setImportOk] = useState(false);
+  const [parallel, setParallel] = useState(false);
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const { requestOwner, dialog } = useOwnerGate(deps.staff);
@@ -70,12 +75,14 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
 
   const reload = useCallback(async () => {
     try {
-      const [next, name, staff, shift] = await Promise.all([
+      const [next, name, staff, shift, imports] = await Promise.all([
         loadShellInput({ store: deps.store, sync: deps.syncer.getStatus(), step: 'done', online }),
         deps.store.getMeta('gym_name'),
         deps.staff.listStaff(),
         loadSettings(deps.store).then((settings) => openSession(deps.store, settings)),
+        importState({ store: deps.store }),
       ]);
+      setParallel(imports.last !== null && imports.goLiveAt === null);
       setShiftOpen(shift !== null);
       setInput(next);
       setGym(name ?? '');
@@ -223,9 +230,19 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
     gymName: gym,
   };
 
+  const openImport = (): void => {
+    void requestOwner({ code: 'import_open', label: t('dk.owner.action.import') }).then((ok) => {
+      if (!ok) return;
+      setImportOk(true);
+      go('import');
+    });
+  };
+
   const content =
-    page === 'backup' ? (
-      <BackupPage deps={deps} status={status} shell={state} readOnly={readOnly} requestOwner={requestOwner} onChanged={() => { void reload(); onReload(); }} />
+    page === 'import' && importOk ? (
+      <ImportLoader env={env} />
+    ) : page === 'backup' ? (
+      <BackupPage deps={deps} status={status} shell={state} readOnly={readOnly} requestOwner={requestOwner} onOpenImport={openImport} onChanged={() => { void reload(); onReload(); }} />
     ) : page === 'settings' ? (
       <SettingsPage env={env} />
     ) : page === 'sell' && route.customerId !== null ? (
@@ -275,6 +292,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
           onClear: () => { setSearch(''); },
         }}
         notice={notice}
+        parallelRun={parallel}
         reduceEffects={reduceEffects}
         onDismissNotice={() => { setNotice(null); }}
       >
