@@ -4,6 +4,13 @@
 //! chain, then verifies the chain from GENESIS and the row counts. Exits 0
 //! (or 1). CI runs it on the built binary; it opens no window and touches no
 //! real data.
+//!
+//! Two more modes serve the release workflow (.github/workflows/desk-release.yml):
+//! `--smoke-keep <dir>` makes a database in `<dir>` holding one sale, and
+//! `--smoke-upgrade <dir>` opens it with this binary (migrate, verify the
+//! chain, add one more sale, verify again). The workflow runs keep with the
+//! previous build, upgrade with the new one, and upgrade again with the
+//! previous one on the migrated database (the downgrade check).
 
 use crate::backup::{self, Keyring};
 use crate::chain::{op_hash, GENESIS};
@@ -13,6 +20,9 @@ use sqlx::SqlitePool;
 use std::path::Path;
 
 const TX: &str = "0194a1b2-0000-7000-8000-0000000000f1";
+/// Each further sale of `--smoke-upgrade` has its own tx, ids (offset by this
+/// much per sale) and barcode.
+const SECOND_OFFSET: u32 = 100;
 const STAFF: &str = "0194a1b2-0000-7000-8000-0000000000a1";
 
 pub fn run() -> i32 {
@@ -35,8 +45,8 @@ fn id(n: u32) -> String {
 }
 
 /// One sale: ids are fixed, the money adds up (2 x 5000 = 10000, paid cash).
-fn sale_ops() -> Vec<(&'static str, Value)> {
-    let common = |n: u32| json!({"id": id(n), "created_at": 1_765_300_000_000_i64 + i64::from(n), "staff_id": STAFF, "tx_id": TX});
+fn sale_ops(offset: u32, tx: &str, barcode: &str) -> Vec<(&'static str, Value)> {
+    let common = |n: u32| json!({"id": id(offset + n), "created_at": 1_765_300_000_000_i64 + i64::from(offset + n), "staff_id": STAFF, "tx_id": tx});
     let with = |n: u32, extra: Value| {
         let mut row = common(n);
         let map = row.as_object_mut().expect("object");
@@ -50,7 +60,7 @@ fn sale_ops() -> Vec<(&'static str, Value)> {
             "customers",
             with(
                 1,
-                json!({"name": "Mona", "phone": null, "barcode": "A00000001", "source": "desk", "updated_at": 1_765_300_000_000_i64}),
+                json!({"name": "Mona", "phone": null, "barcode": barcode, "source": "desk", "updated_at": 1_765_300_000_000_i64}),
             ),
         ),
         (
@@ -64,28 +74,28 @@ fn sale_ops() -> Vec<(&'static str, Value)> {
             "sales",
             with(
                 3,
-                json!({"customer_id": id(1), "kind": "sale", "void_of": null, "on_credit": 0, "cash_session_id": null, "business_date": "2026-12-09"}),
+                json!({"customer_id": id(offset + 1), "kind": "sale", "void_of": null, "on_credit": 0, "cash_session_id": null, "business_date": "2026-12-09"}),
             ),
         ),
         (
             "sale_lines",
             with(
                 4,
-                json!({"sale_id": id(3), "product_id": id(2), "qty": 2, "unit_price": 5000, "discount": 0, "agreed_price": 10000}),
+                json!({"sale_id": id(offset + 3), "product_id": id(offset + 2), "qty": 2, "unit_price": 5000, "discount": 0, "agreed_price": 10000}),
             ),
         ),
         (
             "stock_moves",
             with(
                 5,
-                json!({"product_id": id(2), "qty": -2, "kind": "sale", "unit_cost": null, "sale_id": id(3)}),
+                json!({"product_id": id(offset + 2), "qty": -2, "kind": "sale", "unit_cost": null, "sale_id": id(offset + 3)}),
             ),
         ),
         (
             "payments",
             with(
                 6,
-                json!({"customer_id": id(1), "kind": "payment", "amount": 10000, "method": "cash", "subscription_id": null, "sale_id": id(3), "refund_of": null, "cash_session_id": null, "business_date": "2026-12-09", "source": "desk"}),
+                json!({"customer_id": id(offset + 1), "kind": "payment", "amount": 10000, "method": "cash", "subscription_id": null, "sale_id": id(offset + 3), "refund_of": null, "cash_session_id": null, "business_date": "2026-12-09", "source": "desk"}),
             ),
         ),
     ]
@@ -95,11 +105,18 @@ fn to_param(value: &Value) -> Value {
     value.clone()
 }
 
-fn stmts(ops: &[(&'static str, Value)]) -> Result<Vec<Stmt>, String> {
+/// The statements of one tx: each row, its outbox op, and the chain tip.
+/// `prev` and `first_seq` continue an existing chain (GENESIS and 1 for the
+/// first tx).
+fn stmts(
+    ops: &[(&'static str, Value)],
+    tx: &str,
+    mut prev: String,
+    first_seq: usize,
+) -> Result<Vec<Stmt>, String> {
     let mut out = Vec::new();
-    let mut prev = GENESIS.to_string();
     for (index, (table, row)) in ops.iter().enumerate() {
-        let seq = i64::try_from(index + 1).map_err(|_| "seq")?;
+        let seq = i64::try_from(first_seq + index).map_err(|_| "seq")?;
         let map = row.as_object().ok_or("row")?;
         let columns: Vec<String> = map.keys().map(|k| format!("\"{k}\"")).collect();
         let marks = vec!["?"; map.len()].join(", ");
@@ -110,14 +127,14 @@ fn stmts(ops: &[(&'static str, Value)]) -> Result<Vec<Stmt>, String> {
             ),
             params: map.values().map(to_param).collect(),
         });
-        let hash = op_hash(&prev, TX, seq, table, "insert", row)?;
+        let hash = op_hash(&prev, tx, seq, table, "insert", row)?;
         out.push(Stmt {
             sql: "INSERT INTO outbox (seq, tx_id, \"table\", action, \"row\", prev_hash, hash, created_at) \
                   VALUES (?, ?, ?, 'insert', ?, ?, ?, ?)"
                 .to_string(),
             params: vec![
                 json!(seq),
-                json!(TX),
+                json!(tx),
                 json!(table),
                 json!(row.to_string()),
                 json!(prev),
@@ -128,9 +145,9 @@ fn stmts(ops: &[(&'static str, Value)]) -> Result<Vec<Stmt>, String> {
         prev = hash;
     }
     out.push(Stmt {
-        sql: "INSERT INTO desk_meta (key, value) VALUES ('chain_seq', ?), ('chain_hash', ?)"
+        sql: "INSERT OR REPLACE INTO desk_meta (key, value) VALUES ('chain_seq', ?), ('chain_hash', ?)"
             .to_string(),
-        params: vec![json!(ops.len().to_string()), json!(prev)],
+        params: vec![json!((first_seq + ops.len() - 1).to_string()), json!(prev)],
     });
     Ok(out)
 }
@@ -152,21 +169,38 @@ async fn check(dir: &Path) -> Result<(), String> {
     let pool = live.pool();
     db::migrate(&pool).await?; // idempotent
 
-    let ops = sale_ops();
-    db::run_tx(&pool, &stmts(&ops)?).await?;
+    let ops = sale_ops(0, TX, "A00000001");
+    db::run_tx(&pool, &stmts(&ops, TX, GENESIS.to_string(), 1)?).await?;
 
     for (table, _) in &ops {
         if count(&pool, table).await? != 1 {
             return Err(format!("rows: {table}"));
         }
     }
-    if count(&pool, "outbox").await? != 6 {
-        return Err("outbox count".to_string());
+    verify_chain(&pool, 6).await?;
+
+    // A tx with a broken reference must roll back whole.
+    let bad = [Stmt {
+        sql: "INSERT INTO check_in_voids (id, created_at, tx_id, check_in_id, reason) VALUES ('v', 1, 't', 'none', 'r')".to_string(),
+        params: vec![],
+    }];
+    if db::run_tx(&pool, &bad).await.is_ok() || count(&pool, "check_in_voids").await? != 0 {
+        return Err("rollback".to_string());
     }
 
-    // Verify the outbox chain from GENESIS.
+    backup_round_trip(&live, dir).await?;
+    live.pool().close().await;
+    Ok(())
+}
+
+/// Verifies the whole outbox chain from GENESIS: `total` ops, consecutive
+/// seq, every link and hash, and the tip stored in `desk_meta`. Returns the tip.
+async fn verify_chain(pool: &SqlitePool, total: usize) -> Result<String, String> {
+    if count(pool, "outbox").await? != i64::try_from(total).map_err(|_| "total")? {
+        return Err("outbox count".to_string());
+    }
     let rows = db::query(
-        &pool,
+        pool,
         "SELECT seq, tx_id, \"table\" AS tbl, action, \"row\" AS body, prev_hash, hash FROM outbox ORDER BY seq",
         &[],
     )
@@ -193,7 +227,7 @@ async fn check(dir: &Path) -> Result<(), String> {
         prev = hash;
     }
     let tip = db::query(
-        &pool,
+        pool,
         "SELECT value FROM desk_meta WHERE key = 'chain_hash'",
         &[],
     )
@@ -201,18 +235,80 @@ async fn check(dir: &Path) -> Result<(), String> {
     if tip.first().and_then(|r| r["value"].as_str()) != Some(prev.as_str()) {
         return Err("chain tip".to_string());
     }
+    Ok(prev)
+}
 
-    // A tx with a broken reference must roll back whole.
-    let bad = [Stmt {
-        sql: "INSERT INTO check_in_voids (id, created_at, tx_id, check_in_id, reason) VALUES ('v', 1, 't', 'none', 'r')".to_string(),
-        params: vec![],
-    }];
-    if db::run_tx(&pool, &bad).await.is_ok() || count(&pool, "check_in_voids").await? != 0 {
-        return Err("rollback".to_string());
+/// `--smoke-keep <dir>`: a database in `dir` with one sale, left on disk.
+pub fn keep(dir: &str) -> i32 {
+    report(tauri::async_runtime::block_on(keep_check(Path::new(dir))))
+}
+
+/// `--smoke-upgrade <dir>`: opens the database `--smoke-keep` made (maybe
+/// with an older binary), migrates it, verifies the chain, adds one more sale
+/// and verifies again. It works on a database of any number of sales, so the
+/// downgrade run (the previous binary on a newer database) passes too.
+pub fn upgrade(dir: &str) -> i32 {
+    report(tauri::async_runtime::block_on(upgrade_check(Path::new(
+        dir,
+    ))))
+}
+
+fn report(result: Result<(), String>) -> i32 {
+    match result {
+        Ok(()) => 0,
+        Err(kind) => {
+            eprintln!("smoke test failed: {kind}");
+            1
+        }
     }
+}
 
-    backup_round_trip(&live, dir).await?;
-    live.pool().close().await;
+async fn keep_check(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("io: {:?}", e.kind()))?;
+    let path = dir.join("smoke.db");
+    if path.exists() {
+        return Err("database exists".to_string());
+    }
+    let live = new_db(&path, dir).await?;
+    let pool = live.pool();
+    let ops = sale_ops(0, TX, "A00000001");
+    db::run_tx(&pool, &stmts(&ops, TX, GENESIS.to_string(), 1)?).await?;
+    verify_chain(&pool, 6).await?;
+    pool.close().await;
+    Ok(())
+}
+
+async fn upgrade_check(dir: &Path) -> Result<(), String> {
+    let path = dir.join("smoke.db");
+    if !path.exists() {
+        return Err("no database".to_string());
+    }
+    let live = new_db(&path, dir).await?; // migrates what is missing
+    let pool = live.pool();
+    // Every earlier run (keep, an upgrade, a downgrade run) left one sale of
+    // six ops: this run adds the next one.
+    let ops_so_far = usize::try_from(count(&pool, "outbox").await?).map_err(|_| "count")?;
+    if ops_so_far < 6 || ops_so_far % 6 != 0 {
+        return Err("outbox count".to_string());
+    }
+    let sales = ops_so_far / 6;
+    let tip = verify_chain(&pool, ops_so_far).await?;
+    for table in ["customers", "products", "sales", "payments"] {
+        if count(&pool, table).await? != i64::try_from(sales).map_err(|_| "count")? {
+            return Err(format!("rows: {table}"));
+        }
+    }
+    let n = u32::try_from(sales).map_err(|_| "count")?;
+    let tx = format!("0194a1b2-0000-7000-8000-{:012x}", 0xf1 + u64::from(n));
+    let ops = sale_ops(SECOND_OFFSET * n, &tx, &format!("A{:08}", n + 1));
+    db::run_tx(&pool, &stmts(&ops, &tx, tip, ops_so_far + 1)?).await?;
+    verify_chain(&pool, ops_so_far + 6).await?;
+    for table in ["customers", "products", "sales", "payments"] {
+        if count(&pool, table).await? != i64::from(n) + 1 {
+            return Err(format!("rows after the new sale: {table}"));
+        }
+    }
+    pool.close().await;
     Ok(())
 }
 
@@ -308,5 +404,20 @@ mod tests {
     #[test]
     fn smoke_passes() {
         assert_eq!(super::run(), 0);
+    }
+
+    /// keep, then upgrade twice (the second is the "older binary on a newer
+    /// database" run): each adds one sale to the same chain.
+    #[test]
+    fn keep_then_upgrade_then_upgrade_again() {
+        let dir = std::env::temp_dir().join(format!("azm-desk-keep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.to_str().unwrap();
+        assert_eq!(super::upgrade(path), 1, "no database yet");
+        assert_eq!(super::keep(path), 0);
+        assert_eq!(super::keep(path), 1, "never overwrites a database");
+        assert_eq!(super::upgrade(path), 0);
+        assert_eq!(super::upgrade(path), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -80,6 +80,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v2.7.0 \
             scan source --lockfile=/src/pubspec.lock --lockfile=/src/dashboard/package-lock.json \
+              --lockfile=/src/dashboard/tools/desk-signer/package-lock.json \
               --lockfile=/src/dashboard/src-tauri/Cargo.lock
 
       # Workflow security: pinned actions, least-privilege tokens, no
@@ -99,6 +100,12 @@ jobs:
       # scripts/next_version.sh: dashboard-only commits never release the app.
       - name: Release version script tests (Node)
         run: node --test test/scripts/next_version.test.mjs
+
+      # Azm Desk releases (docs/designs/desk_releases.md): the desk version
+      # line, the signature check run before anything is published, and the
+      # migration lint. Plain Node, no packages.
+      - name: Desk release scripts tests (Node)
+        run: node --test test/scripts/next_desk_version.test.mjs scripts/desk_verify_sig.test.mjs dashboard/scripts/check_migrations.test.mjs
 
       # Runs once `supabase init` has created supabase/config.toml.
       # RLS tests run when a PR touches supabase/ (or on manual runs).

@@ -112,7 +112,42 @@ void main() {
     expect(toml, isNot(matches(RegExp(r'^keyring\s*=', multiLine: true))));
     expect(db, contains('PRAGMA query_only = ON'));
     expect(toml, matches(RegExp(r'^sha2\s*=\s*"=', multiLine: true)));
-    expect(config.containsKey('plugins'), isFalse);
+  });
+
+  test('the only plugin config is the updater: a public key, signed '
+      'versions, no endpoints, no downgrades, nothing dangerous', () {
+    // R1 (docs/designs/desk_releases.md): the installers are signed and the
+    // public key is committed, but the app has no updater code yet (no
+    // tauri-plugin-updater crate, checked above). The feed URL is per build.
+    final plugins = config['plugins'] as Map<String, dynamic>;
+    expect(plugins.keys, ['updater']);
+    final updater = plugins['updater'] as Map<String, dynamic>;
+    expect(updater['pubkey'], isA<String>());
+    final pubkey = (updater['pubkey'] as String).trim();
+    expect(pubkey, isNotEmpty);
+    // base64 of the minisign public key file: a comment line, then
+    // base64('Ed' + key id + 32 key bytes). Until the owner sets the real key
+    // (docs/release.md -> "Desk releases", step 6) it is the marked
+    // placeholder, which the release workflow reports and does not ship.
+    final text = utf8.decode(base64.decode(pubkey));
+    expect(text, startsWith('untrusted comment:'));
+    if (!text.contains('AZM-PLACEHOLDER')) {
+      final key = base64.decode(text.split('\n')[1]);
+      expect(key.length, 42);
+      expect(utf8.decode(key.sublist(0, 2)), 'Ed');
+    }
+    expect(updater['requireSignedVersion'], isTrue);
+    expect(
+      (updater['windows'] as Map<String, dynamic>)['installMode'],
+      'passive',
+    );
+    expect(updater.containsKey('endpoints'), isFalse);
+    expect(updater.containsKey('allowDowngrades'), isFalse);
+    expect(updater.keys.where((k) => k.startsWith('dangerous')), isEmpty);
+    expect(updater.keys.toSet(), {'pubkey', 'requireSignedVersion', 'windows'});
+    final bundle = config['bundle'] as Map<String, dynamic>;
+    // Signing is a separate job: the build job never makes updater artifacts.
+    expect(bundle['createUpdaterArtifacts'] ?? false, isFalse);
   });
 
   test('backups: sealed with an authenticated header, keys stay in Rust, '

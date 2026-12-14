@@ -25,7 +25,7 @@ jobs:
   # one sale tx with its hash chain; no window) and builds an UNSIGNED NSIS
   # installer. The VITE_ values are placeholders, not a project: the installer
   # is for CI only until real config and code signing arrive
-  # (docs/release.md -> "Desk builds"). No secrets.
+  # (docs/release.md -> "Desk releases"). No secrets.
   desk:
     name: Desk (Windows) · test · build · smoke · installer
     runs-on: windows-2025
