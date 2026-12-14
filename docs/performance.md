@@ -204,6 +204,14 @@ TestFlight / Play internal builds made after 2026-11-04 (above), or
 `git checkout origin/main -- lib` and `--name before` for the old code).
 Add the numbers here with the phone model, OS version and build mode.
 
+## Money reports (2026-12-14)
+
+`report_range` for a 366-day range with its previous period must answer in under 2 s on a gym with two years of data.
+Run `./scripts/perf_reports.sh` (local database only; it loads two gyms of data in a rolled-back transaction and takes the
+median of 3 runs). Measured on a local PostgreSQL 16: median about 239 ms (reply about 76 KB). The money query uses
+left joins to sales and subscriptions instead of correlated `EXISTS` (642 ms to 86 ms). CI runs it after `supabase test db`.
+The N2 follow-up list timing is added with N2b.
+
 ## Google's test devices (2026-11-15)
 **What Sentry showed.** The crash at the top of Sentry, `GYM_TRACKER-8`
 (`SIGSEGV`, 244 events, "199 users"), came only from Google's test devices,

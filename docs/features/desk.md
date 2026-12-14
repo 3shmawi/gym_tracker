@@ -885,6 +885,33 @@ server change.
 - **Go live.** Step 4 needs the owner PIN and a confirmation, sets `go_live_at` and closes the import (`ImportError('live')`). Before it, the shell shows a "Parallel run" chip and the Backup page an import card; after it, "Live since <date>" and the last report.
 - **Tests.** `test/importer/*` (values, guessing, plan, run, reader on `test/fixtures/import/`), `test/desk-import.test.tsx`, `e2e/desk-import.spec.ts` (ar + en) and two import screens in `e2e/desk-a11y.spec.ts`.
 
+## Owner web: Money by date range (N3a)
+
+Spec: [`docs/designs/money_reports.md`](../designs/money_reports.md). Migrations `0037_desk_lookup_indexes.sql`
+(14 named indexes) and `0038_report_range.sql` (`report_range`). Docs checked 2026-12-14 (PostgreSQL 16
+`EXPLAIN` and `statement_timeout` behaviour, Playwright, WCAG 2.1 AA).
+
+- **Who**: `/g/:gymId/money` (nav "Money", between Today and Alerts) for the owner and a captain with
+  `desk_reports` (`canReports`); anyone else gets the not-found page and no nav item.
+- **Ranges**: chips Today, Yesterday, This week (starts Saturday), Last week, This month, Last month and
+  Custom (two dates, at most 366 days, not before 2020-01-01, not after tomorrow). The range is in the address
+  (`?from=&to=`); a bad or too long one falls back to "This month". The comparison is the same number of days just
+  before (`previous`; none when there is no room before 2020).
+- **Page**: money card (net, in, refunds, money out, stock purchases, by method) with the change from the previous
+  period (good/bad colours reversed for money out and refunds), a CSS bar chart (`role="img"`, left to right in
+  Arabic, weekly bars above 62 days), a per-day table (a list on a phone), categories of money out (owner only),
+  subscriptions sold (new/renewals, top packages), top products, cash sessions (flagged difference, notes owner only,
+  "showing the newest 200" note).
+- **CSV** (owner only): one file per table (days with a total row, categories, packages, products, sessions) named
+  `azm-money-<table>-<from>-<to>.csv`; UTF-8 BOM, CRLF, amounts in EGP with 2 decimals. A text cell starting with
+  `=`, `+`, `-`, `@`, tab or CR/LF (after skipping invisible and bidi characters) gets a leading `'`. Notes are never
+  exported.
+- **States**: loading, empty, error with retry, `not_deployed` ("Reports aren't set up yet"), offline (the numbers stay,
+  refresh is off). An in-memory cache (5 entries, 5 minutes) per page; Refresh clears it.
+- **Analytics**: none.
+- **Tests**: `test/money-ranges.test.ts`, `money-api-csv.test.ts` (also checks the fixture JSON equals the one embedded
+  in the pgTAP file), `money-ui.test.tsx`; Playwright `e2e/owner-reports-range.spec.ts` (desktop and phone, en and ar,
+  axe); `supabase/tests/report_range.test.sql` (84 tests); `scripts/perf_reports.sh` (CI step "Money report performance").
 
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).

@@ -1075,6 +1075,19 @@ Design: `docs/designs/review_sign_in.md`.
 
 The old program's Access file is read on this PC only: a Worker parses it, it is never uploaded, and no import events go to analytics. The size is capped (200 MB, checked before reading), the magic bytes are checked, every text is cleaned and length-capped, and failures are typed codes, never raw errors. Imported rows go through the same shared rules as desk-made ones. Tests cover hostile and corrupt bytes, SQL-like text, a password file and an oversize file; `test/importer/read.test.ts` also proves the importer source has no network, storage or HTML-injection calls. The import report kept in `meta` has counts only.
 
+## Money report by date range (N3a)
+
+- `report_range` (migration 0038) is `security definer`, `search_path = ''`, `stable`; execute is revoked from
+  `public` and `anon` and granted to `authenticated`. It raises `forbidden` (42501) unless `private.can_reports(gym)`
+  (owner, or captain with `desk_reports`), and `invalid_range` (22023) for null or reversed dates, more than 366 days,
+  before 2020-01-01, after tomorrow or a bad previous range. It runs under the role's statement timeout (`authenticated`: 8 s); the 366-day cap and the indexes keep it fast.
+- The reply has no customer name, phone or photo. Expense categories (`money_out.by_category`) and cash session notes
+  are sent only to the owner; for a captain the keys are absent (pgTAP checks both and a key scan).
+- The CSV export is owner only and runs in the browser from the reply already loaded; nothing is uploaded. Text cells
+  that start with a formula character get a `'` prefix (invisible and bidi characters are skipped when checking),
+  notes are never exported. Tests: `test/money-api-csv.test.ts`, `e2e/owner-reports-range.spec.ts`.
+- The new route has a not-found result for anyone without `canReports` (`test/ui.test.tsx`, `e2e`); the address
+  `from`/`to` are parsed as `YYYY-MM-DD` only and never rendered raw.
 
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the

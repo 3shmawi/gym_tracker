@@ -101,6 +101,69 @@ export interface AlertsPage {
   readonly held: number;
 }
 
+/** One day of a range report (piastres). */
+export interface RangeDay {
+  readonly date: string;
+  readonly in: number;
+  readonly refunds: number;
+  readonly out: number;
+  readonly net: number;
+}
+
+export interface CashSession {
+  readonly openedAt: Date;
+  readonly closedAt: Date;
+  /** The business date of the opening, YYYY-MM-DD. */
+  readonly businessDate: string;
+  readonly staffName: string | null;
+  readonly expected: number;
+  readonly counted: number;
+  readonly difference: number;
+  readonly flagged: boolean;
+  /** Free text, owner only: absent (undefined) for a captain. */
+  readonly note: string | null | undefined;
+}
+
+/** The previous period's totals (migration 0038). */
+export interface RangePrevious {
+  readonly from: string;
+  readonly to: string;
+  readonly moneyIn: number;
+  readonly refunds: number;
+  readonly moneyOut: number;
+  readonly net: number;
+  readonly subscriptions: number;
+}
+
+/** report_range (migration 0038): money by date range. No customer name, phone or id. */
+export interface ReportRange {
+  readonly asOf: Date | null;
+  readonly from: string;
+  readonly to: string;
+  /** The gym's IANA zone. */
+  readonly timeZone: string;
+  readonly moneyIn: { readonly total: number; readonly subscriptions: number; readonly sales: number; readonly collections: number; readonly byMethod: Readonly<Record<Method, number>> };
+  readonly refunds: { readonly total: number; readonly byMethod: Readonly<Record<Method, number>> };
+  readonly moneyOut: {
+    readonly total: number;
+    readonly stockPurchases: number;
+    /** Owner only: null for a captain (the server leaves the key out). */
+    readonly byCategory: readonly { readonly category: string; readonly amount: number }[] | null;
+  };
+  readonly net: number;
+  readonly days: readonly RangeDay[];
+  readonly subscriptions: { readonly count: number; readonly new: number; readonly renewals: number; readonly value: number; readonly byPackage: readonly { readonly package: string; readonly count: number; readonly value: number }[] };
+  readonly products: readonly { readonly name: string; readonly qty: number; readonly revenue: number }[];
+  readonly cashSessions: readonly CashSession[];
+  readonly cashSessionsTruncated: boolean;
+  /** Null when there is no room before the first valid day. */
+  readonly previous: RangePrevious | null;
+}
+
+/** The server's limits (migration 0038). */
+export const RANGE_MAX_DAYS = 366;
+export const RANGE_MIN_DATE = '2020-01-01';
+
 export const ALERTS_PAGE_SIZE = 50;
 export const MAX_SEEN_IDS = 200;
 
@@ -233,6 +296,93 @@ export function toReportToday(raw: unknown): ReportToday {
   };
 }
 
+const methodsOf = (raw: unknown): Record<Method, number> => {
+  const m = record(raw);
+  return { cash: int(m.cash), card: int(m.card), wallet: int(m.wallet), transfer: int(m.transfer) };
+};
+
+const dateOnly = (value: unknown): string => (typeof value === 'string' && DATE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) ? value : bad());
+
+const nameOf = (value: unknown): string => (typeof value === 'string' ? value.slice(0, 80) : bad());
+
+function toCashSession(raw: unknown): CashSession {
+  const row = record(raw);
+  return {
+    openedAt: when(row.opened_at),
+    closedAt: when(row.closed_at),
+    businessDate: dateOnly(row.business_date),
+    staffName: textOrNull(row.staff_name, 80),
+    expected: int(row.expected, -MAX_MONEY),
+    counted: int(row.counted, -MAX_MONEY),
+    difference: int(row.difference, -MAX_MONEY),
+    flagged: typeof row.flagged === 'boolean' ? row.flagged : bad(),
+    note: 'note' in row ? textOrNull(row.note, 500) : undefined,
+  };
+}
+
+function toRangePrevious(raw: unknown): RangePrevious | null {
+  if (raw === null || raw === undefined) return null;
+  const p = record(raw);
+  return {
+    from: dateOnly(p.from),
+    to: dateOnly(p.to),
+    moneyIn: int(p.money_in),
+    refunds: int(p.refunds),
+    moneyOut: int(p.money_out),
+    net: int(p.net, -MAX_MONEY),
+    subscriptions: int(p.subscriptions, 0, 1_000_000),
+  };
+}
+
+export function toReportRange(raw: unknown): ReportRange {
+  const r = record(raw);
+  const money = record(r.money_in);
+  const refunds = record(r.refunds);
+  const out = record(r.money_out);
+  const subs = record(r.subscriptions);
+  const days = list(r.days);
+  if (days.length < 1 || days.length > RANGE_MAX_DAYS + 1) return bad();
+  if (typeof r.time_zone !== 'string' || r.time_zone.length < 1 || r.time_zone.length > 64) return bad();
+  return {
+    asOf: whenOrNull(r.as_of),
+    from: dateOnly(r.from),
+    to: dateOnly(r.to),
+    timeZone: r.time_zone,
+    moneyIn: { total: int(money.total), subscriptions: int(money.subscriptions), sales: int(money.sales), collections: int(money.collections), byMethod: methodsOf(money.by_method) },
+    refunds: { total: int(refunds.total), byMethod: methodsOf(refunds.by_method) },
+    moneyOut: {
+      total: int(out.total),
+      stockPurchases: int(out.stock_purchases),
+      byCategory: out.by_category === undefined ? null : list(out.by_category).slice(0, 13).map((c) => {
+        const row = record(c);
+        return { category: nameOf(row.category), amount: int(row.amount) };
+      }),
+    },
+    net: int(r.net, -MAX_MONEY),
+    days: days.map((d) => {
+      const row = record(d);
+      return { date: dateOnly(row.date), in: int(row.in), refunds: int(row.refunds), out: int(row.out), net: int(row.net, -MAX_MONEY) };
+    }),
+    subscriptions: {
+      count: int(subs.count, 0, 1_000_000),
+      new: int(subs.new, 0, 1_000_000),
+      renewals: int(subs.renewals, 0, 1_000_000),
+      value: int(subs.value),
+      byPackage: list(subs.by_package).slice(0, 10).map((p) => {
+        const row = record(p);
+        return { package: nameOf(row.package), count: int(row.count, 0, 1_000_000), value: int(row.value) };
+      }),
+    },
+    products: list(r.products).slice(0, 10).map((p) => {
+      const row = record(p);
+      return { name: nameOf(row.name), qty: int(row.qty, 0, 1_000_000_000), revenue: int(row.revenue) };
+    }),
+    cashSessions: list(r.cash_sessions).slice(0, 200).map(toCashSession),
+    cashSessionsTruncated: r.cash_sessions_truncated === true,
+    previous: toRangePrevious(r.previous),
+  };
+}
+
 function toRefs(raw: unknown): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {};
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
@@ -309,6 +459,24 @@ export class DeskOwnerRepository {
   async reportToday(gymId: string): Promise<Result<ReportToday>> {
     if (!isGymId(gymId)) return failed({ kind: 'not_found' });
     return guard(async () => toReportToday(this.data(await this.supabase.rpc('report_today', { p_gym_id: gymId }))));
+  }
+
+  /**
+   * The money of a date range (owner, or a captain with desk_reports; migration 0038).
+   * `previous` is the range to compare with; leave it out and the server uses the
+   * same number of days right before. Dates are YYYY-MM-DD, at most 366 days.
+   */
+  async reportRange(gymId: string, from: string, to: string, previous?: { readonly from: string; readonly to: string } | null): Promise<Result<ReportRange>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (!DATE.test(from) || !DATE.test(to) || from > to || from < RANGE_MIN_DATE) return failed({ kind: 'invalid' });
+    if (previous && (!DATE.test(previous.from) || !DATE.test(previous.to) || previous.from > previous.to || previous.to >= from || previous.from < RANGE_MIN_DATE)) return failed({ kind: 'invalid' });
+    return guard(async () =>
+      toReportRange(
+        this.data(
+          await this.supabase.rpc('report_range', { p_gym_id: gymId, p_from: from, p_to: to, p_prev_from: previous?.from ?? null, p_prev_to: previous?.to ?? null }),
+        ),
+      ),
+    );
   }
 
   /** One page of alerts, newest first. `before` is the `next` of the page before. */
