@@ -68,6 +68,8 @@ test('an expired code offers a new one', async ({ page }) => {
 test('offline disables Send and shows the offline banner', async ({ page, context }) => {
   await mockSupabase(page);
   await page.goto('/');
+  // Go offline on the sign-in screen, not while the app's code is still loading.
+  await expect(page.getByRole('button', { name: en('signIn.send') })).toBeEnabled();
   await context.setOffline(true);
   await expect(page.getByRole('button', { name: en('signIn.send') })).toBeDisabled();
   await expect(page.getByRole('status').getByText(en('state.offline'))).toBeVisible();
