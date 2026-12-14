@@ -111,6 +111,21 @@ void main() {
     expect(findings, isEmpty, reason: findings.join('\n'));
   });
 
+  test('a signing key never goes on a command line', () {
+    // Command-line arguments show in process lists and error output; the
+    // Tauri CLI reads TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) from the
+    // environment (docs/release.md -> "Desk releases").
+    final flags = RegExp(r'(?<=\s)(-k|-f|-p|--private-key\S*|--password\S*)\b');
+    final findings = <String>[
+      for (final file in workflows)
+        for (final (line, script) in runScripts(file.readAsStringSync()))
+          for (final command in script.split('\n'))
+            if (command.contains('signer') && flags.hasMatch(command))
+              '${file.path}:$line',
+    ];
+    expect(findings, isEmpty, reason: findings.join('\n'));
+  });
+
   test('the masking script stays silent outside GitHub Actions', () {
     // Elsewhere "::add-mask::<line>" would print the key it should hide.
     final script = File('scripts/mask_secrets.sh').readAsStringSync();

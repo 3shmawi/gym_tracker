@@ -1,5 +1,8 @@
 # Dependabot patch/minor updates merge themselves once every required check
-# (format, analyze, tests, security) has passed. Majors wait for you.
+# (format, analyze, tests, security) has passed. Majors wait for you, and so do
+# the packages on the desk's update path (tauri*, @tauri-apps/*, reqwest,
+# rustls*, minisign*): a person checks them, because a broken updater needs a
+# visit to every gym (docs/designs/desk_releases.md 6.15).
 name: Dependabot auto-merge
 
 on: pull_request
@@ -19,8 +22,21 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Updater-path packages need a person
+        id: guard
+        env:
+          DEPENDENCIES: ${{ steps.meta.outputs.dependency-names }}
+        run: |
+          if printf '%s' "$DEPENDENCIES" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
+            | grep -Eq '^(tauri[A-Za-z0-9_-]*|@tauri-apps/.*|reqwest|rustls[A-Za-z0-9_-]*|minisign[A-Za-z0-9_-]*)$'; then
+            echo "manual=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::This update touches a desk updater-path package: no auto-merge, a person merges it."
+          else
+            echo "manual=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Enable auto-merge for patch and minor updates
-        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        if: steps.meta.outputs.update-type != 'version-update:semver-major' && steps.guard.outputs.manual != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}

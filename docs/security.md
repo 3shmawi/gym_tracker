@@ -126,6 +126,21 @@ would be printed in full by any tool that echoes it in an error.
   ships. Only PR / check jobs use `gradle-cache: 'true'` in
   `.github/actions/setup-flutter`. The repo's composite actions follow the
   same rules as workflows (pinned SHAs, zizmor, `workflow_secrets_test`).
+- **Azm Desk releases** (`desk-release.yml`, docs/release.md → "Desk
+  releases"): the updater private key (`TAURI_SIGNING_PRIVATE_KEY` + password)
+  is an environment secret of `desk-release` (main only), read only by the
+  `sign` job, only through `env:`; never `-k/-f/-p/--verbose`, never a file.
+  That job installs only the Tauri CLI from its own lockfile
+  (`dashboard/tools/desk-signer/`, `npm ci --ignore-scripts`, `npm exec --no`),
+  and a zero-dependency script verifies the signature against the committed
+  public key in a step with no secrets. `build` has no secrets; `publish` is
+  the only job with `contents: write`, makes immutable prereleases with
+  `--latest=false`. No `actions/cache` in these jobs. Dependabot never
+  auto-merges `tauri*`, `@tauri-apps/*`, `reqwest`, `rustls*`, `minisign*`.
+  Tests: `test/security/desk_release_test.dart`. Secrets map: updater key and
+  password (secret: owner's Mac `~/.app-secrets/apps/gym_tracker/`, backed up,
+  and the `desk-release` secrets; never git, artifacts, logs, the app);
+  updater public key and the Supabase URL/publishable key (public).
 - No `pull_request_target`. Anything a PR can control (titles, branch or
   file names, step outputs) goes through `env:` and is quoted.
 
@@ -459,7 +474,9 @@ Docs read 2026-12-09: Tauri CSP (https://v2.tauri.app/security/csp/),
   RUSTSEC-2026-0543 (chrono unmaintained, locked but never compiled).
 - **No secrets**: the desk bundle holds the publishable Supabase values only
   (`check_dist.mjs --desk` walks it for secret shapes). W0's installer is built
-  with placeholders and is unsigned (docs/release.md → "Desk builds").
+  with placeholders and is unsigned (docs/release.md → "Desk releases"); a
+  release build uses the repository variables `DESK_SUPABASE_URL` and
+  `DESK_SUPABASE_PUBLISHABLE_KEY` (publishable, in the binary anyway).
 - **Smoke test**: `azm-desk --smoke` (CI, on the built binary) applies the
   migrations to a throw-away SQLite file, writes one sale tx with its hash
   chain, verifies the chain from GENESIS and checks that a bad tx rolls back.
@@ -1075,6 +1092,7 @@ The old program's Access file is read on this PC only: a Worker parses it, it is
 | Supabase secret key / DB password / access token | Supabase dashboard → rotate it |
 | An invite card (photo, PDF, chat) | Revoke that invite (`revoke_invite`, or dashboard) and issue a new one; a code that was already used is harmless |
 | The invite pepper | Replace the Vault secret `invite_pepper` (a new random value). Every unused invite stops working: revoke and re-issue them. Used invites and memberships are unaffected |
+| Desk updater key (`TAURI_SIGNING_PRIVATE_KEY`) | Make a new key pair, replace both `desk-release` secrets and the public key in `tauri.conf.json`. Desks that already run an updater build (R2) must first get a build carrying the new public key signed with the old key (spec 6.13), so do not just replace it once R2 ships. If the key is lost, desks cannot update and need a manual reinstall |
 | Sentry auth token, GitHub token | Revoke in Sentry / GitHub settings, create a new one |
 
 ## If a scan fails

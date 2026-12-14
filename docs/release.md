@@ -747,15 +747,119 @@ dashboard's sign-in too. Before turning it on, add `azmm-dash.pages.dev` to the
 Turnstile widget's Domains and set `VITE_TURNSTILE_SITE_KEY` (site key,
 publishable) in the Pages project, then redeploy (feature doc → Deploy → C).
 
-## Desk builds
-Azm Desk ([features/desk.md](features/desk.md)) builds an **unsigned
-NSIS installer** as the CI artifact `azm-desk-nsis-unsigned` on pull requests
-that touch `dashboard/` or `supabase/functions/_shared/desk/`. The job
-(**Desk (Windows)**) lives in its own workflow, `.github/workflows/desk.yml`,
-so a desk-only PR does not start the iOS and Android jobs of `ci.yml`. It uses placeholder Supabase values and is **not a
-release**: nothing is published or signed. Code signing, the real config and
-distribution come in later phases (spec [designs/gym_desk.md](designs/gym_desk.md)
-§6.12). Dashboard-only commits still do not make a store release.
+## Desk releases
+Azm Desk ([features/desk.md](features/desk.md)) has two pipelines. Spec:
+[designs/desk_releases.md](designs/desk_releases.md) (R1 = signed releases;
+the feed and the in-app updater are R2).
+
+**Pull requests** (`.github/workflows/desk.yml`, job **Desk (Windows)**): tests,
+build, smoke test and an UNSIGNED installer with placeholder Supabase values as
+the CI artifact `azm-desk-nsis-unsigned` (14 days). Not a release.
+
+**Releases** (`.github/workflows/desk-release.yml`, **Desk release**): every
+push to `main` that changes the desk, or Actions → **Desk release** → Run
+workflow (`bump`: auto, patch, minor, major).
+- **Version line** `desk-vX.Y.Z`, separate from the app's `vX.Y.Z`
+  (`scripts/next_desk_version.sh`, tests in `test/scripts/`). Only commits that
+  touch `dashboard/**` (not `e2e/`, `test/`, `*.md`) or
+  `supabase/functions/_shared/desk/**` (not `*.test.ts`) count. `feat` = minor,
+  `fix` and anything else = patch, `!` / `BREAKING CHANGE` = major,
+  `chore(deps)` = patch (dependencies ship in the binary), other
+  `docs/chore/ci/test/style` = no release. The first release is the version in
+  `dashboard/src-tauri/tauri.conf.json` (0.1.0); a higher version set there by
+  hand wins. Go live (1.0.0): run the workflow with `bump: major`.
+- **Dry run on pull requests** that touch the workflow, the release scripts,
+  `dashboard/src-tauri/**` or `dashboard/tools/desk-signer/**`: the same
+  `version` (as a patch bump, never tagged) and `build` with CI placeholder
+  config and every gate (installer smoke, upgrade and downgrade when a previous
+  release exists), so the Windows steps are proven before a merge. `sign` and
+  `publish` run only for a push to `main`; no secret or environment is used.
+- **Jobs**: `version` (no secrets) → `build` (Windows, no secrets: real
+  publishable config from the repository variables, `cargo test`, build,
+  `--smoke`, CSP check, `--release-info`, no-shrink and migration lint
+  (`dashboard/scripts/check_migrations.mjs`), silent install + smoke +
+  uninstall, and from the second release upgrade-then-downgrade with the
+  previous installer after `gh release verify-asset`) → `sign` (environment
+  `desk-release`: the only place the updater key exists; installs only the
+  Tauri CLI from `dashboard/tools/desk-signer/` with `npm ci --ignore-scripts`,
+  signs with `--app-version`, then `scripts/desk_verify_sig.mjs` checks the
+  signature against the committed public key without any secret) → `publish`
+  (`contents: write`: waits for the Supabase deploy if the release touched
+  `supabase/`, then creates a draft, uploads, publishes: immutable).
+- **Result**: GitHub Release `desk-vX.Y.Z`, a **prerelease** with
+  `--latest=false` ("Latest" stays the app's release), assets
+  `azm-desk_X.Y.Z_x64-setup.exe`, `.sig`, `desk-release.json`,
+  `SHA256SUMS.txt`. Check one with
+  `gh release verify-asset desk-vX.Y.Z azm-desk_X.Y.Z_x64-setup.exe`. In R1 a
+  gym PC is updated by hand from the release page (the installer is unsigned
+  for Windows: SmartScreen warns; Smart App Control must be off).
+- **Until the owner steps below are done the workflow stays green.** The
+  `version` job says what is missing (a `::notice::` and the run summary),
+  `build` still builds with CI placeholders and runs every gate, and `sign` /
+  `publish` do not run (or, if only the key secrets are missing, `sign` says
+  so and `publish` is skipped). Nothing is signed or published.
+- Pinned: `ubuntu-24.04`, `windows-2025`, actions by commit SHA, no caches.
+- Dependabot: desk npm and cargo updates wait 7 days (`cooldown`); updates of
+  `tauri*`, `@tauri-apps/*`, `reqwest`, `rustls*`, `minisign*` never
+  auto-merge (`dependabot-automerge.yml`). Keep
+  `dashboard/tools/desk-signer/` on the same `@tauri-apps/cli` version as
+  `dashboard/package.json` (`test/security/desk_release_test.dart`).
+- **Migrations** must stay usable by the previous desk binary (new tables,
+  nullable or constant-default columns, non-unique indexes). Anything else
+  needs `MIN_BINARY` (`src-tauri/src/migrations.rs`) raised, or a reviewed
+  `-- migration-lint: allow <rule> <reason>` comment (spec 6.9). Shipped
+  migrations are never edited.
+
+### Desk releases: owner steps (one time)
+Do them in this order, in your clone on your Mac. The private key only goes
+from its file into `gh secret set`. Do step 4 before the first run: GitHub
+creates an environment with no rules the first time a workflow names it.
+```bash
+# 1. A folder only you can read.
+mkdir -p ~/.app-secrets/apps/gym_tracker && chmod 700 ~/.app-secrets/apps/gym_tracker
+umask 077
+
+# 2. Make a long random password in your password manager, save it there as
+#    "Azm Desk updater key", then save it to a file too (no newline):
+printf '%s' 'PASTE-THE-PASSWORD-HERE' > ~/.app-secrets/apps/gym_tracker/azm-desk-updater.password
+
+# 3. The key pair. Type the same password at both prompts.
+#    --ignore-scripts: no package script runs on the Mac that holds your keys.
+(cd dashboard && npm ci --ignore-scripts && \
+  npm exec --no -- tauri signer generate -w ~/.app-secrets/apps/gym_tracker/azm-desk-updater.key)
+
+# 4. The environment. desk-release: main only, ships by itself.
+gh api -X PUT repos/3shmawi/gym_tracker/environments/desk-release --input - <<'EOF'
+{"deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}
+EOF
+
+# 5. The two secrets, read from the files.
+gh secret set TAURI_SIGNING_PRIVATE_KEY --env desk-release \
+  < ~/.app-secrets/apps/gym_tracker/azm-desk-updater.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env desk-release \
+  < ~/.app-secrets/apps/gym_tracker/azm-desk-updater.password
+
+# 6. Publishable config (the same values as env/prod.json; check the key
+#    names first with: jq keys env/prod.json).
+gh variable set DESK_SUPABASE_URL --body "$(jq -r .SUPABASE_URL env/prod.json)"
+gh variable set DESK_SUPABASE_PUBLISHABLE_KEY --body "$(jq -r .SUPABASE_PUBLISHABLE_KEY env/prod.json)"
+
+# 7. The PUBLIC key goes into tauri.conf.json (it is public), then open a PR.
+git switch -c chore/desk-updater-pubkey
+KEY="$(tr -d '\n' < ~/.app-secrets/apps/gym_tracker/azm-desk-updater.key.pub)" node -e "
+  const fs = require('fs'); const f = 'dashboard/src-tauri/tauri.conf.json';
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/(\"pubkey\": \")[^\"]*(\")/, (_, a, b) => a + process.env.KEY + b));"
+node scripts/desk_verify_sig.mjs --check-pubkey      # must print: ok
+git commit -am "chore(desk): updater public key" && gh pr create --fill
+```
+- **Back up** `~/.app-secrets/apps/gym_tracker/` (with the Android keystore).
+  Losing the updater key means a manual reinstall at every gym.
+- `desk-control` (pause and block) comes with R2, not now.
+- `SUPABASE_SECRET_KEY` already exists (Announce update); R1 does not use it.
+- After step 7 merges, the next desk change makes `desk-v0.1.0`: watch the run
+  (Actions → Desk release) and check the release page.
+- The updater key leaked: pause nothing (R1 has no updater), but treat it as
+  any key: [security.md → If a key leaks](security.md#if-a-key-leaks-log-chat-commit).
 
 ## Universal Links / App Links (manual store steps)
 Host `azmm.pages.dev`, path `/join/*` (see `docs/deep_links.md`). Do once,

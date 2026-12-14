@@ -24,6 +24,10 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: chore(deps)
+    # The desk ships what is in the lockfile: a fresh upstream release waits a
+    # week before it can reach gyms (docs/designs/desk_releases.md 6.15).
+    cooldown:
+      default-days: 7
     # Majors that can't be installed yet (checked 2026-11-05):
     # - typescript 7: typescript-eslint 8.72.1 accepts ">=4.8.4 <6.1.0";
     # - @babel/core 8: @preact/preset-vite 2.10.6 accepts "7.x";
@@ -42,6 +46,7 @@ updates:
         update-types: [minor, patch]
 
   # Azm Desk's Rust crates (dashboard/src-tauri/, pinned with "=" in Cargo.toml).
+  # Same 7-day cooldown as the desk's npm packages above.
   - package-ecosystem: cargo
     directory: /dashboard/src-tauri
     schedule:
@@ -50,9 +55,25 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: chore(deps)
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+
+  # The signing job's own lockfile (dashboard/tools/desk-signer/: only the
+  # Tauri CLI). Keep its version equal to dashboard/package.json's
+  # (test/security/desk_release_test.dart); Tauri packages never auto-merge.
+  - package-ecosystem: npm
+    directory: /dashboard/tools/desk-signer
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore(deps)
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: github-actions
     directory: /

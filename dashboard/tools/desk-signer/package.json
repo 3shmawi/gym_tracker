@@ -1,0 +1,13 @@
+{
+  "name": "azm-desk-signer",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Only the Tauri CLI, for the sign job of .github/workflows/desk-release.yml (docs/release.md -> Desk releases). Own lockfile so the job next to the updater key installs two packages instead of the dashboard's ~1000, with `npm ci --ignore-scripts`. Keep @tauri-apps/cli equal to ../../package.json (test/security/desk_release_test.dart checks it).",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

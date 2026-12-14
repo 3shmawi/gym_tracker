@@ -90,6 +90,20 @@ the artifact `azm-desk-nsis-unsigned` (14 days). The `dashboard` job also builds
 the desk bundle and runs `check_dist.mjs --desk`. Placeholder config, no
 secrets. Dependabot watches the crates (`cargo`, `/dashboard/src-tauri`).
 
+## Releases (R1, signed installers)
+Every merge to `main` that changes the desk can make a signed GitHub prerelease
+`desk-vX.Y.Z` (`.github/workflows/desk-release.yml`; flow, versioning, gates
+and the one-time owner steps: [release.md → Desk releases](../release.md);
+spec: [designs/desk_releases.md](../designs/desk_releases.md)). The binary has
+three extra modes for CI, with no window: `--release-info <file>` (version,
+`MIN_BINARY`, migration hashes), `--smoke-keep <dir>` and
+`--smoke-upgrade <dir>` (a database with sales made by one build and opened by
+another: upgrade and downgrade). `AZM_DESK_VERSION` sets the app version in
+`desk.gen.conf.json`. The updater public key is in `tauri.conf.json`
+(`plugins.updater`); there is no updater code yet (R2: feed, in-app update,
+pre-update copies). Gyms are updated by hand from the release page until R2.
+No new analytics events in R1.
+
 ## Versions checked (2026-12-09)
 `@tauri-apps/cli` 2.13.0, `tauri` 2.13.0, `tauri-build` 2.8.0,
 `sqlx` 0.9.1 (direct dependency; `tauri-plugin-sql` was dropped in W1a-2),
@@ -110,7 +124,8 @@ W1a-3: `zstd` 0.14.5 (no default features), `chacha20poly1305` 0.11.0,
 - Approved spec: [designs/gym_desk.md](../designs/gym_desk.md).
 - `tauri build` needs `src-tauri/desk.gen.conf.json`, so run
   `vite build --mode desk` first (`npm run desk:build` does both).
-- No Tauri plugin at all (W1a-2 dropped the SQL plugin:
+- No Tauri plugin crate at all (the `plugins.updater` entry in
+  `tauri.conf.json` is only the release public key until R2) (W1a-2 dropped the SQL plugin:
   [decision update](../decisions/gym_desk.md)); no shell, updater or http
   plugin (`test/security/desk_test.dart`).
 

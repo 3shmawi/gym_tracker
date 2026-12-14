@@ -39,5 +39,14 @@
         "displayLanguageSelector": false
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IEFaTS1QTEFDRUhPTERFUiByZXBsYWNlIHdpdGggdGhlIG93bmVyIHVwZGF0ZXIgcHVibGljIGtleSAoZG9jcy9yZWxlYXNlLm1kLCBEZXNrIHJlbGVhc2VzKQpBWk0tUExBQ0VIT0xERVIK",
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

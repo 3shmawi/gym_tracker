@@ -2,6 +2,13 @@
 //! numbered file in `migrations/` and list it here; never edit a migration
 //! that has shipped.
 
+/// The lowest desk version that can safely use a database this build has
+/// migrated (docs/designs/desk_releases.md 6.8). It only changes together with
+/// a migration the previous binary cannot use; `dashboard/scripts/check_migrations.mjs`
+/// lints new migrations for that. The release workflow publishes it in
+/// `desk-release.json` (`--release-info`).
+pub const MIN_BINARY: &str = "0.1.0";
+
 /// `(version, description, sql)`.
 pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     (

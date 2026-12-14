@@ -1,0 +1,535 @@
+# Azm Desk releases: every merge to main that changes the desk makes one
+# signed GitHub Release `desk-vX.Y.Z` (a PRERELEASE, never "Latest": that
+# stays the app's release). Spec: docs/designs/desk_releases.md (R1),
+# runbook and owner steps: docs/release.md -> "Desk releases".
+#
+#   version   no secrets   next version (scripts/next_desk_version.sh), config check
+#   build     no secrets   real publishable config, tests, gates, UNSIGNED installer
+#   sign      environment desk-release: the ONLY place the updater key exists
+#   publish   contents: write: server-deploy gate, immutable GitHub Release
+#
+# Until the owner has done the one-time steps (docs/release.md), this workflow
+# does NOT fail: `version` says which step is missing (::notice:: and the run
+# summary), `build` still builds with CI placeholders and runs every gate, and
+# nothing is signed or published.
+#
+# Secrets: TAURI_SIGNING_PRIVATE_KEY and its password are environment secrets
+# of `desk-release`, read only by the `sign` job and only through `env:`. Never
+# a command-line flag, never a file (test/security/desk_release_test.dart).
+name: Desk release
+
+# Pull requests run a DRY RUN: the version is computed (never tagged), the
+# desk is built with CI placeholder config and every gate runs (installer
+# smoke, upgrade and downgrade), so the Windows steps are proven before a
+# merge. No environment, no secret, no signing, no release in a PR run.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/desk-release.yml'
+      - 'scripts/next_desk_version.sh'
+      - 'scripts/desk_verify_sig.mjs'
+      - 'dashboard/src-tauri/**'
+      - 'dashboard/scripts/check_migrations.mjs'
+      - 'dashboard/tools/desk-signer/**'
+  push:
+    branches: [main]
+    paths:
+      - 'dashboard/**'
+      - 'supabase/functions/_shared/desk/**'
+      - '.github/workflows/desk-release.yml'
+      - 'scripts/next_desk_version.sh'
+      - 'scripts/desk_verify_sig.mjs'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump (auto reads the commits; major = Go live 1.0.0)'
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: read
+
+# One release at a time; a run in progress is never cancelled (GitHub keeps
+# the newest pending run, which covers every commit since the last tag).
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('desk-release-pr-{0}', github.ref) || 'desk-release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Version and config check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      skip: ${{ steps.next.outputs.skip }}
+      prev_tag: ${{ steps.next.outputs.prev_tag }}
+      supabase_sha: ${{ steps.next.outputs.supabase_sha }}
+      ready: ${{ steps.config.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Next desk version
+        id: next
+        env:
+          # A dry run (PR) always gets a version: an explicit patch bump.
+          BUMP: ${{ github.event_name == 'pull_request' && 'patch' || inputs.bump || 'auto' }}
+        run: |
+          version=$(bash scripts/next_desk_version.sh "$BUMP")
+          prev_tag=$(git describe --tags --abbrev=0 --match 'desk-v[0-9]*' 2>/dev/null || true)
+          # The newest commit of this release that touched supabase/: the
+          # publish job waits for its deploy (the server must know the
+          # desk's columns before a desk ships).
+          if [ -n "$prev_tag" ]; then
+            supabase_sha=$(git log -1 --format=%H "$prev_tag..HEAD" -- supabase/)
+          else
+            supabase_sha=$(git log -1 --format=%H -- supabase/)
+          fi
+          {
+            echo "version=$version"
+            echo "prev_tag=$prev_tag"
+            echo "supabase_sha=$supabase_sha"
+            if [ "$version" = skip ]; then echo "skip=true"; else echo "skip=false"; fi
+          } >> "$GITHUB_OUTPUT"
+          if [ "$version" = skip ]; then
+            echo "::notice::No desk change since ${prev_tag:-the start}: nothing to release."
+            echo "No desk release: no commit since \`${prev_tag:-the start}\` changes the desk." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Desk version: \`$version\` (previous: \`${prev_tag:-none}\`)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The repository variables and the committed public key are public
+      # values. Missing owner steps make this run build and test only: it
+      # does not fail (docs/release.md -> "Desk releases", owner steps).
+      - name: Owner setup present?
+        id: config
+        if: steps.next.outputs.skip != 'true' && github.event_name != 'pull_request'
+        env:
+          DESK_URL: ${{ vars.DESK_SUPABASE_URL }}
+          DESK_KEY: ${{ vars.DESK_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          missing=""
+          if ! [[ "$DESK_URL" =~ ^https://[a-z]{20}\.supabase\.co$ ]]; then
+            missing+="- repository variable DESK_SUPABASE_URL is missing or is not https://<project ref>.supabase.co (owner step 6)"$'\n'
+          fi
+          if ! [[ "$DESK_KEY" == sb_publishable_* ]]; then
+            missing+="- repository variable DESK_SUPABASE_PUBLISHABLE_KEY is missing or is not a publishable key (owner step 6)"$'\n'
+          fi
+          pubkey=$(node scripts/desk_verify_sig.mjs --check-pubkey dashboard/src-tauri/tauri.conf.json 2>/dev/null || true)
+          if [ "$pubkey" != ok ]; then
+            missing+="- the updater public key in dashboard/src-tauri/tauri.conf.json is still the placeholder (owner step 7)"$'\n'
+          fi
+          if [ -z "$missing" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Desk release not set up yet::The desk is built and tested, but nothing is signed or published. Missing owner steps (docs/release.md, Desk releases) are listed in the run summary."
+            {
+              echo "### Desk release is not set up yet"
+              echo "The desk was built with placeholder config and tested; **nothing was signed or published.**"
+              echo "Missing owner steps (docs/release.md → Desk releases):"
+              printf '%s' "$missing"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    name: Desk (Windows) · build · gates · unsigned installer
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: dashboard/.node-version
+
+      - name: Install packages (lockfile only)
+        working-directory: dashboard
+        run: npm ci --no-audit --no-fund
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        working-directory: dashboard
+        run: rustup show
+
+      # Real, publishable values from repository variables (owner step 6).
+      # Without them (owner setup missing) CI placeholders are used and the
+      # result is never uploaded.
+      - name: Config
+        env:
+          READY: ${{ needs.version.outputs.ready }}
+          DESK_URL: ${{ vars.DESK_SUPABASE_URL }}
+          DESK_KEY: ${{ vars.DESK_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ "$READY" = true ]; then
+            if ! [[ "$DESK_URL" =~ ^https://[a-z]{20}\.supabase\.co$ ]]; then
+              echo "::error::DESK_SUPABASE_URL must be https://<20 lowercase letters>.supabase.co"
+              exit 1
+            fi
+            if ! [[ "$DESK_KEY" == sb_publishable_* ]]; then
+              echo "::error::DESK_SUPABASE_PUBLISHABLE_KEY must start with sb_publishable_"
+              exit 1
+            fi
+            {
+              echo "VITE_SUPABASE_URL=$DESK_URL"
+              echo "VITE_SUPABASE_PUBLISHABLE_KEY=$DESK_KEY"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::notice::Dry run or owner setup missing: building with CI placeholder config; nothing will be signed or published."
+            {
+              echo "VITE_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co"
+              echo "VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder_key"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Rust tests
+        working-directory: dashboard
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      # AZM_DESK_VERSION is written into desk.gen.conf.json as the app's
+      # version (dashboard/build/deskConfig.ts). The updater artifacts stay
+      # off: signing is the next job.
+      - name: Build the desk app and installer
+        working-directory: dashboard
+        env:
+          AZM_DESK_VERSION: ${{ needs.version.outputs.version }}
+        run: npm run desk:build
+
+      - name: Desk files keep the CSP rules
+        working-directory: dashboard
+        run: node scripts/check_dist.mjs --desk
+
+      - name: Smoke test and release info
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'dashboard/src-tauri/target/release/azm-desk.exe'
+          New-Item -ItemType Directory -Force release-out | Out-Null
+          $info = Join-Path $env:GITHUB_WORKSPACE 'release-out/release-info.json'
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "smoke test failed: exit $($p.ExitCode)" }
+          $p = Start-Process -FilePath $exe -ArgumentList '--release-info', $info -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "release info failed: exit $($p.ExitCode)" }
+          $built = (Get-Content $info -Raw | ConvertFrom-Json).version
+          if ($built -ne $env:VERSION) { throw "the binary says version $built, expected $env:VERSION" }
+
+      - name: Previous release (for the no-shrink check and the upgrade test)
+        if: needs.version.outputs.prev_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREV_TAG: ${{ needs.version.outputs.prev_tag }}
+        run: |
+          mkdir -p prev
+          gh release download "$PREV_TAG" --dir prev --pattern 'desk-release.json' --pattern 'azm-desk_*_x64-setup.exe'
+          ls prev
+          prev_installer=$(ls prev/azm-desk_*_x64-setup.exe)
+          gh release verify-asset "$PREV_TAG" "$prev_installer"
+          # Upgrade and downgrade need a previous build that has the smoke
+          # modes, and no MIN_BINARY change (a raise means the old binary may
+          # not be able to use the new database).
+          read -r has_smoke same_min < <(node -e "
+            const read = (file) => JSON.parse(require('fs').readFileSync(file, 'utf8'));
+            const prev = read('prev/desk-release.json');
+            const now = read('release-out/release-info.json');
+            console.log(prev.smoke_modes >= 1 ? 1 : 0, prev.min_binary === now.min_binary ? 1 : 0);")
+          if [ "$has_smoke" = 1 ]; then
+            echo "PREV_INSTALLER=$GITHUB_WORKSPACE/$prev_installer" >> "$GITHUB_ENV"
+            if [ "$same_min" = 1 ]; then
+              echo "DOWNGRADE=true" >> "$GITHUB_ENV"
+            else
+              echo "::notice::MIN_BINARY changed: the downgrade check is skipped."
+            fi
+          else
+            echo "::notice::The previous release has no smoke modes: upgrade and downgrade checks are skipped."
+          fi
+
+      - name: No shrink and migration lint
+        env:
+          PREV_TAG: ${{ needs.version.outputs.prev_tag }}
+        run: |
+          if [ -n "$PREV_TAG" ]; then
+            node dashboard/scripts/check_migrations.mjs --current release-out/release-info.json --previous prev/desk-release.json
+          else
+            echo "First desk release: nothing to compare."
+          fi
+
+      - name: Installer smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem 'dashboard/src-tauri/target/release/bundle/nsis' -Filter '*.exe'
+          if (@($installer).Count -ne 1) { throw "expected one installer, found $(@($installer).Count)" }
+          $dir = 'C:\azm-install'
+          $p = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "install failed: exit $($p.ExitCode)" }
+          $exe = Get-ChildItem $dir -Filter '*.exe' | Where-Object { $_.Name -ne 'uninstall.exe' } | Select-Object -First 1
+          if (-not $exe) { throw 'the installed exe was not found' }
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--smoke' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installed smoke test failed: exit $($p.ExitCode)" }
+          $p = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S', "_?=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed: exit $($p.ExitCode)" }
+          Remove-Item -Recurse -Force $dir
+
+      # Previous build makes a database with one sale, this build installs
+      # over it, migrates it and adds a sale, then the previous build opens
+      # the migrated database again (a rollback must not break selling).
+      - name: Upgrade and downgrade
+        if: env.PREV_INSTALLER != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'C:\azm-install'
+          $data = 'C:\azm-smoke-data'
+          $new = Get-ChildItem 'dashboard/src-tauri/target/release/bundle/nsis' -Filter '*.exe'
+          function Install-Desk([string]$Installer) {
+            $p = Start-Process -FilePath $Installer -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "install failed: exit $($p.ExitCode)" }
+          }
+          function Run-Desk([string[]]$Arguments) {
+            $exe = Get-ChildItem $dir -Filter '*.exe' | Where-Object { $_.Name -ne 'uninstall.exe' } | Select-Object -First 1
+            if (-not $exe) { throw 'the installed exe was not found' }
+            $p = Start-Process -FilePath $exe.FullName -ArgumentList $Arguments -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "azm-desk $($Arguments -join ' ') failed: exit $($p.ExitCode)" }
+          }
+          Install-Desk $env:PREV_INSTALLER
+          Run-Desk @('--smoke-keep', $data)
+          Install-Desk $new.FullName
+          Run-Desk @('--smoke-upgrade', $data)
+          if ($env:DOWNGRADE -eq 'true') {
+            Install-Desk $env:PREV_INSTALLER
+            Run-Desk @('--smoke-upgrade', $data)
+          }
+          $p = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S', "_?=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed: exit $($p.ExitCode)" }
+          Remove-Item -Recurse -Force $dir, $data
+
+      - name: Release files
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          installer=$(ls dashboard/src-tauri/target/release/bundle/nsis/*.exe)
+          name="azm-desk_${VERSION}_x64-setup.exe"
+          cp "$installer" "release-out/$name"
+          (cd release-out && sha256sum "$name" > SHA256SUMS.txt)
+          NAME="$name" node -e "
+            const fs = require('fs');
+            const info = JSON.parse(fs.readFileSync('release-out/release-info.json', 'utf8'));
+            const sha = fs.readFileSync('release-out/SHA256SUMS.txt', 'utf8').split(' ')[0];
+            const out = { ...info, commit: process.env.COMMIT, installer: process.env.NAME, installer_sha256: sha };
+            fs.writeFileSync('release-out/desk-release.json', JSON.stringify(out, null, 2) + '\n');"
+          rm release-out/release-info.json
+          ls -l release-out
+
+      - name: Upload the unsigned installer
+        if: needs.version.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desk-release-unsigned
+          path: release-out/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: Sign and verify
+    needs: [version, build]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.version.outputs.skip != 'true' && needs.version.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Secrets of this environment only reach this job after GitHub checks the
+    # branch rule (main only). No required reviewer: releases ship by themselves.
+    environment: desk-release
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.keys.outputs.ready }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      INSTALLER: azm-desk_${{ needs.version.outputs.version }}_x64-setup.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The only use of the key outside the signing step: is it there? The
+      # expressions are true/false, never the value.
+      - name: Updater key present?
+        id: keys
+        env:
+          HAVE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAVE_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ] && [ "$HAVE_PASSWORD" = true ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Desk release not signed::The environment desk-release has no TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD secrets (owner steps 4 and 5, docs/release.md, Desk releases). Nothing was signed or published."
+            {
+              echo "### Desk release not signed"
+              echo "The environment \`desk-release\` has no \`TAURI_SIGNING_PRIVATE_KEY\` and \`TAURI_SIGNING_PRIVATE_KEY_PASSWORD\` secrets (owner steps 4 and 5 in docs/release.md → Desk releases). Nothing was signed or published."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          node-version-file: dashboard/.node-version
+
+      # About 3 packages (the Tauri CLI and its Linux binary) with the hashes
+      # of their own lockfile, and no install script: nothing but the CLI
+      # runs next to the key.
+      - name: Install the signer (own lockfile, no scripts)
+        if: steps.keys.outputs.ready == 'true'
+        working-directory: dashboard/tools/desk-signer
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          name: desk-release-unsigned
+          path: release
+
+      # Only proves the transfer; the bytes come from our own build job.
+      - name: Check the downloaded files
+        if: steps.keys.outputs.ready == 'true'
+        working-directory: release
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          test -f "$INSTALLER"
+
+      # The key and its password reach the CLI through these two variables
+      # only (tauri-cli reads them itself). Never -k, -f, -p or --verbose,
+      # never a file. --app-version puts version:X.Y.Z into the signed
+      # comment, so this signature is only good for this version.
+      - name: Sign
+        if: steps.keys.outputs.ready == 'true'
+        working-directory: dashboard/tools/desk-signer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm exec --no -- tauri signer sign --app-version "$VERSION" "$GITHUB_WORKSPACE/release/$INSTALLER"
+
+      # No secrets here: the committed public key must accept the signature.
+      - name: Verify the signature
+        if: steps.keys.outputs.ready == 'true'
+        run: node scripts/desk_verify_sig.mjs "release/$INSTALLER" "release/$INSTALLER.sig" "$VERSION"
+
+      - name: Upload the signed release files
+        if: steps.keys.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desk-release-signed
+          path: release/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish the GitHub Release
+    needs: [version, build, sign]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.sign.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write # create and publish the GitHub Release
+      actions: read # read the Supabase deploy run of the commit
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: desk-v${{ needs.version.outputs.version }}
+      PREV_TAG: ${{ needs.version.outputs.prev_tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desk-release-signed
+          path: release
+
+      # Desks download the installer without a token.
+      - name: The repository is public
+        run: |
+          visibility=$(gh api "repos/$GH_REPO" --jq .visibility)
+          if [ "$visibility" != public ]; then
+            echo "::error::The repository is $visibility: desks could not download the release."
+            exit 1
+          fi
+
+      # A desk must never ship before the server knows its columns (the
+      # server checks pushed rows strictly): wait for the Supabase deploy of
+      # the newest commit of this release that touched supabase/.
+      - name: Server deploy first
+        env:
+          SUPABASE_SHA: ${{ needs.version.outputs.supabase_sha }}
+        run: |
+          if [ -z "$SUPABASE_SHA" ]; then
+            echo "No supabase/ change in this release: nothing to wait for."
+            exit 0
+          fi
+          for attempt in $(seq 1 60); do
+            conclusions=$(gh run list --workflow supabase.yml --commit "$SUPABASE_SHA" --json status,conclusion --jq '[.[] | if .status == "completed" then .conclusion else "pending" end] | join(" ")')
+            case " $conclusions " in
+              *" success "*) echo "Supabase deploy of ${SUPABASE_SHA:0:7} succeeded."; exit 0 ;;
+              *" pending "*) ;; # still running
+              "  ") ;;          # not started yet
+              *) echo "::error::The Supabase deploy of ${SUPABASE_SHA:0:7} did not succeed ($conclusions). The desk is not published."; exit 1 ;;
+            esac
+            echo "Waiting for the Supabase deploy of ${SUPABASE_SHA:0:7} (attempt $attempt of 60)."
+            sleep 30
+          done
+          echo "::error::The Supabase deploy of ${SUPABASE_SHA:0:7} did not finish in 30 minutes. The desk is not published."
+          exit 1
+
+      - name: Release notes
+        run: |
+          sha=$(cut -d' ' -f1 release/SHA256SUMS.txt)
+          {
+            echo "Azm Desk $VERSION (prerelease: installed by hand in R1)."
+            echo
+            echo "SHA-256 of \`azm-desk_${VERSION}_x64-setup.exe\`: \`$sha\`"
+            echo
+            echo "Verify: \`gh release verify-asset $TAG azm-desk_${VERSION}_x64-setup.exe\`"
+            echo
+            echo "Changes:"
+            if [ -n "$PREV_TAG" ]; then range="$PREV_TAG..HEAD"; else range="HEAD"; fi
+            # Subjects are untrusted text: no @mentions, no run as code.
+            git log --format='- %s' "$range" -- dashboard ':(exclude)dashboard/e2e' ':(exclude)dashboard/test' ':(exclude)*.md' supabase/functions/_shared/desk ':(exclude)*.test.ts' \
+              | head -n 50 | sed 's/@/(at)/g'
+          } > notes.md
+
+      # Releases here are immutable once published: create a draft, upload,
+      # then publish. A re-run after a failure finds what is already there.
+      # Every call passes --latest=false: "Latest" stays the app's release.
+      - name: GitHub Release
+        run: |
+          # (A draft has no tag yet, so look it up in the list.)
+          state=$(gh release list --limit 200 --json tagName,isDraft | jq -r --arg t "$TAG" '[.[] | select(.tagName == $t)] | if length == 0 then "none" else (.[0].isDraft | tostring) end')
+          if [ "$state" = false ]; then
+            echo "::notice::$TAG is already published."
+            exit 0
+          fi
+          if [ "$state" = none ]; then
+            gh release create "$TAG" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Azm Desk $VERSION" --notes-file notes.md
+          fi
+          gh release upload "$TAG" --clobber "release/azm-desk_${VERSION}_x64-setup.exe" "release/azm-desk_${VERSION}_x64-setup.exe.sig" release/desk-release.json release/SHA256SUMS.txt
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          echo "Published $TAG (prerelease, not Latest)." >> "$GITHUB_STEP_SUMMARY"

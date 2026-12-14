@@ -6,12 +6,24 @@ pub mod db;
 pub mod migrations;
 pub mod photo;
 pub mod pin;
+pub mod release;
 pub mod secrets;
 pub mod smoke;
 
 use tauri::Manager;
 
 pub fn run() {
+    let context = tauri::generate_context!();
+    // `--release-info <file>`: for the release workflow, no window (the
+    // release exe has no console, so the answer goes to a file).
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(index) = args.iter().position(|a| a == "--release-info") {
+        let code = match args.get(index + 1) {
+            Some(path) => release::write(path, &context.package_info().version.to_string()),
+            None => 2,
+        };
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -49,6 +61,6 @@ pub fn run() {
             photo::photo_delete,
             photo::photo_list,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Azm Desk");
 }

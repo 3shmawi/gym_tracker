@@ -3,7 +3,7 @@ import preact from '@preact/preset-vite';
 import { parseConfig } from './src/core/config';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { deskCsp } from './build/deskCsp';
+import { deskGenConfig } from './build/deskConfig';
 import { headersFile } from './build/headers';
 
 // Writes dist/_headers with a CSP that allows only our Supabase project (and,
@@ -21,13 +21,14 @@ function securityHeaders(supabaseUrl: string, turnstile: boolean, cloudinaryClou
 
 // Desk build: Tauri reads the per-build CSP from this generated file
 // (`tauri build --config src-tauri/desk.gen.conf.json`). It is git-ignored.
+// A release build also gets its version from AZM_DESK_VERSION (build/deskConfig.ts).
 function deskConfig(supabaseUrl: string): Plugin {
   return {
     name: 'azm-desk-config',
     apply: 'build',
     closeBundle() {
       mkdirSync('src-tauri', { recursive: true });
-      writeFileSync('src-tauri/desk.gen.conf.json', `${JSON.stringify({ app: { security: { csp: deskCsp(supabaseUrl) } } }, null, 2)}\n`);
+      writeFileSync('src-tauri/desk.gen.conf.json', `${JSON.stringify(deskGenConfig(supabaseUrl, process.env.AZM_DESK_VERSION), null, 2)}\n`);
     },
   };
 }
