@@ -3,7 +3,7 @@
 // Appendix B).
 //
 // Routes (POST only, the last path segment): pair, push, pull, status,
-// snapshot_put_url, snapshot_get_url, photo_put_url, photo_get_url.
+// snapshot_put_url, snapshot_get_url, photo_put_url, photo_get_url, link_code.
 // A separate admin route, `admin_retention`, is for the retention workflow
 // only (see `adminRetention` below).
 //
@@ -18,6 +18,7 @@ import {
   clientIp,
   parseDeskKey,
   parseEmptyBody,
+  parseLinkCodeBody,
   parsePairBody,
   parsePhotoBody,
   parsePullBody,
@@ -65,6 +66,12 @@ export type ApplyResult = {
 
 export type PullResult = { rows: unknown[]; through: number };
 
+export type LinkCodeResult = {
+  result: string;
+  code?: string;
+  expires_at?: string;
+};
+
 /** The database refused because the desk is no longer allowed (28000). */
 export class DeskGoneError extends Error {
   constructor() {
@@ -97,6 +104,8 @@ export type Deps = {
     deskId: string,
     input: { after: number; includeOwn: boolean; limit: number },
   ): Promise<PullResult>;
+  /** public.desk_link_code_create; throws DeskGoneError when the desk is refused. */
+  linkCode(deskId: string, customerId: string): Promise<LinkCodeResult>;
   signedUploadUrl(bucket: string, path: string): Promise<string | null>;
   signedUrl(
     bucket: string,
@@ -191,6 +200,7 @@ const ROUTES = [
   "snapshot_get_url",
   "photo_put_url",
   "photo_get_url",
+  "link_code",
 ] as const;
 type Route = (typeof ROUTES)[number];
 
@@ -520,6 +530,36 @@ async function authed(
       const url = await deps.signedUploadUrl(PHOTO_BUCKET, path);
       if (url === null) return failure(env, "error", 500);
       return reply(env, { ok: true, url, path }, 200);
+    }
+    case "link_code": {
+      const parsed = parseLinkCodeBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      if (!sameDesk(parsed.value.deskId)) {
+        return failure(env, "desk_key_invalid", 401);
+      }
+      const made = await deps.linkCode(auth.desk_id, parsed.value.customerId);
+      switch (made.result) {
+        case "ok":
+          break;
+        case "not_active":
+          return failure(env, "not_active", 403);
+        case "unknown_customer":
+          return failure(env, "unknown_customer", 404);
+        case "throttled":
+          return failure(env, "throttled", 429, { "retry-after": "600" });
+        default:
+          return failure(env, "error", 500);
+      }
+      if (
+        typeof made.code !== "string" || typeof made.expires_at !== "string"
+      ) return failure(env, "error", 500);
+      // The code is in the answer only: never in the log.
+      console.log("link_code");
+      return reply(env, {
+        ok: true,
+        code: made.code,
+        expires_at: made.expires_at,
+      }, 200);
     }
     case "photo_get_url": {
       const parsed = parsePhotoBody(body.value);

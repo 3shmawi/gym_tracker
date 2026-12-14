@@ -69,6 +69,8 @@ interface Fake {
   update: Async;
   end: Async;
   myPersonId: Async;
+  deskLink: Async;
+  unlinkDeskCard: Async;
 }
 
 const newCode = (membershipId: string, name: string, code: string): NewCode => ({ membershipId, name, code, expiresAt: new Date('2026-11-11T10:00:00Z') });
@@ -87,6 +89,8 @@ function fake(members: Member[] = sample, over: Partial<Record<keyof Omit<Fake, 
     update: vi.fn(() => Promise.resolve(ok(undefined))),
     end: vi.fn(() => Promise.resolve(ok(undefined))),
     myPersonId: vi.fn(() => Promise.resolve(ok(ME))),
+    deskLink: vi.fn(() => Promise.resolve(ok(null))),
+    unlinkDeskCard: vi.fn(() => Promise.resolve(ok(undefined))),
     ...over,
   } as Omit<Fake, 'repo'>;
   return { ...f, repo: f as unknown as MembersRepository };
@@ -722,5 +726,44 @@ describe('AddMembersPage: codes', () => {
     expect(window.location.href).not.toContain('K7QM3D');
     expect(JSON.stringify(Object.entries(window.localStorage))).not.toContain('K7QM3D');
     expect(JSON.stringify(Object.entries(window.sessionStorage))).not.toContain('K7QM3D');
+  });
+
+  describe('the gym desk card link', () => {
+    const link = { customerId: id(900), linkedAt: new Date('2026-12-01T10:00:00Z') };
+
+    it('shows nothing when there is no link, and nothing for a captain', async () => {
+      const f = fake();
+      await mount(memberPage(f, id(3)));
+      expect(f.deskLink).toHaveBeenCalledWith(id(3));
+      expect(q('[data-testid=desk-link]')).toBeNull();
+      const g = fake(sample, { deskLink: vi.fn(() => Promise.resolve(ok(link))) });
+      await mount(memberPage(g, id(3), 'captain'));
+      expect(q('[data-testid=desk-link]')).toBeNull();
+      expect(g.deskLink).not.toHaveBeenCalled();
+    });
+
+    it('a linked member shows it; unlinking asks first, then calls the RPC with the customer id', async () => {
+      const f = fake(sample, { deskLink: vi.fn(() => Promise.resolve(ok(link))) });
+      await mount(memberPage(f, id(3)));
+      expect(m('[data-testid=desk-link]').textContent).toContain('linked to the member card at the front desk');
+      await act(() => { m<HTMLButtonElement>('[data-testid=desk-unlink]').click(); });
+      await flush();
+      expect(f.unlinkDeskCard).not.toHaveBeenCalled();
+      await act(() => { m<HTMLButtonElement>('[data-testid=desk-unlink-confirm]').click(); });
+      await flush();
+      expect(f.unlinkDeskCard).toHaveBeenCalledWith(GYM_ID, id(900));
+      expect(m('[data-testid=desk-link]').textContent).toContain('The link was removed.');
+      expect(q('[data-testid=desk-unlink]')).toBeNull();
+    });
+
+    it('a refused unlink keeps the dialog open with a message', async () => {
+      const f = fake(sample, { deskLink: vi.fn(() => Promise.resolve(ok(link))), unlinkDeskCard: vi.fn(() => Promise.resolve(failed({ kind: 'forbidden' }))) });
+      await mount(memberPage(f, id(3)));
+      await act(() => { m<HTMLButtonElement>('[data-testid=desk-unlink]').click(); });
+      await act(() => { m<HTMLButtonElement>('[data-testid=desk-unlink-confirm]').click(); });
+      await flush();
+      expect(m('[role=dialog] [role=alert]')).toBeTruthy();
+      expect(q('[data-testid=desk-unlink]')).not.toBeNull();
+    });
   });
 });

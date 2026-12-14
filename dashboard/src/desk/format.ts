@@ -127,6 +127,11 @@ export function shortDay(lang: Lang, day: string): string {
   return new Intl.DateTimeFormat(numberLocale(lang), { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, d));
 }
 
+/** "14 December" for a moment, in the PC's zone. */
+export function dayOfMoment(lang: Lang, ms: number): string {
+  return new Intl.DateTimeFormat(numberLocale(lang), { day: 'numeric', month: 'long' }).format(ms);
+}
+
 /** "5:38 PM" in the PC's zone. */
 export function timeOf(lang: Lang, ms: number): string {
   return new Intl.DateTimeFormat(numberLocale(lang), { hour: 'numeric', minute: '2-digit' }).format(ms);

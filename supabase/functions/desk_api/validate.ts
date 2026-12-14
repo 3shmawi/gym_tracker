@@ -216,6 +216,22 @@ export function parsePhotoBody(body: unknown): Parsed<{ photoId: string }> {
   return { ok: true, value: { photoId: body.photo_id.toLowerCase() } };
 }
 
+/** `{customer_id}`: the id of a desk customer (a UUID, as the desk wrote it). */
+export function parseLinkCodeBody(
+  body: unknown,
+): Parsed<{ deskId: string | null; customerId: string }> {
+  if (!isRecord(body)) return BAD;
+  if (typeof body.customer_id !== "string" || !UUID.test(body.customer_id)) {
+    return BAD;
+  }
+  const deskId = parseOptionalDeskId(body.desk_id);
+  if (deskId === false) return BAD;
+  return {
+    ok: true,
+    value: { deskId, customerId: body.customer_id },
+  };
+}
+
 function parseOptionalDeskId(v: unknown): string | null | false {
   if (v === undefined || v === null) return null;
   return typeof v === "string" && UUID.test(v) ? v : false;

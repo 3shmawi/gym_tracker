@@ -63,6 +63,7 @@ other https path stays in the browser.
 | `/join` (no code) | The same screen, empty (opened by `azm://join` from the web page when it has no code). A query (`?c=…`) is ignored |
 | `/join/<code>/…`, `/joinx/…` | Not found |
 | scanned QR | Not a link: the in-app scanner takes `https://azmm.pages.dev/join/<code>`, `azm://join/<code>` or the bare code, nothing else (`InviteCode.fromScan`), and joins at once |
+| gym check-in QR | Not a link either: it holds `azm-checkin:<code>` (no `http` URL), so a phone camera only shows text and no deep link or app-links change is needed; only Azm's in-app scanner reads it (W6b) |
 
 The whole `/join` family is behind the `gym_join` feature flag (PostHog,
 `Flags.gymJoin`): **off, every `/join…` link opens the home screen**, as before

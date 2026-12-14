@@ -37,6 +37,9 @@ export interface TxResult {
   code?: string | undefined;
 }
 
+/** How the desk dealt with a check-in request: a check-in was written, the member was already in that day, or it cannot be recorded. */
+export type RequestOutcome = 'recorded' | 'already' | 'skipped';
+
 export interface PulledRow {
   table: string;
   row: Row;
@@ -54,7 +57,21 @@ export class DeskRuleError extends Error {
 
 const COMMON = ['id', 'created_at', 'staff_id', 'tx_id'] as const;
 
+/**
+ * Tables the SERVER owns (docs/designs/gym_desk.md §6.14): they arrive through
+ * `pull` and are kept in local read-only tables. The desk never writes an op for
+ * them, so they are not in the shared `TABLES`. The listed columns are the only
+ * ones a pulled row may set; `handled_at` and `outcome` of a request are the
+ * desk's own marks and are never overwritten by a pull.
+ */
+export const SERVER_OWNED: Readonly<Record<string, ReadonlySet<string>>> = {
+  desk_customer_links: new Set(['id', 'customer_id', 'linked_at', 'unlinked_at']),
+  checkin_requests: new Set(['id', 'customer_id', 'at', 'business_date', 'hint', 'status', 'recorded_at']),
+};
+
 function columnsOf(table: string): ReadonlySet<string> {
+  const owned = Object.hasOwn(SERVER_OWNED, table) ? SERVER_OWNED[table] : undefined;
+  if (owned !== undefined) return owned;
   const def = Object.hasOwn(TABLES, table) ? TABLES[table] : undefined;
   if (def === undefined) throw new DeskRuleError('bad_shape');
   return new Set<string>([...COMMON, ...Object.keys(def.cols)]);
@@ -148,7 +165,7 @@ export class DeskStore {
    * atomically. `meta` entries (for example a counter) go in the same
    * transaction. Throws DeskRuleError (nothing written) for a bad tx.
    */
-  write(ops: WriteOp[], extra: { meta?: Record<string, string> } = {}): Promise<{ tx_id: string; seqs: number[] }> {
+  write(ops: WriteOp[], extra: { meta?: Record<string, string>; handled?: { requestId: string; outcome: RequestOutcome } } = {}): Promise<{ tx_id: string; seqs: number[] }> {
     return this.exclusive(async () => {
       const txId = this.newId();
       const now = this.clock();
@@ -188,9 +205,20 @@ export class DeskStore {
       }
       stmts.push(this.metaStmt('chain_seq', String(seq)), this.metaStmt('chain_hash', prev));
       for (const [key, value] of Object.entries(extra.meta ?? {})) stmts.push(this.metaStmt(key, value));
+      // The request this tx records is marked in the same transaction: either both happen or neither.
+      if (extra.handled !== undefined) stmts.push(this.handledStmt(extra.handled.requestId, extra.handled.outcome, now));
       await this.db.tx(stmts);
       return { tx_id: txId, seqs };
     });
+  }
+
+  private handledStmt(requestId: string, outcome: RequestOutcome, now: number): Stmt {
+    return { sql: 'UPDATE checkin_requests SET handled_at = ?, outcome = ? WHERE id = ? AND handled_at IS NULL', params: [now, outcome, requestId] };
+  }
+
+  /** The desk's own mark on a pulled check-in request (nothing is sent to the server). */
+  async markRequestHandled(requestId: string, outcome: RequestOutcome): Promise<void> {
+    await this.exclusive(() => this.db.tx([this.handledStmt(requestId, outcome, this.clock())]));
   }
 
   /** Unsent ops (status null), whole txs only, in seq order. [limit] is a soft bound on ops scanned. */
@@ -307,7 +335,7 @@ export class DeskStore {
     return this.exclusive(async () => {
       const stmts: Stmt[] = [];
       for (const { table, row } of rows) {
-        if (!Object.hasOwn(TABLES, table) || typeof row.id !== 'string') continue;
+        if ((!Object.hasOwn(TABLES, table) && !Object.hasOwn(SERVER_OWNED, table)) || typeof row.id !== 'string') continue;
         const allowed = columnsOf(table);
         const jsons = jsonColumns(table);
         const names = Object.keys(row).filter((k) => allowed.has(k));

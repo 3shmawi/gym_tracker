@@ -1,3 +1,4 @@
+import type { LinkCodeResult } from '../desksync/api';
 import type { BackupCommands, RestoreStep } from '../desksync/backup';
 import type { CompletePairingInput } from '../desksync/pairing';
 import type { PhotoCommands } from '../desksync/photos';
@@ -27,6 +28,8 @@ export interface DeskDeps {
   copyText: (text: string) => Promise<void>;
   /** Opens the print window (the member cards). */
   print: () => void;
+  /** Asks the server for a link code for a customer (`desk_api` `link_code`). */
+  linkCode: (customerId: string) => Promise<LinkCodeResult>;
   /** The camera (`getUserMedia`), behind an interface so tests can fake it. */
   camera: CameraApi;
 }

@@ -108,6 +108,8 @@ function base(table: string, over: Row = {}): Row {
       override_reason: null,
       cash_session_id: null,
       business_date: "2026-12-01",
+      source: "desk",
+      request_id: null,
     },
     check_in_voids: { check_in_id: U(5), reason: "wrong person" },
     sales: {
@@ -182,7 +184,9 @@ Deno.test("a missing required column is bad_shape; an unknown one too", () => {
     for (const [name, col] of Object.entries(def.cols)) {
       const row = base(table);
       delete row[name];
-      const expected = col.null === true ? "ok" : "bad_shape";
+      const expected = col.null === true || col.optional === true
+        ? "ok"
+        : "bad_shape";
       const action = def.mutable ? "update" : "insert";
       assertEquals(
         check(tx({ table, action, row })),
@@ -649,4 +653,62 @@ Deno.test("rule purchase_pair", () => {
     "rule_failed:purchase_pair",
   );
   assertEquals(check(tx(expense)), "ok");
+});
+
+Deno.test("rule checkin_request: source app if and only if a request id", () => {
+  const req = U(0x77);
+  assertEquals(
+    check(tx(op("check_ins", { source: "app", request_id: req }))),
+    "ok",
+  );
+  assertEquals(
+    check(tx(op("check_ins", { source: "desk", request_id: null }))),
+    "ok",
+  );
+  assertEquals(
+    check(tx(op("check_ins", { source: "app", request_id: null }))),
+    "rule_failed:checkin_request",
+  );
+  assertEquals(
+    check(tx(op("check_ins", { source: "desk", request_id: req }))),
+    "rule_failed:checkin_request",
+  );
+  // a desk from before W6a sends neither column: a desk check-in
+  const legacy = base("check_ins");
+  delete legacy.source;
+  delete legacy.request_id;
+  assertEquals(
+    check(tx({ table: "check_ins", action: "insert", row: legacy })),
+    "ok",
+  );
+  const legacyApp = { ...legacy, request_id: req };
+  assertEquals(
+    check(tx({ table: "check_ins", action: "insert", row: legacyApp })),
+    "rule_failed:checkin_request",
+  );
+});
+
+Deno.test("check_ins source and request_id: types and hostile values", () => {
+  for (const source of ["APP", "web", "", "app\u202E", null, 1]) {
+    assertEquals(
+      check(tx(op("check_ins", { source }))),
+      "bad_type",
+      String(source),
+    );
+  }
+  for (
+    const request_id of [
+      "not-a-uuid",
+      "' or 1=1 --",
+      `${U(1)}\u200B`,
+      "x".repeat(200),
+      5,
+    ]
+  ) {
+    assertEquals(
+      check(tx(op("check_ins", { source: "app", request_id }))),
+      "bad_type",
+      String(request_id),
+    );
+  }
 });

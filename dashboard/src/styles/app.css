@@ -313,6 +313,11 @@ select.in{appearance:auto}
   .pcard .l{font-size:8pt;line-height:1.35}
   .pcard .l[lang="ar"]{font-family:"Cairo",sans-serif}
   .pcard .u{font-size:6.5pt;color:#444;word-break:break-all}
+  .print-page.print-one{display:flex;align-items:center;justify-content:center}
+  .print-checkin{width:150mm;gap:6mm}
+  .print-checkin .g{font-size:26pt}
+  .print-checkin .qr-svg{width:110mm;height:110mm}
+  .print-checkin .l{font-size:14pt}
 }
 
 /* banners: the icon stays beside the text, however long */
@@ -722,3 +727,6 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
   .rng-wide{display:none}
   .rng-narrow{display:flex}
 }
+
+.owd-qr-box{display:grid;place-items:center;background:#fff;border-radius:16px;padding:12px}
+.owd-qr-box .qr-svg{width:min(280px,100%);height:auto;aspect-ratio:1}

@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import type { CaptainInvitesRepository } from '../members/captainInvites';
 import { NAME_MAX, normalizePermissions, validName, type Member, type MembersRepository, type NewCode, type Permissions, type Role } from '../members/members';
 import { CaptainInvitePanel } from '../ui/CaptainInvitePanel';
+import { DeskLinkPanel } from '../ui/DeskLinkPanel';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/icons';
 import { failureText, formatDate, roleBadge, roleLabel, statusOf } from '../ui/memberText';
@@ -250,6 +251,7 @@ export function MemberPage({
             </div>
           </section>
         ) : null}
+        {gym.role === 'owner' && member.role === 'trainee' && !ended ? <DeskLinkPanel gym={gym} member={member} members={members} online={online} /> : null}
         {progressDeps && viewable ? <MemberProgress gym={gym} member={member} {...progressDeps} /> : null}
 
         <div class="grid2">

@@ -233,6 +233,8 @@ export function seedHeld(now = Date.now()): FakeHeldTx[] {
 
 /** The codes pairing hands out, in order (8 characters of the server's alphabet). */
 export const PAIRING_CODES = ['K7QMR2XD', 'M4NPQ8WX', 'T3VYZ9AB'];
+/** The check-in codes the fake rotation hands out (16 characters of the server's alphabet). */
+export const CHECKIN_CODES = ['ABCDEFGHJKMNPQRS', 'TUVWXYZ234567892'];
 
 export interface FakePictureRow {
   gym_id: string;
@@ -513,6 +515,10 @@ export interface MockOptions {
   noActivity?: boolean;
   /** Migration 0035: the gym's front desk PCs (default: none). */
   desks?: FakeDesk[];
+  /** Migration 0039: the gym's check-in QR (default: none made) and its far-alert switch. */
+  checkinQr?: { exists?: boolean; rotatedAt?: string | null; farAlert?: boolean; rotate?: 'ok' | 'forbidden' };
+  /** Migration 0039: active links between a membership and a desk customer (default: none). */
+  deskLinks?: { membership_id: string; customer_id: string; linked_at: string }[];
   /** Migration 0036: make gym_alert_seen fail, or desk_held_decide fail after this many decisions. */
   reports?: { markSeenFails?: boolean; decideFailsAt?: number };
   /** Migration 0036: what report_today answers (default: seedReport()). */
@@ -643,6 +649,9 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     decideFailsAt: options.reports?.decideFailsAt,
   };
   let pairingCount = 0;
+  let checkinCount = 0;
+  const checkin = { exists: options.checkinQr?.exists ?? false, rotatedAt: options.checkinQr?.rotatedAt ?? null, farAlert: options.checkinQr?.farAlert ?? true };
+  const deskLinks = [...(options.deskLinks ?? []).map((l) => ({ ...l, unlinked_at: null as string | null }))];
   const uploaded = new Map<string, Buffer>();
   const catalog: Record<string, unknown>[] = [...CATALOG.map((r) => ({ ...r })), ...(options.catalogExtra ?? [])];
   const seed = seedMembers();
@@ -1060,6 +1069,36 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       desk.status = 'revoked';
       desk.revoked_at = new Date().toISOString().replace('Z', '+00:00');
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    // ---- Migration 0039: the check-in QR and the desk card links ----
+    if (path === '/rest/v1/rpc/checkin_code_print') {
+      mock.rpcs.push({ name: 'checkin_code_print', body: record });
+      if (mine(String(record.p_gym_id))?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
+      return json(route, 200, { exists: checkin.exists, rotated_at: checkin.rotatedAt, far_alert: checkin.farAlert });
+    }
+    if (path === '/rest/v1/rpc/checkin_code_rotate') {
+      mock.rpcs.push({ name: 'checkin_code_rotate', body: record });
+      if (mine(String(record.p_gym_id))?.role !== 'owner' || options.checkinQr?.rotate === 'forbidden') return error(route, 403, '42501', 'forbidden');
+      checkin.exists = true;
+      checkin.rotatedAt = new Date().toISOString().replace('Z', '+00:00');
+      return json(route, 200, { code: CHECKIN_CODES[checkinCount++ % CHECKIN_CODES.length], rotated_at: checkin.rotatedAt });
+    }
+    if (path === '/rest/v1/rpc/checkin_far_alert_set') {
+      mock.rpcs.push({ name: 'checkin_far_alert_set', body: record });
+      if (mine(String(record.p_gym_id))?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
+      checkin.farAlert = record.p_on === true;
+      return json(route, 200, checkin.farAlert);
+    }
+    if (path === '/rest/v1/desk_customer_links' && method === 'GET') {
+      const membership = wanted(url, 'membership_id');
+      return json(route, 200, deskLinks.filter((l) => l.membership_id === membership && l.unlinked_at === null).map(({ customer_id, linked_at }) => ({ customer_id, linked_at })));
+    }
+    if (path === '/rest/v1/rpc/unlink_gym_card') {
+      mock.rpcs.push({ name: 'unlink_gym_card', body: record });
+      if (mine(String(record.p_gym_id))?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
+      let n = 0;
+      for (const l of deskLinks) if (l.customer_id === record.p_customer_id && l.unlinked_at === null) { l.unlinked_at = new Date().toISOString(); n += 1; }
+      return json(route, 200, n > 0);
     }
     // ---- Migration 0036: reports and alerts (owner, or a captain with desk_reports) ----
     if (path === '/rest/v1/rpc/report_today') {

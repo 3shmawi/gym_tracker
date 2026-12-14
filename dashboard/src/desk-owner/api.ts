@@ -34,6 +34,19 @@ export interface PairingCode {
   readonly expiresAt: Date;
 }
 
+/** What the owner may know about the gym's check-in QR: never the code itself. */
+export interface CheckinCodeInfo {
+  readonly exists: boolean;
+  readonly rotatedAt: Date | null;
+  readonly farAlert: boolean;
+}
+
+/** A new check-in code, shown once (16 characters of the server's alphabet). */
+export interface CheckinCode {
+  readonly code: string;
+  readonly rotatedAt: Date;
+}
+
 export interface HeldTx {
   readonly txId: string;
   readonly deviceName: string;
@@ -175,6 +188,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?:
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** The server's code alphabet (private.generate_code): no 0, 1, I, L, O. */
 const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/;
+const CHECKIN_CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{16}$/;
 const TABLE_NAME = /^[a-z_]{1,40}$/;
 
 const bad = (): never => {
@@ -222,6 +236,18 @@ export function toPairingCode(raw: unknown): PairingCode {
   const { code } = row;
   if (typeof code !== 'string' || !CODE.test(code)) return bad();
   return { code, expiresAt: when(row.expires_at) };
+}
+
+export function toCheckinCode(raw: unknown): CheckinCode {
+  const row = record(raw);
+  if (typeof row.code !== 'string' || !CHECKIN_CODE.test(row.code)) return bad();
+  return { code: row.code, rotatedAt: when(row.rotated_at) };
+}
+
+export function toCheckinInfo(raw: unknown): CheckinCodeInfo {
+  const row = record(raw);
+  if (typeof row.exists !== 'boolean' || typeof row.far_alert !== 'boolean') return bad();
+  return { exists: row.exists, rotatedAt: row.rotated_at === null || row.rotated_at === undefined ? null : when(row.rotated_at), farAlert: row.far_alert };
 }
 
 export function toHeldTx(raw: unknown): HeldTx {
@@ -431,6 +457,27 @@ export class DeskOwnerRepository {
   async createPairing(gymId: string): Promise<Result<PairingCode>> {
     if (!isGymId(gymId)) return failed({ kind: 'not_found' });
     return guard(async () => toPairingCode(this.data(await this.supabase.rpc('desk_pairing_create', { p_gym_id: gymId }))));
+  }
+
+  /** Whether the gym has a check-in QR, when it was made, and the far-alert switch. Owner only. */
+  async checkinInfo(gymId: string): Promise<Result<CheckinCodeInfo>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => toCheckinInfo(this.data(await this.supabase.rpc('checkin_code_print', { p_gym_id: gymId }))));
+  }
+
+  /** A new check-in code; the printed one stops working. The code is in the answer once: keep it in memory only. */
+  async rotateCheckin(gymId: string): Promise<Result<CheckinCode>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => toCheckinCode(this.data(await this.supabase.rpc('checkin_code_rotate', { p_gym_id: gymId }))));
+  }
+
+  /** The switch for the "check-in from far away" alert. */
+  async setFarAlert(gymId: string, on: boolean): Promise<Result<boolean>> {
+    if (!isGymId(gymId) || typeof on !== 'boolean') return failed({ kind: 'invalid' });
+    return guard(async () => {
+      const answer = this.data(await this.supabase.rpc('checkin_far_alert_set', { p_gym_id: gymId, p_on: on }));
+      return typeof answer === 'boolean' ? answer : bad();
+    });
   }
 
   /** "Stolen or lost": the PC's key stops working at once. Owner only. */

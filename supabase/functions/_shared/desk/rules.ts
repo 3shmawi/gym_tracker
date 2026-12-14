@@ -34,6 +34,8 @@ type Col = {
   money?: boolean;
   /** json: the required top-level type */
   json?: "array" | "object";
+  /** a row may leave the column out (an older desk): the rules read it as its default */
+  optional?: boolean;
 };
 
 const text = (max: number, o: Partial<Col> = {}): Col => ({
@@ -197,6 +199,10 @@ export const TABLES: Readonly<Record<string, TableDef>> = {
       override_reason: text(200, NULL),
       cash_session_id: id(NULL),
       business_date: date(),
+      // W6a: `desk` (a scan or a manual check-in) or `app` (a request from the Azm
+      // app, with request_id). A desk from before W6a leaves both out.
+      source: oneOf(["desk", "app"], { optional: true }),
+      request_id: id(NULL),
     },
   },
   check_in_voids: {
@@ -354,7 +360,9 @@ function checkRow(def: TableDef, row: unknown): string | null {
     if (!(key in row)) return "bad_shape";
   }
   for (const [key, col] of Object.entries(cols)) {
-    if (col.null !== true && !(key in row)) return "bad_shape";
+    if (col.null !== true && col.optional !== true && !(key in row)) {
+      return "bad_shape";
+    }
   }
   // Types after shape, so "unknown column" always wins over "wrong type".
   for (const [key, col] of Object.entries(COMMON)) {
@@ -420,6 +428,13 @@ function checkTxRules(ops: CheckedOp[]): string | null {
       );
       if (!paid) return "sale_payment";
     }
+  }
+
+  // §6.14: a check-in is an app check-in exactly when it names its request.
+  for (const c of rows(ops, "check_ins")) {
+    const app = c.source === "app";
+    const named = c.request_id !== undefined && c.request_id !== null;
+    if (app !== named) return "checkin_request";
   }
 
   if (moves.some((m) => m.kind === "purchase")) {

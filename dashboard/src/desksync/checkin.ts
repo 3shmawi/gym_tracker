@@ -1,8 +1,8 @@
 // Check-in (board 3, docs/designs/gym_desk.md §6.3 "Check-in"). Nothing here
 // shows UI; the page maps the outcome to a screen.
 import { allowed, requireActive, requirePermission, type Actor, type DeskCtx } from './ctx';
-import { currentDay, stampOf, type Stamp } from './cash';
-import { businessDate } from './days';
+import { currentDay, stampOf } from './cash';
+import { businessDate, localDate } from './days';
 import { latest, pickForCheckIn, subscriptionView, type SubView } from './derive';
 import { DeskError } from './errors';
 import { findByBarcode, getCustomer, isLive, type CustomerRow } from './customers';
@@ -64,15 +64,40 @@ interface CheckInRow {
   override_reason: string | null;
 }
 
-async function writeCheckIn(ctx: DeskCtx, actor: Actor, customerId: string, stamp: Stamp, fields: CheckInRow): Promise<string> {
+/** Where a check-in comes from: the desk's clock and shift, or a member's request (§6.14). */
+interface Via {
+  at: number;
+  /** The calendar date in the gym's zone: what subscriptions are judged on. */
+  today: string;
+  cashSessionId: string | null;
+  businessDate: string;
+  /** The request this check-in records; null for a scan or a manual check-in. */
+  requestId: string | null;
+}
+
+async function writeCheckIn(ctx: DeskCtx, actor: Actor, customerId: string, via: Via, fields: CheckInRow): Promise<string> {
   const id = ctx.newId();
-  await ctx.store.write([
-    {
-      table: 'check_ins',
-      action: 'insert',
-      row: { id, staff_id: actor.staff.id, customer_id: customerId, at: ctx.clock(), cash_session_id: stamp.cash_session_id, business_date: stamp.business_date, ...fields },
-    },
-  ]);
+  await ctx.store.write(
+    [
+      {
+        table: 'check_ins',
+        action: 'insert',
+        row: {
+          id,
+          staff_id: actor.staff.id,
+          customer_id: customerId,
+          at: via.at,
+          cash_session_id: via.cashSessionId,
+          business_date: via.businessDate,
+          source: via.requestId === null ? 'desk' : 'app',
+          request_id: via.requestId,
+          ...fields,
+        },
+      },
+    ],
+    // The request is marked in the same transaction as its check-in.
+    via.requestId === null ? {} : { handled: { requestId: via.requestId, outcome: 'recorded' } },
+  );
   return id;
 }
 
@@ -81,21 +106,33 @@ export async function checkInCustomer(ctx: DeskCtx, actor: Actor, customerId: st
   return oneAtATime(ctx.store, () => checkInNow(ctx, actor, customerId));
 }
 
-async function checkInNow(ctx: DeskCtx, actor: Actor, customerId: string): Promise<CheckInOutcome> {
+async function checkInNow(ctx: DeskCtx, actor: Actor, customerId: string, request?: AppRequest): Promise<CheckInOutcome> {
   const customer = await liveCustomer(ctx, customerId);
   const settings = await loadSettings(ctx.store);
-  const today = businessDate(ctx, settings);
   // The business day (an open shift's day) decides "already in"; the calendar day decides subscriptions.
   const stamp = await stampOf(ctx, settings);
-  const at = await inToday(ctx, customer.id, stamp.business_date);
+  const via: Via =
+    request === undefined
+      ? { at: ctx.clock(), today: businessDate(ctx, settings), cashSessionId: stamp.cash_session_id, businessDate: stamp.business_date, requestId: null }
+      : {
+          // A member's request is recorded as it was: its own time and day. The open shift
+          // only takes it when it is the same day (a request that waited for days belongs to no drawer).
+          at: request.at,
+          today: localDate(request.at, settings.time_zone),
+          cashSessionId: stamp.business_date === request.business_date ? stamp.cash_session_id : null,
+          businessDate: request.business_date,
+          requestId: request.id,
+        };
+  const at = await inToday(ctx, customer.id, via.businessDate);
   if (at !== null) return { kind: 'already', customer, at };
 
+  const today = via.today;
   const data = (await loadCustomerData(ctx.store, [customer.id])).get(customer.id) ?? emptyData();
   const all = viewsOf(data, today);
   const views = all.filter((v) => v.status !== 'voided');
   const picked = pickForCheckIn(views);
   if (picked !== null) {
-    const checkInId = await writeCheckIn(ctx, actor, customer.id, stamp, { result: 'ok', subscription_id: picked.id, override_reason: null });
+    const checkInId = await writeCheckIn(ctx, actor, customer.id, via, { result: 'ok', subscription_id: picked.id, override_reason: null });
     // The view counts this check-in: sessions left already dropped.
     const sub = data.subscriptions.find((s) => s.id === picked.id);
     const events = data.events.filter((e) => e.subscription_id === picked.id);
@@ -106,8 +143,52 @@ async function checkInNow(ctx: DeskCtx, actor: Actor, customerId: string): Promi
   const last = latest(views);
   // `active` cannot be the latest here: an active one would have been picked.
   const result: RefusedResult = last === null || last.status === 'active' || last.status === 'voided' ? 'none' : last.status;
-  const checkInId = await writeCheckIn(ctx, actor, customer.id, stamp, { result, subscription_id: last?.id ?? null, override_reason: null });
+  const checkInId = await writeCheckIn(ctx, actor, customer.id, via, { result, subscription_id: last?.id ?? null, override_reason: null });
   return { kind: 'refused', customer, checkInId, result, view: last, subscriptionId: last?.id ?? null, debt: debtOf(data, all).debtShown };
+}
+
+// ---------------------------------------------------------------------------
+// Check-in requests from the Azm app (docs/designs/gym_desk.md §6.14)
+
+/** A pulled request, as the desk stores it. `at` is UTC ms. */
+export interface AppRequest {
+  id: string;
+  customer_id: string;
+  at: number;
+  business_date: string;
+  hint: string;
+}
+
+/** What the hint (the server's view of the subscription) is called for a result of the desk. */
+export const hintOfResult = (result: string): string => (result === 'ok' || result === 'override' ? 'active' : result);
+
+/**
+ * Turns a member's request into the official check-in: the same decision as a
+ * scan, with the request's own time and day (docs/designs/gym_desk.md §6.14).
+ * Written once per request (a local unique index on `request_id`); a member
+ * who is already in that day gets no second row. Returns `skipped` when the
+ * customer cannot be checked in (archived or deleted), and marks the request.
+ */
+export async function checkInFromRequest(ctx: DeskCtx, actor: Actor, request: AppRequest): Promise<CheckInOutcome | { kind: 'skipped' }> {
+  requireActive(actor);
+  return oneAtATime(ctx.store, async () => {
+    const done = await ctx.store.read<{ at: number }>('SELECT at FROM check_ins WHERE request_id = ?', [request.id]);
+    const first = done[0];
+    if (first !== undefined) {
+      await ctx.store.markRequestHandled(request.id, 'recorded');
+      const customer = await getCustomer(ctx.store, request.customer_id);
+      return customer === null ? { kind: 'skipped' } : { kind: 'already', customer, at: first.at };
+    }
+    const customer = await getCustomer(ctx.store, request.customer_id);
+    if (customer === null) throw new DeskError('not_found'); // not here yet: tried again after the next pull
+    if (!isLive(customer)) {
+      await ctx.store.markRequestHandled(request.id, 'skipped');
+      return { kind: 'skipped' };
+    }
+    const outcome = await checkInNow(ctx, actor, request.customer_id, request);
+    if (outcome.kind === 'already') await ctx.store.markRequestHandled(request.id, 'already');
+    return outcome;
+  });
 }
 
 /**
@@ -132,7 +213,7 @@ export async function overrideCheckIn(ctx: DeskCtx, actor: Actor, customerId: st
     const stamp = await stampOf(ctx, settings);
     const at = await inToday(ctx, customer.id, stamp.business_date);
     if (at !== null) return { kind: 'already', customer, at };
-    const checkInId = await writeCheckIn(ctx, actor, customer.id, stamp, { result: 'override', subscription_id: subscriptionId, override_reason: text });
+    const checkInId = await writeCheckIn(ctx, actor, customer.id, { at: ctx.clock(), today, cashSessionId: stamp.cash_session_id, businessDate: stamp.business_date, requestId: null }, { result: 'override', subscription_id: subscriptionId, override_reason: text });
     return { kind: 'override', customer, checkInId, view, debt: debtOf(data, all).debtShown };
   });
 }
@@ -160,6 +241,14 @@ export interface TodayCheckIn {
   result: string;
   voided: boolean;
   overrideReason: string | null;
+  /** `app`: made from a member's request (§6.14). */
+  source: 'desk' | 'app';
+  /** The customer's photo (null: none, or a deleted member). */
+  photoId: string | null;
+  /** True for an app check-in whose result differs from what the app told the member. */
+  hintDiffers: boolean;
+  /** What the app told the member (`active`, `expired`...), for an app check-in. */
+  hint: string | null;
 }
 
 export async function todayCheckIns(ctx: DeskCtx): Promise<{ rows: TodayCheckIn[]; counts: { all: number; override: number; refused: number } }> {
@@ -174,10 +263,15 @@ export async function todayCheckIns(ctx: DeskCtx): Promise<{ rows: TodayCheckIn[
     result: string;
     voided: number;
     override_reason: string | null;
+    source: string;
+    photo_id: string | null;
+    hint: string | null;
   }>(
-    `SELECT c.id, c.customer_id, u.name, u.anonymized_at, u.barcode, c.at, c.result, c.override_reason,
+    `SELECT c.id, c.customer_id, u.name, u.anonymized_at, u.barcode, c.at, c.result, c.override_reason, c.source,
+            u.photo_id, r.hint,
             EXISTS (SELECT 1 FROM check_in_voids v WHERE v.check_in_id = c.id) AS voided
        FROM check_ins c JOIN customers u ON u.id = c.customer_id
+       LEFT JOIN checkin_requests r ON r.id = c.request_id
       WHERE c.business_date = ? ORDER BY c.at DESC, c.id DESC`,
     [today],
   );
@@ -191,6 +285,11 @@ export async function todayCheckIns(ctx: DeskCtx): Promise<{ rows: TodayCheckIn[
     result: r.result,
     voided: r.voided === 1,
     overrideReason: r.override_reason,
+    source: r.source === 'app' ? ('app' as const) : ('desk' as const),
+    photoId: r.anonymized_at === null ? r.photo_id : null,
+    hint: r.source === 'app' ? r.hint : null,
+    // `override` is the desk's own decision on a refused member: not a mismatch to flag.
+    hintDiffers: r.source === 'app' && r.hint !== null && r.result !== 'override' && r.hint !== hintOfResult(r.result),
   }));
   const live = rows.filter((r) => !r.voided);
   return {

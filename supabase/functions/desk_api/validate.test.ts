@@ -6,6 +6,7 @@ import {
   normalizeCode,
   parseDeskKey,
   parseEmptyBody,
+  parseLinkCodeBody,
   parsePairBody,
   parsePhotoBody,
   parsePullBody,
@@ -201,6 +202,30 @@ Deno.test("empty, snapshot and photo bodies", () => {
   assert(!parsePhotoBody({ photo_id: "../etc/passwd" }).ok);
   assert(!parsePhotoBody({ photo_id: `${DESK}/../x` }).ok);
   assert(!parsePhotoBody({}).ok);
+});
+
+Deno.test("link code body", () => {
+  const ok = parseLinkCodeBody({ customer_id: DESK });
+  assert(ok.ok);
+  assertEquals(ok.value, { deskId: null, customerId: DESK });
+  const withDesk = parseLinkCodeBody({ customer_id: DESK, desk_id: DESK });
+  assert(withDesk.ok);
+  assertEquals(withDesk.value.deskId, DESK);
+  for (
+    const bad of [
+      null,
+      [],
+      "x",
+      {},
+      { customer_id: 1 },
+      { customer_id: "x" },
+      { customer_id: `${DESK}/../x` },
+      { customer_id: `${DESK}\u200B` },
+      { customer_id: DESK, desk_id: 1 },
+    ]
+  ) {
+    assert(!parseLinkCodeBody(bad).ok, JSON.stringify(bad));
+  }
 });
 
 Deno.test("client ip", () => {

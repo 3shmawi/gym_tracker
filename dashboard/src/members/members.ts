@@ -263,6 +263,34 @@ export class MembersRepository {
     });
   }
 
+  /** The active gym-desk card link of a member (migration 0039), or null. A server without the table reads as "no link". */
+  async deskLink(membershipId: string): Promise<Result<{ readonly customerId: string; readonly linkedAt: Date } | null>> {
+    if (!isGymId(membershipId)) return failed({ kind: 'invalid' });
+    return guard(async () => {
+      const { data, error } = await this.supabase
+        .from('desk_customer_links')
+        .select('customer_id, linked_at')
+        .eq('membership_id', membershipId)
+        .is('unlinked_at', null)
+        .limit(1)
+        .overrideTypes<{ customer_id: string; linked_at: string }[], { merge: false }>();
+      if (error && isMissingTable(error)) return null;
+      const rows = unwrap({ data, error }) ?? [];
+      const row = rows[0];
+      if (!row || typeof row.customer_id !== 'string' || !isGymId(row.customer_id)) return null;
+      const linkedAt = new Date(row.linked_at);
+      return Number.isNaN(linkedAt.getTime()) ? null : { customerId: row.customer_id, linkedAt };
+    });
+  }
+
+  /** Owner: ends the link between a membership and its desk card (`unlink_gym_card`). */
+  async unlinkDeskCard(gymId: string, customerId: string): Promise<Result<void>> {
+    if (!isGymId(gymId) || !isGymId(customerId)) return failed({ kind: 'invalid' });
+    return guard(async () => {
+      unwrap(await this.supabase.rpc('unlink_gym_card', { p_gym_id: gymId, p_customer_id: customerId }));
+    });
+  }
+
   async revokeInvite(inviteId: string): Promise<Result<void>> {
     if (!isGymId(inviteId)) return failed({ kind: 'invalid' });
     return guard(async () => {

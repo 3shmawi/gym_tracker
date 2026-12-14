@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useI18n } from '../i18n';
 import { customerCheckIns } from '../desksync/checkin';
+import { activeLink, requestLinkCode } from '../desksync/links';
 import type { Actor } from '../desksync/ctx';
 import { archiveCustomer, customerOverview, listCustomers, unarchiveCustomer, type CustomerFilter } from '../desksync/customers';
 import { businessDate } from '../desksync/days';
@@ -17,6 +18,7 @@ import { errorKey } from './errorText';
 import { formatMoney } from './format';
 import { useLoad } from './hooks';
 import type { PanelTab } from './MemberPanelView';
+import { LinkCodeDialog } from './LinkCodeDialog';
 import { PhotoDialog } from './PhotoDialog';
 import { loadPhotoUrl } from './PhotoAvatar';
 import { MembersView, type PanelState } from './MembersView';
@@ -32,6 +34,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
   const [checked, setChecked] = useState<string[]>([]);
   const [cardFor, setCardFor] = useState<{ card: CardData; slot: number } | null>(null);
   const printCards = useCardPrinter(env.deps.print, env.gymName);
+  const [linkFor, setLinkFor] = useState<{ id: string; name: string } | null>(null);
   const [photoFor, setPhotoFor] = useState<{ id: string; name: string; barcode: string } | null>(null);
   const setQuery = (next: string): void => {
     setQueryState(next);
@@ -60,7 +63,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     if (selected === null) return null;
     const overview = await customerOverview(ctx, selected);
     if (overview === null) return null;
-    return { overview, visits: await customerCheckIns(ctx.store, selected), payments: await customerPayments(ctx.store, selected), creditSales: await customerCreditSales(ctx.store, selected), today: businessDate(ctx, await loadSettings(ctx.store)) };
+    return { overview, visits: await customerCheckIns(ctx.store, selected), payments: await customerPayments(ctx.store, selected), creditSales: await customerCreditSales(ctx.store, selected), today: businessDate(ctx, await loadSettings(ctx.store)), linkedAt: (await activeLink(ctx.store, selected))?.linkedAt ?? null };
   }, [ctx.store, env.refresh, selected]);
 
   const fail = (error: unknown): void => {
@@ -256,7 +259,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     else if (panelLoad.data !== null) {
       const id = selected;
       const { customer } = panelLoad.data.overview;
-      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onCollect: () => { collect(id, panelLoad.data?.overview.debt ?? 0); }, onRefund: refund, onEdit: () => { env.editMember(id); }, onPrintCard: () => { void loadPhotoUrl(env.deps.photos, customer.photo_id).then((photoUrl) => { setCardFor({ card: { name: customer.name, barcode: customer.barcode, photoUrl }, slot: currentCardSlot() }); }); }, onPhoto: () => { setPhotoFor({ id, name: customer.name, barcode: customer.barcode }); }, onRemovePhoto: () => { removePhoto(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
+      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onCollect: () => { collect(id, panelLoad.data?.overview.debt ?? 0); }, onRefund: refund, onEdit: () => { env.editMember(id); }, onPrintCard: () => { void loadPhotoUrl(env.deps.photos, customer.photo_id).then((photoUrl) => { setCardFor({ card: { name: customer.name, barcode: customer.barcode, photoUrl }, slot: currentCardSlot() }); }); }, onLink: () => { setLinkFor({ id, name: customer.name }); }, onPhoto: () => { setPhotoFor({ id, name: customer.name, barcode: customer.barcode }); }, onRemovePhoto: () => { removePhoto(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
     }
   }
 
@@ -284,6 +287,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
       />
       {dialog}
       {amountDialog}
+      {linkFor === null ? null : <LinkCodeDialog name={linkFor.name} request={() => requestLinkCode({ store: ctx.store, api: { linkCode: env.deps.linkCode } }, { staff }, linkFor.id)} onClose={() => { setLinkFor(null); }} />}
       {photoFor === null ? null : <PhotoDialog camera={env.deps.camera} name={photoFor.name} barcode={photoFor.barcode} onUse={savePhoto} onCancel={() => { setPhotoFor(null); }} />}
       {cardFor === null ? null : <CardPrintDialog gymName={env.gymName} card={cardFor.card} initialSlot={cardFor.slot} onPrint={printOne} onCancel={() => { setCardFor(null); }} />}
     </>

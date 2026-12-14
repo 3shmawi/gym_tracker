@@ -913,6 +913,37 @@ Spec: [`docs/designs/money_reports.md`](../designs/money_reports.md). Migrations
   in the pgTAP file), `money-ui.test.tsx`; Playwright `e2e/owner-reports-range.spec.ts` (desktop and phone, en and ar,
   axe); `supabase/tests/report_range.test.sql` (84 tests); `scripts/perf_reports.sh` (CI step "Money report performance").
 
+## W6a - Gym card links and check-in from the app (migration 0039)
+
+Server, desk and owner web only; the Azm app side is W6b. Design: `docs/designs/gym_desk.md` §6.14.
+
+- **Server** (`supabase/migrations/0039_gym_card_links.sql`, pgTAP `supabase/tests/gym_card_links.test.sql`):
+  tables `desk_customer_links`, `gym_checkin_codes`, `checkin_requests` (server-owned, RLS on, read-only
+  for `authenticated`; the trainee reads own rows, the owner the gym's), `desk_link_codes` and
+  `gym_card_attempts` (no policies, no grants). `check_ins` gains `source` and `request_id`. RPCs:
+  `desk_link_code_create` (service role, via `desk_api` route `link_code`), `link_gym_card`,
+  `unlink_gym_card`, `my_gym_card`, `checkin_request`, `checkin_code_rotate`, `checkin_code_print`,
+  `checkin_far_alert_set`. `desk_pull` also returns links and requests; `desk_apply_tx` marks the request
+  `recorded` when a check-in with its `request_id` is applied; the silent-desk cron expires old
+  requests and raises `app_checkin_pending` and `app_checkin_far`.
+- **Desk** (`dashboard/src/desksync/`): `applyPulled` stores the two server-owned tables (local
+  migration `0006_checkin_source.sql`, allow-listed columns, never the outbox); `recordPendingRequests`
+  (`appCheckin.ts`) runs after each pull and turns each pending request into the official check-in with
+  the same decision as a scan, the request's own time and day, as the owner staff row; once per request
+  (unique `request_id`), "already in" and archived customers are marked, an unknown customer stays pending;
+  the new rows are pushed at once. `links.ts` asks `desk_api` for a link code. Member page: "Link to Azm app"
+  (any active staff, not read-only) shows the code once (24 hours, single use) and says why when offline,
+  not synced, throttled or the PC is not the active desk; a "Linked to Azm" badge when pulled. Today and
+  Check-in lists show "From the app", the photo, and a flag when the app's hint differed from the desk's result.
+- **Owner web**: Desk page card "Self check-in QR" (confirm, new code, QR shown once and printed with
+  English and Arabic text, last print date, far-alert switch); member page shows "Gym desk card" with
+  Unlink (confirm) when the member is linked; the `app_checkin_pending` alert shows a count.
+- **Analytics events**: none (the dashboard and desk have no analytics layer).
+- **Tests**: `test/desksync/appCheckin.test.ts`, `test/desk-applink.test.tsx`,
+  `test/desk-link-repo.test.ts`, owner QR cases in `test/desk-owner-ui.test.tsx`, link cases in
+  `test/members-ui.test.tsx`; Playwright `e2e/desk-applink.spec.ts`, `e2e/owner-desk.spec.ts`; Deno
+  `desk_api` and `_shared/desk` tests.
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 

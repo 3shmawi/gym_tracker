@@ -55,6 +55,12 @@ export interface SyncerDeps {
   secrets?: Secrets;
   /** Member photos on this PC; without it the syncer does not move photos. */
   photos?: PhotoCommands;
+  /**
+   * Runs after every pull (also an empty one): turns pulled check-in requests
+   * into check-ins. Returns how many rows it wrote; then the run pushes again so
+   * the server can mark the requests recorded. Never throws.
+   */
+  afterPull?: () => Promise<number>;
   fetch?: typeof fetch;
 }
 
@@ -225,6 +231,9 @@ export class Syncer {
       if (this.cloudExpired) await this.checkCloud(deskId);
       if (!this.cloudExpired) await this.push(deskId);
       await this.pull(deskId);
+      // Pulled check-in requests become check-ins; send them now so the server can mark them recorded.
+      const written = (await this.deps.afterPull?.()) ?? 0;
+      if (written > 0 && !this.cloudExpired) await this.push(deskId);
       this.backoffSeconds = 0;
       this.delayMs = RUN_EVERY_MS;
       await this.refresh();
