@@ -28,6 +28,8 @@ export interface PageEnv {
   editMember: (customerId: string) => void;
   /** The gym's name (the cards and sheets carry it). */
   gymName: string;
+  /** The owner's PIN opened the Follow-up page for this person (they lack `remind`). */
+  remindUnlocked: boolean;
 }
 
 export const ctxOf = (deps: Pick<DeskDeps, 'store'>): DeskCtx => ({ store: deps.store, clock: () => Date.now(), newId: uuidv7 });

@@ -154,6 +154,13 @@ function base(table: string, over: Row = {}): Row {
       note: null,
     },
     staff_events: { kind: "owner_pin_used", details: '{"unlocked":"void"}' },
+    reminders: {
+      customer_id: U(2),
+      list: "debt",
+      subscription_id: null,
+      channel: "whatsapp",
+      business_date: "2026-12-14",
+    },
   };
   return { ...common, ...per[table], ...over };
 }
@@ -176,7 +183,7 @@ Deno.test("a valid row of every table passes", () => {
     const action = TABLES[table].mutable ? "update" : "insert";
     assertEquals(check(tx(op(table, {}, action))), "ok", table);
   }
-  assertEquals(Object.keys(TABLES).length, 16);
+  assertEquals(Object.keys(TABLES).length, 17);
 });
 
 Deno.test("a missing required column is bad_shape; an unknown one too", () => {
@@ -711,4 +718,78 @@ Deno.test("check_ins source and request_id: types and hostile values", () => {
       String(request_id),
     );
   }
+});
+
+Deno.test("reminders: closed sets, a date, and the shape rules (F12)", () => {
+  const named = { list: "expiring", subscription_id: U(4) };
+  assertEquals(check(tx(op("reminders"))), "ok");
+  assertEquals(check(tx(op("reminders", {}, "update"))), "action_not_allowed");
+  for (const list of ["expiring", "expired"]) {
+    assertEquals(
+      check(tx(op("reminders", { list, subscription_id: U(4) }))),
+      "ok",
+      list,
+    );
+    assertEquals(
+      check(tx(op("reminders", { list }))),
+      "rule_failed:reminder_subscription",
+      list,
+    );
+  }
+  assertEquals(
+    check(tx(op("reminders", { list: "debt", subscription_id: U(4) }))),
+    "rule_failed:reminder_subscription",
+  );
+  assertEquals(check(tx(op("reminders", { list: "later" }))), "bad_type");
+  assertEquals(check(tx(op("reminders", { list: null }))), "bad_type");
+  assertEquals(check(tx(op("reminders", { channel: "sms" }))), "bad_type");
+  assertEquals(check(tx(op("reminders", { channel: "WhatsApp" }))), "bad_type");
+  assertEquals(
+    check(tx(op("reminders", { ...named, business_date: "2026-02-30" }))),
+    "bad_type",
+  );
+  assertEquals(
+    check(tx(op("reminders", { business_date: "tomorrow" }))),
+    "bad_type",
+  );
+  assertEquals(check(tx(op("reminders", { customer_id: "c1" }))), "bad_type");
+  assertEquals(
+    check(tx(op("reminders", { customer_id: "' or 1=1 --" }))),
+    "bad_type",
+  );
+  assertEquals(check(tx(op("reminders", { customer_id: null }))), "bad_type");
+  assertEquals(check(tx(op("reminders", { note: "hi" }))), "bad_shape");
+});
+
+Deno.test("reminders: one op per tx, nothing else in it", () => {
+  assertEquals(
+    check(tx(op("reminders"), op("reminders", { id: U(101) }))),
+    "rule_failed:reminder_tx",
+  );
+  assertEquals(
+    check(tx(op("reminders"), op("customers", { id: U(102) }))),
+    "rule_failed:reminder_tx",
+  );
+  assertEquals(
+    check(tx(op("customers", { id: U(102) }), op("reminders"))),
+    "rule_failed:reminder_tx",
+  );
+});
+
+Deno.test("reminders: the server checks no cap and no ownership (shape only)", () => {
+  // Another customer's subscription and any date are fine here: the desk and
+  // the foreign keys are the ones that check those.
+  assertEquals(
+    check(
+      tx(
+        op("reminders", {
+          list: "expired",
+          customer_id: U(900),
+          subscription_id: U(901),
+          business_date: "2020-01-01",
+        }),
+      ),
+    ),
+    "ok",
+  );
 });

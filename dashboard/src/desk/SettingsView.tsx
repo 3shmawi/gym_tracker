@@ -3,7 +3,9 @@ import type { Package } from '../desksync/packages';
 import type { ProductStock } from '../desksync/products';
 import type { StaffRow } from '../desksync/staff';
 import { PERMISSIONS } from '../desksync/staff';
-import { formatMoney } from './format';
+import { FOLLOWUP_LISTS, type FollowupList } from '../desksync/followup';
+import { budgetOf, codePoints, DEFAULT_TEMPLATES, PLACEHOLDERS, renderTemplate, waText } from '../desksync/whatsapp';
+import { formatMoney, longDay } from './format';
 import { PERM_TEXT } from './permText';
 import { initialOf } from './memberText';
 import { LoadingBlock, PageError } from './StateViews';
@@ -44,12 +46,21 @@ export interface ReceiptForm {
   busy: boolean;
 }
 
+/** The three WhatsApp templates as typed (what is shown), what is wrong with each, and whether they differ from what is saved. */
+export interface WhatsappForm {
+  values: Record<FollowupList, string>;
+  errors: Partial<Record<FollowupList, MessageKey>>;
+  dirty: boolean;
+  busy: boolean;
+}
+
 export interface SettingsViewProps {
   state: { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: SettingsData };
   active: SettingsSection;
   readOnly: boolean;
   discount: DiscountForm;
   receipt: ReceiptForm;
+  whatsapp: WhatsappForm;
   reduceEffects: boolean;
   onNav: (section: SettingsSection) => void;
   onRetry: () => void;
@@ -65,6 +76,9 @@ export interface SettingsViewProps {
   onSaveDiscount: () => void;
   onReceipt: (value: string) => void;
   onSaveReceipt: () => void;
+  onWhatsapp: (list: FollowupList, value: string) => void;
+  onResetWhatsapp: (list: FollowupList) => void;
+  onSaveWhatsapp: () => void;
   onReduce: (on: boolean) => void;
 }
 
@@ -84,6 +98,7 @@ export function SettingsView(props: SettingsViewProps) {
         <StaffSection {...props} staff={props.state.data.staff} />
         <DiscountSection {...props} />
         <ReceiptSection {...props} />
+        <WhatsappSection {...props} />
         <AppearanceSection {...props} />
       </>
     );
@@ -374,6 +389,100 @@ function ReceiptSection({ receipt, readOnly, onReceipt, onSaveReceipt }: Setting
         </div>
         <div class="dk-set-save">
           <button type="submit" class="btn pri" disabled={readOnly || !receipt.dirty || receipt.busy}>
+            {t('dk.set.save')}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/** An 80-character member name: the longest a name can be inside a message. */
+const SAMPLE_NAME = { en: 'Mohamed Abdelrahman '.repeat(4).trim(), ar: 'محمد عبد الرحمن '.repeat(5).trim() } as const;
+const LIST_LABEL: Record<FollowupList, MessageKey> = { expiring: 'dk.fu.list.expiring', expired: 'dk.fu.list.expired', debt: 'dk.fu.list.debt' };
+
+function WhatsappSection({ whatsapp, readOnly, onWhatsapp, onResetWhatsapp, onSaveWhatsapp }: SettingsViewProps) {
+  const { t, lang } = useI18n();
+  const sample = { name: SAMPLE_NAME[lang], package: t('dk.set.wa.pkg'), end_date: longDay(lang, '2026-12-20'), amount: formatMoney(lang, 35_000) };
+  const insert = (list: FollowupList, token: string): void => {
+    const el = document.getElementById(`dk-set-wa-${list}`);
+    const value = whatsapp.values[list];
+    const box = el instanceof HTMLTextAreaElement ? el : null;
+    const start = box?.selectionStart ?? value.length;
+    const end = box?.selectionEnd ?? start;
+    onWhatsapp(list, `${value.slice(0, start)}${token}${value.slice(end)}`);
+    setTimeout(() => {
+      box?.focus();
+      box?.setSelectionRange(start + token.length, start + token.length);
+    }, 0);
+  };
+  return (
+    <section id="dk-set-whatsapp" class="dk-set-card" aria-labelledby="dk-set-whatsapp-h">
+      <SectionHead id="dk-set-whatsapp" title={t('dk.set.wa.title')} />
+      <p class="cap">{t('dk.set.wa.hint')}</p>
+      <form
+        class="stack-sm"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSaveWhatsapp();
+        }}
+      >
+        {FOLLOWUP_LISTS.map((list) => {
+          const value = whatsapp.values[list];
+          const err = whatsapp.errors[list];
+          const cut = waText(renderTemplate(value, sample));
+          const budget = budgetOf(cut.message);
+          return (
+            <div key={list} class="dk-set-field dk-wa">
+              <label for={`dk-set-wa-${list}`}>{t(LIST_LABEL[list])}</label>
+              <div class="dk-wa-chips" role="group" aria-label={t('dk.set.wa.title')}>
+                {PLACEHOLDERS.map((name) => (
+                  <button key={name} type="button" class="btn sm" disabled={readOnly} aria-label={t('dk.set.wa.insert', { field: `{${name}}` })} onClick={() => { insert(list, `{${name}}`); }}>
+                    <bdi dir="ltr">{`{${name}}`}</bdi>
+                  </button>
+                ))}
+              </div>
+              <textarea
+                id={`dk-set-wa-${list}`}
+                class={`in names${err === undefined ? '' : ' bad'}`}
+                dir="auto"
+                rows={3}
+                disabled={readOnly}
+                value={value}
+                aria-invalid={err !== undefined}
+                aria-describedby={`dk-set-wa-${list}-count${err === undefined ? '' : ` dk-set-wa-${list}-err`}`}
+                onInput={(e) => { onWhatsapp(list, e.currentTarget.value); }}
+              />
+              <span id={`dk-set-wa-${list}-count`} class="cap num">
+                {t('dk.set.wa.count', { n: codePoints(value) })} · {t('dk.set.wa.budget', { used: budget.used, max: budget.max })}
+              </span>
+              {err === undefined ? null : (
+                <p id={`dk-set-wa-${list}-err`} class="errt" role="alert">
+                  {t(err)}
+                </p>
+              )}
+              <div class="dk-wa-preview">
+                <span class="cap">{t('dk.set.wa.preview')}</span>
+                <p class="dk-wa-bubble" dir="auto" data-testid={`dk-wa-preview-${list}`}>
+                  {cut.message}
+                </p>
+                {cut.shortened ? (
+                  <p class="cap" role="status">
+                    {t('dk.set.wa.shortened')}
+                  </p>
+                ) : null}
+              </div>
+              <div>
+                <button type="button" class="btn sm" disabled={readOnly || value === DEFAULT_TEMPLATES[lang][list]} onClick={() => { onResetWhatsapp(list); }}>
+                  {t('dk.set.wa.reset')}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+        <div class="dk-set-save">
+          <button type="submit" class="btn pri" disabled={readOnly || !whatsapp.dirty || whatsapp.busy || Object.keys(whatsapp.errors).length > 0}>
             {t('dk.set.save')}
           </button>
         </div>

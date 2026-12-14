@@ -90,6 +90,26 @@ void main() {
     }
   });
 
+  test('open_whatsapp is our own command: windows-sys pinned, no opener '
+      'plugin, the capability stays core:default', () {
+    final toml = read('$tauriDir/Cargo.toml');
+    expect(
+      toml,
+      matches(RegExp(r'^windows-sys\s*=\s*\{[^}]*version\s*=\s*"=0\.101\.0"', multiLine: true)),
+    );
+    for (final plugin in ['tauri-plugin-opener', 'tauri-plugin-shell']) {
+      expect(toml, isNot(contains(plugin)), reason: plugin);
+    }
+    expect(read('dashboard/package.json'), isNot(contains('plugin-opener')));
+    final rs = read('$tauriDir/src/whatsapp.rs');
+    expect(rs, contains('ShellExecuteW'));
+    expect(rs, contains('#[cfg(windows)]'));
+    expect(rs, isNot(contains('println!')));
+    expect(rs, isNot(contains('eprintln!')));
+    expect(rs, isNot(contains('log::')));
+    expect(read('$tauriDir/src/lib.rs'), contains('whatsapp::open_whatsapp'));
+  });
+
   test('the database commands are read-only for queries and secrets are '
       'allow-listed', () {
     final db = read('$tauriDir/src/db.rs');

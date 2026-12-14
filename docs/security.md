@@ -1107,6 +1107,13 @@ The old program's Access file is read on this PC only: a Worker parses it, it is
 - The new route has a not-found result for anyone without `canReports` (`test/ui.test.tsx`, `e2e`); the address
   `from`/`to` are parsed as `YYYY-MM-DD` only and never rendered raw.
 
+## Azm Desk follow-up and WhatsApp (N2a)
+
+- `open_whatsapp(digits, text)` (`dashboard/src-tauri/src/whatsapp.rs`) is our own command, no plugin; the webview capability stays `core:default`. It accepts 8-15 ASCII digits and a text of at most 1,000 code points without control characters (a newline is fine), percent-encodes it itself (only `A-Za-z0-9-._~` stay as they are), refuses a link over 1,800 characters, and opens only `https://wa.me/<digits>?text=<encoded>` with `ShellExecuteW` (`windows-sys` pinned `=0.101.0`, Windows only). Errors are short codes that never hold the input; nothing is logged. `test/security/desk_test.dart` checks the pin, that no opener or shell plugin exists and that the source has no logging.
+- The message holds a name, a package, a date and an amount. When staff press WhatsApp the link goes to the default browser and so into its **history**; a browser signed in to sync uploads that history to Google or Microsoft. Install guide: do not sign the counter PC's browser in to sync. Documented, accepted.
+- `remind` is off by default; the lists are counter work. A desk in read-only mode can open a chat but writes no mark. `reminders` rows hold ids, a list, a channel and a date only (no phone, no text).
+- Templates are plain text owned by the gym; values are filled in one pass, cleaned of control, bidi and zero-width characters and cut at 80 code points. The web page and CSV come in N2b.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.

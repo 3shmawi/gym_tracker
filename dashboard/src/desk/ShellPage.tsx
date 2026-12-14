@@ -5,12 +5,13 @@ import { getCustomer } from '../desksync/customers';
 import { loadSettings } from '../desksync/settings';
 import { importState } from '../importer/run';
 import { loadShellInput, shellState, type Banner, type ShellInput } from '../desksync/deskState';
-import type { StaffRow } from '../desksync/staff';
+import { can, type StaffRow } from '../desksync/staff';
 import type { SyncStatus } from '../desksync/sync';
 import { useI18n } from '../i18n';
 import { BackupPage } from './BackupPage';
 import { CashPage } from './CashPage';
 import { CheckInPage } from './CheckInPage';
+import { FollowupPage } from './FollowupPage';
 import { ExpensesPage } from './ExpensesPage';
 import { ImportLoader } from './ImportLoader';
 import type { DeskDeps } from './deps';
@@ -58,6 +59,8 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   const [failed, setFailed] = useState(false);
   const [who, setWho] = useState<StaffRow | null>(deps.staff.current);
   const [switching, setSwitching] = useState(false);
+  // The person whom the owner's PIN opened Follow-up for (they lack `remind`): it ends when someone else signs in.
+  const [remindFor, setRemindFor] = useState<string | null>(null);
   const [route, setRoute] = useState<Route>({ page: 'today', customerId: null, query: '', nonce: 0, focus: 0 });
   const page = route.page;
   const [search, setSearch] = useState('');
@@ -228,6 +231,21 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
     newMember,
     editMember,
     gymName: gym,
+    remindUnlocked: remindFor === who.id,
+  };
+  const canFollow = can(who, 'remind') || remindFor === who.id;
+
+  /** Opens Follow-up: with `remind` at once, else after the owner's PIN. */
+  const openFollowup = (): void => {
+    if (canFollow) {
+      go('followup');
+      return;
+    }
+    void requestOwner({ code: 'followup_open', label: t('dk.owner.action.remind') }).then((ok) => {
+      if (!ok) return;
+      setRemindFor(who.id);
+      go('followup');
+    });
   };
 
   const openImport = (): void => {
@@ -255,12 +273,14 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
       <SalesPage env={env} />
     ) : page === 'checkin' ? (
       <CheckInPage env={env} focusTick={route.focus} />
+    ) : page === 'followup' && canFollow ? (
+      <FollowupPage env={env} />
     ) : page === 'members' ? (
       <MembersPage key={route.nonce} env={env} customerId={route.customerId} query={route.query} />
     ) : input.deskState === 'revoked' ? (
       <RevokedView />
     ) : (
-      <TodayPage env={env} onCheckIn={() => { go('checkin', { focus: route.focus + 1 }); }} />
+      <TodayPage env={env} onCheckIn={() => { go('checkin', { focus: route.focus + 1 }); }} onFollowup={openFollowup} />
     );
 
   return (
@@ -274,7 +294,8 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
         banners={state.banners}
         noShift={shiftOpen === false && !readOnly && (page === 'today' || page === 'checkin' || page === 'members' || page === 'sales')}
         onOpenShift={() => { go('cash'); }}
-        page={page}
+        page={page === 'followup' && !canFollow ? 'today' : page}
+        showFollowup={canFollow}
         busy={busy}
         onNavigate={(next) => { go(next); }}
         onSwitch={() => { setSwitching(true); }}

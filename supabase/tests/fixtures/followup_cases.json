@@ -1,0 +1,1047 @@
+{
+ "today": "2026-12-14",
+ "cases": [
+  {
+   "name": "ends_today",
+   "why": "ends today is the first day of the window",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-15",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [
+     "c1"
+    ],
+    "expired": []
+   }
+  },
+  {
+   "name": "ends_in_6_days",
+   "why": "today + 6 is the last day of the window",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-21",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [
+     "c1"
+    ],
+    "expired": []
+   }
+  },
+  {
+   "name": "ends_in_7_days",
+   "why": "today + 7 is outside",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-22",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "ended_yesterday",
+   "why": "ended yesterday is in the expired list",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-14",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": [
+     {
+      "customer_id": "c1",
+      "ended": "2026-12-13"
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended_30_days_ago",
+   "why": "today - 30 is the first day of the expired window",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-10-16",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": [
+     {
+      "customer_id": "c1",
+      "ended": "2026-11-14"
+     }
+    ]
+   }
+  },
+  {
+   "name": "ended_31_days_ago",
+   "why": "today - 31 is outside",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-10-15",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "early_renewal_not_started",
+   "why": "a not_started subscription renews the current one: in neither list",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-12-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "used_up_pack_ending_later",
+   "why": "a no_sessions pack is never a renewal, whatever its dates: still ending",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-11-20",
+     "pkg_days": 60,
+     "pkg_sessions": 2,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s2",
+     "business_date": "2026-12-01",
+     "result": "ok",
+     "voided": false
+    },
+    {
+     "id": "k2",
+     "customer_id": "c1",
+     "subscription_id": "s2",
+     "business_date": "2026-12-02",
+     "result": "ok",
+     "voided": false
+    }
+   ],
+   "expect": {
+    "expiring": [
+     "c1"
+    ],
+    "expired": []
+   }
+  },
+  {
+   "name": "frozen_second_subscription",
+   "why": "a frozen second subscription renews the current one",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000,
+     "events": [
+      {
+       "kind": "frozen",
+       "on_date": "2026-12-10"
+      }
+     ]
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "frozen_current_only",
+   "why": "a customer whose only cover is frozen is not ending, and not ended",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000,
+     "events": [
+      {
+       "kind": "frozen",
+       "on_date": "2026-12-12"
+      }
+     ]
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "two_overlapping_active_later_end",
+   "why": "the second active ends later: it renews the first",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-11-26",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "two_overlapping_active_same_end",
+   "why": "two active subscriptions ending the same day: nobody renewed",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 10000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [
+     "c1"
+    ],
+    "expired": []
+   }
+  },
+  {
+   "name": "no_sessions_last_visit_30_days_ago",
+   "why": "a used-up pack ended on the day of its last session (today - 30)",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": 2,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-11-10",
+     "result": "ok",
+     "voided": false
+    },
+    {
+     "id": "k2",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-11-14",
+     "result": "ok",
+     "voided": false
+    }
+   ],
+   "expect": {
+    "expiring": [],
+    "expired": [
+     {
+      "customer_id": "c1",
+      "ended": "2026-11-14"
+     }
+    ]
+   }
+  },
+  {
+   "name": "no_sessions_last_visit_31_days_ago",
+   "why": "one day older is outside",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": 2,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-11-10",
+     "result": "ok",
+     "voided": false
+    },
+    {
+     "id": "k2",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-11-13",
+     "result": "ok",
+     "voided": false
+    }
+   ],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "no_sessions_used_today",
+   "why": "the last session was used today: in no list until tomorrow",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 90,
+     "pkg_sessions": 2,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-10",
+     "result": "ok",
+     "voided": false
+    },
+    {
+     "id": "k2",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-14",
+     "result": "ok",
+     "voided": false
+    }
+   ],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "no_sessions_voided_check_in",
+   "why": "a voided check-in does not count as a session or as the last visit",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": 2,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-01",
+     "result": "ok",
+     "voided": false
+    },
+    {
+     "id": "k2",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-02",
+     "result": "ok",
+     "voided": false
+    },
+    {
+     "id": "k3",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-12",
+     "result": "ok",
+     "voided": true
+    }
+   ],
+   "expect": {
+    "expiring": [],
+    "expired": [
+     {
+      "customer_id": "c1",
+      "ended": "2026-12-02"
+     }
+    ]
+   }
+  },
+  {
+   "name": "real_last_day_of_cover",
+   "why": "a short plan started after a long one: the end of the long one is the last day of cover",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-10-01",
+     "pkg_days": 60,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-11-05",
+     "pkg_days": 7,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": [
+     {
+      "customer_id": "c1",
+      "ended": "2026-11-29"
+     }
+    ]
+   }
+  },
+  {
+   "name": "archived_customer",
+   "why": "archived customers are in neither list",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": true,
+     "anonymized": false
+    },
+    {
+     "id": "c2",
+     "name": "C2",
+     "archived": true,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c2",
+     "start_date": "2026-11-14",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "anonymized_customer",
+   "why": "anonymized customers are in neither list",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": true
+    },
+    {
+     "id": "c2",
+     "name": "C2",
+     "archived": false,
+     "anonymized": true
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c2",
+     "start_date": "2026-11-14",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "voided_only_subscription",
+   "why": "a voided subscription is not live",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000,
+     "events": [
+      {
+       "kind": "voided",
+       "on_date": "2026-11-18"
+      }
+     ]
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "voided_new_one_keeps_the_old_ending",
+   "why": "a voided renewal does not renew",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-12-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000,
+     "events": [
+      {
+       "kind": "voided",
+       "on_date": "2026-12-14"
+      }
+     ]
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [
+     "c1"
+    ],
+    "expired": []
+   }
+  },
+  {
+   "name": "extended_into_next_week",
+   "why": "an extension moves the end date (12-12 + 5 = 12-17)",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-13",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000,
+     "events": [
+      {
+       "kind": "extended",
+       "on_date": "2026-12-01",
+       "days": 5
+      }
+     ]
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [
+     "c1"
+    ],
+    "expired": []
+   }
+  },
+  {
+   "name": "closed_freeze_moves_the_end",
+   "why": "a closed freeze of 3 days moves the end (12-19 + 3 = 12-22): outside",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-20",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000,
+     "events": [
+      {
+       "kind": "frozen",
+       "on_date": "2026-12-01"
+      },
+      {
+       "kind": "unfrozen",
+       "on_date": "2026-12-04"
+      }
+     ]
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "active_far_and_old_expired",
+   "why": "a customer covered by a long active subscription is in no list",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-09-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-12-01",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "expired_then_renewed_not_started",
+   "why": "a member who bought the next one is not 'ended, not renewed'",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-10",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-12-20",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": []
+   }
+  },
+  {
+   "name": "two_customers_sorting",
+   "why": "expiring is sorted by end date then name; expired newest end first then name",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "Bola",
+     "archived": false,
+     "anonymized": false
+    },
+    {
+     "id": "c2",
+     "name": "Adel",
+     "archived": false,
+     "anonymized": false
+    },
+    {
+     "id": "c3",
+     "name": "Cara",
+     "archived": false,
+     "anonymized": false
+    },
+    {
+     "id": "c4",
+     "name": "Dina",
+     "archived": false,
+     "anonymized": false
+    },
+    {
+     "id": "c5",
+     "name": "Eman",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-19",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c2",
+     "start_date": "2026-11-19",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s3",
+     "customer_id": "c3",
+     "start_date": "2026-11-17",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s4",
+     "customer_id": "c4",
+     "start_date": "2026-11-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s5",
+     "customer_id": "c5",
+     "start_date": "2026-11-03",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [
+     "c3",
+     "c2",
+     "c1"
+    ],
+    "expired": [
+     {
+      "customer_id": "c5",
+      "ended": "2026-12-02"
+     },
+     {
+      "customer_id": "c4",
+      "ended": "2026-11-30"
+     }
+    ]
+   }
+  }
+ ]
+}

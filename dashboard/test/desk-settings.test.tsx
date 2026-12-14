@@ -58,6 +58,7 @@ function Host({ rig, staff, approve, readOnly, calls }: { rig: Rig; staff: Staff
     newMember: () => undefined,
     editMember: () => undefined,
     gymName: 'Iron Gym',
+    remindUnlocked: false,
   };
   return <SettingsPage env={env} />;
 }
@@ -103,7 +104,7 @@ describe('the page', () => {
     await open(rig);
     expect(q('h1').textContent).toBe('Settings');
     const nav = q('nav[aria-label="Settings sections"]');
-    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Packages', 'Products', 'Staff and permissions', 'Discount and alerts', 'Receipt', 'Appearance']);
+    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Packages', 'Products', 'Staff and permissions', 'Discount and alerts', 'Receipt and WhatsApp', 'Appearance']);
     expect(text()).toContain('Changes here need the owner PIN.');
     expect(nav.querySelector('[aria-current=page]')?.textContent).toBe('Packages');
 
@@ -122,11 +123,10 @@ describe('the page', () => {
     const anaCard = cards.find((c) => c.querySelector('b')?.textContent === 'Ana');
     expect(anaCard?.querySelector('.cap')?.textContent).toBe('Staff');
     expect(Array.from(anaCard?.querySelectorAll('.dk-perm.ok') ?? []).map((c) => c.textContent)).toEqual(['Allowed: Sell']);
-    expect(anaCard?.querySelectorAll('.dk-perm.off')).toHaveLength(8);
+    expect(anaCard?.querySelectorAll('.dk-perm.off')).toHaveLength(9);
     expect(anaCard?.querySelector('.dk-perm.off')?.textContent).toBe('Not allowed: Subscriptions');
     const gina = cards.find((c) => c.querySelector('b')?.textContent === 'Gone Gina');
     expect(gina?.querySelector('.cap')?.textContent).toBe('Staff · inactive');
-    expect(text()).not.toContain('WhatsApp');
   });
 
   it('is in Arabic with the board words', async () => {
@@ -561,5 +561,58 @@ describe('discount, alerts, receipt, appearance', () => {
     await click(q<HTMLInputElement>('#dk-set-appearance input[type=checkbox]'));
     expect(q('.dk-app').classList.contains('dk-reduce')).toBe(false);
     expect(window.localStorage.getItem(REDUCE_KEY)).toBe('0');
+  });
+});
+
+describe('WhatsApp messages', () => {
+  const box = (list: string): HTMLInputElement => q<HTMLInputElement>(`#dk-set-wa-${list}`);
+
+  it('shows the default text, a preview and the link budget', async () => {
+    const rig = await gym();
+    await open(rig);
+    expect(box('expiring').value).toContain('{name}');
+    expect(q('[data-testid=dk-wa-preview-expiring]').textContent).not.toContain('{name}');
+    expect(q('#dk-set-wa-expiring-count').textContent).toMatch(/\/ 500.*Link length: \d+ \/ 1,800/s);
+    expect(saveButton('whatsapp').disabled).toBe(true);
+  });
+
+  it('saves only what differs from the default and keeps other keys', async () => {
+    const rig = await gym();
+    await rig.db.tx([{ sql: "INSERT INTO settings (id, created_at, staff_id, tx_id, time_zone, discount_limit_pct, cash_diff_alert, receipt_header, wa_templates, updated_at) VALUES ('gym', 1, ?, 'tx-settings', 'Africa/Cairo', 10, 5000, '', '{\"other\":\"keep\"}', 1)", params: [OWNER] }]);
+    const calls = await open(rig);
+    await fill(box('debt'), 'Hi {name}, you owe {amount}');
+    await click(saveButton('whatsapp'));
+    expect(calls.notified).toEqual(['Settings saved.']);
+    expect(JSON.parse(String((await settingsRow(rig))?.wa_templates))).toEqual({ other: 'keep', debt: 'Hi {name}, you owe {amount}' });
+  });
+
+  it('Reset to default drops the saved text', async () => {
+    const rig = await gym();
+    await open(rig);
+    await fill(box('expired'), 'custom {name}');
+    await click(saveButton('whatsapp'));
+    const reset = Array.from(section('whatsapp').querySelectorAll<HTMLButtonElement>('button')).filter((b) => b.textContent === 'Reset to default');
+    await click(reset[1] ?? reset[0] ?? q<HTMLButtonElement>('button'));
+    await click(saveButton('whatsapp'));
+    expect(JSON.parse(String((await settingsRow(rig))?.wa_templates))).toEqual({});
+  });
+
+  it('refuses control characters and long text, and shows markup as text', async () => {
+    const rig = await gym();
+    await open(rig);
+    await fill(box('debt'), 'a\tb');
+    expect(q('#dk-set-wa-debt-err').textContent).toBe('Remove tabs and other special characters.');
+    expect(saveButton('whatsapp').disabled).toBe(true);
+    await fill(box('debt'), 'x'.repeat(501));
+    expect(q('#dk-set-wa-debt-err').textContent).toBe('At most 500 characters and 15 lines.');
+    await fill(box('debt'), '<img src=x onerror=alert(1)> {name}');
+    expect(root().querySelector('img')).toBeNull();
+    expect(q('[data-testid=dk-wa-preview-debt]').textContent).toContain('<img src=x');
+  });
+
+  it('is read-only when the desk is', async () => {
+    const rig = await gym();
+    await open(rig, { readOnly: true });
+    expect(box('debt').disabled).toBe(true);
   });
 });

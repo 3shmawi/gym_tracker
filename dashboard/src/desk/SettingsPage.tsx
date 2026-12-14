@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useI18n, type MessageKey } from '../i18n';
+import { FOLLOWUP_LISTS, type FollowupList } from '../desksync/followup';
+import { codePoints, DEFAULT_TEMPLATES, hasBadControl, MAX_TEMPLATE_CODEPOINTS, MAX_TEMPLATE_LINES, templateFor } from '../desksync/whatsapp';
 import type { Actor } from '../desksync/ctx';
 import { DeskError } from '../desksync/errors';
 import { listPackages, savePackage } from '../desksync/packages';
@@ -42,7 +44,7 @@ const covered = (): boolean => document.querySelectorAll('[role="dialog"]').leng
 
 /** Wires board 11: reads packages, staff and settings; every save goes through the owner. */
 export function SettingsPage({ env }: { readonly env: PageEnv }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { ctx, staff, readOnly, deps } = env;
   const signedInOwner = staff.role === 'owner';
   const [active, setActive] = useState<SettingsSection>('packages');
@@ -61,7 +63,8 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
   const [headerText, setHeaderText] = useState<string | null>(null);
   const [discErrors, setDiscErrors] = useState<Partial<Record<DiscountField, MessageKey>>>({});
   const [headerError, setHeaderError] = useState<MessageKey | null>(null);
-  const [saving, setSaving] = useState<'discount' | 'receipt' | null>(null);
+  const [waDraft, setWaDraft] = useState<Partial<Record<FollowupList, string>>>({});
+  const [saving, setSaving] = useState<'discount' | 'receipt' | 'whatsapp' | null>(null);
   const reduce = useReduceEffects();
 
   const { state, retry } = useLoad(async () => ({
@@ -399,6 +402,46 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
     })();
   };
 
+  // ---- WhatsApp messages ----
+  const savedTemplates = settings?.wa_templates ?? {};
+  const waValues = {} as Record<FollowupList, string>;
+  const waErrors: Partial<Record<FollowupList, MessageKey>> = {};
+  let waDirty = false;
+  for (const list of FOLLOWUP_LISTS) {
+    const saved = templateFor(lang, savedTemplates, list).template;
+    const value = waDraft[list] ?? saved;
+    waValues[list] = value;
+    if (value !== saved) waDirty = true;
+    if (hasBadControl(value)) waErrors[list] = 'dk.set.wa.err.control';
+    else if (codePoints(value) > MAX_TEMPLATE_CODEPOINTS || value.split('\n').length > MAX_TEMPLATE_LINES) waErrors[list] = 'dk.set.wa.err.long';
+  }
+
+  const saveWhatsapp = (): void => {
+    setSaving('whatsapp');
+    void (async () => {
+      try {
+        const actor = await settingsActor();
+        if (actor === null) return;
+        const next: Record<string, string> = {};
+        for (const [key, value] of Object.entries(savedTemplates)) {
+          if (!(FOLLOWUP_LISTS as readonly string[]).includes(key)) next[key] = value;
+        }
+        for (const list of FOLLOWUP_LISTS) {
+          const value = waValues[list];
+          if (value.trim() !== '' && value !== DEFAULT_TEMPLATES[lang][list]) next[list] = value;
+        }
+        await saveSettings(ctx, actor, { wa_templates: next });
+        setWaDraft({});
+        env.changed();
+        env.notify(t('dk.set.saved'));
+      } catch (failure: unknown) {
+        env.notify(t(errorKey(failure)), { error: true });
+      } finally {
+        setSaving(null);
+      }
+    })();
+  };
+
   const nav = (section: SettingsSection): void => {
     setActive(section);
     const target = document.getElementById(`dk-set-${section}`);
@@ -414,6 +457,7 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
         readOnly={readOnly}
         discount={{ limit, cash, tz: zone, errors: discErrors, dirty: discountDirty, busy: saving === 'discount' }}
         receipt={{ header, error: headerError, dirty: header !== savedHeader, busy: saving === 'receipt' }}
+        whatsapp={{ values: waValues, errors: waErrors, dirty: waDirty, busy: saving === 'whatsapp' }}
         reduceEffects={reduce}
         onNav={nav}
         onRetry={retry}
@@ -437,6 +481,9 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
           setHeaderText(value);
         }}
         onSaveReceipt={saveReceipt}
+        onWhatsapp={(list, value) => { setWaDraft((old) => ({ ...old, [list]: value })); }}
+        onResetWhatsapp={(list) => { setWaDraft((old) => ({ ...old, [list]: DEFAULT_TEMPLATES[lang][list] })); }}
+        onSaveWhatsapp={saveWhatsapp}
         onReduce={setReduceEffects}
       />
       {dialog?.kind === 'package' ? <PackageFormView mode={dialog.id === null ? 'new' : 'edit'} initial={dialog.initial} errors={pkgErrors} general={general} busy={busy} onSubmit={submitPackage} onCancel={cancel} /> : null}

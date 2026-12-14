@@ -23,6 +23,7 @@ export type DeskErrorCode =
   | 'duplicate'
   | 'customer_required'
   | 'product_unavailable'
+  | 'limit'
   | 'owner_row';
 
 export class DeskError extends Error {

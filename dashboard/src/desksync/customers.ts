@@ -5,7 +5,9 @@ import { currentDay } from './cash';
 import { businessDate } from './days';
 import { latest, pickForCheckIn, type SubView } from './derive';
 import { DeskError } from './errors';
+import { endingOf, markFor } from './followup';
 import { debtOf, emptyData, loadCustomerData, viewsOf, type PaymentRow } from './queries';
+import { loadMarks } from './reminders';
 import { loadSettings } from './settings';
 import type { DeskStore, Row } from './store';
 import { cleanInt, cleanPhone, cleanText, isRecord, normalizeBarcode, searchKey, toLatinDigits } from './text';
@@ -228,8 +230,6 @@ export interface CustomerSummary {
   archived: boolean;
 }
 
-const EXPIRING_DAYS = 7;
-
 /**
  * Anonymized customers are left out. Archived ones are left out too, except
  * that a search finds them (under `all` only, not counted) so they can be
@@ -279,7 +279,8 @@ export async function listCustomers(
       // Listed for the search, never counted in a tab.
     } else if (picked !== null) {
       tabs.push('active');
-      if (picked.daysLeft <= EXPIRING_DAYS) tabs.push('expiring');
+      // The shared definition (followup.ts): ends in 7 days and no renewal.
+      if (endingOf(views, today) !== null) tabs.push('expiring');
     } else if (shown?.status === 'expired' || shown?.status === 'no_sessions') tabs.push('expired');
     if (!archived && debt.debt > 0) tabs.push('debt');
     if (!archived) for (const t of tabs) counts[t] += 1;
@@ -352,8 +353,10 @@ export interface TodayStats {
   checkedIn: number;
   /** Customers with an active subscription (the one a check-in would use). */
   active: number;
-  /** Of those, ending within 7 days. */
+  /** Of those, ending in the next 7 days with no renewal (the "Ending soon" list of the Follow-up page). */
   expiringWeek: number;
+  /** Of those, the ones with a "contacted" mark. */
+  expiringContacted: number;
   /** Live customers by the status of their current subscription (`pickForCheckIn ?? latest`). */
   subs: { all: number; active: number; frozen: number; expired: number; no_sessions: number };
   /** Live customers (the empty state of the Today page). */
@@ -366,9 +369,11 @@ export async function todayStats(ctx: DeskCtx): Promise<TodayStats> {
   const today = businessDate(ctx, await loadSettings(store));
   const customers = (await store.read<CustomerRow>(`SELECT ${COLUMNS} FROM customers WHERE archived_at IS NULL AND anonymized_at IS NULL`)).filter(isLive);
   const data = await loadCustomerData(store);
+  const marks = await loadMarks(store, today, 'expiring');
   const subs = { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 };
   let active = 0;
   let expiringWeek = 0;
+  let expiringContacted = 0;
   for (const c of customers) {
     const views = viewsOf(data.get(c.id) ?? emptyData(), today).filter((v) => v.status !== 'voided');
     const picked = pickForCheckIn(views);
@@ -378,7 +383,11 @@ export async function todayStats(ctx: DeskCtx): Promise<TodayStats> {
     if (picked !== null) {
       active += 1;
       subs.active += 1;
-      if (picked.daysLeft <= EXPIRING_DAYS) expiringWeek += 1;
+      const ending = endingOf(views, today);
+      if (ending !== null) {
+        expiringWeek += 1;
+        if (markFor(marks, 'expiring', c.id, ending.current.id, today) !== null) expiringContacted += 1;
+      }
     } else if (shown.status === 'frozen' || shown.status === 'expired' || shown.status === 'no_sessions') subs[shown.status] += 1;
   }
   const counted = await store.read<{ n: number }>(
@@ -387,5 +396,5 @@ export async function todayStats(ctx: DeskCtx): Promise<TodayStats> {
         AND NOT EXISTS (SELECT 1 FROM check_in_voids v WHERE v.check_in_id = c.id)`,
     [await currentDay(ctx, await loadSettings(store))],
   );
-  return { checkedIn: counted[0]?.n ?? 0, active, expiringWeek, subs, members: customers.length };
+  return { checkedIn: counted[0]?.n ?? 0, active, expiringWeek, expiringContacted, subs, members: customers.length };
 }

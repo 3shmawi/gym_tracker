@@ -6,8 +6,12 @@ import { uuidv7 } from './ids';
 import { normalizePin, type PinApi } from './pin';
 import type { DeskStore } from './store';
 
-/** The 9 permissions of §6.3 (the server stores them as free text in a JSON array). */
-export const PERMISSIONS = ['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports'] as const;
+/**
+ * The 10 permissions of §6.3 (the server stores them as free text in a JSON array).
+ * `remind` (N2a, docs/designs/renewals_followup.md F6) opens the Follow-up lists and
+ * the WhatsApp button; off by default, the owner PIN unlocks it on the spot.
+ */
+export const PERMISSIONS = ['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports', 'remind'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** The reserved PIN id of the owner (`staff_pins.staff_id`); the desk_staff row keeps its own uuid. */

@@ -147,6 +147,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "windows-native-keyring-store",
+ "windows-sys 0.101.0",
  "zstd",
 ]
 

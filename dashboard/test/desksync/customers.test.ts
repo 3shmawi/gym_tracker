@@ -233,17 +233,19 @@ describe('listCustomers', () => {
     const soon = await make('Soon');
     const old = await make('Old');
     const nobody = await make('Nobody');
+    const ending = await make('Ending');
+    await sell(ending, '2026-11-14', { pay: 50_000 }); // ends 13 Dec: 4 days left, nothing renews it
     await sell(fresh, TODAY, { pay: 50_000 }); // ends 7 Jan
-    await sell(soon, '2026-11-20', { pay: 50_000 }); // ends 19 Dec: 10 days left
+    await sell(soon, '2026-11-20', { pay: 50_000 }); // ends 19 Dec: renews the one below
     await sell(soon, '2026-11-12'); // ends 11 Dec: 2 days left, unpaid
     await sell(old, '2026-11-08', { pay: 50_000 }); // expired
     const all = await listCustomers(desk.ctx);
-    expect(all.counts).toEqual({ all: 4, active: 2, expiring: 1, expired: 1, debt: 1 });
-    expect(all.rows.map((r) => r.name)).toEqual(['Fresh', 'Nobody', 'Old', 'Soon']);
-    expect((await listCustomers(desk.ctx, { filter: 'expiring' })).rows.map((r) => r.id)).toEqual([soon]);
+    expect(all.counts).toEqual({ all: 5, active: 3, expiring: 1, expired: 1, debt: 1 });
+    expect(all.rows.map((r) => r.name)).toEqual(['Ending', 'Fresh', 'Nobody', 'Old', 'Soon']);
+    expect((await listCustomers(desk.ctx, { filter: 'expiring' })).rows.map((r) => r.id)).toEqual([ending]);
     expect((await listCustomers(desk.ctx, { filter: 'expired' })).rows.map((r) => r.id)).toEqual([old]);
     expect((await listCustomers(desk.ctx, { filter: 'debt' })).rows[0]).toMatchObject({ id: soon, debt: 50_000, credit: 0 });
-    expect((await listCustomers(desk.ctx, { filter: 'active' })).rows.map((r) => r.id).sort()).toEqual([fresh, soon].sort());
+    expect((await listCustomers(desk.ctx, { filter: 'active' })).rows.map((r) => r.id).sort()).toEqual([ending, fresh, soon].sort());
     const soonRow = all.rows.find((r) => r.id === soon);
     expect(soonRow?.subscription).toMatchObject({ name: 'Monthly', view: { status: 'active', daysLeft: 2 } });
     expect(all.rows.find((r) => r.id === nobody)?.subscription).toBeNull();
@@ -344,7 +346,8 @@ describe('todayStats', () => {
     expect(await todayStats(desk.ctx)).toEqual({
       checkedIn: 1,
       active: 2,
-      expiringWeek: 1,
+      expiringWeek: 0, // the second active one renews the first
+      expiringContacted: 0,
       subs: { all: 5, active: 2, frozen: 1, expired: 1, no_sessions: 1 },
       members: 6,
     });
@@ -352,6 +355,6 @@ describe('todayStats', () => {
 
   it('an empty desk is all zeros', async () => {
     const desk = await makeDesk();
-    expect(await todayStats(desk.ctx)).toEqual({ checkedIn: 0, active: 0, expiringWeek: 0, subs: { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 }, members: 0 });
+    expect(await todayStats(desk.ctx)).toEqual({ checkedIn: 0, active: 0, expiringWeek: 0, expiringContacted: 0, subs: { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 }, members: 0 });
   });
 });

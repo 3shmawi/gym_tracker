@@ -75,3 +75,21 @@ describe('settings', () => {
     expect(await outboxCount(desk)).toBe(before);
   });
 });
+
+describe('follow-up templates', () => {
+  it('strips bidi and zero-width marks, keeps newlines, refuses control characters', async () => {
+    const desk = await makeDesk();
+    await saveSettings(desk.ctx, desk.owner, { wa_templates: { debt: 'Hi\u202E {name}\u200B\r\nbye' } });
+    expect((await loadSettings(desk.store)).wa_templates).toEqual({ debt: 'Hi {name}\nbye' });
+    expect(await codeOf(saveSettings(desk.ctx, desk.owner, { wa_templates: { debt: 'a\tb' } }))).toBe('invalid');
+    expect(await codeOf(saveSettings(desk.ctx, desk.owner, { wa_templates: { debt: 'a\u0000b' } }))).toBe('invalid');
+  });
+
+  it('allows 500 code points and 15 lines, no more', async () => {
+    const desk = await makeDesk();
+    await saveSettings(desk.ctx, desk.owner, { wa_templates: { expiring: 'x'.repeat(500), expired: Array.from({ length: 15 }, () => 'a').join('\n') } });
+    expect(await codeOf(saveSettings(desk.ctx, desk.owner, { wa_templates: { expiring: 'x'.repeat(501) } }))).toBe('too_long');
+    expect(await codeOf(saveSettings(desk.ctx, desk.owner, { wa_templates: { expired: Array.from({ length: 16 }, () => 'a').join('\n') } }))).toBe('too_long');
+    expect(await codeOf(saveSettings(desk.ctx, desk.owner, { wa_templates: { debt: '\u{1F600}'.repeat(500) } }))).toBe('none');
+  });
+});

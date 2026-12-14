@@ -38,6 +38,7 @@ function env(rig: Rig, extra: Partial<PageEnv> = {}): PageEnv {
     newMember: () => undefined,
     editMember: () => undefined,
     gymName: 'Iron Gym',
+    remindUnlocked: false,
     ...extra,
   };
 }

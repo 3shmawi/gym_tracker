@@ -1,6 +1,7 @@
 import type { LinkCodeResult } from '../desksync/api';
 import type { BackupCommands, RestoreStep } from '../desksync/backup';
 import type { CompletePairingInput } from '../desksync/pairing';
+import type { OpenWhatsapp } from '../desksync/openWhatsapp';
 import type { PhotoCommands } from '../desksync/photos';
 import type { PinApi } from '../desksync/pin';
 import type { StaffSession } from '../desksync/staff';
@@ -32,4 +33,6 @@ export interface DeskDeps {
   linkCode: (customerId: string) => Promise<LinkCodeResult>;
   /** The camera (`getUserMedia`), behind an interface so tests can fake it. */
   camera: CameraApi;
+  /** Opens WhatsApp for a number and a message (the Rust command `open_whatsapp`). */
+  openWhatsapp: OpenWhatsapp;
 }

@@ -1,4 +1,4 @@
-// The words of the nine desk permissions (docs/designs/gym_desk.md §6.3).
+// The words of the desk permissions (docs/designs/gym_desk.md §6.3).
 import type { Permission } from '../desksync/staff';
 import type { MessageKey } from '../i18n';
 
@@ -12,4 +12,5 @@ export const PERM_TEXT: Record<Permission, { label: MessageKey; hint: MessageKey
   cash: { label: 'dk.perm.cash', hint: 'dk.perm.cash.hint' },
   stock: { label: 'dk.perm.stock', hint: 'dk.perm.stock.hint' },
   reports: { label: 'dk.perm.reports', hint: 'dk.perm.reports.hint' },
+  remind: { label: 'dk.perm.remind', hint: 'dk.perm.remind.hint' },
 };

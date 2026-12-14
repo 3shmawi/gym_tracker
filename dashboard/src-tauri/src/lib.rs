@@ -9,6 +9,7 @@ pub mod pin;
 pub mod release;
 pub mod secrets;
 pub mod smoke;
+pub mod whatsapp;
 
 use tauri::Manager;
 
@@ -60,6 +61,7 @@ pub fn run() {
             photo::photo_read,
             photo::photo_delete,
             photo::photo_list,
+            whatsapp::open_whatsapp,
         ])
         .run(context)
         .expect("error while running Azm Desk");

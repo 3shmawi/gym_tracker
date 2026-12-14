@@ -747,6 +747,9 @@ dashboard's sign-in too. Before turning it on, add `azmm-dash.pages.dev` to the
 Turnstile widget's Domains and set `VITE_TURNSTILE_SITE_KEY` (site key,
 publishable) in the Pages project, then redeploy (feature doc → Deploy → C).
 
+### Desk follow-up (N2a) deploy order
+Server first: migration `0040_desk_reminders.sql` (and the `desk_api` / `_shared/desk/rules.ts` change that accepts `reminders`), then the desk release. A desk that sends `reminders` ops before the server knows the table gets them refused. Ship check on the pilot PC: press WhatsApp on a member with a mobile; the default browser opens `wa.me` with the text and hands over to WhatsApp; try a message near 1,800 encoded characters (if it does not open, lower the cap in `whatsapp.ts` and `whatsapp.rs` together).
+
 ## Desk releases
 Azm Desk ([features/desk.md](features/desk.md)) has two pipelines. Spec:
 [designs/desk_releases.md](designs/desk_releases.md) (R1 = signed releases;

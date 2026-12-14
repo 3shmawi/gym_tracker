@@ -7,6 +7,7 @@ import { recordPendingRequests } from '../desksync/appCheckin';
 import { ctxOf } from './pageEnv';
 import { restoreFromCloud, syncKeys, tauriBackup } from '../desksync/backup';
 import { tauriDb } from '../desksync/db';
+import { tauriOpenWhatsapp } from '../desksync/openWhatsapp';
 import { completePairing, pair } from '../desksync/pairing';
 import { tauriPhotos } from '../desksync/photos';
 import { tauriPin } from '../desksync/pin';
@@ -66,6 +67,7 @@ export function start(): void {
     photos,
     camera: browserCamera(),
     linkCode: (customerId) => api.linkCode(customerId),
+    openWhatsapp: tauriOpenWhatsapp(),
     pin,
     staff,
     appVersion,
