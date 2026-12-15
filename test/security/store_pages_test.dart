@@ -19,12 +19,12 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-12-14 (the card on the phone); it
-    // must equal ConsentStore.current, so a change asks members to agree
-    // again. The terms: 2026-11-13 (training safely).
+    // The privacy policy last changed 2026-12-15 (the desk's follow-up lists
+    // and WhatsApp); it must equal ConsentStore.current, so a change asks
+    // members to agree again. The terms: 2026-12-15 (follow-up messages).
     for (final (name, date) in [
-      ('privacy.html', '2026-12-14'),
-      ('terms.html', '2026-11-13'),
+      ('privacy.html', '2026-12-15'),
+      ('terms.html', '2026-12-15'),
     ]) {
       expect(RegExp(date).allMatches(page(name)).length, 2, reason: name);
     }

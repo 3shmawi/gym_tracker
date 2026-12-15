@@ -37,8 +37,8 @@ describe('parsePath', () => {
       expect(parsePath(bad).name, bad).toBe('not_found');
     }
   });
-  it('opens Today and Alerts (W4b); the gym id must be a UUID and nothing may follow', () => {
-    for (const name of ['today', 'alerts'] as const) {
+  it('opens Today, Follow-up and Alerts (W4b, N2b); the gym id must be a UUID and nothing may follow', () => {
+    for (const name of ['today', 'followup', 'alerts'] as const) {
       expect(parsePath(`/g/${ID}/${name}`)).toEqual({ name, gymId: ID });
       expect(parsePath(`/g/${ID}/${name}/`)).toEqual({ name, gymId: ID });
       expect(pathOf({ name, gymId: ID })).toBe(`/g/${ID}/${name}`);

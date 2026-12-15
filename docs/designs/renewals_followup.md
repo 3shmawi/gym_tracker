@@ -629,3 +629,14 @@ The owner accepts the recommended answers (2026-12-14).
   them; the owner can edit them in Settings.
 - **Q8. WhatsApp on the web before web marks exist?** **Recommended
   (accepted)**: yes, with the "mark it on the desk" note.
+
+## N2b decisions (built 2026-12-15)
+
+- **Index migration**: 0037 (N3a) already had every N2 index with the names of 6.3, and 0040 has `desk_reminders_customer_idx`; the N2b migration (`0042_followup.sql`, 0041 is R2's) adds none.
+- **`desk_followup` also returns `seq`**, the row's place in its list (expiring: end date then name; expired: newest end first; debt: largest first), so `followup_list` and the pgTAP fixtures share one sort. A deleted member's name is `''`, phone null.
+- **Freeze state machine** in SQL: first event of each run of equal kinds counts and a leading `unfrozen` is ignored (as `subscriptionView`), done with `lag`/`lead` over the events; the summed extension and freeze days are clamped at 1,000,000 days so a hostile desk cannot make the date arithmetic fail for the whole gym.
+- **Reply**: `followup_list` also echoes `list`. `contacted.at` is a timestamp (from the mark's `created_at` ms). Templates are the string values of the three keys, cut at 1,000 characters.
+- **EXPLAIN**: the body of a SQL function is not visible to `EXPLAIN`, so pgTAP checks that the lookup statements of `desk_followup` choose the named indexes (with `enable_seqscan = off`, after `analyze`), not the function's own plan.
+- **Web filters**: only the Contacted filter (All default, Not contacted, Contacted) on the loaded rows; the package filter stays desk only. The CSV is the rows after that filter.
+- **Page cache**: none; each list is one call (the counts of the other chips come from the last reply).
+- **Privacy and terms**: one paragraph each (EN + AR). The "Last updated" date and `ConsentStore.current` were not changed here (W6b bumps them).

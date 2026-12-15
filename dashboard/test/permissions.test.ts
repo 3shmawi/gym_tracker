@@ -101,6 +101,7 @@ describe('routeAllowed (a page without the permission is not found)', () => {
     activity: { name: 'activity', gymId: GYM },
     desk: { name: 'desk', gymId: GYM },
     today: { name: 'today', gymId: GYM },
+    followup: { name: 'followup', gymId: GYM },
     alerts: { name: 'alerts', gymId: GYM },
   };
   const open = (gym: Access) => Object.entries(routes).filter(([, r]) => routeAllowed(r, gym)).map(([k]) => k);
@@ -182,7 +183,7 @@ describe('desk_reports (migration 0036): the fifth permission, apart from the tr
     expect(landingOf(captain())).toBe('none');
   });
   it('Today and Alerts open for the owner and for a captain with money and reports, and are not found for any other captain', () => {
-    for (const route of [{ name: 'today', gymId: GYM }, { name: 'alerts', gymId: GYM }] as const) {
+    for (const route of [{ name: 'today', gymId: GYM }, { name: 'followup', gymId: GYM }, { name: 'alerts', gymId: GYM }] as const) {
       expect(routeAllowed(route, owner)).toBe(true);
       expect(routeAllowed(route, captain('desk_reports'))).toBe(true);
       expect(routeAllowed(route, captain('templates_exercises', 'members_view', 'members_plans', 'members_manage'))).toBe(false);

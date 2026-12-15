@@ -212,6 +212,36 @@ export function seedRange(from: string, to: string, owner = true, over: Record<s
   };
 }
 
+/** The rows of the three follow-up lists (migration 0042): Arabic and English names, one contacted, one without a mobile number, one deleted. */
+export function seedFollowupRows(list: 'expiring' | 'expired' | 'debt', now = Date.now()): Record<string, unknown>[] {
+  const base = { archived: false, deleted: false, contacted: null, last_visit: '2026-12-10' };
+  if (list === 'expiring') {
+    return [
+      { ...base, customer_id: 'c1', name: 'Mona Adel', phone: '01012345678', package: 'Monthly', end_date: '2026-12-15', days: 1, debt: 0, contacted: { at: ago(60, now), staff_name: 'Sara', channel: 'whatsapp' } },
+      { ...base, customer_id: 'c2', name: 'سارة أحمد', phone: '+20 100 333 4444', package: 'Quarterly', end_date: '2026-12-18', days: 4, debt: 5_000 },
+      { ...base, customer_id: 'c3', name: '=Landline Lee', phone: '0223456789', package: 'Monthly', end_date: '2026-12-19', days: 5, debt: 0, last_visit: null },
+    ];
+  }
+  if (list === 'expired') return [{ ...base, customer_id: 'c4', name: 'Omar Hassan', phone: '01112223333', package: 'Monthly', end_date: '2026-12-01', days: 13, debt: 0 }];
+  return [
+    { ...base, customer_id: 'c5', name: '', phone: null, package: 'Monthly', end_date: null, days: null, debt: 70_000, deleted: true },
+    { ...base, customer_id: 'c2', name: 'سارة أحمد', phone: '+20 100 333 4444', package: 'Quarterly', end_date: null, days: null, debt: 5_000, archived: true },
+  ];
+}
+
+/** followup_list (migration 0042) as the server answers it: the owner gets rows and templates, a captain only counts. */
+export function seedFollowup(list: 'expiring' | 'expired' | 'debt', owner = true, over: Record<string, unknown> = {}, now = Date.now()): Record<string, unknown> {
+  const rows = seedFollowupRows(list, now);
+  const head = {
+    date: '2026-12-14',
+    as_of: ago(2, now),
+    list,
+    counts: { expiring: 3, expired: 1, debt: 2 },
+    contacted: { expiring: 1, expired: 0, debt: 0 },
+  };
+  return owner ? { ...head, rows, total: rows.length, truncated: false, templates: { expiring: 'Hello {name}, your {package} ends {end_date}.' }, ...over } : { ...head, ...over };
+}
+
 /** Three unseen alerts of gym A and one seen, newest first by id. */
 export function seedAlerts(now = Date.now()): FakeAlert[] {
   const base = { gym_id: GYM_A.id, refs: {}, seen: false };
@@ -525,6 +555,8 @@ export interface MockOptions {
   report?: Record<string, unknown>;
   /** Migration 0038: what report_range answers for a range (default: seedRange(from, to)); `fails` answers 500, `missing` as before the migration. */
   range?: { reply?: (from: string, to: string, owner: boolean) => Record<string, unknown>; fails?: boolean; missing?: boolean };
+  /** Migration 0042: what followup_list answers (default: seedFollowup(list, owner)); `fails` answers 500, `missing` as before the migration. */
+  followup?: { reply?: (list: 'expiring' | 'expired' | 'debt', owner: boolean) => Record<string, unknown>; fails?: boolean; missing?: boolean };
   /** Migration 0036: the gym's alerts (default: none). */
   alerts?: FakeAlert[];
   /** Migration 0035: transactions held from a retired PC (default: none). */
@@ -1117,6 +1149,18 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       const to = String(record.p_to);
       const asOwner = mine(gymId)?.role === 'owner';
       return json(route, 200, options.range?.reply ? options.range.reply(from, to, asOwner) : seedRange(from, to, asOwner, {}, Date.now(), typeof record.p_prev_from === 'string' && typeof record.p_prev_to === 'string' ? { from: record.p_prev_from, to: record.p_prev_to } : undefined));
+    }
+    // ---- Migration 0042: the follow-up lists ----
+    if (path === '/rest/v1/rpc/followup_list') {
+      mock.rpcs.push({ name: 'followup_list', body: record });
+      if (options.followup?.missing) return error(route, 404, 'PGRST202', 'Could not find the function');
+      const gymId = String(record.p_gym_id);
+      if (!can(gymId, 'desk_reports')) return error(route, 403, '42501', 'forbidden');
+      if (options.followup?.fails) return error(route, 500, 'XX000', 'boom');
+      const list = record.p_list;
+      if (list !== 'expiring' && list !== 'expired' && list !== 'debt') return error(route, 400, '22023', 'invalid_list');
+      const asOwner = mine(gymId)?.role === 'owner';
+      return json(route, 200, options.followup?.reply ? options.followup.reply(list, asOwner) : seedFollowup(list, asOwner));
     }
     if (path === '/rest/v1/rpc/gym_alerts_list') {
       mock.rpcs.push({ name: 'gym_alerts_list', body: record });
