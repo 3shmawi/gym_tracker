@@ -383,7 +383,7 @@ void main() {
     // `tauri-plugin-updater` (and every other tauri-* crate) matches this.
     expect(automerge, contains('tauri[A-Za-z0-9_-]*'));
     expect(
-      RegExp(r'tauri[A-Za-z0-9_-]*').hasMatch('tauri-plugin-updater'),
+      RegExp('tauri[A-Za-z0-9_-]*').hasMatch('tauri-plugin-updater'),
       isTrue,
     );
     expect(automerge, contains('steps.meta.outputs.dependency-names'));
