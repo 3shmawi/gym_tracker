@@ -100,9 +100,60 @@ three extra modes for CI, with no window: `--release-info <file>` (version,
 `--smoke-upgrade <dir>` (a database with sales made by one build and opened by
 another: upgrade and downgrade). `AZM_DESK_VERSION` sets the app version in
 `desk.gen.conf.json`. The updater public key is in `tauri.conf.json`
-(`plugins.updater`); there is no updater code yet (R2: feed, in-app update,
-pre-update copies). Gyms are updated by hand from the release page until R2.
+(`plugins.updater`). The in-app update is R2 (next section).
 No new analytics events in R1.
+
+## Updates (R2, feed + in-app update)
+Spec: [designs/desk_releases.md](../designs/desk_releases.md) §6.5-6.11 and its
+"R2 decisions". Runbook: [release.md](../release.md) → "Desk updates".
+- **Server**: migration `0041_desk_releases.sql` (`desk_releases`,
+  `desk_update_control`, `gym_desks.app_version` and `last_update_check_at`;
+  RLS on, no policy, nothing granted to `anon` or `authenticated`; pgTAP in
+  `supabase/tests/desk_releases_rls.test.sql` and
+  `desk_update_control_rls.test.sql`). `desk_api` route `update` (POST,
+  `x-desk-key`, body `{current, target:'windows', arch:'x86_64'}`) records the
+  version and the time, then answers `{ok, update, paused}`: paused gives
+  `update:null`; else the newest non-blocked release newer than `current`; a
+  desk on a blocked release gets its `rollback_to`. It is not behind Cloud (a
+  gym whose Cloud ended still updates) and has no CORS (Rust calls it).
+- **Registering**: the `publish` job of `desk-release.yml` inserts the release
+  through `scripts/desk_control.sh register` (service key through `env:`, masked,
+  sent to curl on stdin). Missing config is a `::notice::`, never a failure.
+  `desk-control.yml` (environment `desk-control`) pauses, resumes, blocks and
+  unblocks.
+- **Rust** (`src-tauri/src/update.rs`, `tauri-plugin-updater =2.14.1`, used from
+  Rust only, the capability stays `core:default`): our own HTTP call asks the
+  feed, then `restore_update` hands the answer to the plugin with NO headers, so
+  the desk key never reaches the GitHub download. Rust decides (§6.8): newer, or
+  a rollback not below `desk_meta.min_binary` and `MIN_ROLLBACK`. The signature
+  must be for the offered version (`requireSignedVersion`). Off while the
+  committed public key is the `AZM-PLACEHOLDER`. Never logs the key or the feed
+  body. Before installing: re-check, a pre-update copy (`backups/pre-update/`,
+  newest 3, `Before update X.Y.Z`), then `Db::close_for_update` (a closing fence:
+  calls in flight finish, new ones get `closing`, WAL checkpointed). If the
+  install fails the app restarts.
+- **Webview** (`src/desksync/updates.ts`, `src/desk/updateUi.tsx`): check 2 min
+  after start, then hourly; a failed download is retried after 5 and 30
+  minutes, then at the next hourly check. The top bar shows **Restart to
+  update** (`dk.update.*`, 48 px). It stays on screen, `aria-disabled`, with the
+  reason as tooltip while: a cash shift is open; a dialog or form is open;
+  printing; a backup copy, restore, import or pairing runs; a sync is in
+  flight. It opens a dialog (Restart now / Not now). The Cash page offers the
+  same restart when no shift is open (after closing). Settings → Updates:
+  version, last check, state, owner-only Check now, "Updates are paused by
+  Azm". Backup lists the pre-update copies.
+- **Self-update test** (Windows CI, `desk-release.yml`, every release and PR dry
+  run): throwaway key, build A and B (feature `update-selftest`, versions
+  `X.Y.Z-selftest.N`, a feed on `127.0.0.1` from `scripts/desk_selftest_server.mjs`);
+  a signature for another version is refused, then A updates itself to B for
+  real (pre-update copy, fence, installer), B starts and passes `--smoke`, and
+  the server log proves the download carried no desk key.
+- **Migration lint** accepts findings when `MIN_BINARY` is raised, with a
+  warning that prints the §6.8 wait SQL.
+- **Analytics**: the dashboard has no analytics layer, so no events are added
+  (`desk_update_refused` etc. are not reported yet).
+- **Open**: `MIN_ROLLBACK` is `0.1.0` in `update.rs`; set it to the first R2
+  release version before the first R2 release.
 
 ## Versions checked (2026-12-09)
 `@tauri-apps/cli` 2.13.0, `tauri` 2.13.0, `tauri-build` 2.8.0,

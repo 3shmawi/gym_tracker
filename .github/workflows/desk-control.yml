@@ -1,0 +1,75 @@
+# Azm Desk update control: pause every update offer, block one release, name
+# the one earlier release desks on it may go back to. Spec:
+# docs/designs/desk_releases.md 6.12, runbook: docs/release.md -> "Desk
+# releases" -> "Pulling a bad release".
+#
+# Every run waits for the owner's approval: the environment `desk-control`
+# has the owner as its required reviewer and allows protected branches only
+# (owner step 4). The service key is read from that environment's secrets
+# (or the repository secret of the same name) through `env:` only, masked, and
+# handed to curl on stdin (scripts/desk_control.sh); it never reaches a command
+# line, a file or a log. The inputs are untrusted text: they reach the script
+# through `env:` only, are checked there, and become JSON through jq.
+#
+# The GitHub release itself is never edited (its assets are immutable): the
+# state lives in Supabase (desk_update_control, desk_releases).
+name: Desk control
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'pause / resume stop or restart every update offer; block marks a release bad; unblock undoes a block'
+        type: choice
+        options: [pause, resume, block, unblock]
+        required: true
+      version:
+        description: 'block / unblock: the desk version, X.Y.Z (no "v", no "desk-v")'
+        type: string
+        required: false
+      rollback_to:
+        description: 'block only: one earlier, unblocked version desks on the bad one may go back to (X.Y.Z, optional)'
+        type: string
+        required: false
+      reason:
+        description: 'Why (one line, at most 200 characters)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desk-control
+  cancel-in-progress: false
+
+jobs:
+  control:
+    name: Pause, resume, block or unblock
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: desk-control
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Apply
+        shell: bash # -eo pipefail: a failed script is a failed step, not hidden by tee
+        env:
+          SUPABASE_URL: ${{ vars.DESK_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          ACTION: ${{ inputs.action }}
+          VERSION: ${{ inputs.version }}
+          ROLLBACK_TO: ${{ inputs.rollback_to }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
+            echo "::error::Needs the repository variable DESK_SUPABASE_URL and the secret SUPABASE_SECRET_KEY (docs/release.md, Desk releases)."
+            exit 1
+          fi
+          echo "::add-mask::$SUPABASE_SECRET_KEY"
+          bash scripts/desk_control.sh | tee -a "$GITHUB_STEP_SUMMARY"

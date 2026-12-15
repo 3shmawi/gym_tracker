@@ -9,6 +9,16 @@
 /// `desk-release.json` (`--release-info`).
 pub const MIN_BINARY: &str = "0.1.0";
 
+/// The higher of two desk versions (`X.Y.Z`): `stored` (if it parses) or
+/// `own`. A value that does not parse never wins.
+pub fn higher_binary(stored: Option<&str>, own: &str) -> String {
+    let parse = |text: &str| semver::Version::parse(text).ok();
+    match (stored.and_then(parse), parse(own)) {
+        (Some(a), Some(b)) if a > b => a.to_string(),
+        _ => own.to_string(),
+    }
+}
+
 /// `(version, description, sql)`.
 pub const MIGRATIONS: &[(i64, &str, &str)] = &[
     (
@@ -61,5 +71,16 @@ mod tests {
             previous = version;
         }
         assert_eq!(MIGRATIONS[0].0, 1);
+    }
+
+    #[test]
+    fn the_higher_binary_wins_and_odd_values_never_do() {
+        assert_eq!(higher_binary(None, "0.1.0"), "0.1.0");
+        assert_eq!(higher_binary(Some("0.2.0"), "0.1.0"), "0.2.0");
+        assert_eq!(higher_binary(Some("0.1.0"), "0.2.0"), "0.2.0");
+        assert_eq!(higher_binary(Some("1.10.0"), "1.9.0"), "1.10.0");
+        for odd in ["", "x", "1.2", "1.2.3.4", "-1.0.0"] {
+            assert_eq!(higher_binary(Some(odd), "0.1.0"), "0.1.0", "{odd:?}");
+        }
     }
 }

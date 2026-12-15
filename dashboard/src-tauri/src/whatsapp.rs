@@ -154,14 +154,36 @@ mod tests {
             "https://wa.me/201012345678?text=a%26b%23c%25d%3Fe%3Df%20%2Bg%2Fh%5Ci%27j%22k%28l%29m%2An%21o"
         );
         // A newline is allowed, and encoded.
-        assert_eq!(url("201012345678", "a\nb").unwrap(), "https://wa.me/201012345678?text=a%0Ab");
-        assert_eq!(url("201012345678", "").unwrap(), "https://wa.me/201012345678?text=");
+        assert_eq!(
+            url("201012345678", "a\nb").unwrap(),
+            "https://wa.me/201012345678?text=a%0Ab"
+        );
+        assert_eq!(
+            url("201012345678", "").unwrap(),
+            "https://wa.me/201012345678?text="
+        );
     }
 
     #[test]
     fn nothing_but_digits_and_text_can_reach_the_url() {
-        for bad in ["", "1234567", "1234567890123456", "20100&calc", "../", "+201012345678", "20 1012345678", "2010123456a", "\u{661}\u{662}\u{663}\u{664}\u{665}\u{666}\u{667}\u{668}", "20101234\n", "%2e%2e/x"] {
-            assert_eq!(url(bad, "hi"), Err("bad_number".to_string()), "digits {bad:?}");
+        for bad in [
+            "",
+            "1234567",
+            "1234567890123456",
+            "20100&calc",
+            "../",
+            "+201012345678",
+            "20 1012345678",
+            "2010123456a",
+            "\u{661}\u{662}\u{663}\u{664}\u{665}\u{666}\u{667}\u{668}",
+            "20101234\n",
+            "%2e%2e/x",
+        ] {
+            assert_eq!(
+                url(bad, "hi"),
+                Err("bad_number".to_string()),
+                "digits {bad:?}"
+            );
         }
         for good in ["12345678", "123456789012345", "201012345678"] {
             assert!(url(good, "hi").is_ok(), "digits {good}");
@@ -176,19 +198,32 @@ mod tests {
     #[test]
     fn refuses_bad_text() {
         for bad in ["a\0b", "a\tb", "a\rb", "a\u{1}b", "\u{1f}"] {
-            assert_eq!(url("201012345678", bad), Err("bad_text".to_string()), "text {bad:?}");
+            assert_eq!(
+                url("201012345678", bad),
+                Err("bad_text".to_string()),
+                "text {bad:?}"
+            );
         }
         assert!(url("201012345678", &"a".repeat(1000)).is_ok());
-        assert_eq!(url("201012345678", &"a".repeat(1001)), Err("bad_text".to_string()));
+        assert_eq!(
+            url("201012345678", &"a".repeat(1001)),
+            Err("bad_text".to_string())
+        );
         // Code points, not bytes: 1,000 emoji are 4,000 bytes.
-        assert_eq!(url("201012345678", &"👋".repeat(1000)), Err("too_long".to_string()));
+        assert_eq!(
+            url("201012345678", &"👋".repeat(1000)),
+            Err("too_long".to_string())
+        );
     }
 
     #[test]
     fn the_encoded_limit_is_1800() {
         // An Arabic letter is two bytes: six encoded characters.
         assert!(url("201012345678", &"ب".repeat(300)).is_ok());
-        assert_eq!(url("201012345678", &"ب".repeat(301)), Err("too_long".to_string()));
+        assert_eq!(
+            url("201012345678", &"ب".repeat(301)),
+            Err("too_long".to_string())
+        );
         // Plain letters: 1,000 code points is the first limit.
         assert!(url("201012345678", &"a".repeat(1000)).is_ok());
         // Exactly 1,800 encoded characters is fine, 1,801 is not.
@@ -203,25 +238,46 @@ mod tests {
     #[test]
     fn a_refused_request_opens_nothing() {
         let fake = Fake::default();
-        assert_eq!(open_with(&fake, "20100&calc", "hi"), Err("bad_number".to_string()));
-        assert_eq!(open_with(&fake, "201012345678", "a\0"), Err("bad_text".to_string()));
+        assert_eq!(
+            open_with(&fake, "20100&calc", "hi"),
+            Err("bad_number".to_string())
+        );
+        assert_eq!(
+            open_with(&fake, "201012345678", "a\0"),
+            Err("bad_text".to_string())
+        );
         assert!(fake.opened.borrow().is_empty());
     }
 
     #[test]
     fn an_opener_failure_is_passed_on() {
-        let fake = Fake { fail: true, ..Fake::default() };
-        assert_eq!(open_with(&fake, "201012345678", "hi"), Err("open_failed".to_string()));
+        let fake = Fake {
+            fail: true,
+            ..Fake::default()
+        };
+        assert_eq!(
+            open_with(&fake, "201012345678", "hi"),
+            Err("open_failed".to_string())
+        );
         assert_eq!(fake.opened.borrow().len(), 1);
     }
 
     #[cfg(not(windows))]
     #[test]
     fn other_platforms_say_unsupported() {
-        assert_eq!(open_with(&Shell, "201012345678", "hi"), Err("unsupported".to_string()));
-        assert_eq!(open_whatsapp("201012345678".to_string(), "hi".to_string()), Err("unsupported".to_string()));
+        assert_eq!(
+            open_with(&Shell, "201012345678", "hi"),
+            Err("unsupported".to_string())
+        );
+        assert_eq!(
+            open_whatsapp("201012345678".to_string(), "hi".to_string()),
+            Err("unsupported".to_string())
+        );
         // A bad request is refused before the platform is asked.
-        assert_eq!(open_whatsapp("x".to_string(), "hi".to_string()), Err("bad_number".to_string()));
+        assert_eq!(
+            open_whatsapp("x".to_string(), "hi".to_string()),
+            Err("bad_number".to_string())
+        );
     }
 
     #[test]

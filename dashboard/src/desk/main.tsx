@@ -15,6 +15,7 @@ import { tauriSecrets } from '../desksync/secrets';
 import { StaffSession } from '../desksync/staff';
 import { DeskStore } from '../desksync/store';
 import { Syncer } from '../desksync/sync';
+import { tauriUpdates, Updater } from '../desksync/updates';
 import { I18nContext, makeI18n } from '../i18n';
 import { ConfigErrorPage } from '../ui/states';
 import '../styles/desk.css';
@@ -59,11 +60,15 @@ export function start(): void {
     const deskId = await store.getMeta('desk_id');
     if (deskId !== null) await syncKeys(api, secrets, deskId);
   };
+  // Checks 2 minutes after the start, then hourly; Rust does the work (docs/features/desk.md, Updates).
+  const updates = new Updater({ commands: tauriUpdates() });
+  updates.start();
   const restoreDeps = { store, backup, api, pull: () => syncer.pullForRestore(), refreshKeys };
   const deps: DeskDeps = {
     store,
     syncer,
     backup,
+    updates,
     photos,
     camera: browserCamera(),
     linkCode: (customerId) => api.linkCode(customerId),

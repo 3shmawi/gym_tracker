@@ -3,7 +3,8 @@
 // Appendix B).
 //
 // Routes (POST only, the last path segment): pair, push, pull, status,
-// snapshot_put_url, snapshot_get_url, photo_put_url, photo_get_url, link_code.
+// snapshot_put_url, snapshot_get_url, photo_put_url, photo_get_url, link_code,
+// update (the desk's update feed: docs/designs/desk_releases.md 6.6).
 // A separate admin route, `admin_retention`, is for the retention workflow
 // only (see `adminRetention` below).
 //
@@ -14,6 +15,7 @@
 import { opHash, payloadHash, sha256Hex } from "../_shared/desk/hash.ts";
 import { toDelete } from "./retention.ts";
 import { validateTx } from "../_shared/desk/rules.ts";
+import { decideUpdate, type UpdateFeed } from "./update.ts";
 import {
   clientIp,
   parseDeskKey,
@@ -24,6 +26,7 @@ import {
   parsePullBody,
   parsePushBody,
   parseSnapshotPutBody,
+  parseUpdateBody,
   PUSH_MAX_BYTES,
   readJsonBody,
   SMALL_MAX_BYTES,
@@ -66,6 +69,8 @@ export type ApplyResult = {
 
 export type PullResult = { rows: unknown[]; through: number };
 
+export type { ReleaseRow, UpdateFeed, UpdateOffer } from "./update.ts";
+
 export type LinkCodeResult = {
   result: string;
   code?: string;
@@ -106,6 +111,10 @@ export type Deps = {
   ): Promise<PullResult>;
   /** public.desk_link_code_create; throws DeskGoneError when the desk is refused. */
   linkCode(deskId: string, customerId: string): Promise<LinkCodeResult>;
+  /** `desk_update_control` and `desk_releases` (service role). */
+  updateFeed(): Promise<UpdateFeed>;
+  /** Stores the version the desk reported and the time (`gym_desks`). */
+  recordUpdateCheck(deskId: string, version: string): Promise<void>;
   signedUploadUrl(bucket: string, path: string): Promise<string | null>;
   signedUrl(
     bucket: string,
@@ -201,6 +210,7 @@ const ROUTES = [
   "photo_put_url",
   "photo_get_url",
   "link_code",
+  "update",
 ] as const;
 type Route = (typeof ROUTES)[number];
 
@@ -560,6 +570,26 @@ async function authed(
         code: made.code,
         expires_at: made.expires_at,
       }, 200);
+    }
+    case "update": {
+      // Not behind Cloud: a gym whose Cloud has ended still gets updates
+      // (the license is one-time). Called from Rust, so no CORS header is
+      // added to the answer.
+      const parsed = parseUpdateBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      await deps.recordUpdateCheck(auth.desk_id, parsed.value.current);
+      const feed = await deps.updateFeed();
+      // `paused` is only a flag for the desk to say "paused by Azm"; the
+      // offer is already null when it is set.
+      return reply(
+        env,
+        {
+          ok: true,
+          update: decideUpdate(parsed.value.current, feed),
+          paused: feed.paused,
+        },
+        200,
+      );
     }
     case "photo_get_url": {
       const parsed = parsePhotoBody(body.value);

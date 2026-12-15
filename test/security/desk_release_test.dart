@@ -89,12 +89,35 @@ void main() {
   });
 
   test('the updater key exists only in the sign job, only under env:', () {
-    expect(code.replaceAll(jobs['sign']!, ''), isNot(contains('TAURI_')));
+    // The one other use: the self-update test points the signer at a
+    // throwaway key file it makes itself (no secret, no environment).
+    final selftest = stepsOf(jobs['build']!)
+        .where((s) => s.contains('Self-update test'))
+        .join();
+    final rest = code.replaceAll(jobs['sign']!, '').replaceAll(selftest, '');
+    expect(rest, isNot(contains('TAURI_')));
+    expect(RegExp(r'TAURI_\w+').allMatches(selftest).map((m) => m[0]).toSet(), {
+      'TAURI_SIGNING_PRIVATE_KEY_PATH',
+    });
+    expect(selftest, isNot(contains('secrets.')));
     for (final name in ['version', 'build', 'publish']) {
-      expect(jobs[name], isNot(contains('TAURI_')), reason: name);
-      expect(jobs[name], isNot(contains('secrets.')), reason: name);
       expect(jobs[name], isNot(contains('environment:')), reason: name);
     }
+    for (final name in ['version', 'publish']) {
+      expect(jobs[name], isNot(contains('TAURI_')), reason: name);
+    }
+    for (final name in ['version', 'build']) {
+      expect(jobs[name], isNot(contains('secrets.')), reason: name);
+    }
+    // R2: the publish job registers the release in the update feed. That is
+    // the only secret it may read, only on an `env:` line of one step.
+    final secretLines = RegExp(
+      r'^.*secrets\..*$',
+      multiLine: true,
+    ).allMatches(jobs['publish']!).map((m) => m[0]!.trim());
+    expect(secretLines, [
+      r'SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}',
+    ]);
     final sign = jobs['sign']!;
     expect(sign, contains('environment: desk-release'));
     // Every use of a signing secret is a `NAME: ${{ secrets.NAME ... }}`
@@ -305,10 +328,44 @@ void main() {
         expect(step, contains('Self-update test'));
       }
     }
+    // The feature exists but is never on by default.
+    final toml = read('dashboard/src-tauri/Cargo.toml');
     expect(
-      read('dashboard/src-tauri/Cargo.toml'),
-      isNot(contains('update-selftest')),
+      toml,
+      matches(RegExp(r'^update-selftest\s*=\s*\[\]', multiLine: true)),
     );
+    expect(toml, isNot(matches(RegExp(r'^default\s*=', multiLine: true))));
+  });
+
+  test('desk-control: manual, on main, in its own environment, inputs only '
+      'through env:, the key is masked', () {
+    final wf = read('.github/workflows/desk-control.yml');
+    expect(wf, contains('workflow_dispatch:'));
+    expect(wf, isNot(contains('pull_request')));
+    expect(wf, isNot(contains('workflow_run')));
+    expect(wf, contains('\npermissions:\n  contents: read\n'));
+    expect(wf, isNot(contains(': write')));
+    expect(wf, contains('environment: desk-control'));
+    expect(wf, contains("github.ref == 'refs/heads/main'"));
+    expect(wf, contains('persist-credentials: false'));
+    expect(wf, contains('::add-mask::'));
+    expect(wf, isNot(contains('set -x')));
+    // Free-text inputs are data, never part of a script.
+    final run = RegExp(r'run: \|\n((?:\s{10,}.*\n?)*)').allMatches(wf);
+    for (final m in run) {
+      expect(m[1], isNot(contains(r'${{ inputs.')));
+    }
+    final secrets = RegExp(
+      r'^.*secrets\..*$',
+      multiLine: true,
+    ).allMatches(wf).map((m) => m[0]!.trim());
+    expect(secrets, [
+      r'SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}',
+    ]);
+    // Actions are pinned to a commit.
+    for (final use in RegExp(r'uses: (\S+)').allMatches(wf)) {
+      expect(use[1], matches(RegExp(r'@[0-9a-f]{40}$')));
+    }
   });
 
   test('Dependabot: updater-path packages never auto-merge, desk updates '
@@ -323,6 +380,12 @@ void main() {
     ]) {
       expect(automerge, contains(package), reason: package);
     }
+    // `tauri-plugin-updater` (and every other tauri-* crate) matches this.
+    expect(automerge, contains('tauri[A-Za-z0-9_-]*'));
+    expect(
+      RegExp('tauri[A-Za-z0-9_-]*').hasMatch('tauri-plugin-updater'),
+      isTrue,
+    );
     expect(automerge, contains('steps.meta.outputs.dependency-names'));
     expect(automerge, contains("steps.guard.outputs.manual != 'true'"));
     final dependabot = read('.github/dependabot.yml');

@@ -50,11 +50,17 @@ const ZSTD_LEVEL: i32 = 10;
 pub const MAX_PLAIN_BYTES: u64 = 512 * 1024 * 1024;
 /// Local copies kept per folder.
 pub const KEEP_LOCAL: usize = 7;
+/// Pre-update copies kept (their own folder, their own count).
+pub const KEEP_PRE_UPDATE: usize = 3;
+/// Pre-update copies live in `backups/pre-update/` (docs/designs/desk_releases.md 6.11).
+pub const PRE_UPDATE_DIR: &str = "pre-update";
 
 /// A local copy's file name: `^\d{13}\.azmbak$` (a millisecond timestamp).
 /// This is the only thing the webview may name; see [`valid_name`].
 pub const NAME_PATTERN: &str = r"^\d{13}\.azmbak$";
 const EXT: &str = ".azmbak";
+/// A pre-update copy's note: the version it was made for, as plain text.
+const UPDATE_EXT: &str = ".update";
 /// A copy's photos sit next to it as `<name>.photos` (sealed like the copy).
 const PHOTOS_EXT: &str = ".photos";
 
@@ -221,12 +227,64 @@ fn io(_: std::io::Error) -> String {
     "io".to_string()
 }
 
+/// Which local copy a command means. The webview names the kind, never a path.
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CopyKind {
+    /// The daily copy (and the optional extra folder), the newest 7.
+    #[default]
+    Daily,
+    /// Made right before an update installs: `backups/pre-update/`, the newest 3.
+    PreUpdate,
+}
+
+impl CopyKind {
+    pub fn keep(self) -> usize {
+        match self {
+            Self::Daily => KEEP_LOCAL,
+            Self::PreUpdate => KEEP_PRE_UPDATE,
+        }
+    }
+
+    /// The folder of this kind under `backups`.
+    pub fn dir(self, backups: &Path) -> PathBuf {
+        match self {
+            Self::Daily => backups.to_path_buf(),
+            Self::PreUpdate => backups.join(PRE_UPDATE_DIR),
+        }
+    }
+}
+
 /// A local copy on disk.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct LocalCopy {
     pub name: String,
     pub at: i64,
     pub bytes: u64,
+    /// Pre-update copies: the version the update was going to install.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_to: Option<String>,
+}
+
+/// `X.Y.Z` (digits only, at most 32 characters): the one text a copy's note may hold.
+fn plain_version(text: &str) -> bool {
+    text.len() <= 32
+        && text.split('.').count() == 3
+        && text
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Notes which update a pre-update copy was made for (shown as "Before update X.Y.Z").
+pub fn note_update(dir: &Path, name: &str, version: &str) {
+    if valid_name(name) && plain_version(version) {
+        let _ = std::fs::write(dir.join(format!("{name}{UPDATE_EXT}")), version);
+    }
+}
+
+fn read_note(dir: &Path, name: &str) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join(format!("{name}{UPDATE_EXT}"))).ok()?;
+    plain_version(text.trim()).then(|| text.trim().to_string())
 }
 
 /// The copies in `dir` (only well-named files), newest first.
@@ -246,10 +304,12 @@ pub fn list_copies(dir: &Path) -> Vec<LocalCopy> {
                 return None;
             }
             let at = name.strip_suffix(EXT)?.parse::<i64>().ok()?;
+            let update_to = read_note(dir, &name);
             Some(LocalCopy {
                 name,
                 at,
                 bytes: meta.len(),
+                update_to,
             })
         })
         .collect();
@@ -257,11 +317,11 @@ pub fn list_copies(dir: &Path) -> Vec<LocalCopy> {
     out
 }
 
-/// Keeps the newest [`KEEP_LOCAL`] copies in `dir`; other files are never
-/// touched.
-pub fn prune_copies(dir: &Path) {
-    for old in list_copies(dir).into_iter().skip(KEEP_LOCAL) {
+/// Keeps the newest `keep` copies in `dir`; other files are never touched.
+pub fn prune_copies(dir: &Path, keep: usize) {
+    for old in list_copies(dir).into_iter().skip(keep) {
         let _ = std::fs::remove_file(dir.join(photos_name(&old.name)));
+        let _ = std::fs::remove_file(dir.join(format!("{}{UPDATE_EXT}", old.name)));
         let _ = std::fs::remove_file(dir.join(old.name));
     }
 }
@@ -439,9 +499,18 @@ pub struct LocalMade {
     pub extra_failed: bool,
 }
 
-/// Writes a copy into `backups` (and the optional extra folder) and prunes
-/// both to the newest 7. A failing extra folder is reported, not an error.
-pub async fn make_local(db: &Db, keys: &Keyring, backups: &Path) -> Result<LocalMade, String> {
+/// Writes a copy into the folder of its kind under `backups` and prunes it
+/// (7 daily, 3 pre-update, each on their own). A daily copy also goes to the
+/// optional extra folder; a failing extra folder is reported, not an error.
+/// A pre-update copy never goes to the extra folder.
+pub async fn make_local(
+    db: &Db,
+    keys: &Keyring,
+    backups: &Path,
+    kind: CopyKind,
+) -> Result<LocalMade, String> {
+    let backups = kind.dir(backups);
+    let backups = backups.as_path();
     let (sealed, info) = make_copy(db, keys).await?;
     let name = format!("{:013}{EXT}", info.at);
     let (key_id, key) = keys.current().ok_or_else(|| "no_keys".to_string())?;
@@ -449,16 +518,20 @@ pub async fn make_local(db: &Db, keys: &Keyring, backups: &Path) -> Result<Local
     let photos_file = photos_name(&name);
     write_file(backups, &name, &sealed)?;
     write_file(backups, &photos_file, &photos)?;
-    prune_copies(backups);
+    prune_copies(backups, kind.keep());
     let mut extra_failed = false;
-    if let Some(extra) = meta_get(&db.pool(), "backup_extra_dir").await? {
+    let extra = match kind {
+        CopyKind::Daily => meta_get(&db.pool(), "backup_extra_dir").await?,
+        CopyKind::PreUpdate => None,
+    };
+    if let Some(extra) = extra {
         let dir = PathBuf::from(extra);
         if dir.is_absolute()
             && dir.is_dir()
             && write_file(&dir, &name, &sealed).is_ok()
             && write_file(&dir, &photos_file, &photos).is_ok()
         {
-            prune_copies(&dir);
+            prune_copies(&dir, KEEP_LOCAL);
         } else {
             extra_failed = true;
         }
@@ -674,6 +747,7 @@ pub async fn backup_snapshot_make(
     db: tauri::State<'_, Db>,
     held: tauri::State<'_, Held>,
 ) -> Result<SnapshotMade, String> {
+    let _open = db.enter().await?;
     let keys = Keyring::from_store()?;
     let (sealed, info) = make_copy(&db, &keys).await?;
     let token = new_token()?;
@@ -683,10 +757,12 @@ pub async fn backup_snapshot_make(
 
 /// Hands over the bytes of the last snapshot, once.
 #[tauri::command]
-pub fn backup_take(
+pub async fn backup_take(
+    db: tauri::State<'_, Db>,
     held: tauri::State<'_, Held>,
     token: String,
 ) -> Result<tauri::ipc::Response, String> {
+    let _open = db.enter().await?;
     let mut slot = held.0.lock().map_err(|_| "busy".to_string())?;
     match slot.take() {
         Some((expected, bytes)) if expected == token => Ok(tauri::ipc::Response::new(bytes)),
@@ -703,6 +779,7 @@ pub async fn backup_restore_snapshot(
     request: tauri::ipc::Request<'_>,
     db: tauri::State<'_, Db>,
 ) -> Result<RestoreInfo, String> {
+    let _open = db.enter().await?;
     let tauri::ipc::InvokeBody::Raw(sealed) = request.body() else {
         return Err("bad_format".to_string());
     };
@@ -710,7 +787,7 @@ pub async fn backup_restore_snapshot(
     restore_snapshot(&db, sealed, &keys).await
 }
 
-fn backups_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub fn backups_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_local_data_dir()
@@ -722,14 +799,23 @@ fn backups_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 pub async fn backup_local_make(
     app: tauri::AppHandle,
     db: tauri::State<'_, Db>,
+    kind: Option<CopyKind>,
 ) -> Result<LocalMade, String> {
+    let _open = db.enter().await?;
     let keys = Keyring::from_store()?;
-    make_local(&db, &keys, &backups_dir(&app)?).await
+    make_local(&db, &keys, &backups_dir(&app)?, kind.unwrap_or_default()).await
 }
 
 #[tauri::command]
-pub fn backup_local_list(app: tauri::AppHandle) -> Result<Vec<LocalCopy>, String> {
-    Ok(list_copies(&backups_dir(&app)?))
+pub async fn backup_local_list(
+    app: tauri::AppHandle,
+    db: tauri::State<'_, Db>,
+    kind: Option<CopyKind>,
+) -> Result<Vec<LocalCopy>, String> {
+    let _open = db.enter().await?;
+    Ok(list_copies(
+        &kind.unwrap_or_default().dir(&backups_dir(&app)?),
+    ))
 }
 
 /// `name` must match `^\d{13}\.azmbak$`; the webview never sends a path.
@@ -738,15 +824,16 @@ pub async fn backup_local_restore(
     app: tauri::AppHandle,
     db: tauri::State<'_, Db>,
     name: String,
+    kind: Option<CopyKind>,
 ) -> Result<RestoreInfo, String> {
+    let _open = db.enter().await?;
     if !valid_name(&name) {
         return Err("bad_name".to_string());
     }
     let keys = Keyring::from_store()?;
-    restore_local(&db, &backups_dir(&app)?, &name, &keys).await
+    let dir = kind.unwrap_or_default().dir(&backups_dir(&app)?);
+    restore_local(&db, &dir, &name, &keys).await
 }
-
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -985,13 +1072,15 @@ mod tests {
             std::fs::write(dir.join(&name), b"x").unwrap();
             std::fs::write(dir.join(photos_name(&name)), b"p").unwrap();
         }
-        prune_copies(&dir);
+        prune_copies(&dir, KEEP_LOCAL);
         assert_eq!(list_copies(&dir).len(), KEEP_LOCAL);
         assert!(!dir.join("1765300000000.azmbak.photos").exists());
         assert!(!dir.join("1765300000001.azmbak.photos").exists());
         assert!(dir.join("1765300000002.azmbak.photos").is_file());
         // `.photos` files are never listed as copies.
-        assert!(list_copies(&dir).iter().all(|c| !c.name.ends_with(".photos")));
+        assert!(list_copies(&dir)
+            .iter()
+            .all(|c| !c.name.ends_with(".photos")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1006,7 +1095,9 @@ mod tests {
             let a = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
             let b = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
             crate::photo::save(&dir, a, &[0xFF, 0xD8, 0xFF, 1]).unwrap();
-            let made = make_local(&db, &keys, &backups).await.unwrap();
+            let made = make_local(&db, &keys, &backups, CopyKind::Daily)
+                .await
+                .unwrap();
             let file = backups.join(photos_name(&made.name));
             let sealed = std::fs::read(&file).unwrap();
             // Sealed: the photo bytes and the magic are not readable.
@@ -1064,7 +1155,7 @@ mod tests {
             std::fs::write(dir.join(foreign), b"keep me").unwrap();
         }
         std::fs::create_dir(dir.join("1765200000000.azmbak")).unwrap();
-        prune_copies(&dir);
+        prune_copies(&dir, KEEP_LOCAL);
         let names: Vec<String> = list_copies(&dir).into_iter().map(|c| c.name).collect();
         assert_eq!(names.len(), 7);
         assert_eq!(names[0], "1765300000009.azmbak");
@@ -1147,7 +1238,9 @@ mod tests {
             let extra = dir.join("usb");
             std::fs::create_dir_all(&extra).unwrap();
             put(&db, "backup_extra_dir", extra.to_str().unwrap()).await;
-            let made = make_local(&db, &keys, &backups).await.unwrap();
+            let made = make_local(&db, &keys, &backups, CopyKind::Daily)
+                .await
+                .unwrap();
             assert!(valid_name(&made.name));
             assert!(!made.extra_failed);
             assert!(backups.join(&made.name).is_file());
@@ -1157,7 +1250,12 @@ mod tests {
             // A bad extra folder is reported, not an error.
             put(&db, "backup_extra_dir", "relative/dir").await;
             std::thread::sleep(Duration::from_millis(2));
-            assert!(make_local(&db, &keys, &backups).await.unwrap().extra_failed);
+            assert!(
+                make_local(&db, &keys, &backups, CopyKind::Daily)
+                    .await
+                    .unwrap()
+                    .extra_failed
+            );
             put(
                 &db,
                 "backup_extra_dir",
@@ -1165,7 +1263,12 @@ mod tests {
             )
             .await;
             std::thread::sleep(Duration::from_millis(2));
-            assert!(make_local(&db, &keys, &backups).await.unwrap().extra_failed);
+            assert!(
+                make_local(&db, &keys, &backups, CopyKind::Daily)
+                    .await
+                    .unwrap()
+                    .extra_failed
+            );
 
             // Change the live database, then restore the first copy.
             put(&db, "marker", "after").await;
@@ -1273,7 +1376,9 @@ mod tests {
                 .unwrap();
             let keys = ring();
             let backups = dir.join("backups");
-            let made = make_local(&db, &keys, &backups).await.unwrap();
+            let made = make_local(&db, &keys, &backups, CopyKind::Daily)
+                .await
+                .unwrap();
             // The PIN changes after the copy; the restore brings the old one.
             pin::set(&db.pool(), "owner", "444444", Some("111111"), 1)
                 .await
@@ -1361,5 +1466,147 @@ mod tests {
             assert_eq!(get(&db, "marker").await.as_deref(), Some("keep me"));
             let _ = std::fs::remove_dir_all(&dir);
         });
+    }
+
+    // --- pre-update copies --------------------------------------------------
+
+    #[test]
+    fn the_kind_is_an_enum_and_never_a_path() {
+        assert_eq!(
+            serde_json::from_str::<CopyKind>("\"daily\"").unwrap(),
+            CopyKind::Daily
+        );
+        assert_eq!(
+            serde_json::from_str::<CopyKind>("\"pre_update\"").unwrap(),
+            CopyKind::PreUpdate
+        );
+        for bad in [
+            "\"../x\"",
+            "\"Daily\"",
+            "\"pre-update\"",
+            "\"\"",
+            "1",
+            "null",
+            "{}",
+        ] {
+            assert!(serde_json::from_str::<CopyKind>(bad).is_err(), "{bad}");
+        }
+        assert_eq!(CopyKind::default(), CopyKind::Daily);
+        assert_eq!(CopyKind::Daily.keep(), 7);
+        assert_eq!(CopyKind::PreUpdate.keep(), 3);
+        let backups = Path::new("backups");
+        assert_eq!(CopyKind::Daily.dir(backups), backups);
+        assert_eq!(CopyKind::PreUpdate.dir(backups), backups.join("pre-update"));
+    }
+
+    #[test]
+    fn pre_update_copies_are_pruned_to_three_without_touching_daily_ones() {
+        run(async {
+            let dir = temp_dir();
+            let db = new_db(&dir).await;
+            let keys = ring();
+            let backups = dir.join("backups");
+            let extra = dir.join("usb");
+            std::fs::create_dir_all(&extra).unwrap();
+            put(&db, "backup_extra_dir", extra.to_str().unwrap()).await;
+            let daily = make_local(&db, &keys, &backups, CopyKind::Daily)
+                .await
+                .unwrap();
+            let mut last = String::new();
+            for n in 0..5 {
+                std::thread::sleep(Duration::from_millis(2));
+                let made = make_local(&db, &keys, &backups, CopyKind::PreUpdate)
+                    .await
+                    .unwrap();
+                assert!(!made.extra_failed, "no extra folder for a pre-update copy");
+                note_update(
+                    &CopyKind::PreUpdate.dir(&backups),
+                    &made.name,
+                    &format!("1.0.{n}"),
+                );
+                last = made.name;
+            }
+            let pre = CopyKind::PreUpdate.dir(&backups);
+            let kept = list_copies(&pre);
+            assert_eq!(kept.len(), 3);
+            assert_eq!(kept[0].name, last);
+            assert_eq!(kept[0].update_to.as_deref(), Some("1.0.4"));
+            assert_eq!(kept[2].update_to.as_deref(), Some("1.0.2"));
+            // Their photos files and notes went with the pruned ones.
+            let files = std::fs::read_dir(&pre).unwrap().count();
+            assert_eq!(files, 9, "three copies, three photos files, three notes");
+            // The daily copy is untouched and listed on its own; the extra
+            // folder holds only the daily copy.
+            assert_eq!(list_copies(&backups).len(), 1);
+            assert_eq!(list_copies(&backups)[0].name, daily.name);
+            assert_eq!(list_copies(&extra).len(), 1);
+            assert!(list_copies(&backups)[0].update_to.is_none());
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_pre_update_copy_restores_like_a_local_one() {
+        run(async {
+            let dir = temp_dir();
+            let db = new_db(&dir).await;
+            put(&db, "marker", "before").await;
+            let keys = ring();
+            let backups = dir.join("backups");
+            let made = make_local(&db, &keys, &backups, CopyKind::PreUpdate)
+                .await
+                .unwrap();
+            put(&db, "marker", "after").await;
+            let pre = CopyKind::PreUpdate.dir(&backups);
+            restore_local(&db, &pre, &made.name, &keys).await.unwrap();
+            assert_eq!(get(&db, "marker").await.as_deref(), Some("before"));
+            // The same name does not exist among the daily copies.
+            assert_eq!(
+                restore_local(&db, &backups, &made.name, &keys)
+                    .await
+                    .unwrap_err(),
+                "not_found"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_copy_needs_the_keys_and_notes_only_hold_a_plain_version() {
+        run(async {
+            let dir = temp_dir();
+            let db = new_db(&dir).await;
+            let none = Keyring::parse("[]");
+            let result = match none {
+                Ok(keys) => make_local(&db, &keys, &dir.join("b"), CopyKind::PreUpdate)
+                    .await
+                    .map(|_| ()),
+                Err(code) => Err(code),
+            };
+            assert_eq!(result.unwrap_err(), "no_keys", "no keys, no copy");
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+        let dir = temp_dir();
+        let name = "1765300000000.azmbak";
+        std::fs::write(dir.join(name), b"x").unwrap();
+        for bad in [
+            "",
+            "1.2",
+            "1.2.3.4",
+            "1.2.x",
+            "../1.2.3",
+            "1.2.3\n<script>",
+            &"9".repeat(40),
+        ] {
+            note_update(&dir, name, bad);
+            assert!(list_copies(&dir)[0].update_to.is_none(), "{bad:?}");
+        }
+        note_update(&dir, "../x.azmbak", "1.2.3");
+        note_update(&dir, name, "1.2.3");
+        assert_eq!(list_copies(&dir)[0].update_to.as_deref(), Some("1.2.3"));
+        // A hostile note in the file is ignored.
+        std::fs::write(dir.join(format!("{name}.update")), "evil\n1.2.3").unwrap();
+        assert!(list_copies(&dir)[0].update_to.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

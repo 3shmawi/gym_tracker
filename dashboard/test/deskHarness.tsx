@@ -3,7 +3,7 @@
 import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
 import type { DeskDeps } from '../src/desk/deps';
-import type { BackupCommands, LocalCopy } from '../src/desksync/backup';
+import type { BackupCommands, CopyKind, LocalCopy } from '../src/desksync/backup';
 import { createCustomer } from '../src/desksync/customers';
 import type { DeskCtx } from '../src/desksync/ctx';
 import { addDays, businessDate } from '../src/desksync/days';
@@ -18,6 +18,8 @@ import { DeskApiError } from '../src/desksync/api';
 import { I18nContext, makeI18n } from '../src/i18n';
 import type { Lang } from '../src/core/prefs';
 import { fakeCamera, fakePhotos, type FakeCamera, type FakePhotos } from './desksync/fakePhotos';
+import { fakeUpdateCommands, type FakeUpdates } from './desksync/fakeUpdates';
+import { Updater, type UpdateStatus } from '../src/desksync/updates';
 import { fakePin } from './desksync/fakePin';
 import { id } from './desksync/fixtures';
 import { nodeSqliteDb } from './desksync/nodeDb';
@@ -32,20 +34,26 @@ export interface Rig {
   deps: DeskDeps;
   store: DeskStore;
   pin: ReturnType<typeof fakePin>;
-  backup: BackupCommands & { restored: string[]; made: number; failRestore: boolean };
+  backup: BackupCommands & { restored: string[]; restoredKinds: (CopyKind | undefined)[]; made: number; failRestore: boolean };
   copied: string[];
   db: ReturnType<typeof nodeSqliteDb>;
   photos: FakePhotos;
   camera: FakeCamera;
   whatsapp: { calls: { digits: string; text: string }[]; fail: boolean };
+  /** The Rust update commands, scripted; `updater` runs on them (not started: tests call it). */
+  updates: FakeUpdates;
+  updater: Updater;
 }
 
-export function fakeBackupCommands(copies: LocalCopy[] = []): Rig['backup'] {
-  const calls = { restored: [] as string[], made: 0, failRestore: false };
+export function fakeBackupCommands(copies: LocalCopy[] = [], preUpdate: LocalCopy[] = []): Rig['backup'] {
+  const calls = { restored: [] as string[], kinds: [] as (CopyKind | undefined)[], made: 0, failRestore: false };
   const info = { key_id: 'k', snapshot_seq: 0, snapshot_pulled_through: 0, at: 1_765_300_000_000 };
   return {
     get restored() {
       return calls.restored;
+    },
+    get restoredKinds() {
+      return calls.kinds;
     },
     get made() {
       return calls.made;
@@ -63,10 +71,11 @@ export function fakeBackupCommands(copies: LocalCopy[] = []): Rig['backup'] {
       calls.made += 1;
       return Promise.resolve({ ...info, bytes: 10, name: COPY.name, extra_failed: false });
     },
-    localList: () => Promise.resolve(copies),
-    localRestore: (name) => {
+    localList: (kind) => Promise.resolve(kind === 'pre_update' ? preUpdate : copies),
+    localRestore: (name, kind) => {
       if (calls.failRestore) return Promise.reject(new Error('bad_format'));
       calls.restored.push(name);
+      calls.kinds.push(kind);
       return Promise.resolve({ snapshot_seq: 0, snapshot_pulled_through: 0, snapshot_at: 0 });
     },
   };
@@ -76,6 +85,10 @@ export interface RigOptions {
   /** Paired with an owner and Ana, restore done (default) or a blank PC. */
   paired?: boolean;
   copies?: LocalCopy[];
+  /** Copies made right before an update installed. */
+  preUpdate?: LocalCopy[];
+  /** What `update_status` starts with. */
+  update?: Partial<UpdateStatus>;
   license?: string;
   pairedAt?: number;
   meta?: Record<string, string>;
@@ -85,7 +98,7 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
   const db = nodeSqliteDb();
   const store = new DeskStore(db);
   const pin = fakePin(Date.now());
-  const backup = fakeBackupCommands(options.copies ?? []);
+  const backup = fakeBackupCommands(options.copies ?? [], options.preUpdate ?? []);
   const copied: string[] = [];
   if (options.paired !== false) {
     const insert = (rowId: string, name: string, role: string, permissions: string[]) =>
@@ -121,10 +134,13 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
   const camera = fakeCamera();
   const syncer = new Syncer({ store, api });
   const whatsapp: { calls: { digits: string; text: string }[]; fail: boolean } = { calls: [], fail: false };
+  const updates = fakeUpdateCommands(options.update);
+  const updater = new Updater({ commands: updates });
   const deps: DeskDeps = {
     store,
     syncer,
     backup,
+    updates: updater,
     photos,
     camera,
     pin,
@@ -145,7 +161,7 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
       return Promise.resolve();
     },
   };
-  return { deps, store, pin, backup, copied, db, photos, camera, whatsapp };
+  return { deps, store, pin, backup, copied, db, photos, camera, whatsapp, updates, updater };
 }
 
 let host: HTMLElement | null = null;

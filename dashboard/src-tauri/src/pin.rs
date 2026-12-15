@@ -279,6 +279,7 @@ pub async fn pin_set(
     pin: String,
     owner_pin: Option<String>,
 ) -> Result<(), String> {
+    let _open = state.enter().await?;
     set(
         &state.pool(),
         &staff_id,
@@ -295,11 +296,13 @@ pub async fn pin_verify(
     staff_id: String,
     pin: String,
 ) -> Result<PinCheck, String> {
+    let _open = state.enter().await?;
     verify(&state.pool(), &staff_id, &pin, now_ms()).await
 }
 
 #[tauri::command]
 pub async fn pin_has(state: tauri::State<'_, Db>, staff_id: String) -> Result<bool, String> {
+    let _open = state.enter().await?;
     has(&state.pool(), &staff_id).await
 }
 
@@ -309,11 +312,13 @@ pub async fn pin_clear(
     staff_id: String,
     owner_pin: Option<String>,
 ) -> Result<(), String> {
+    let _open = state.enter().await?;
     clear(&state.pool(), &staff_id, owner_pin.as_deref(), now_ms()).await
 }
 
 #[tauri::command]
 pub async fn db_integrity_check(state: tauri::State<'_, Db>) -> Result<String, String> {
+    let _open = state.enter().await?;
     integrity(&state.pool()).await
 }
 

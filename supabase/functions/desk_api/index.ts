@@ -161,6 +161,22 @@ function makeDeps(admin: Admin): Deps {
       if (error) throw new Error("link code failed");
       return asObject<LinkCodeResult>(data);
     },
+    async updateFeed() {
+      const control = await admin.from("desk_update_control")
+        .select("paused").eq("id", true).maybeSingle();
+      if (control.error) throw new Error("update control failed");
+      const { data, error } = await admin.from("desk_releases")
+        .select("version, url, signature, published_at, blocked, rollback_to");
+      if (error) throw new Error("releases failed");
+      return { paused: control.data?.paused === true, releases: data ?? [] };
+    },
+    async recordUpdateCheck(deskId, version) {
+      const { error } = await admin.from("gym_desks").update({
+        app_version: version,
+        last_update_check_at: new Date().toISOString(),
+      }).eq("id", deskId);
+      if (error) throw new Error("record failed");
+    },
     async signedUploadUrl(bucket, path) {
       const { data, error } = await admin.storage.from(bucket)
         .createSignedUploadUrl(path);

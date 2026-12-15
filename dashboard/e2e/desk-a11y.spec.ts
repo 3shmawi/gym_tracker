@@ -205,6 +205,62 @@ const screens: Screen[] = [
     seed: { copies: 1, integrity: 'corrupt' },
     open: (page, lang) => heading(page, lang, 'dk.repair.title'),
   },
+  // ---- R2: updates ----
+  {
+    name: 'update: the chip is ready',
+    seed: { update: { version: '1.2.0' } },
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await expect(page.getByTestId('dk-update')).toHaveAttribute('aria-disabled', 'false');
+    },
+  },
+  {
+    name: 'update: the chip waits for the open shift',
+    seed: { update: { version: '1.2.0' } },
+    setup: async (desk) => {
+      await desk.shift(10_000);
+    },
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await expect(page.getByTestId('dk-update')).toHaveAttribute('aria-disabled', 'true');
+    },
+  },
+  {
+    name: 'update: the restart dialog',
+    seed: { update: { version: '1.2.0' } },
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await page.getByTestId('dk-update').click();
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.update.dialog.title', { version: '1.2.0' }) })).toBeVisible();
+    },
+  },
+  {
+    name: 'update: the card on Cash after the shift is closed',
+    seed: { update: { version: '1.2.0' } },
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.cash') }).click();
+      await expect(page.getByTestId('dk-update-card')).toBeVisible();
+    },
+  },
+  {
+    name: 'settings: updates',
+    seed: { update: { version: '1.2.0' } },
+    open: async (page, lang) => {
+      await signedIn(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.settings') }).click();
+      await expect(page.locator('#dk-set-updates')).toBeVisible();
+      await expect(page.getByTestId('dk-update-version')).toHaveText('1.0.0');
+    },
+  },
+  {
+    name: 'backup: copies made before an update',
+    seed: { copies: 1, preUpdate: 2 },
+    open: async (page, lang) => {
+      await backupPage(page, lang);
+      await expect(page.getByTestId('dk-pre-update-copy')).toHaveCount(2);
+    },
+  },
 ];
 
 // ---- W2b-1: Today, Check-in, Members ----

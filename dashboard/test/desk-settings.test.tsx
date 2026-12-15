@@ -104,7 +104,7 @@ describe('the page', () => {
     await open(rig);
     expect(q('h1').textContent).toBe('Settings');
     const nav = q('nav[aria-label="Settings sections"]');
-    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Packages', 'Products', 'Staff and permissions', 'Discount and alerts', 'Receipt and WhatsApp', 'Appearance']);
+    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Packages', 'Products', 'Staff and permissions', 'Discount and alerts', 'Receipt and WhatsApp', 'Appearance', 'Updates']);
     expect(text()).toContain('Changes here need the owner PIN.');
     expect(nav.querySelector('[aria-current=page]')?.textContent).toBe('Packages');
 
@@ -171,7 +171,8 @@ describe('the page', () => {
     const rig = await gym();
     await open(rig, { readOnly: true });
     for (const el of root().querySelectorAll<HTMLElement>('.dk-set-body button, .dk-set-body input, .dk-set-body textarea')) {
-      if (el.closest('#dk-set-appearance') !== null) continue;
+      // Appearance and Updates are not saved data: they work in a trial that ended too.
+      if (el.closest('#dk-set-appearance, #dk-set-updates') !== null) continue;
       expect(el.matches(':disabled'), `${el.tagName} ${el.id} ${el.textContent}`).toBe(true);
     }
   });

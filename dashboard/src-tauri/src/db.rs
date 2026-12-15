@@ -4,7 +4,7 @@
 //! pooled plugin cannot hold a transaction across calls). Errors are short
 //! codes: they never carry SQL parameters or row data.
 
-use crate::migrations::MIGRATIONS;
+use crate::migrations::{higher_binary, MIGRATIONS, MIN_BINARY};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
@@ -21,6 +21,11 @@ pub struct Db {
     pool: RwLock<SqlitePool>,
     path: PathBuf,
     dir: PathBuf,
+    /// The closing fence of an update install (docs/designs/desk_releases.md
+    /// 6.11): every command holds it shared while it runs; `close_for_update`
+    /// takes it exclusively, which waits for the calls in flight, and sets the
+    /// flag, so every later call is refused with `closing`.
+    gate: tauri::async_runtime::RwLock<bool>,
 }
 
 impl Db {
@@ -29,7 +34,34 @@ impl Db {
             pool: RwLock::new(pool),
             path,
             dir,
+            gate: tauri::async_runtime::RwLock::new(false),
         }
+    }
+
+    /// Held by a command for as long as it runs. `closing` once the update
+    /// fence is up: the database is about to be closed and the app to exit.
+    pub async fn enter(&self) -> Result<impl Sized + '_, String> {
+        let guard = self.gate.read().await;
+        if *guard {
+            Err("closing".to_string())
+        } else {
+            Ok(guard)
+        }
+    }
+
+    /// Raises the fence (waiting for the calls in flight), then checkpoints
+    /// the WAL and closes the pool. Called from an async command, never from
+    /// an exit hook (a sync hook cannot await, and `block_on` inside the
+    /// runtime panics). The fence stays up: the caller exits or restarts.
+    pub async fn close_for_update(&self) {
+        let mut guard = self.gate.write().await;
+        *guard = true;
+        let pool = self.pool();
+        // A failed checkpoint is not an error: the WAL is replayed at the next open.
+        let _ = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&pool)
+            .await;
+        pool.close().await;
     }
 
     /// The live pool (a cheap clone, taken under the read lock).
@@ -243,7 +275,44 @@ pub async fn migrate(pool: &SqlitePool) -> Result<(), String> {
             .map_err(|_| "migrate".to_string())?;
         tx.commit().await.map_err(|_| "migrate".to_string())?;
     }
+    store_min_binary(pool).await
+}
+
+/// `desk_meta.min_binary` is the highest `MIN_BINARY` any build has migrated
+/// this database with: the lowest desk version that may use it
+/// (docs/designs/desk_releases.md 6.8). An older build opening the database
+/// again never lowers it.
+async fn store_min_binary(pool: &SqlitePool) -> Result<(), String> {
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT value FROM desk_meta WHERE key = 'min_binary'")
+            .fetch_optional(pool)
+            .await
+            .map_err(|_| "migrate".to_string())?;
+    let highest = higher_binary(stored.as_deref(), MIN_BINARY);
+    if stored.as_deref() == Some(highest.as_str()) {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO desk_meta (key, value) VALUES ('min_binary', ?) \
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(highest)
+    .execute(pool)
+    .await
+    .map_err(|_| "migrate".to_string())?;
     Ok(())
+}
+
+/// The lowest desk version allowed to use this database (`desk_meta.min_binary`),
+/// or this build's own `MIN_BINARY` if it was never stored.
+pub async fn min_binary(pool: &SqlitePool) -> String {
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT value FROM desk_meta WHERE key = 'min_binary'")
+            .fetch_optional(pool)
+            .await
+            .ok()
+            .flatten();
+    higher_binary(stored.as_deref(), MIN_BINARY)
 }
 
 /// True when the SQL mentions `staff_pins` in any form (plain, quoted with
@@ -403,11 +472,13 @@ pub async fn db_query(
     sql: String,
     params: Vec<Value>,
 ) -> Result<Rows, String> {
+    let _open = state.enter().await?;
     query(&state.pool(), &sql, &params).await
 }
 
 #[tauri::command]
 pub async fn db_tx(state: tauri::State<'_, Db>, stmts: Vec<Stmt>) -> Result<Vec<u64>, String> {
+    let _open = state.enter().await?;
     run_tx(&state.pool(), &stmts).await
 }
 
@@ -507,7 +578,13 @@ mod tests {
             let error = run_tx(&pool, &stmts).await.unwrap_err();
             assert_eq!(error, "unique");
             assert!(!error.contains(secret));
-            let rows = query(&pool, "SELECT * FROM desk_meta", &[]).await.unwrap();
+            let rows = query(
+                &pool,
+                "SELECT * FROM desk_meta WHERE key <> 'min_binary'",
+                &[],
+            )
+            .await
+            .unwrap();
             assert!(rows.is_empty(), "nothing is written");
             // The pool still works afterwards.
             let ok = run_tx(
@@ -660,10 +737,14 @@ mod tests {
                 );
             }
             // Nothing from the refused batch was written.
-            assert!(query(&pool, "SELECT * FROM desk_meta", &[])
-                .await
-                .unwrap()
-                .is_empty());
+            assert!(query(
+                &pool,
+                "SELECT * FROM desk_meta WHERE key <> 'min_binary'",
+                &[]
+            )
+            .await
+            .unwrap()
+            .is_empty());
         });
     }
 
@@ -699,6 +780,97 @@ mod tests {
                 query(&pool, "SELECT ?", &[json!([1])]).await.unwrap_err(),
                 "bad_param"
             );
+        });
+    }
+
+    #[test]
+    fn migrate_stores_the_highest_min_binary_and_never_lowers_it() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            assert_eq!(min_binary(&pool).await, MIN_BINARY);
+            let stored = |pool: &SqlitePool| {
+                let pool = pool.clone();
+                async move {
+                    sqlx::query_scalar::<_, String>(
+                        "SELECT value FROM desk_meta WHERE key = 'min_binary'",
+                    )
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+                }
+            };
+            assert_eq!(stored(&pool).await, MIN_BINARY);
+            // A newer build raised it: an older build opening the database keeps it.
+            sqlx::query("UPDATE desk_meta SET value = '99.1.0' WHERE key = 'min_binary'")
+                .execute(&pool)
+                .await
+                .unwrap();
+            migrate(&pool).await.unwrap();
+            assert_eq!(stored(&pool).await, "99.1.0");
+            assert_eq!(min_binary(&pool).await, "99.1.0");
+            // A lower or odd stored value is replaced by this build's.
+            for odd in ["0.0.1", "garbage", ""] {
+                sqlx::query("UPDATE desk_meta SET value = ? WHERE key = 'min_binary'")
+                    .bind(odd)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                migrate(&pool).await.unwrap();
+                assert_eq!(stored(&pool).await, MIN_BINARY, "{odd:?}");
+            }
+        });
+    }
+
+    fn state_with_pool(pool: SqlitePool) -> Db {
+        let dir = std::env::temp_dir().join(format!("azm-desk-fence-{}", uuid_like()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Db::new(pool, dir.join("t.db"), dir)
+    }
+
+    #[test]
+    fn after_closing_every_command_gets_closing() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            let db = state_with_pool(pool);
+            assert!(db.enter().await.is_ok());
+            db.close_for_update().await;
+            assert_eq!(db.enter().await.err().as_deref(), Some("closing"));
+            assert_eq!(db.enter().await.err().as_deref(), Some("closing"));
+            assert!(db.pool().is_closed(), "the pool is closed");
+        });
+    }
+
+    #[test]
+    fn the_fence_waits_for_calls_in_flight() {
+        tauri::async_runtime::block_on(async {
+            let pool = memory_pool().await;
+            migrate(&pool).await.unwrap();
+            let db = std::sync::Arc::new(state_with_pool(pool));
+            let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            // A call in flight: holds the shared guard for a while.
+            let open = db.enter().await.unwrap();
+            let closer = {
+                let (db, finished) = (db.clone(), finished.clone());
+                tauri::async_runtime::spawn(async move {
+                    db.close_for_update().await;
+                    finished.store(true, std::sync::atomic::Ordering::SeqCst);
+                })
+            };
+            // Give the closer every chance to run: it must still be waiting.
+            for _ in 0..20 {
+                tauri::async_runtime::spawn(async {}).await.unwrap();
+            }
+            assert!(
+                !finished.load(std::sync::atomic::Ordering::SeqCst),
+                "closed too early"
+            );
+            assert!(!db.pool().is_closed());
+            drop(open);
+            closer.await.unwrap();
+            assert!(finished.load(std::sync::atomic::Ordering::SeqCst));
+            assert!(db.enter().await.is_err());
         });
     }
 }

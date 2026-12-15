@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useI18n, type MessageKey } from '../i18n';
 import { FOLLOWUP_LISTS, type FollowupList } from '../desksync/followup';
 import { codePoints, DEFAULT_TEMPLATES, hasBadControl, MAX_TEMPLATE_CODEPOINTS, MAX_TEMPLATE_LINES, templateFor } from '../desksync/whatsapp';
@@ -17,6 +17,7 @@ import { useLoad } from './hooks';
 import { EMPTY_PACKAGE, PackageFormView, type PackageField, type PackageValues } from './PackageFormView';
 import type { PageEnv } from './pageEnv';
 import { EMPTY_PRODUCT, ProductFormView, type ProductField, type ProductValues } from './ProductFormView';
+import { useUpdateSnapshot } from './updateUi';
 import { setReduceEffects, useReduceEffects } from './prefs';
 import { SettingsView, type DiscountField, type SettingsSection } from './SettingsView';
 import { can } from '../desksync/staff';
@@ -66,6 +67,10 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
   const [waDraft, setWaDraft] = useState<Partial<Record<FollowupList, string>>>({});
   const [saving, setSaving] = useState<'discount' | 'receipt' | 'whatsapp' | null>(null);
   const reduce = useReduceEffects();
+  const updateSnap = useUpdateSnapshot(deps.updates);
+  useEffect(() => {
+    void deps.updates.refresh();
+  }, [deps.updates]);
 
   const { state, retry } = useLoad(async () => ({
     packages: await listPackages(ctx.store, { includeInactive: true }),
@@ -459,6 +464,7 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
         receipt={{ header, error: headerError, dirty: header !== savedHeader, busy: saving === 'receipt' }}
         whatsapp={{ values: waValues, errors: waErrors, dirty: waDirty, busy: saving === 'whatsapp' }}
         reduceEffects={reduce}
+        updates={{ snapshot: updateSnap, isOwner: signedInOwner, onCheck: () => { void deps.updates.checkAndDownload(); } }}
         onNav={nav}
         onRetry={retry}
         onAddPackage={() => { open({ kind: 'package', id: null, initial: EMPTY_PACKAGE }); }}
