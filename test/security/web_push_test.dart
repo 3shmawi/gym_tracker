@@ -56,8 +56,8 @@ void main() {
 
   test('push_claim and push_result are for the service role only', () {
     for (final fn in [
-      'push_claim\\(int\\)',
-      'push_result\\(uuid\\[\\], uuid\\[\\]\\)',
+      r'push_claim\(int\)',
+      r'push_result\(uuid\[\], uuid\[\]\)',
     ]) {
       final grants = RegExp(
         'grant execute on function[^;]*$fn[^;]*to ([^;]+);',
@@ -69,7 +69,8 @@ void main() {
       }
       expect(
         RegExp(
-          'revoke all on function[^;]*$fn[^;]*from public, anon, authenticated;',
+          'revoke all on function[^;]*$fn[^;]*from public, anon, '
+          'authenticated;',
           caseSensitive: false,
         ).hasMatch(migration),
         isTrue,
@@ -89,13 +90,15 @@ void main() {
     expect(
       migration,
       contains(
-        'revoke all on table public.push_subscriptions from anon, authenticated;',
+        'revoke all on table public.push_subscriptions from anon, '
+        'authenticated;',
       ),
     );
     expect(
       migration,
       contains(
-        'grant select, delete on table public.push_subscriptions to authenticated;',
+        'grant select, delete on table public.push_subscriptions to '
+        'authenticated;',
       ),
     );
     final policies = RegExp(
@@ -126,7 +129,8 @@ void main() {
   });
 
   test('the VAPID private key stays a function secret', () {
-    // Read only by the Edge Function entry point, set only by the deploy workflow.
+    // Read only by the Edge Function entry point, set only by the deploy
+    // workflow.
     final readers = <String>[];
     for (final dir in [
       'dashboard/src',
@@ -154,7 +158,7 @@ void main() {
     expect(deploy, contains('secrets.VAPID_PRIVATE_KEY'));
     expect(deploy, contains('scripts/mask_secrets.sh'));
     final gen = read('dashboard/tools/vapid-keys/gen.mjs');
-    expect(gen, contains("mode: 0o600"));
+    expect(gen, contains('mode: 0o600'));
     expect(gen, contains("flag: 'wx'"));
   });
 
@@ -167,14 +171,14 @@ void main() {
     expect(workflow, contains(r'::add-mask::$DESK_ADMIN_TOKEN'));
     expect(
       workflow,
-      contains('DESK_ADMIN_TOKEN: \${{ secrets.DESK_ADMIN_TOKEN }}'),
+      contains(r'DESK_ADMIN_TOKEN: ${{ secrets.DESK_ADMIN_TOKEN }}'),
     );
     expect(workflow, contains(r"-H @<(printf 'x-desk-admin: %s\n' "));
     expect(workflow, contains('::notice::'));
     expect(workflow, isNot(contains('set -x')));
     expect(workflow, isNot(contains('issues: write')));
     // The answer body goes to a file; only counts are echoed.
-    expect(workflow, contains('-o "\$out"'));
+    expect(workflow, contains(r'-o "$out"'));
     expect(workflow, isNot(matches(RegExp(r'cat\s+"?\$out'))));
   });
 
