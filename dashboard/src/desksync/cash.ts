@@ -292,24 +292,28 @@ export async function pastShifts(store: Pick<DeskStore, 'read'>, settings: Pick<
       WHERE c.kind = 'closed' ORDER BY c.created_at DESC, c.id DESC LIMIT ?`,
     [cap],
   );
-  return rows.map((r) => {
-    const expected = r.expected ?? 0;
-    const counted = r.counted ?? 0;
-    const difference = counted - expected;
-    return {
-      sessionId: r.session_id,
-      staffName: r.name ?? '',
-      openedAt: r.opened_at,
-      closedAt: r.closed_at,
-      businessDate: localDate(r.opened_at, settings.time_zone),
-      partOfDay: partOfDay(r.opened_at, settings.time_zone),
-      expected,
-      counted,
-      difference,
-      flagged: Math.abs(difference) > settings.cash_diff_alert,
-      note: r.note,
-    };
-  });
+  return rows.map((r) => ({
+    sessionId: r.session_id,
+    staffName: r.name ?? '',
+    openedAt: r.opened_at,
+    closedAt: r.closed_at,
+    businessDate: localDate(r.opened_at, settings.time_zone),
+    partOfDay: partOfDay(r.opened_at, settings.time_zone),
+    ...shiftDifference(r.expected, r.counted, settings.cash_diff_alert),
+    note: r.note,
+  }));
+}
+
+/**
+ * The money of a closed shift: a null `expected` or `counted` counts as 0, the
+ * difference is counted - expected, and it is flagged when its size is over the
+ * gym's current alert. Shared by `pastShifts` and the money report (`reports.ts`).
+ */
+export function shiftDifference(expected: number | null, counted: number | null, alert: number): { expected: number; counted: number; difference: number; flagged: boolean } {
+  const e = expected ?? 0;
+  const c = counted ?? 0;
+  const difference = c - e;
+  return { expected: e, counted: c, difference, flagged: Math.abs(difference) > alert };
 }
 
 /** What the last closed shift counted (the default float of the next one), or null. */

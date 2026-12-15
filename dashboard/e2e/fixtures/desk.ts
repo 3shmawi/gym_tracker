@@ -59,6 +59,8 @@ export interface Seed {
   integrity?: 'ok' | 'corrupt';
   /** Ana (staff) may send follow-up messages (the `remind` permission). */
   anaRemind?: boolean;
+  /** Ana (staff) may see the money reports (the `reports` permission). */
+  anaReports?: boolean;
   /** An update is downloaded and checked: the chip appears. */
   update?: { version: string; rollback?: boolean };
   /** Copies made right before an update (names are made up). */
@@ -109,7 +111,7 @@ export class DeskFake {
         },
       ]);
     await insert(OWNER_ID, 'Owner', 'owner', ['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports', 'remind']);
-    await insert(ANA_ID, 'Ana', 'staff', options.anaRemind === true ? ['sell', 'remind'] : ['sell']);
+    await insert(ANA_ID, 'Ana', 'staff', ['sell', ...(options.anaRemind === true ? ['remind'] : []), ...(options.anaReports === true ? ['reports'] : [])]);
     const meta: Record<string, string> = {
       desk_id: '0194a1b2-0000-7000-8000-0000000000d0',
       gym_id: '0194a1b2-0000-7000-8000-0000000000b0',

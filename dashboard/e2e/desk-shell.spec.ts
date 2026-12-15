@@ -9,8 +9,8 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.getByRole('radio')).toHaveCount(2);
       await signInAs(page, 'Ana', ANA_PIN);
       const rail = page.getByRole('navigation', { name: dk(lang, 'dk.nav.label') });
-      // Today, Check-in, Sales, Members, Cash, Expenses, Backup, Settings, the staff avatar.
-      await expect(rail.getByRole('button')).toHaveCount(9);
+      // Today, Check-in, Sales, Members, Cash, Expenses, Reports, Backup, Settings, the staff avatar.
+      await expect(rail.getByRole('button')).toHaveCount(10);
       await expect(page.getByText('Iron Gym')).toBeVisible();
       // The sync chip (the "no shift" banner is a status with a button too).
       await expect(page.locator('.dk-chip-wrap[role=status]')).toContainText(dk(lang, 'dk.chip.syncedNow').split(' ')[0] ?? '');

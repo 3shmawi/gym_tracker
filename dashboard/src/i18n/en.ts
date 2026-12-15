@@ -2222,6 +2222,8 @@ const base = {
   'dk.perm.remind': 'Follow-up',
   'dk.perm.remind.hint': 'See the follow-up lists and message members on WhatsApp',
   'dk.owner.action.remind': 'Contacting members (Follow-up)',
+  'dk.nav.reports': 'Reports',
+  'dk.owner.action.reports': 'Viewing money reports',
   'dk.err.limit': 'Too many marks today (the limit is 1,000).',
   'dk.today.kpi.contacted': '{n} contacted',
   'dk.today.kpi.open': 'Open Follow-up',

@@ -56,6 +56,11 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "reminders",
         include_str!("../migrations/0007_reminders.sql"),
     ),
+    (
+        8,
+        "report_indexes",
+        include_str!("../migrations/0008_report_indexes.sql"),
+    ),
 ];
 
 #[cfg(test)]
