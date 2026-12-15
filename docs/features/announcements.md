@@ -1,0 +1,57 @@
+# Feature: announcements
+
+> Keep this page current — it is how a new developer or AI agent learns the feature.
+> Spec: [designs/gym_announcements.md](../designs/gym_announcements.md) (W8a; push is W8b/W8c).
+
+## What it does
+A gym owner writes a short piece of news ("Closed on Friday") on the owner web
+dashboard and sends it to all members, to running subscriptions or to ended ones.
+Members read it in the app under Profile → **Gym news**; a dot on that row shows
+news they have not opened yet. There is no push yet (W8b/W8c).
+
+## User flows
+1. Owner: dashboard → Announcements → write title and text → pick the audience → preview → confirm.
+2. Member: Profile shows "Gym news" with a dot → open it → the list, newest first → back: the dot is gone.
+3. Offline: the last list of this run of the app is shown with a note; with none, the error view with Retry.
+
+## Architecture
+- Layers / main files: `lib/features/announcements/`
+  - domain: `Announcement`, `AnnouncementsRepository`, `AnnouncementsSeen`, use cases `LoadAnnouncements` and `UnreadAnnouncements`;
+  - data: `SupabaseAnnouncementsRepository` (RPC `my_announcements`), `UnconfiguredAnnouncementsRepository`, `PrefsAnnouncementsSeen`;
+  - presentation: `AnnouncementsPage` + `AnnouncementsView`, `announcementsControllerProvider`, `unreadAnnouncementsProvider`.
+- State: riverpod (`AsyncNotifier`, autoDispose; the list is asked again every time it opens).
+- Data sources: Supabase `gym_announcements` and `announcement_recipients` (migration `0044_gym_announcements.sql`); shared preferences key `announcements_seen_<gymId>` (newest `created_at` seen).
+- Routes / deep links: `/profile/news` (`AppRoutes.gymNews`, name `gym_news`), child of `profile` behind the account gate, no flag; `azm://profile/news` ([deep_links.md](../deep_links.md)).
+- Owner side: [desk.md → Owner web: Announcements](desk.md).
+
+## Analytics events
+| Event | When | Properties |
+|---|---|---|
+| `announcements_viewed` | the news list loaded | `count_bucket`: `0`, `1-5`, `6-20` or `21+` |
+
+## Feature flags
+None for the read-only list (design A7).
+
+## Tests
+- Unit: `test/features/announcements/` (entity parsing, use cases, repository, seen store, notifier)
+- Widget: `test/features/announcements/presentation/` (loaded, empty, error, offline, Arabic; `screensUiTests`), `test/features/gym/presentation/profile_view_test.dart` (the row and the dot)
+- Security: `test/security/deep_link_test.dart` (`/profile/news`), `supabase/tests/gym_announcements.test.sql`
+- Integration: `integration_test/flows/announcements_flow.dart` (registered in `app_test.dart`; needs a device)
+
+## Decisions & edge cases
+- Design and decisions: [designs/gym_announcements.md](../designs/gym_announcements.md).
+- Docs checked 2026-12-15 (design §11): FCM HTTP v1 send, FCM registration best practices, the Flutter client setup, `firebase_core 5.3.0` and `firebase_messaging 17.2.0` on pub.dev. They matter for W8b/W8c; W8a uses no Firebase.
+- The row shows for any active trainee (the gym card does not need to be linked). A captain has no row.
+- The server returns at most 50 items from the last 30 days; an item of the wrong shape is dropped, a reply of the wrong shape is a failure.
+- A member of two gyms sees the news of the current workspace's gym only.
+- The text is plain `Text`: no HTML, markdown or link detection.
+
+## Demo & post
+**Hook (first 2 seconds):** Your gym can now tell you "closed Friday" inside the app.
+**Scenario (what the integration test shows, with beat() pauses):**
+1. Join a gym and open Profile: "Gym news" with a dot.
+2. Open it: the news the gym sent, dated today.
+3. Go back: the dot is gone.
+**Caption (English):** Gym news in Azm: your gym's owner writes it once, you read it in Profile. No more missed WhatsApp messages. #buildinpublic
+**Caption (Egyptian Arabic):** أخبار الجيم في `Azm`: صاحب الجيم يكتبها مرة واحدة وإنت تقراها من `Profile`. مفيش رسالة هتفوتك.
+**Hashtags:** #flutter #buildinpublic #gym #supabase

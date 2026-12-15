@@ -49,6 +49,7 @@ import '../test/helpers/gym_app.dart' show FakeCamera;
 import '../test/helpers/gym_fakes.dart';
 import '../test/helpers/gym_logo_fakes.dart';
 import '../test/helpers/plan_sync_fakes.dart';
+import 'flows/announcements_flow.dart';
 import 'flows/build_plan_flow.dart';
 import 'flows/gym_card_flow.dart';
 import 'flows/gym_pictures_flow.dart';
@@ -954,6 +955,14 @@ void main() {
     tester,
   ) async {
     await gymCardFlow(
+      tester,
+      freshInstall: freshInstall,
+      openHomeMenu: openHomeMenu,
+    );
+  });
+
+  testWidgets('gym news: the dot, the list, the dot gone', (tester) async {
+    await announcementsFlow(
       tester,
       freshInstall: freshInstall,
       openHomeMenu: openHomeMenu,

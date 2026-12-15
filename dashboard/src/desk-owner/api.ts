@@ -3,6 +3,7 @@ import { CodedError, isMissingFunction } from '../core/failure';
 import { failed, guard, unwrap, type Result } from '../core/result';
 import type { FollowupList } from '../desksync/followup';
 import { isGymId } from '../gyms/gyms';
+import { BODY_MAX, TITLE_MAX, cleanAnnounce, codePoints } from './announceText';
 
 // The owner's side of Azm Desk (migrations 0035 and 0036, design
 // docs/designs/gym_desk.md §6.4): the front-desk PC (pairing, lock, status),
@@ -220,6 +221,51 @@ export interface FollowupReply {
     readonly truncated: boolean;
     readonly templates: Readonly<Partial<Record<FollowupList, string>>>;
   } | null;
+}
+
+// ------------------------------------------------------- announcements ----
+// Migration 0044 (docs/designs/gym_announcements.md): the owner writes a title and a
+// message for the gym's members; the app shows it. Text is plain text everywhere.
+
+export const AUDIENCES = ['all', 'running', 'ended'] as const;
+export type Audience = (typeof AUDIENCES)[number];
+/** A page of the owner's announcements, as the server cuts it. */
+export const ANNOUNCEMENTS_PAGE_SIZE = 20;
+
+/** What each audience would reach now; `linked` is the members with a gym card link. */
+export interface AnnounceReach {
+  readonly all: number;
+  readonly running: number;
+  readonly ended: number;
+  readonly linked: number;
+  /** The gym's time zone (IANA), for "you can send again at". */
+  readonly timeZone: string;
+}
+
+/** The answer of gym_announce: sent, or a reason that is not a server error. */
+export type AnnounceResult =
+  | { readonly ok: true; readonly id: string; readonly recipients: number; readonly createdAt: Date }
+  | { readonly ok: false; readonly error: 'invalid_text'; readonly field: 'title' | 'body' }
+  | { readonly ok: false; readonly error: 'invalid_audience' | 'no_recipients' | 'too_many_recipients' }
+  | { readonly ok: false; readonly error: 'too_many'; readonly retryAt: Date };
+
+export type PushState = 'none' | 'sending' | 'sent' | 'failed';
+
+export interface AnnouncementItem {
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+  readonly audience: Audience;
+  readonly recipients: number;
+  readonly createdAt: Date;
+  /** The server's own text of the time: the cursor of the next page (a Date would lose microseconds). */
+  readonly cursor: string;
+  readonly push: { readonly state: PushState; readonly sent: number | null; readonly failed: number | null };
+}
+
+export interface AnnouncementsPage {
+  readonly items: readonly AnnouncementItem[];
+  readonly more: boolean;
 }
 
 /** The server's limits (migration 0038). */
@@ -537,6 +583,75 @@ export function toAlertsPage(raw: unknown): AlertsPage {
   };
 }
 
+// ---- announcements (migration 0044) ----
+
+const AUDIENCE_SET: ReadonlySet<string> = new Set(AUDIENCES);
+const PUSH_STATES: ReadonlySet<string> = new Set(['none', 'sending', 'sent', 'failed']);
+const ZONE = /^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/;
+const COUNT_MAX = 1_000_000;
+
+export function toAnnounceReach(raw: unknown): AnnounceReach {
+  const r = record(raw);
+  if (typeof r.time_zone !== 'string' || !ZONE.test(r.time_zone)) return bad();
+  return {
+    all: int(r.all, 0, COUNT_MAX),
+    running: int(r.running, 0, COUNT_MAX),
+    ended: int(r.ended, 0, COUNT_MAX),
+    linked: int(r.linked, 0, COUNT_MAX),
+    timeZone: r.time_zone,
+  };
+}
+
+export function toAnnounceResult(raw: unknown): AnnounceResult {
+  const r = record(raw);
+  if (r.ok === true) {
+    if (typeof r.id !== 'string' || !isGymId(r.id)) return bad();
+    return { ok: true, id: r.id, recipients: int(r.recipients, 0, 5000), createdAt: when(r.created_at) };
+  }
+  if (r.ok !== false) return bad();
+  switch (r.error) {
+    case 'invalid_text':
+      return r.field === 'title' || r.field === 'body' ? { ok: false, error: 'invalid_text', field: r.field } : bad();
+    case 'invalid_audience':
+    case 'no_recipients':
+    case 'too_many_recipients':
+      return { ok: false, error: r.error };
+    case 'too_many':
+      return { ok: false, error: 'too_many', retryAt: when(r.retry_at) };
+    default:
+      return bad();
+  }
+}
+
+/** A text of the server, 1 to `max` code points; it is shown as text, never as markup. */
+const shownText = (value: unknown, max: number): string => (typeof value === 'string' && codePoints(value) >= 1 && codePoints(value) <= max ? value : bad());
+
+export function toAnnouncementItem(raw: unknown): AnnouncementItem {
+  const r = record(raw);
+  const push = record(r.push);
+  const countOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : int(v, 0, COUNT_MAX));
+  if (typeof r.id !== 'string' || !isGymId(r.id) || typeof r.audience !== 'string' || !AUDIENCE_SET.has(r.audience)) return bad();
+  if (typeof push.state !== 'string' || !PUSH_STATES.has(push.state)) return bad();
+  const createdAt = when(r.created_at);
+  return {
+    id: r.id,
+    title: shownText(r.title, TITLE_MAX),
+    body: shownText(r.body, BODY_MAX),
+    audience: r.audience as Audience,
+    recipients: int(r.recipients, 0, 5000),
+    createdAt,
+    cursor: r.created_at as string,
+    push: { state: push.state as PushState, sent: countOrNull(push.sent), failed: countOrNull(push.failed) },
+  };
+}
+
+export function toAnnouncementsPage(raw: unknown): AnnouncementsPage {
+  const r = record(raw);
+  const items = list(r.items);
+  if (items.length > ANNOUNCEMENTS_PAGE_SIZE || typeof r.more !== 'boolean') return bad();
+  return { items: items.map(toAnnouncementItem), more: r.more };
+}
+
 /** A browser's Web Push subscription: the push service's address and the two keys (base64url). */
 export interface PushSubscriptionData {
   readonly endpoint: string;
@@ -639,6 +754,38 @@ export class DeskOwnerRepository {
     if (!isGymId(gymId)) return failed({ kind: 'not_found' });
     if (!isList(list)) return failed({ kind: 'invalid' });
     return guard(async () => toFollowupReply(this.data(await this.supabase.rpc('followup_list', { p_gym_id: gymId, p_list: list }))));
+  }
+
+  /** What each audience would reach now, and the gym's zone (owner only; migration 0044). */
+  async announceReach(gymId: string): Promise<Result<AnnounceReach>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => toAnnounceReach(this.data(await this.supabase.rpc('announce_reach', { p_gym_id: gymId }))));
+  }
+
+  /**
+   * Sends an announcement to an audience (owner only). A text that is not valid, or an
+   * audience that is not one of the three, comes back as `{ ok: false }` without a call.
+   * The server cleans the text again; what is sent is what the owner wrote.
+   */
+  async announce(gymId: string, title: string, body: string, audience: Audience): Promise<Result<AnnounceResult>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (!AUDIENCE_SET.has(audience)) return { ok: true, value: { ok: false, error: 'invalid_audience' } };
+    if (cleanAnnounce(title, true) === null) return { ok: true, value: { ok: false, error: 'invalid_text', field: 'title' } };
+    if (cleanAnnounce(body, false) === null) return { ok: true, value: { ok: false, error: 'invalid_text', field: 'body' } };
+    return guard(async () =>
+      toAnnounceResult(this.data(await this.supabase.rpc('gym_announce', { p_gym_id: gymId, p_title: title, p_body: body, p_audience: audience }))),
+    );
+  }
+
+  /** The gym's announcements, newest first, 20 a page. `before` is the `cursor` and `id` of the last item of the page before. */
+  async announcementsList(gymId: string, before?: { readonly cursor: string; readonly id: string }): Promise<Result<AnnouncementsPage>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (before && (!ISO.test(before.cursor) || !isGymId(before.id))) return failed({ kind: 'invalid' });
+    return guard(async () =>
+      toAnnouncementsPage(
+        this.data(await this.supabase.rpc('gym_announcements_list', { p_gym_id: gymId, p_before_at: before?.cursor ?? null, p_before_id: before?.id ?? null })),
+      ),
+    );
   }
 
   /** One page of alerts, newest first. `before` is the `next` of the page before. */

@@ -13,6 +13,7 @@ also a deep link.
 | `/profile/card` | The gym card, behind the `gym_card` flag (off or signed out: home). Reads no query values. Look-alikes (`/profile/card/x`) are not found |
 | `/profile/card/link` | Link the gym card with a desk code (same gate). The code is typed or scanned, never read from the link |
 | `/profile/card/checkin` | Scan the gym's door QR (`azm-checkin:<code>`, not a link) to check in (same gate) |
+| `/profile/news` | The news the member's gym sent (signed-in people only; no feature flag; `azm://profile/news`). The gym is always the active workspace's: it reads no query values, so a link can't name another gym. Look-alikes (`/profile/news/x`) are not found |
 | `/plan` | Plan editor: the days in order (no plan: "Build your plan", an empty plan) |
 | `/plan/<dayId>` | One plan day's exercises (unknown ids: "This day isn't in your plan") |
 | `/plan/<dayId>/<exerciseId>` | An exercise's names and targets (unknown ids: "not in your plan") |

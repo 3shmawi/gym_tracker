@@ -103,6 +103,7 @@ describe('routeAllowed (a page without the permission is not found)', () => {
     today: { name: 'today', gymId: GYM },
     followup: { name: 'followup', gymId: GYM },
     alerts: { name: 'alerts', gymId: GYM },
+    announcements: { name: 'announcements', gymId: GYM },
   };
   const open = (gym: Access) => Object.entries(routes).filter(([, r]) => routeAllowed(r, gym)).map(([k]) => k);
 
@@ -127,6 +128,13 @@ describe('routeAllowed (a page without the permission is not found)', () => {
     expect(routeAllowed(activity, captain('templates_exercises', 'members_view', 'members_plans', 'members_manage'))).toBe(false);
     expect(routeAllowed(activity, captain())).toBe(false);
     expect(open(captain('templates_exercises', 'members_view', 'members_plans', 'members_manage'))).not.toContain('activity');
+  });
+  it('Announcements are the owner\'s alone: even a captain with every permission gets not found', () => {
+    const page: Route = { name: 'announcements', gymId: GYM };
+    expect(routeAllowed(page, owner)).toBe(true);
+    expect(routeAllowed(page, captain(...ALL_PERMISSIONS))).toBe(false);
+    expect(routeAllowed(page, captain('desk_reports'))).toBe(false);
+    expect(routeAllowed(page, captain())).toBe(false);
   });
   it('the pages that are not gym pages stay open', () => {
     expect(routeAllowed({ name: 'gyms' }, captain())).toBe(true);

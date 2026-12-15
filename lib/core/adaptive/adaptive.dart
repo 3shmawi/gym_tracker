@@ -152,6 +152,10 @@ abstract final class AdaptiveIcons {
       ? CupertinoIcons.creditcard
       : Icons.credit_card_outlined;
 
+  /// News from the gym (docs/designs/gym_announcements.md).
+  static IconData megaphone(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.speaker_2 : Icons.campaign_outlined;
+
   /// Check in at the gym.
   static IconData checkIn(BuildContext context) => context.isCupertino
       ? CupertinoIcons.checkmark_seal

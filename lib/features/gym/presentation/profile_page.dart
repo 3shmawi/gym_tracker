@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/announcements/presentation/announcements_providers.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/gym/domain/entities/solo_import.dart';
@@ -36,6 +37,10 @@ class ProfilePage extends ConsumerWidget {
     final cardRow =
         ref.watch(gymCardEnabledProvider) && ref.watch(cardGymProvider) != null;
     final cardLinked = ref.watch(cachedGymCardProvider).value != null;
+    // The gym news row: any active trainee, with or without a card.
+    final newsRow = ref.watch(cardGymProvider) != null;
+    final newsUnread =
+        newsRow && (ref.watch(unreadAnnouncementsProvider).value ?? false);
     return ProfileView(
       session: ref.watch(accountSessionProvider),
       state: ref.watch(gymControllerProvider),
@@ -56,6 +61,10 @@ class ProfilePage extends ConsumerWidget {
                 cardLinked ? AppRoutes.gymCard : AppRoutes.gymCardLink,
               ),
             ),
+      onGymNews: !newsRow
+          ? null
+          : () => unawaited(context.push<void>(AppRoutes.gymNews)),
+      gymNewsUnread: newsUnread,
       onAddEmail: (email) async => switch (await actions.addEmail(email)) {
         Success() => null,
         Failed(:final failure) => failure,

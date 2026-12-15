@@ -14,6 +14,9 @@ import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/not_found_page.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/announcements/data/prefs_announcements_seen.dart';
+import 'package:gym_tracker/features/announcements/presentation/announcements_providers.dart';
+import 'package:gym_tracker/features/announcements/presentation/announcements_view.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_view.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
@@ -54,6 +57,8 @@ import 'package:gym_tracker/features/workout/presentation/progress_page.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../features/announcements/fakes.dart'
+    show FakeAnnouncementsRepository, news;
 import '../features/gym_card/fakes.dart';
 import '../helpers/fake_rest_alarm.dart';
 import '../helpers/fake_rest_timer.dart';
@@ -758,6 +763,81 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: path);
         expect(find.byType(CheckinResultView), findsNothing, reason: path);
+      }
+    });
+  });
+
+  group('/profile/news (the gym news)', () {
+    const paths = [
+      '/profile/news',
+      '/profile/news?gym=g-m1',
+      '/profile/news?redirect=https://evil.example.com',
+      '/profile/news?title=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+      "/profile/news?gym=x'%3B%20DROP%20TABLE%20gym_announcements%3B--",
+    ];
+
+    Future<(GymApp, FakeAnnouncementsRepository)> open(
+      WidgetTester tester, {
+      AccountSession session = const AccountSession(
+        isSignedIn: true,
+        email: 'a@b.co',
+      ),
+    }) async {
+      final server = FakeAnnouncementsRepository(
+        result: Success([news('a', title: '<b>hi</b>')]),
+      );
+      final app = GymApp(session: session);
+      app.gyms.membershipsResult = Success([member()]);
+      app.local.workspace = const GymWorkspace('m1');
+      await app.pump(
+        tester,
+        overrides: [
+          announcementsRepositoryProvider.overrideWithValue(server),
+          announcementsSeenProvider.overrideWithValue(
+            InMemoryAnnouncementsSeen(),
+          ),
+        ],
+      );
+      return (app, server);
+    }
+
+    testWidgets('signed out: every link opens home', (tester) async {
+      await open(tester, session: AccountSession.signedOut);
+      for (final path in paths) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(AnnouncementsView), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('signed in: query values are ignored, text stays plain', (
+      tester,
+    ) async {
+      final (_, server) = await open(tester);
+      for (final path in paths) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(AnnouncementsView), findsOneWidget, reason: path);
+        expect(find.text('<b>hi</b>'), findsOneWidget, reason: path);
+      }
+      // The gym is always the active workspace's, never a link's.
+      expect(server.fetched.toSet(), {'g-m1'});
+    });
+
+    testWidgets('look-alike paths are not found', (tester) async {
+      await open(tester);
+      for (final path in [
+        '/profile/news/x',
+        '/profile/newss',
+        '/profile/news/../../settings/x',
+        '/news',
+      ]) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(AnnouncementsView), findsNothing, reason: path);
       }
     });
   });

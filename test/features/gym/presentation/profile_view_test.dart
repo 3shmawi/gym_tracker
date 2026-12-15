@@ -33,6 +33,8 @@ ProfileView view({
   Future<AppFailure?> Function(String)? onAddEmail,
   VoidCallback? onGymCard,
   bool gymCardLinked = false,
+  VoidCallback? onGymNews,
+  bool gymNewsUnread = false,
   Map<String, ImageProvider> logos = const {},
 }) => ProfileView(
   onGymCard: onGymCard,
@@ -45,6 +47,8 @@ ProfileView view({
   onDelete: onDelete ?? () {},
   onRetry: onRetry ?? () {},
   onAddEmail: onAddEmail,
+  onGymNews: onGymNews,
+  gymNewsUnread: gymNewsUnread,
 );
 
 void main() {
@@ -68,6 +72,34 @@ void main() {
       await tester.pumpApp(view(onGymCard: () {}, gymCardLinked: true));
       expect(find.text(l10nEn.cardProfileOpen), findsOneWidget);
       expect(find.text(l10nEn.cardProfileLink), findsNothing);
+    });
+
+    testWidgets('the gym news row is hidden until the page offers it', (
+      tester,
+    ) async {
+      await tester.pumpApp(view());
+      expect(find.byKey(const Key('profile_gym_news')), findsNothing);
+    });
+
+    testWidgets('the gym news row opens, and shows a dot only when unread', (
+      tester,
+    ) async {
+      var opened = 0;
+      await tester.pumpApp(view(onGymNews: () => opened++));
+      expect(find.text(l10nEn.newsProfileRow), findsOneWidget);
+      expect(find.byKey(const Key('profile_gym_news_dot')), findsNothing);
+      await tester.tap(find.byKey(const Key('profile_gym_news')));
+      expect(opened, 1);
+
+      await tester.pumpApp(view(onGymNews: () {}, gymNewsUnread: true));
+      expect(find.byKey(const Key('profile_gym_news_dot')), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics && w.properties.label == l10nEn.newsProfileUnread,
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('shows who the person is and the gyms they can train in', (
@@ -326,6 +358,12 @@ void main() {
         view(session: emailSession, onGymCard: () {}),
     'profile_gym_card_linked': () =>
         view(session: emailSession, onGymCard: () {}, gymCardLinked: true),
+    'profile_gym_news_unread': () => view(
+      session: emailSession,
+      onGymCard: () {},
+      onGymNews: () {},
+      gymNewsUnread: true,
+    ),
     'profile_with_email': () => view(session: emailSession),
     'profile_no_gym': () => view(state: const AsyncData(GymSnapshot())),
     'profile_with_logo': () => view(logos: {'g-m2': testLogoImage}),

@@ -36,3 +36,4 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Notes](features/notes.md) (quick notes and per-exercise notes, written offline first; spec: [designs/notes.md](designs/notes.md))
 - [Gym card](features/gym_card.md) (link the gym card with a desk code, show the barcode, check in at the door, local reminders; W6b; spec: [designs/gym_desk.md](designs/gym_desk.md) §6.14)
 - [Move games](features/move_games.md) (camera rep games: on-device push-up counting, the diagnostic screen; spec: [designs/move_games.md](designs/move_games.md), plank: [designs/plank_hold.md](designs/plank_hold.md))
+- [Announcements](features/announcements.md) (the owner writes news on the web, members read it in Profile → Gym news with an unread dot; W8a; spec: [designs/gym_announcements.md](designs/gym_announcements.md))

@@ -13,6 +13,7 @@ import { TodayPage } from '../desk-owner/TodayPage';
 import { FollowupPage } from '../desk-owner/FollowupPage';
 import { MoneyPage } from '../desk-owner/MoneyPage';
 import { AlertsPage } from '../desk-owner/AlertsPage';
+import { AnnouncementsPage } from '../desk-owner/AnnouncementsPage';
 import type { DeskOwnerRepository } from '../desk-owner/api';
 import type { PushService } from '../desk-owner/push';
 import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/captainInvites';
@@ -266,6 +267,7 @@ export function App({ services }: { readonly services: AppServices }) {
       case 'followup':
       case 'money':
       case 'alerts':
+      case 'announcements':
       case 'templates':
       case 'exercises':
       case 'exerciseSections':
@@ -328,6 +330,12 @@ export function App({ services }: { readonly services: AppServices }) {
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="alerts">
                 <AlertsPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} push={services.push ?? null} />
+              </Shell>
+            );
+          case 'announcements':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="announcements">
+                <AnnouncementsPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} />
               </Shell>
             );
           case 'activity':

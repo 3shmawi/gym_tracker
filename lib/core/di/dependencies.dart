@@ -14,6 +14,9 @@ import 'package:gym_tracker/core/notifications/local_notifications.dart';
 import 'package:gym_tracker/core/notifications/rest_timer_channel.dart';
 import 'package:gym_tracker/core/screen_awake/screen_awake.dart';
 import 'package:gym_tracker/core/screen_brightness/screen_brightness_control.dart';
+import 'package:gym_tracker/features/announcements/data/prefs_announcements_seen.dart';
+import 'package:gym_tracker/features/announcements/data/supabase_announcements_repository.dart';
+import 'package:gym_tracker/features/announcements/domain/repositories/announcements_repository.dart';
 import 'package:gym_tracker/features/backup/data/in_memory_backup.dart';
 import 'package:gym_tracker/features/backup/data/prefs_backup_settings.dart';
 import 'package:gym_tracker/features/backup/data/sqlite_backup_queue.dart';
@@ -151,6 +154,12 @@ abstract final class Dependencies {
   static GymCardCache gymCardCache = InMemoryGymCardCache();
   static GymCardReminders gymCardReminders = const SilentGymCardReminders();
 
+  /// The news a gym sent its members, and which the member has seen
+  /// (docs/features/announcements.md).
+  static AnnouncementsRepository announcementsRepository =
+      const UnconfiguredAnnouncementsRepository();
+  static AnnouncementsSeen announcementsSeen = InMemoryAnnouncementsSeen();
+
   /// Gym accounts. Until [init] runs, in widget tests and without Supabase
   /// values in the env file, joining fails with "offline" and nobody is
   /// signed in.
@@ -259,6 +268,7 @@ abstract final class Dependencies {
       prefs,
     );
     gymCardCache = PrefsGymCardCache(prefs, reminders: gymCardReminders);
+    announcementsSeen = PrefsAnnouncementsSeen(prefs);
     gymLogoStore = FileGymLogoStore(prefs, getApplicationSupportDirectory);
     gymLocalRepository = PrefsGymLocalRepository(
       prefs,
@@ -287,6 +297,7 @@ abstract final class Dependencies {
       );
       soloImportRepository = SupabaseSoloImportRepository(Backend.client);
       gymCardRepository = SupabaseGymCardRepository(Backend.client);
+      announcementsRepository = SupabaseAnnouncementsRepository(Backend.client);
       gymPlanRepository = SupabaseGymPlanRepository(Backend.client);
       sessionUploader = SupabaseSessionUploader(Backend.client);
       backupRemote = SupabaseBackupRemote(Backend.client);
@@ -299,6 +310,7 @@ abstract final class Dependencies {
       accountRepository = const UnconfiguredAccountRepository();
       soloImportRepository = const UnconfiguredSoloImportRepository();
       gymCardRepository = const UnconfiguredGymCardRepository();
+      announcementsRepository = const UnconfiguredAnnouncementsRepository();
       gymPlanRepository = const UnconfiguredGymPlanRepository();
       sessionUploader = const UnconfiguredSessionUploader();
       backupRemote = const UnconfiguredBackupRemote();

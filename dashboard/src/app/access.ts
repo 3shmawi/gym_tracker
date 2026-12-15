@@ -33,6 +33,9 @@ export function routeAllowed(route: Route, gym: Access): boolean {
     case 'money':
       // Money and reports: the owner, or a captain with desk_reports (report_today, followup_list, gym_alerts_list say the same).
       return canReports(gym);
+    case 'announcements':
+      // News for the gym's members: the owner only (gym_announce and its reads say the same).
+      return gym.role === 'owner';
     case 'settings':
       // Read for every captain (they see the gym's name and colour); only the owner changes it.
       return true;
