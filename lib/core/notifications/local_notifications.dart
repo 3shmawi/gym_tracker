@@ -35,11 +35,29 @@ class LocalNotifications {
         IOSFlutterLocalNotificationsPlugin
       >();
 
+  /// Taps on a notification that carries a payload (the gym news shown while
+  /// the app is open), shared by every instance: the plugin keeps only the
+  /// last `initialize` callback, so they all pass the same one.
+  static final StreamController<String> _taps =
+      StreamController<String>.broadcast();
+
+  /// The payloads of tapped notifications (never the rest or card ones: they
+  /// have none). The reader validates the text; it is never trusted.
+  Stream<String> get taps => _taps.stream;
+
+  static void _onResponse(NotificationResponse response) {
+    final payload = response.payload;
+    if (payload != null && payload.isNotEmpty && payload.length <= 512) {
+      _taps.add(payload);
+    }
+  }
+
   /// Once; never asks for permission (the three iOS flags are false).
   Future<bool> _init() => _ready ??= () async {
     if (!_android && !_ios) return false;
     try {
       final ok = await _plugin.initialize(
+        onDidReceiveNotificationResponse: _onResponse,
         settings: const InitializationSettings(
           android: AndroidInitializationSettings(androidIcon),
           iOS: DarwinInitializationSettings(
@@ -284,6 +302,68 @@ class LocalNotifications {
     const perSecond = Duration.microsecondsPerSecond;
     final up = (ms + perSecond - 1) ~/ perSecond * perSecond;
     return DateTime.fromMicrosecondsSinceEpoch(up, isUtc: true);
+  }
+
+  /// Android: creates the gym news channel (name localized by the caller).
+  /// Safe to repeat: Android keeps the first settings. The server names this
+  /// channel in every message (`android.notification.channel_id`).
+  Future<void> createNewsChannel({required String name}) async {
+    if (!_android || !await _init()) return;
+    await _androidPlugin?.createNotificationChannel(
+      AndroidNotificationChannel(
+        newsChannelId,
+        name,
+        importance: Importance.high,
+      ),
+    );
+  }
+
+  /// The gym news channel (docs/designs/gym_announcements.md §5 A12).
+  static const newsChannelId = 'gym_news';
+
+  /// Shows a gym news notification now (a push that arrived while the app was
+  /// open; in the background the system shows it). Private on the lock screen.
+  /// [payload] comes back from [taps] and [launchPayload].
+  Future<void> showNews({
+    required int id,
+    required String title,
+    required String body,
+    required String channelName,
+    required String payload,
+    Color? color,
+  }) async {
+    if (!await _init()) return;
+    await _plugin.show(
+      id: id,
+      title: title,
+      body: body,
+      payload: payload,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          newsChannelId,
+          channelName,
+          icon: androidIcon,
+          color: color,
+          importance: Importance.high,
+          priority: Priority.high,
+          visibility: NotificationVisibility.private,
+        ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBanner: true,
+          presentList: true,
+          threadIdentifier: newsChannelId,
+        ),
+      ),
+    );
+  }
+
+  /// The payload of the notification whose tap launched the app, or null.
+  Future<String?> launchPayload() async {
+    if (!await _init()) return null;
+    final details = await _plugin.getNotificationAppLaunchDetails();
+    if (details == null || !details.didNotificationLaunchApp) return null;
+    return details.notificationResponse?.payload;
   }
 
   /// Removes notification [id], scheduled or already shown.

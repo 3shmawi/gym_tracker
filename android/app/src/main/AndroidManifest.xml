@@ -76,6 +76,19 @@
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
     <meta-data android:name="flutterEmbedding" android:value="2"/>
         <meta-data android:name="com.posthog.posthog.AUTO_INIT" android:value="false" />
+    <!-- Gym news push (docs/decisions/push_notifications.md). Firebase starts
+         only from Dart, from the four FIREBASE_* values, when the member turns
+         notifications on: no google-services.json, nothing at start-up.
+         firebase_messaging 17.2.0 registers by Firebase Installation ID
+         (register() / onRegistered), which the HTTP v1 message.token takes;
+         that needs the first flag and turns getToken/deleteToken off. -->
+    <meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true"/>
+    <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/>
+    <meta-data android:name="firebase_analytics_collection_enabled" android:value="false"/>
+    <!-- A message that names no channel (or one this phone has not made yet)
+         still lands in "Gym news", with the app's icon. -->
+    <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="gym_news"/>
+    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_rest"/>
   </application>
   <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

@@ -1,0 +1,131 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gym_tracker/core/push/push_service.dart';
+import 'package:gym_tracker/core/router/app_router.dart';
+import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
+import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
+import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
+import 'package:gym_tracker/l10n/l10n.dart';
+
+/// Where a tap on a gym news notification goes.
+enum NewsOpen {
+  /// The news list of the gym the member is in now.
+  news,
+
+  /// Another gym where the member is an active trainee: switch to it, then
+  /// the news list.
+  switchThenNews,
+
+  /// The gym is not one of the member's: Profile.
+  profile,
+}
+
+class NewsTarget {
+  const new(this.open, {this.membershipId});
+
+  final NewsOpen open;
+
+  /// The membership to switch to, for [NewsOpen.switchThenNews].
+  final String? membershipId;
+}
+
+/// Decides where [gymId] (already checked to be a UUID by `PushNewsTap`) goes:
+/// the news list when it is the gym the news screen shows now, a switch when
+/// the member is an active trainee of that gym, else Profile.
+NewsTarget newsTargetFor(
+  String gymId, {
+  required String? currentGymId,
+  required List<Membership> memberships,
+}) {
+  if (currentGymId != null && currentGymId == gymId) {
+    return const NewsTarget(NewsOpen.news);
+  }
+  final other = memberships
+      .where(
+        (m) => m.isActive && m.role == GymRole.trainee && m.gym.id == gymId,
+      )
+      .firstOrNull;
+  if (other == null) return const NewsTarget(NewsOpen.profile);
+  return NewsTarget(NewsOpen.switchThenNews, membershipId: other.id);
+}
+
+/// Starts the gym news push when the app starts (registers again when it was
+/// on; listens for taps) and opens the right screen on a tap. Nothing happens
+/// on a phone without push.
+class NewsPushHost extends ConsumerStatefulWidget {
+  const new({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  ConsumerState<NewsPushHost> createState() => _NewsPushHostState();
+}
+
+class _NewsPushHostState extends ConsumerState<NewsPushHost> {
+  StreamSubscription<PushNewsTap>? _taps;
+  var _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_start()));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The words of what the app shows itself, in the app's language.
+    ref
+        .read(pushServiceProvider)
+        .useTexts(PushTexts(channelName: context.l10n.newsPushChannel));
+  }
+
+  Future<void> _start() async {
+    if (!mounted || _started) return;
+    _started = true;
+    final service = ref.read(pushServiceProvider);
+    if (!service.isAvailable) return;
+    _taps = service.taps.listen((tap) => unawaited(_open(tap)));
+    await service.refreshIfEnabled(lang: context.l10n.localeName);
+    final tap = await service.launchTap();
+    if (tap != null) await _open(tap);
+  }
+
+  Future<void> _open(PushNewsTap tap) async {
+    if (!mounted) return;
+    final gyms = ref.read(gymControllerProvider.notifier);
+    final snapshot = await ref.read(gymControllerProvider.future);
+    if (!mounted) return;
+    final target = newsTargetFor(
+      tap.gymId,
+      currentGymId: ref.read(cardGymProvider)?.id,
+      memberships: snapshot.memberships,
+    );
+    switch (target.open) {
+      case NewsOpen.news:
+        appRouter.go(AppRoutes.gymNews);
+      case NewsOpen.switchThenNews:
+        final switched = await gyms.switchTo(
+          GymWorkspace(target.membershipId!),
+        );
+        if (!mounted) return;
+        appRouter.go(switched ? AppRoutes.gymNews : AppRoutes.profile);
+      case NewsOpen.profile:
+        appRouter.go(AppRoutes.profile);
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_taps?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

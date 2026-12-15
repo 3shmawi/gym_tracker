@@ -19,7 +19,7 @@ this project. Read it fully before changing code. Feature details live in
 | REST API | None — add one with `scripts/add_module.sh api` |
 | Dependency injection | Composition root — `lib/core/di/dependencies.dart` creates the long-lived objects once |
 | Monitoring | Sentry (`lib/core/monitoring/`) |
-| Analytics & feature flags | PostHog (`lib/core/analytics/`, `lib/core/feature_flags/`) — no Firebase |
+| Analytics & feature flags | PostHog (`lib/core/analytics/`, `lib/core/feature_flags/`) — Firebase Cloud Messaging only (push), see docs/decisions/push_notifications.md |
 | Routing & deep links | go_router (`lib/core/router/`), scheme `azm://`, https host `azmm.pages.dev` (only `/join/*`) |
 | UI style | Liquid Glass (liquid_glass_widgets, all platforms) — screens use `AppScaffold`, `AppCard`, `AppIconButton` from `lib/core/ui/app_ui.dart` |
 | Fonts | Inter (Latin) + Cairo (Arabic), bundled in `assets/fonts` |

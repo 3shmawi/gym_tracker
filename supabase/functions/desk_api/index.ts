@@ -16,6 +16,10 @@ import {
   type StatusResult,
 } from "./handler.ts";
 import { type ClaimRow, drainPush } from "./push.ts";
+import {
+  type AnnouncementClaim,
+  drainAnnouncements,
+} from "../notify_members/drain.ts";
 
 type Admin = SupabaseContext["supabaseAdmin"];
 
@@ -233,6 +237,31 @@ function makeDeps(admin: Admin): Deps {
         const { error } = await admin.rpc("push_result", {
           p_ok: ok,
           p_gone: gone,
+        });
+        if (error) throw new Error("result failed");
+      },
+    });
+  // Gym news to the members (notify_members/drain.ts): off until
+  // FCM_SERVICE_ACCOUNT is set. Only the admin_push sweep calls it, for the
+  // rows that notify_members has not sent (yet).
+  deps.drainAnnouncements = () =>
+    drainAnnouncements({
+      serviceAccount: () => Deno.env.get("FCM_SERVICE_ACCOUNT"),
+      now: () => Date.now(),
+      fetch: (url, init) => fetch(url, init),
+      async claim(limit) {
+        const { data, error } = await admin.rpc("announce_claim", {
+          p_limit: limit,
+        });
+        if (error || !Array.isArray(data)) throw new Error("claim failed");
+        return data as AnnouncementClaim[];
+      },
+      async result(id, sent, failed, dead) {
+        const { error } = await admin.rpc("announce_result", {
+          p_id: id,
+          p_sent: sent,
+          p_failed: failed,
+          p_dead_tokens: dead,
         });
         if (error) throw new Error("result failed");
       },

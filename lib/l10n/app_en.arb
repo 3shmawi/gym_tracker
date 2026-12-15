@@ -1825,5 +1825,12 @@
   "newsEmptyBody": "When your gym sends news, it shows up here.",
   "newsToday": "Today",
   "newsYesterday": "Yesterday",
-  "newsOfflineNote": "You're offline. Showing the news from your last visit."
+  "newsOfflineNote": "You're offline. Showing the news from your last visit.",
+  "newsPushOffer": "Get gym news as notifications",
+  "newsPushOfferDetail": "We'll tell you when your gym posts news. You can turn it off any time.",
+  "newsPushOn": "Notifications on",
+  "newsPushTurnOff": "Turn off",
+  "newsPushDenied": "Notifications are blocked for Azm. Allow them in your phone's settings, then try again.",
+  "newsPushFailed": "Couldn't turn notifications on. Check your connection and try again.",
+  "newsPushChannel": "Gym news"
 }

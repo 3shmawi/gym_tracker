@@ -12,6 +12,11 @@ import 'package:gym_tracker/core/media/video_info.dart';
 import 'package:gym_tracker/core/monitoring/monitoring.dart';
 import 'package:gym_tracker/core/notifications/local_notifications.dart';
 import 'package:gym_tracker/core/notifications/rest_timer_channel.dart';
+import 'package:gym_tracker/core/push/firebase_messaging_adapter.dart';
+import 'package:gym_tracker/core/push/firebase_push_service.dart';
+import 'package:gym_tracker/core/push/local_push_notifier.dart';
+import 'package:gym_tracker/core/push/push_service.dart';
+import 'package:gym_tracker/core/push/supabase_push_token_remote.dart';
 import 'package:gym_tracker/core/screen_awake/screen_awake.dart';
 import 'package:gym_tracker/core/screen_brightness/screen_brightness_control.dart';
 import 'package:gym_tracker/features/announcements/data/prefs_announcements_seen.dart';
@@ -160,6 +165,11 @@ abstract final class Dependencies {
       const UnconfiguredAnnouncementsRepository();
   static AnnouncementsSeen announcementsSeen = InMemoryAnnouncementsSeen();
 
+  /// Push notifications for the gym news (Android; docs/decisions/
+  /// push_notifications.md). Off until [init] runs, in widget tests, without
+  /// Supabase values and without the four Firebase values.
+  static PushService pushService = const UnavailablePushService();
+
   /// Gym accounts. Until [init] runs, in widget tests and without Supabase
   /// values in the env file, joining fails with "offline" and nobody is
   /// signed in.
@@ -298,6 +308,19 @@ abstract final class Dependencies {
       soloImportRepository = SupabaseSoloImportRepository(Backend.client);
       gymCardRepository = SupabaseGymCardRepository(Backend.client);
       announcementsRepository = SupabaseAnnouncementsRepository(Backend.client);
+      pushService = FirebasePushService(
+        adapter: const FirebaseMessagingAdapter(
+          PushConfig(
+            projectId: Env.firebaseProjectId,
+            messagingSenderId: Env.firebaseMessagingSenderId,
+            apiKey: Env.firebaseAndroidApiKey,
+            appId: Env.firebaseAndroidAppId,
+          ),
+        ),
+        remote: SupabasePushTokenRemote(Backend.client),
+        notifier: LocalPushNotifier(LocalNotifications()),
+        prefs: prefs,
+      );
       gymPlanRepository = SupabaseGymPlanRepository(Backend.client);
       sessionUploader = SupabaseSessionUploader(Backend.client);
       backupRemote = SupabaseBackupRemote(Backend.client);
@@ -311,6 +334,7 @@ abstract final class Dependencies {
       soloImportRepository = const UnconfiguredSoloImportRepository();
       gymCardRepository = const UnconfiguredGymCardRepository();
       announcementsRepository = const UnconfiguredAnnouncementsRepository();
+      pushService = const UnavailablePushService();
       gymPlanRepository = const UnconfiguredGymPlanRepository();
       sessionUploader = const UnconfiguredSessionUploader();
       backupRemote = const UnconfiguredBackupRemote();

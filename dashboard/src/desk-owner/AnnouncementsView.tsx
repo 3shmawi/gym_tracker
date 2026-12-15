@@ -183,7 +183,8 @@ export function AnnouncementsView(props: AnnouncementsViewProps) {
           )}
         </div>
         <p class="cap" data-testid="ann-reach">
-          {t('ann.reachLine', { n: count })} {t('ann.limitLine')}
+          {t('ann.reachLine', { n: count })} {reach.withPush > 0 ? `${t('ann.pushLine', { n: reach.withPush })} ` : ''}
+          {t('ann.limitLine')}
         </p>
         {count === 0 ? (
           <p class="cap warn" data-testid="ann-noone">

@@ -25,4 +25,21 @@ abstract final class Env {
     'CLOUDINARY_CLOUD_NAME',
   );
   static const clarityProjectId = String.fromEnvironment('CLARITY_PROJECT_ID');
+
+  /// Firebase Cloud Messaging for the gym news (docs/decisions/
+  /// push_notifications.md). All four are public by design (they only name the
+  /// project and the app; the API key is restricted to the app's package in the
+  /// Google Cloud console). Any of them empty: push is off and the app works.
+  static const firebaseProjectId = String.fromEnvironment(
+    'FIREBASE_PROJECT_ID',
+  );
+  static const firebaseMessagingSenderId = String.fromEnvironment(
+    'FIREBASE_MESSAGING_SENDER_ID',
+  );
+  static const firebaseAndroidApiKey = String.fromEnvironment(
+    'FIREBASE_ANDROID_API_KEY',
+  );
+  static const firebaseAndroidAppId = String.fromEnvironment(
+    'FIREBASE_ANDROID_APP_ID',
+  );
 }

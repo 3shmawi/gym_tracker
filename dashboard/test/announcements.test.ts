@@ -72,14 +72,14 @@ describe('previewBody', () => {
   });
 });
 
-const reach = { all: 12, running: 8, ended: 2, linked: 9, time_zone: 'Africa/Cairo' };
+const reach = { all: 12, running: 8, ended: 2, linked: 9, with_push: 5, time_zone: 'Africa/Cairo' };
 const item = (over: Record<string, unknown> = {}) => ({
   id: ID, title: 'Closed Friday', body: 'Back on Saturday', audience: 'all', recipients: 12, created_at: AT, push: { state: 'none', sent: null, failed: null }, ...over,
 });
 
 describe('parsing the replies', () => {
   it('reads the reach', () => {
-    expect(toAnnounceReach(reach)).toEqual({ all: 12, running: 8, ended: 2, linked: 9, timeZone: 'Africa/Cairo' });
+    expect(toAnnounceReach(reach)).toEqual({ all: 12, running: 8, ended: 2, linked: 9, withPush: 5, timeZone: 'Africa/Cairo' });
   });
   it('turns a reach of the wrong shape into bad_reply', () => {
     for (const wrong of [null, [], { ...reach, all: -1 }, { ...reach, all: 1.5 }, { ...reach, ended: '2' }, { ...reach, time_zone: '' }, { ...reach, time_zone: 'x y' }, { ...reach, time_zone: 5 }, { all: 1 }]) {
@@ -125,16 +125,17 @@ describe('parsing the replies', () => {
   });
 });
 
-function fake(answer: { data?: unknown; error?: unknown } = {}) {
+function fake(answer: { data?: unknown; error?: unknown; invoke?: () => unknown } = {}) {
+  const invoke = vi.fn((...[,]: [string, { body: Record<string, unknown> }]) => answer.invoke?.() ?? Promise.resolve({ data: null, error: null }));
   const rpc = vi.fn((...[,]: [string, Record<string, unknown>]) => Promise.resolve({ data: answer.data ?? null, error: answer.error ?? null }));
-  return { rpc, repo: new DeskOwnerRepository({ rpc } as unknown as SupabaseClient) };
+  return { rpc, invoke, repo: new DeskOwnerRepository({ rpc, functions: { invoke } } as unknown as SupabaseClient) };
 }
 
 describe('the repository calls', () => {
   it('asks announce_reach and parses it', async () => {
     const { rpc, repo } = fake({ data: reach });
     const r = await repo.announceReach(GYM);
-    expect(r).toEqual({ ok: true, value: { all: 12, running: 8, ended: 2, linked: 9, timeZone: 'Africa/Cairo' } });
+    expect(r).toEqual({ ok: true, value: { all: 12, running: 8, ended: 2, linked: 9, withPush: 5, timeZone: 'Africa/Cairo' } });
     expect(rpc).toHaveBeenCalledWith('announce_reach', { p_gym_id: GYM });
   });
   it('sends the text exactly as written, with the audience', async () => {
@@ -142,6 +143,34 @@ describe('the repository calls', () => {
     const r = await repo.announce(GYM, '  Closed \u202E', 'Line  \n\n\n\nTwo', 'running');
     expect(r.ok && r.value.ok).toBe(true);
     expect(rpc).toHaveBeenCalledWith('gym_announce', { p_gym_id: GYM, p_title: '  Closed \u202E', p_body: 'Line  \n\n\n\nTwo', p_audience: 'running' });
+  });
+  it('asks notify_members once after a sent announcement, with its id only', async () => {
+    const { invoke, repo } = fake({ data: { ok: true, id: ID, recipients: 3, created_at: AT } });
+    await repo.announce(GYM, 'T', 'B', 'all');
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith('notify_members', { body: { announcement_id: ID } });
+  });
+  it('does not ask notify_members after a refusal', async () => {
+    const { invoke, repo } = fake({ data: { ok: false, error: 'no_recipients' } });
+    await repo.announce(GYM, 'T', 'B', 'all');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it('never lets a failing push request change the answer', async () => {
+    for (const invoke of [() => Promise.reject(new Error('offline')), () => { throw new Error('sync'); }]) {
+      const { repo } = fake({ data: { ok: true, id: ID, recipients: 3, created_at: AT }, invoke });
+      const r = await repo.announce(GYM, 'T', 'B', 'all');
+      expect(r.ok && r.value.ok).toBe(true);
+    }
+    // a client without functions at all
+    const rpc = vi.fn(() => Promise.resolve({ data: { ok: true, id: ID, recipients: 3, created_at: AT }, error: null }));
+    const r = await new DeskOwnerRepository({ rpc } as unknown as SupabaseClient).announce(GYM, 'T', 'B', 'all');
+    expect(r.ok && r.value.ok).toBe(true);
+  });
+  it('reads with_push defensively: missing, negative or not a number is 0', () => {
+    const base = { all: 1, running: 1, ended: 0, linked: 0, time_zone: 'Africa/Cairo' };
+    expect(toAnnounceReach(base).withPush).toBe(0);
+    for (const bad of [-1, 1.5, '5', null, Number.NaN, 10 ** 9]) expect(toAnnounceReach({ ...base, with_push: bad }).withPush).toBe(0);
+    expect(toAnnounceReach({ ...base, with_push: 7 }).withPush).toBe(7);
   });
   it('does not call the server for a text, an audience or a gym that is not valid', async () => {
     const { rpc, repo } = fake();

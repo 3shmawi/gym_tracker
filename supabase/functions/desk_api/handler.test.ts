@@ -45,6 +45,7 @@ type Opts = {
   throwIn?: string;
   adminToken?: string;
   drain?: () => Promise<unknown>;
+  announce?: () => Promise<unknown>;
   waitUntil?: boolean;
   snapshots?: { gym: string; paths: string[] }[];
   photos?: { gym: string; files: { name: string; createdAt: number }[] }[];
@@ -75,6 +76,7 @@ function setup(opts: Opts = {}) {
     record: [] as { deskId: string; version: string }[],
     feed: 0,
     drained: 0,
+    announced: 0,
     waited: [] as Promise<unknown>[],
   };
   const boom = (name: string) => {
@@ -174,6 +176,10 @@ function setup(opts: Opts = {}) {
         opts.latest === undefined ? `${GYM}/${DESK}/5.bin` : opts.latest,
       ),
     adminToken: () => opts.adminToken,
+    drainAnnouncements: opts.announce === undefined ? undefined : () => {
+      calls.announced++;
+      return opts.announce!();
+    },
     drainPush: opts.drain === undefined ? undefined : () => {
       calls.drained++;
       return opts.drain!();
@@ -1553,4 +1559,60 @@ Deno.test("admin_push: a body other than {} or a GET is refused; a throwing drai
 Deno.test("admin_push: without Web Push wired in it says so", async () => {
   const r = await call("admin_push", {}, { adminToken: ADMIN }, adminHeaders());
   assertEquals(r.json, { ok: true, skipped: "not_configured" });
+});
+
+Deno.test("admin_push: also sends the gym news that is waiting (counts only)", async () => {
+  const r = await call("admin_push", {}, {
+    adminToken: ADMIN,
+    drain: () => Promise.resolve({ sent: 2, gone: 0, failed: 0, skipped: 0 }),
+    announce: () =>
+      Promise.resolve({ announcements: 1, sent: 7, dead: 1, failed: 0 }),
+  }, adminHeaders());
+  assertEquals(r.res.status, 200);
+  assertEquals(r.json, {
+    ok: true,
+    sent: 2,
+    gone: 0,
+    failed: 0,
+    skipped: 0,
+    announcements: { announcements: 1, sent: 7, dead: 1, failed: 0 },
+  });
+  assertEquals(r.calls.drained, 1);
+  assertEquals(r.calls.announced, 1);
+});
+
+Deno.test("admin_push: gym news alone works, and a failing news drain never stops the alerts", async () => {
+  const only = await call("admin_push", {}, {
+    adminToken: ADMIN,
+    announce: () => Promise.resolve({ skipped: "not_configured" }),
+  }, adminHeaders());
+  assertEquals(only.json, {
+    ok: true,
+    skipped: "not_configured",
+    announcements: { skipped: "not_configured" },
+  });
+  const failing = await call("admin_push", {}, {
+    adminToken: ADMIN,
+    drain: () => Promise.resolve({ sent: 1, gone: 0, failed: 0, skipped: 0 }),
+    announce: () => Promise.reject(new Error("secret " + KEY)),
+  }, adminHeaders());
+  assertEquals(failing.res.status, 200);
+  assertEquals(failing.json, {
+    ok: true,
+    sent: 1,
+    gone: 0,
+    failed: 0,
+    skipped: 0,
+  });
+  assert(!JSON.stringify(failing.json).includes(KEY));
+});
+
+Deno.test("push: the gym news is not drained after a desk batch", async () => {
+  const tx = await chainedTx(1, GENESIS);
+  const { calls } = await call("push", pushBody([tx]), {
+    drain: () => Promise.resolve({ sent: 1 }),
+    announce: () => Promise.resolve({}),
+  });
+  assertEquals(calls.drained, 1);
+  assertEquals(calls.announced, 0);
 });

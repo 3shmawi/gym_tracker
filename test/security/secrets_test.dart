@@ -58,6 +58,10 @@ void main() {
     'Supabase service role': RegExp('service_role', caseSensitive: false),
   };
 
+  final firebaseKeyValue = RegExp(
+    r'"FIREBASE_[A-Z_]*API_KEY"\s*:\s*"AIza[0-9A-Za-z_-]{35}"',
+  );
+
   Iterable<File> sourceFiles() sync* {
     for (final dir in scannedDirs) {
       final root = Directory(dir);
@@ -90,8 +94,15 @@ void main() {
       final isClient =
           !file.path.startsWith('supabase') && !file.path.startsWith('scripts');
       final patterns = {...forbidden, if (isClient) ...clientOnly};
+      // A Firebase Android API key is publishable (it only names the project;
+      // docs/security.md restricts it in Google Cloud), so a git-ignored
+      // `env/*.json` may hold it — only under `FIREBASE_*_API_KEY`. Every
+      // tracked file is still scanned in full.
+      final scanned = file.path.startsWith('env/')
+          ? content.replaceAll(firebaseKeyValue, '"FIREBASE_KEY": ""')
+          : content;
       for (final MapEntry(key: label, value: pattern) in patterns.entries) {
-        if (pattern.hasMatch(content)) findings.add('$label → ${file.path}');
+        if (pattern.hasMatch(scanned)) findings.add('$label → ${file.path}');
       }
     }
     expect(findings, isEmpty, reason: findings.join('\n'));
@@ -121,5 +132,23 @@ void main() {
     ]) {
       expect(gitignore, contains(entry), reason: '$entry must be ignored');
     }
+  });
+
+  test('the Google API key exception covers only env files, only '
+      'FIREBASE_*_API_KEY', () {
+    const key =
+        'AIza'
+        '0123456789abcdefghijklmnopqrstuvwxy';
+    expect(
+      firebaseKeyValue.hasMatch('"FIREBASE_ANDROID_API_KEY": "$key"'),
+      isTrue,
+    );
+    expect(
+      firebaseKeyValue.hasMatch('"SUPABASE_PUBLISHABLE_KEY": "$key"'),
+      isFalse,
+    );
+    expect(forbidden['Google API key']!.hasMatch(key), isTrue);
+    // The tracked example stays empty, so it never needs the exception.
+    expect(File('env/example.json').readAsStringSync(), isNot(contains(key)));
   });
 }

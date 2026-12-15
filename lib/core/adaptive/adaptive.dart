@@ -156,6 +156,10 @@ abstract final class AdaptiveIcons {
   static IconData megaphone(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.speaker_2 : Icons.campaign_outlined;
 
+  /// Notifications (the gym news on the phone).
+  static IconData bell(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.bell : Icons.notifications_outlined;
+
   /// Check in at the gym.
   static IconData checkIn(BuildContext context) => context.isCupertino
       ? CupertinoIcons.checkmark_seal

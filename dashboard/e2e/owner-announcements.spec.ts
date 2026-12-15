@@ -61,6 +61,7 @@ test.describe('owner: Announcements', () => {
     await expect(page.getByTestId('ann-preview-title')).toHaveText('Closed Friday');
     await expect(page.getByTestId('ann-preview-body')).toHaveText('AC repair.…');
     await expect(page.getByTestId('ann-reach')).toContainText('(8 members)');
+    await expect(page.getByTestId('ann-reach')).toContainText('5 of all members have notifications on.');
     await expect(page.getByTestId('ann-title-count')).toHaveText('13 of 60');
     await page.getByTestId('ann-send').click();
     const dialog = page.getByRole('dialog');
@@ -74,6 +75,10 @@ test.describe('owner: Announcements', () => {
     await expect(page.getByTestId('ann-sent')).toHaveText('Sent to 8 members.');
     expect(calls(mock, 'gym_announce')).toHaveLength(1);
     expect(calls(mock, 'gym_announce')[0]?.body).toEqual({ p_gym_id: GYM_A.id, p_title: 'Closed Friday', p_body: 'AC repair.\nBack on Saturday.', p_audience: 'running' });
+    // the push is asked for once, after the save, with the new announcement's id only
+    await expect.poll(() => mock.requests.filter((r) => r.path === '/functions/v1/notify_members').length).toBe(1);
+    const asked = mock.requests.find((r) => r.path === '/functions/v1/notify_members');
+    expect(asked?.body).toEqual({ announcement_id: mock.announcements[0]?.id });
     // the form is clear and the list has the new one first
     await expect(page.getByTestId('ann-title')).toHaveValue('');
     await expect(page.getByTestId('ann-body')).toHaveValue('');
@@ -81,6 +86,16 @@ test.describe('owner: Announcements', () => {
     await expect(page.getByTestId('ann-items').getByRole('listitem').first()).toContainText('Subscription running');
     await expect(page.getByTestId('ann-items').getByRole('listitem').first()).toContainText('8 members');
     expect(calls(mock, 'gym_announcements_list').length).toBeGreaterThanOrEqual(2);
+  });
+
+  test('a failing push request is never shown to the owner', async ({ page }) => {
+    const mock = await open(page, { path: PATH, announcements: { pushFails: true } });
+    await write(page);
+    await page.getByTestId('ann-send').click();
+    await page.getByTestId('ann-confirm').click();
+    await expect(page.getByTestId('ann-sent')).toBeVisible();
+    await expect.poll(() => mock.requests.filter((r) => r.path === '/functions/v1/notify_members').length).toBe(1);
+    await expect(page.getByTestId('ann-error')).toHaveCount(0);
   });
 
   test('"too many" says when the owner can send again, in the gym\'s time', async ({ page }) => {

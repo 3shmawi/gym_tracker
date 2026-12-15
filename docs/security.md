@@ -645,6 +645,15 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
 - **Tests**: `supabase/tests/gym_announcements.test.sql`, `test/features/announcements/`,
   `test/security/deep_link_test.dart` (`/profile/news`), the dashboard Vitest and Playwright files.
 
+### Gym news push (W8b, migration 0045, Android)
+- **Secret**: `FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON) lives only as a Supabase function secret. The owner sets it locally with `supabase secrets set`; never in the repo, GitHub, CI logs or the app. If it leaks: delete the key in Google Cloud -> IAM -> Service accounts -> Keys, create a new one, set it again. Code never logs it, a token or a message text (counts only).
+- **Public values**: the four `FIREBASE_*` env values are publishable. Restrict the Android API key in Google Cloud (Credentials -> API restrictions: only "Firebase Installations API" and "FCM Registration API"; Application restrictions: Android apps with the package and the release SHA-1).
+- **No config files**: no `google-services.json`, no `GoogleService-Info.plist`, no Gradle plugin; `test/security/push_config_test.dart` checks it and allows only `firebase_core` and `firebase_messaging`. `secrets_test.dart` allows the Google API key pattern only in git-ignored `env/*.json` under `FIREBASE_*_API_KEY`; every tracked file is still scanned.
+- **Registration IDs** (`push_tokens`): RLS on, no policy, no table privileges for `anon` or `authenticated`; they save or delete only their own through definer RPCs; `announce_claim` and `announce_result` are for `service_role` only. A person keeps 5 IDs at most; unused IDs are purged after 60 days; sign-out, account deletion and turning off delete them.
+- **`notify_members`**: needs a signed-in, non-anonymous owner of the announcement's gym (checked server side); with no secret set it answers `push: off` and sends nothing.
+- **Payload**: "gym name: title", the start of the message, and `{type, gym_id, id}`; shown private on the lock screen. A tap is accepted only when the type is `announcement` and both ids are UUIDs (`PushNewsTap.tryParse`).
+- **Tests**: `supabase/tests/push_tokens.test.sql`, `push_tokens_rls.test.sql`, `notify_members/*.test.ts` (test RSA key made at test time), `test/security/push_config_test.dart`.
+
 ### Captain dashboard (`dashboard/`, azmm-dash.pages.dev)
 Docs read 2026-11-04: Supabase email OTP
 (https://supabase.com/docs/guides/auth/auth-email-passwordless), Cloudflare

@@ -2342,6 +2342,7 @@ const base = {
   'ann.previewLabel': 'How it looks',
   'ann.previewEmpty': 'Your title and message show here.',
   'ann.reachLine': 'Members see it in the Azm app ({n} members).',
+  'ann.pushLine': '{n} of all members have notifications on.',
   'ann.limitLine': 'At most 2 announcements a day.',
   'ann.noOne': 'No one is in this group yet. Pick another one.',
   'ann.send': 'Send',
