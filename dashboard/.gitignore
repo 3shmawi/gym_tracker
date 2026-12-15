@@ -1,4 +1,5 @@
-node_modules/
+# No trailing slash: also a node_modules symlink made for local checks.
+node_modules
 dist/
 .env
 .env.*

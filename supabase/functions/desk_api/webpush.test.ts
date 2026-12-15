@@ -15,7 +15,8 @@ const AS_PUBLIC =
   "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
 const UA_PUBLIC =
   "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
-const AUTH_SECRET = "BTBZMqHH6r4Tts7J_aSIgg";
+// The user agent's 16-byte auth secret from the RFC example (public test data).
+const UA_SHARED = "BTBZMqHH6r4Tts7J_aSIgg";
 const SALT = "DGv6ra1nlYgDCS1FRnbzlw";
 const PLAINTEXT = "V2hlbiBJIGdyb3cgdXAsIEkgd2FudCB0byBiZSBhIHdhdGVybWVsb24";
 const HEADER =
@@ -38,7 +39,7 @@ Deno.test("RFC 8291 Appendix A: the example body, byte for byte", async () => {
   const body = await encryptPayload(
     base64UrlDecode(PLAINTEXT),
     base64UrlDecode(UA_PUBLIC),
-    base64UrlDecode(AUTH_SECRET),
+    base64UrlDecode(UA_SHARED),
     {
       salt: base64UrlDecode(SALT),
       ephemeral: { privateJwk: jwkOf(AS_PUBLIC, AS_PRIVATE) },
@@ -56,7 +57,7 @@ Deno.test("encrypt: a random key and salt differ every time, the header is 86 by
   const args = [
     new TextEncoder().encode("hi"),
     base64UrlDecode(UA_PUBLIC),
-    base64UrlDecode(AUTH_SECRET),
+    base64UrlDecode(UA_SHARED),
   ] as const;
   const a = await encryptPayload(...args);
   const b = await encryptPayload(...args);
@@ -69,7 +70,7 @@ Deno.test("encrypt: a random key and salt differ every time, the header is 86 by
 
 Deno.test("encrypt: refuses bad keys and a payload that does not fit one record", async () => {
   const ok = base64UrlDecode(UA_PUBLIC);
-  const auth = base64UrlDecode(AUTH_SECRET);
+  const auth = base64UrlDecode(UA_SHARED);
   await assertRejects(() =>
     encryptPayload(new Uint8Array(1), ok.slice(1), auth)
   );
@@ -148,7 +149,7 @@ Deno.test("buildPushRequest: headers, audience and expiry within 12 h", async ()
     target: {
       endpoint: "https://fcm.googleapis.com/fcm/send/abc",
       p256dh: UA_PUBLIC,
-      auth: AUTH_SECRET,
+      auth: UA_SHARED,
     },
     payload: new TextEncoder().encode("{}"),
     vapidJwk: jwk,
