@@ -31,8 +31,12 @@ ProfileView view({
   VoidCallback? onDelete,
   VoidCallback? onRetry,
   Future<AppFailure?> Function(String)? onAddEmail,
+  VoidCallback? onGymCard,
+  bool gymCardLinked = false,
   Map<String, ImageProvider> logos = const {},
 }) => ProfileView(
+  onGymCard: onGymCard,
+  gymCardLinked: gymCardLinked,
   logos: logos,
   session: session,
   state: state ?? AsyncData(twoGymSnapshot),
@@ -45,6 +49,27 @@ ProfileView view({
 
 void main() {
   group(ProfileView, () {
+    testWidgets('the gym card row is hidden until the page offers it', (
+      tester,
+    ) async {
+      await tester.pumpApp(view());
+      expect(find.byKey(const Key('profile_gym_card')), findsNothing);
+    });
+
+    testWidgets('the gym card row asks to link, then says "My gym card"', (
+      tester,
+    ) async {
+      var opened = 0;
+      await tester.pumpApp(view(onGymCard: () => opened++));
+      expect(find.text(l10nEn.cardProfileLink), findsOneWidget);
+      await tester.tap(find.byKey(const Key('profile_gym_card')));
+      expect(opened, 1);
+
+      await tester.pumpApp(view(onGymCard: () {}, gymCardLinked: true));
+      expect(find.text(l10nEn.cardProfileOpen), findsOneWidget);
+      expect(find.text(l10nEn.cardProfileLink), findsNothing);
+    });
+
     testWidgets('shows who the person is and the gyms they can train in', (
       tester,
     ) async {
@@ -297,6 +322,10 @@ void main() {
       open: (context) => askSignOut(context, backupOn: true, canRemove: true),
     ),
     'profile_anonymous': () => view(onAddEmail: (_) async => null),
+    'profile_gym_card_link': () =>
+        view(session: emailSession, onGymCard: () {}),
+    'profile_gym_card_linked': () =>
+        view(session: emailSession, onGymCard: () {}, gymCardLinked: true),
     'profile_with_email': () => view(session: emailSession),
     'profile_no_gym': () => view(state: const AsyncData(GymSnapshot())),
     'profile_with_logo': () => view(logos: {'g-m2': testLogoImage}),

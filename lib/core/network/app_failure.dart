@@ -127,6 +127,50 @@ final class InviteFailure extends AppFailure {
   final InviteProblem problem;
 }
 
+/// Why the server refused a gym card code (a link code from the desk, or the
+/// gym's check-in code). The reply of `link_gym_card` and `checkin_request`
+/// (`{ok:false, error}`); none of them says more than this about a code.
+enum GymCardProblem {
+  /// Unknown, damaged or not a code of this kind.
+  invalidCode,
+
+  /// A link code past its 24 hours.
+  expired,
+
+  /// A link code already used.
+  used,
+
+  /// The person is not an active member of that gym in Azm.
+  notMember,
+
+  /// This card (or this membership) already has a link.
+  alreadyLinked,
+
+  /// A check-in needs a linked card.
+  notLinked,
+
+  /// Too many wrong tries: wait a little.
+  tooManyAttempts;
+
+  /// The server's word for each, `null` for one this app does not know.
+  static GymCardProblem? fromWire(Object? word) => switch (word) {
+    'invalid_code' => GymCardProblem.invalidCode,
+    'expired' => GymCardProblem.expired,
+    'used' => GymCardProblem.used,
+    'not_member' => GymCardProblem.notMember,
+    'already_linked' => GymCardProblem.alreadyLinked,
+    'not_linked' => GymCardProblem.notLinked,
+    'too_many_attempts' => GymCardProblem.tooManyAttempts,
+    _ => null,
+  };
+}
+
+final class GymCardFailure extends AppFailure {
+  const new(this.problem, [super.cause]);
+
+  final GymCardProblem problem;
+}
+
 /// Account deletion refused: the person is the only owner of these gyms,
 /// which still have members. They hand the gym over or delete it first.
 final class LastOwnerFailure extends AppFailure {

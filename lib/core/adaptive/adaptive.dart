@@ -146,4 +146,31 @@ abstract final class AdaptiveIcons {
   /// A rise (the weight went up).
   static IconData trendUp(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.arrow_up : Icons.arrow_upward;
+
+  /// The member's gym card (docs/designs/gym_desk.md §6.14).
+  static IconData gymCard(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.creditcard
+      : Icons.credit_card_outlined;
+
+  /// Check in at the gym.
+  static IconData checkIn(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.checkmark_seal
+      : Icons.how_to_reg_outlined;
+
+  /// End the link between a gym card and the account.
+  static IconData unlink(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.minus_circle : Icons.link_off;
+
+  /// No internet.
+  static IconData offline(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.wifi_slash : Icons.wifi_off;
+
+  /// A subscription that needs the front desk (ended, frozen).
+  static IconData needsDesk(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.exclamationmark_circle
+      : Icons.error_outline;
+
+  /// A check-in that did not happen because of the code scanned.
+  static IconData wrongCode(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.qrcode : Icons.qr_code_2;
 }

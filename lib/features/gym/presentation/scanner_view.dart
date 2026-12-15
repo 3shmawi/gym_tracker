@@ -27,12 +27,19 @@ enum ScannerMode {
 /// "Scan your gym's code" (design boards 2a and 2b). Pure UI: the live camera
 /// comes in as [camera], so tests and previews need no camera.
 ///
-/// Every dead end offers "Type the code instead".
+/// Every dead end offers "Type the code instead". The gym card's scanners
+/// (link a card, check in) reuse it with their own words: [title], [hint],
+/// [busyLabel] and [typeLabel], and an [onTypeCode] that may be null (no
+/// second way in).
 class ScannerView extends StatelessWidget {
   const new({
     required this.mode,
     required this.onClose,
-    required this.onTypeCode,
+    this.onTypeCode,
+    this.title,
+    this.hint,
+    this.busyLabel,
+    this.typeLabel,
     this.camera,
     this.refused = false,
     this.onOpenSettings,
@@ -49,7 +56,14 @@ class ScannerView extends StatelessWidget {
   final bool refused;
 
   final VoidCallback onClose;
-  final VoidCallback onTypeCode;
+  final VoidCallback? onTypeCode;
+
+  /// Replace the join words (title, the hint on the viewfinder, the line
+  /// while a code is checked, the label of the way out).
+  final String? title;
+  final String? hint;
+  final String? busyLabel;
+  final String? typeLabel;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onRetry;
 
@@ -57,7 +71,7 @@ class ScannerView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AppScaffold(
-      title: l10n.scanTitle,
+      title: title ?? l10n.scanTitle,
       leading: AppIconButton(
         key: const Key('scanner_close'),
         icon: Icons.close,
@@ -69,6 +83,8 @@ class ScannerView extends StatelessWidget {
         ScannerMode.live => _Live(
           camera: camera,
           refused: refused,
+          hint: hint ?? l10n.scanHint,
+          typeLabel: typeLabel ?? l10n.scanTypeInstead,
           onTypeCode: onTypeCode,
         ),
         ScannerMode.joining => Center(
@@ -80,7 +96,7 @@ class ScannerView extends StatelessWidget {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  l10n.scanJoining,
+                  busyLabel ?? l10n.scanJoining,
                   style: AppTextStyles.title.copyWith(
                     color: context.palette.textPrimary,
                   ),
@@ -97,6 +113,7 @@ class ScannerView extends StatelessWidget {
           body: l10n.scanDeniedBody,
           primaryLabel: onOpenSettings == null ? null : l10n.scanOpenSettings,
           onPrimary: onOpenSettings,
+          typeLabel: typeLabel ?? l10n.scanTypeInstead,
           onTypeCode: onTypeCode,
         ),
         ScannerMode.unavailable => _Message(
@@ -107,6 +124,7 @@ class ScannerView extends StatelessWidget {
           body: l10n.scanUnavailableBody,
           primaryLabel: onRetry == null ? null : l10n.retry,
           onPrimary: onRetry,
+          typeLabel: typeLabel ?? l10n.scanTypeInstead,
           onTypeCode: onTypeCode,
         ),
         ScannerMode.offline => _Message(
@@ -117,6 +135,7 @@ class ScannerView extends StatelessWidget {
           body: l10n.scanOfflineBody,
           primaryLabel: onRetry == null ? null : l10n.retry,
           onPrimary: onRetry,
+          typeLabel: typeLabel ?? l10n.scanTypeInstead,
           onTypeCode: onTypeCode,
         ),
       },
@@ -128,16 +147,19 @@ class _Live extends StatelessWidget {
   const new({
     required this.camera,
     required this.refused,
+    required this.hint,
+    required this.typeLabel,
     required this.onTypeCode,
   });
 
   final Widget? camera;
   final bool refused;
-  final VoidCallback onTypeCode;
+  final String hint;
+  final String typeLabel;
+  final VoidCallback? onTypeCode;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
     final palette = context.palette;
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -160,7 +182,7 @@ class _Live extends StatelessWidget {
                 bottom: AppDimens.sm2,
                 child: AppCard(
                   child: Text(
-                    l10n.scanHint,
+                    hint,
                     textAlign: TextAlign.center,
                     style: AppTextStyles.body.copyWith(
                       color: palette.textPrimary,
@@ -177,18 +199,21 @@ class _Live extends StatelessWidget {
               ),
             ),
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(bottom: AppDimens.md),
-              child: AppSecondaryButton(
-                key: const Key('scanner_type_code'),
-                icon: Icons.keyboard_outlined,
-                label: l10n.scanTypeInstead,
-                onPressed: onTypeCode,
+          if (onTypeCode != null)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(bottom: AppDimens.md),
+                child: AppSecondaryButton(
+                  key: const Key('scanner_type_code'),
+                  icon: Icons.keyboard_outlined,
+                  label: typeLabel,
+                  onPressed: onTypeCode,
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            SizedBox(height: AppDimens.md),
         ],
       ),
     );
@@ -202,6 +227,7 @@ class _Message extends StatelessWidget {
     required this.tone,
     required this.title,
     required this.body,
+    required this.typeLabel,
     required this.onTypeCode,
     this.primaryLabel,
     this.onPrimary,
@@ -214,12 +240,12 @@ class _Message extends StatelessWidget {
   final String body;
   final String? primaryLabel;
   final VoidCallback? onPrimary;
-  final VoidCallback onTypeCode;
+  final String typeLabel;
+  final VoidCallback? onTypeCode;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -284,11 +310,12 @@ class _Message extends StatelessWidget {
                     label: primaryLabel!,
                     onPressed: onPrimary,
                   ),
-                AppSecondaryButton(
-                  key: const Key('scanner_type_code'),
-                  label: l10n.scanTypeInstead,
-                  onPressed: onTypeCode,
-                ),
+                if (onTypeCode != null)
+                  AppSecondaryButton(
+                    key: const Key('scanner_type_code'),
+                    label: typeLabel,
+                    onPressed: onTypeCode,
+                  ),
               ],
             ),
           ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
@@ -28,6 +29,8 @@ class ProfileView extends StatelessWidget {
     this.onAddEmail,
     this.onSoloImport,
     this.soloImported = false,
+    this.onGymCard,
+    this.gymCardLinked = false,
     this.logos = const {},
     this.colors = const {},
     super.key,
@@ -47,6 +50,11 @@ class ProfileView extends StatelessWidget {
   /// to copy (null hides it); [soloImported] swaps it for a quiet line.
   final VoidCallback? onSoloImport;
   final bool soloImported;
+
+  /// "Link my gym card" / "My gym card" (the `gym_card` flag, and only for a
+  /// trainee): null hides the row. [gymCardLinked] says which words.
+  final VoidCallback? onGymCard;
+  final bool gymCardLinked;
   final VoidCallback onSwitch;
   final VoidCallback onSignOut;
   final VoidCallback onDelete;
@@ -76,6 +84,8 @@ class ProfileView extends StatelessWidget {
           onAddEmail: onAddEmail,
           onSoloImport: onSoloImport,
           soloImported: soloImported,
+          onGymCard: onGymCard,
+          gymCardLinked: gymCardLinked,
           logos: logos,
           colors: colors,
         ),
@@ -94,6 +104,8 @@ class _Content extends StatelessWidget {
     required this.onAddEmail,
     required this.onSoloImport,
     required this.soloImported,
+    required this.onGymCard,
+    required this.gymCardLinked,
     required this.logos,
     required this.colors,
   });
@@ -105,6 +117,8 @@ class _Content extends StatelessWidget {
   final GymSnapshot snapshot;
   final VoidCallback? onSoloImport;
   final bool soloImported;
+  final VoidCallback? onGymCard;
+  final bool gymCardLinked;
   final VoidCallback onSwitch;
   final VoidCallback onSignOut;
   final VoidCallback onDelete;
@@ -187,6 +201,21 @@ class _Content extends StatelessWidget {
                 ),
               ),
               SizedBox(height: AppDimens.sm2),
+              if (onGymCard != null) ...[
+                AppCard(
+                  child: AppListRow(
+                    key: const Key('profile_gym_card'),
+                    leading: AppLogoTile.icon(AdaptiveIcons.gymCard(context)),
+                    title: gymCardLinked
+                        ? l10n.cardProfileOpen
+                        : l10n.cardProfileLink,
+                    divider: false,
+                    trailing: const _Chevron(),
+                    onTap: onGymCard,
+                  ),
+                ),
+                SizedBox(height: AppDimens.sm2),
+              ],
               if (onSoloImport != null || soloImported) ...[
                 AppCard(
                   child: soloImported

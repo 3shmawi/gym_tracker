@@ -600,6 +600,31 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
 - **Hostile input**: the desk and web parse every reply defensively (a wrong-shape code is refused, nothing
   is drawn); tests cover injection-like, over-long and bidi input.
 
+### Gym card in the app (W6b, flag `gym_card`)
+- **What the phone keeps**: the last card the server sent, per gym, in
+  shared preferences (`gym_card.card.<gymId>`: name, card number, package, end
+  date, sessions, status, time saved; at most 4096 characters; a damaged or
+  oversized copy reads as nothing), and a "reminders asked" marker. It is
+  cleared on unlink, on sign-out, when the session ends and on account
+  deletion (`PrefsGymLocalRepository.clear` calls the cache's `clearAll`,
+  which also cancels the reminders), and when the server says "not linked".
+  It is not backed up.
+- **What never leaves the phone**: the card, the name and the card number are
+  never sent to analytics, Sentry or logs (`toString` of the entities is
+  masked; events carry only `via`, `offline` and `result`). The link code and
+  the check-in code are never logged or kept after use. Reminder text has no
+  name or gym; the schedule is made on the phone.
+- **Input**: codes are parsed strictly (ASCII alphabet, exact length and
+  prefix; a scan that is not a code is never sent). Server replies are
+  validated (barcode length and characters, dates, enums); a wrong shape is a
+  failure, not a crash. Name and package have control and bidi characters
+  removed and are length-capped.
+- **Accounts**: the four RPCs refuse anonymous accounts (42501); the app
+  shows "Secure your account first" instead of calling them.
+- **Packages** `barcode_widget` and `screen_brightness`: run on the phone,
+  no network, no extra permission (checked 2026-12-14).
+- **Tests**: `test/features/gym_card/`, `test/security/deep_link_test.dart`.
+
 ### Captain dashboard (`dashboard/`, azmm-dash.pages.dev)
 Docs read 2026-11-04: Supabase email OTP
 (https://supabase.com/docs/guides/auth/auth-email-passwordless), Cloudflare
