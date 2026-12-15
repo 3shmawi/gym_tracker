@@ -12,6 +12,7 @@ import { BackupPage } from './BackupPage';
 import { CashPage } from './CashPage';
 import { CheckInPage } from './CheckInPage';
 import { FollowupPage } from './FollowupPage';
+import { ReportsPage } from './ReportsPage';
 import { ExpensesPage } from './ExpensesPage';
 import { ImportLoader } from './ImportLoader';
 import type { DeskDeps } from './deps';
@@ -63,6 +64,8 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   const [switching, setSwitching] = useState(false);
   // The person whom the owner's PIN opened Follow-up for (they lack `remind`): it ends when someone else signs in.
   const [remindFor, setRemindFor] = useState<string | null>(null);
+  // Same for Reports (they lack `reports`): ends when someone else signs in. The owner's PIN only lets them look.
+  const [reportsFor, setReportsFor] = useState<string | null>(null);
   const [route, setRoute] = useState<Route>({ page: 'today', customerId: null, query: '', nonce: 0, focus: 0 });
   const page = route.page;
   const [search, setSearch] = useState('');
@@ -296,6 +299,21 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
     });
   };
 
+  const canReports = can(who, 'reports') || reportsFor === who.id;
+
+  /** Opens Reports: with `reports` at once, else after the owner's PIN (refused: stay where we are). */
+  const openReports = (): void => {
+    if (canReports) {
+      go('reports');
+      return;
+    }
+    void requestOwner({ code: 'reports_open', label: t('dk.owner.action.reports') }).then((ok) => {
+      if (!ok) return;
+      setReportsFor(who.id);
+      go('reports');
+    });
+  };
+
   const openImport = (): void => {
     void requestOwner({ code: 'import_open', label: t('dk.owner.action.import') }).then((ok) => {
       if (!ok) return;
@@ -323,6 +341,8 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
       <CheckInPage env={env} focusTick={route.focus} />
     ) : page === 'followup' && canFollow ? (
       <FollowupPage env={env} />
+    ) : page === 'reports' && canReports ? (
+      <ReportsPage env={env} />
     ) : page === 'members' ? (
       <MembersPage key={route.nonce} env={env} customerId={route.customerId} query={route.query} />
     ) : input.deskState === 'revoked' ? (
@@ -342,10 +362,13 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
         banners={state.banners}
         noShift={shiftOpen === false && !readOnly && (page === 'today' || page === 'checkin' || page === 'members' || page === 'sales')}
         onOpenShift={() => { go('cash'); }}
-        page={page === 'followup' && !canFollow ? 'today' : page}
+        page={(page === 'followup' && !canFollow) || (page === 'reports' && !canReports) ? 'today' : page}
         showFollowup={canFollow}
         busy={busy}
-        onNavigate={(next) => { go(next); }}
+        onNavigate={(next) => {
+          if (next === 'reports') openReports();
+          else go(next);
+        }}
         onSwitch={() => { setSwitching(true); }}
         onBannerAction={bannerAction}
         search={{

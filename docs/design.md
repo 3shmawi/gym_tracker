@@ -160,6 +160,8 @@ and the text mark it.
 coloured change chips (up is good for money in, bad for money out and refunds), a CSS bar chart (no chart library,
 always left to right), tables that become lists under 720 px, and a CSV menu for the owner. Checked in en/ar,
 light/dark, phone and desktop with axe (`e2e/owner-reports-range.spec.ts`).
+The desk's Reports page (N3b, rail item "Reports") renders the same view (`MoneyView`) without the CSV menu and
+without the "synced from the desk" line (`e2e/desk-reports.spec.ts`, `e2e/desk-a11y.spec.ts`).
 
 ## Screen checklist (each screen in the design → code)
 - Matches the design at 375×812, and still works on a small phone (320 wide),

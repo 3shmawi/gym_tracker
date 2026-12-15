@@ -1,7 +1,7 @@
 # Design: N3 — money reports by date range
 
 Status: **Draft r2** (2026-12-14). Owner: Mohamed. The owner accepts the
-recommended answers in §14.
+recommended answers in §14. N3b built (2026-12-15).
 
 - **r1** first draft.
 - **r2** resolves the EGM review (`money_reports_review.md`, one reviewer,

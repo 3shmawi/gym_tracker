@@ -7,7 +7,7 @@ import { bannerText, chipText, clockParts } from './format';
 import { UpdateChip, type UpdateUi } from './updateUi';
 
 /** `sell` is reached from a member and `import` from the Backup page, not from the rail (the rail keeps Members / Backup lit). */
-export type DeskPage = 'today' | 'checkin' | 'sales' | 'members' | 'followup' | 'sell' | 'cash' | 'expenses' | 'backup' | 'import' | 'settings';
+export type DeskPage = 'today' | 'checkin' | 'sales' | 'members' | 'followup' | 'reports' | 'sell' | 'cash' | 'expenses' | 'backup' | 'import' | 'settings';
 
 const NAV: { page: DeskPage; icon: IconName; label: MessageKey }[] = [
   { page: 'today', icon: 'home', label: 'dk.nav.today' },
@@ -17,6 +17,7 @@ const NAV: { page: DeskPage; icon: IconName; label: MessageKey }[] = [
   { page: 'followup', icon: 'bell', label: 'dk.nav.followup' },
   { page: 'cash', icon: 'cash', label: 'dk.nav.cash' },
   { page: 'expenses', icon: 'receipt', label: 'dk.nav.expenses' },
+  { page: 'reports', icon: 'chart', label: 'dk.nav.reports' },
   { page: 'backup', icon: 'backup', label: 'dk.nav.backup' },
 ];
 

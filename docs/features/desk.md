@@ -995,6 +995,41 @@ Server, desk and owner web only; the Azm app side is W6b (done: [gym_card.md](gy
   `test/members-ui.test.tsx`; Playwright `e2e/desk-applink.spec.ts`, `e2e/owner-desk.spec.ts`; Deno
   `desk_api` and `_shared/desk` tests.
 
+## Desk reports (N3b)
+
+Spec: [`docs/designs/money_reports.md`](../designs/money_reports.md) §6.4. SQLite migration `0008_report_indexes.sql`
+(`payments`, `expenses`, `sales` by `business_date`, `subscriptions` by `created_at`; non-unique, so MIN_BINARY does
+not move). Checked 2026-12-15 (SQLite `CREATE INDEX IF NOT EXISTS`, the migration lint of `scripts/check_migrations.mjs`).
+
+- **What**: the owner web's Money report on the desk, read from the local database (`src/desksync/reports.ts`,
+  `reportRange(ctx, from, to, prev, owner)`), the same numbers as the server's `report_range` (migration 0038).
+  The presentation is `src/desk-owner/MoneyView.tsx` (data and callbacks only), shared with the web page
+  (`MoneyPage.tsx` keeps loading, cache and the address); the desk page is `src/desk/ReportsPage.tsx`. One rule
+  set, one fixture: `supabase/tests/fixtures/money_cases.json` runs on the server (pgTAP) and on the desk
+  (`test/desksync/reports.test.ts`). Payments are told apart with `paymentKind(…, subsByTx, salesByTx)`; the cash
+  sessions use the rules of `pastShifts` (`shiftDifference` in `cash.ts`, current `cash_diff_alert`, null counted
+  is 0, business date of the opening, at most 200 then `cashSessionsTruncated`); a bad range is
+  `DeskError('invalid', 'range')` (same limits: 366 days, not before 2020-01-01, not after tomorrow, the previous
+  period must end before `from`).
+- **Gate**: the rail item "Reports" (nav `dk.nav.reports`) opens the page at once for staff with `reports` (and the
+  owner); anyone else is asked for the owner PIN (`reports_open`, "Viewing money reports"). A refused PIN leaves
+  the person on the page they were on. The PIN opens it for that person only until another person signs in
+  (`reportsFor` in `ShellPage.tsx`, like Follow-up).
+- **Shape**: expense categories and cash-session notes only for the signed-in desk owner (`role = owner`); the owner
+  PIN opens the page for someone else but does not make them the owner (the "captain" shape: `byCategory` is null,
+  notes are absent). **No CSV on the desk** (Q3; `showExport` is off) and no "synced from the desk" line.
+- **Offline**: always works, local data only; Refresh re-reads SQLite (no network, never disabled). The page
+  re-reads when the sync pulls or a write happens (`env.refresh`). Range, presets (gym zone from Settings) and
+  the custom form live in component state (no address).
+- **States**: loading and error with retry (the desk's own state views), empty range ("Nothing in this range"),
+  results. Names never go to a log; money is integer piastres.
+- **Analytics**: none.
+- **Tests**: `test/desksync/reports.test.ts` (the shared November and March cases, captain shape, range rules,
+  the 23:30/00:30 Cairo edge, DST day starts, the 200-session cap, category grouping), `test/desk-reports.test.tsx`
+  (page), `test/desk-shell.test.tsx` (rail); Playwright `e2e/desk-reports.spec.ts` (staff with and without
+  `reports`, owner PIN, no Export, custom range, offline, ar/en, dark, axe) and the two Reports screens in
+  `e2e/desk-a11y.spec.ts`; Rust: the migration list test (`cargo test migrations db`).
+
 ## N2a: Follow-up with WhatsApp (renewals; spec [designs/renewals_followup.md](../designs/renewals_followup.md))
 
 The desk page **Follow-up** (menu, after Members) lists who to contact, in three lists on one shared definition (`src/desksync/followup.ts`; the same JSON cases in `supabase/tests/fixtures/` will run against the server function in N2b):

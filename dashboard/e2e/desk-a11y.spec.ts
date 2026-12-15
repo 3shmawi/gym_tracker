@@ -1045,6 +1045,28 @@ screens.push(
     },
   },
   {
+    name: 'reports: a month with money',
+    seed: {},
+    setup: async (desk) => {
+      await desk.member('Sara Ali', { start: 0, days: 30, pay: 50_000 });
+      await desk.expense('rent', 20_000, { fromDrawer: false, note: 'Rent' });
+    },
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.reports') }).click();
+      await expect(page.getByTestId('money-table')).toBeVisible();
+    },
+  },
+  {
+    name: 'reports: an empty range',
+    seed: {},
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.reports') }).click();
+      await expect(page.getByTestId('money-empty')).toBeVisible();
+    },
+  },
+  {
     name: 'settings: WhatsApp messages',
     seed: {},
     open: async (page, lang) => {

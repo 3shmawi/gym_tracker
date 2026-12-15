@@ -2222,6 +2222,8 @@ const base = {
   'dk.perm.remind': 'المتابعة',
   'dk.perm.remind.hint': 'شوف قوائم المتابعة وابعت للأعضاء على واتساب',
   'dk.owner.action.remind': 'التواصل مع الأعضاء (المتابعة)',
+  'dk.nav.reports': 'التقارير',
+  'dk.owner.action.reports': 'عرض تقارير الفلوس',
   'dk.err.limit': 'علامات كتير النهارده (الحد 1,000).',
   'dk.today.kpi.contacted': 'اتكلمنا مع {n}',
   'dk.today.kpi.open': 'افتح المتابعة',
