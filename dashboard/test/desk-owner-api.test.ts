@@ -218,3 +218,47 @@ describe('DeskOwnerRepository', () => {
     expect((await fake({ data: 999 }).repo.markSeen(GYM, [1])).ok).toBe(false);
   });
 });
+
+describe('Web Push RPCs', () => {
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) };
+
+  it('push_subscribe sends the gym, the subscription and the language', async () => {
+    const { repo, rpc } = fake();
+    expect((await repo.pushSubscribe(GYM, sub, 'ar')).ok).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('push_subscribe', { p_gym_id: GYM, p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_lang: 'ar' });
+  });
+
+  it('push_subscribe refuses hostile input before sending it', async () => {
+    const { repo, rpc } = fake();
+    const bad = [
+      [GYM, { ...sub, endpoint: 'http://fcm.googleapis.com/x' }, 'en'],
+      [GYM, { ...sub, endpoint: '' }, 'en'],
+      [GYM, { ...sub, endpoint: 'https://fcm.googleapis.com/x y' }, 'en'],
+      [GYM, { ...sub, endpoint: `https://fcm.googleapis.com/${'a'.repeat(1000)}` }, 'en'],
+      [GYM, { ...sub, p256dh: 'A'.repeat(86) }, 'en'],
+      [GYM, { ...sub, auth: "'; drop table x; --" }, 'en'],
+      [GYM, sub, 'fr'],
+      ['not-a-uuid', sub, 'en'],
+    ] as const;
+    for (const [gym, s, lang] of bad) {
+      const result = await repo.pushSubscribe(gym, s, lang as 'en');
+      expect(result.ok).toBe(false);
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('push_subscribe reports a refusal as a typed failure', async () => {
+    const { repo } = fake({ error: { code: '42501', message: 'forbidden' } });
+    const result = await repo.pushSubscribe(GYM, sub, 'en');
+    expect(result).toMatchObject({ ok: false, failure: { kind: 'forbidden' } });
+  });
+
+  it('push_unsubscribe sends the endpoint and checks its size', async () => {
+    const { repo, rpc } = fake();
+    expect((await repo.pushUnsubscribe(sub.endpoint)).ok).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('push_unsubscribe', { p_endpoint: sub.endpoint });
+    expect((await repo.pushUnsubscribe('')).ok).toBe(false);
+    expect((await repo.pushUnsubscribe('x'.repeat(1001))).ok).toBe(false);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+});

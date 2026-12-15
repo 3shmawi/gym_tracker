@@ -13,3 +13,7 @@
 # Azm Desk e2e fixture: base64 of "mock-key", a fake backup key for the fake
 # Tauri bridge (no real key). Built with btoa() in the next commit.
 a55a895b7ae30efa3ff56e4b4425aae5239c0baf:dashboard/e2e/fixtures/desk.ts:generic-api-key:195
+
+# Web Push unit test (W7): the auth secret of the RFC 8291 Appendix A example,
+# public test data, not a key. Renamed in the next commit; history still holds it.
+f1865a2d5cf64a4201cd9ceaab768809fd5c5b7e:supabase/functions/desk_api/webpush.test.ts:generic-api-key:18

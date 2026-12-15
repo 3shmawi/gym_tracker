@@ -680,6 +680,11 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 @media (min-width:900px){
   .rep-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+/* owner alerts on the phone (W7): logical properties only */
+.push-panel{gap:12px;padding:16px}
+.push-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.push-row .btn{min-height:48px}
+.push-steps{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:6px}
 /* owner Money page (N3a): presets, bars, tables; logical properties only */
 .rep-presets .chip{min-height:48px}
 .rng-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}

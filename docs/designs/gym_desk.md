@@ -1546,3 +1546,46 @@ Per-tx `rejected` codes:
   the first failure, then both lists reload; the notice says how many batches were done.
 - No unseen badge in the nav and no polling from the shell; that waits for Web Push (W7).
 - The desk-side Today and Alerts (`reports` permission) are deferred to a later phase.
+
+## W7 decisions (Web Push)
+
+Docs checked on 2026-12-15: RFC 8291 (message encryption; read in full, the Appendix A example is a test),
+RFC 8292 (VAPID; the JWT claims, the `Authorization: vapid t=..., k=...` form and the 24 h limit), RFC 8188
+(the `aes128gcm` content coding and its 86-byte header), MDN `PushManager.subscribe` and `Notification.requestPermission`,
+and Apple's "Sending web push notifications in web apps and browsers" (Web Push on iOS and iPadOS works only for a web app
+added to the Home Screen, which needs a web app manifest; the permission must be asked from a user gesture).
+Nothing was set up from memory: the code follows these pages, not an earlier version of them.
+
+- Migration number is `0043` (`0041` and `0042` belong to changes still in review).
+- `push_subscriptions` has `lang` (`en` / `ar`, the dashboard language at the time) so the notification text is in the owner's language
+  without a lookup of the person. A subscription belongs to a **membership** (owner or captain with `desk_reports`); the sender asks
+  "is this membership an active owner or `desk_reports` captain **now**" for every alert, so a captain who loses the permission, an ended
+  membership or a deleted gym stops receiving at once, without a trigger.
+- The database checks the endpoint: `https`, at most 1000 characters, host `fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+  `*.push.apple.com` or `*.notify.windows.com`, no userinfo, no port, no whitespace. The sender checks the same rule again right before
+  every request (a bad row can never make the Edge Function call another host), with `redirect: 'manual'` and a 10 s timeout.
+  `p256dh` is exactly 87 and `auth` exactly 22 base64url characters.
+- A shared browser: a new subscription for an endpoint deletes the same endpoint of **another person**; at most 10 subscriptions per
+  membership (the oldest are deleted).
+- `gym_alerts.pushed_at` marks what was sent. The migration marks every existing alert as sent (no backlog is pushed). `push_claim`
+  also marks alerts older than one day as sent without sending them (a push service is not a log). The claim is `for update skip locked`,
+  so two runs never send the same alert.
+- Delivery is at most once. An alert is marked sent when it is claimed, before the request; a failed or timed-out request is counted
+  and not retried (a phone that is off still gets the push service's own 24 h `TTL`). This is the safe side: a duplicate notification
+  is worse than a missed one, because the alert itself stays in the Alerts page.
+- What a notification shows: the gym's name (title) and the kind with an amount (money kinds), a number of days (`extended`) or a count
+  (`late_ops`, `app_checkin_pending`, `app_checkin_far`). Never a customer, staff name, phone or reason; `push_claim` does not return
+  them, so the Edge Function cannot send them. The money is in the dashboard's currency (EGP); the schema has no per-gym currency yet.
+- At most 5 notifications per subscription per run (newest first) plus one "N more alerts" summary (its `tag` replaces the previous summary).
+- Sending runs in the same request as `push` after a successful batch (`EdgeRuntime.waitUntil` when the runtime has it, otherwise the
+  request waits at most 8 s); a failure never changes the desk's answer. The alerts the cron jobs make (`desk_silent`, `app_checkin_pending`,
+  ...) are sent by `.github/workflows/desk-push.yml`, every 10 minutes, through the admin route `admin_push` (same token, no CORS).
+- The VAPID private key is a P-256 JWK in the Supabase secret `VAPID_PRIVATE_KEY`; `VAPID_SUBJECT` (a contact `https:` or `mailto:`)
+  is the repository variable of the same name, default `https://azmm.pages.dev`. Without the key, `drainPush` returns
+  `not_configured` **without claiming**, so alerts wait for the day the key is set (those older than a day are then marked sent).
+- The dashboard's public key is `VITE_VAPID_PUBLIC_KEY` (public by design). Empty hides the panel. The desk (Tauri) build never
+  has a service worker, a manifest or the panel; `check_dist.mjs` checks both builds.
+- The service worker has no fetch handler and no cache. A tap opens only `/g/<gym id>/alerts` of the same origin, else `/`.
+- Only the dashboard's CSP changes: `worker-src 'none'` becomes `'self'` (the manifest was already `manifest-src 'self'`).
+- On sign-out the dashboard unsubscribes this phone on the server and in the browser first, waiting at most 3 s.
+- The pgTAP file is `push_subscriptions_rls.test.sql` (the repo's rule: a table's test file starts with the table name).

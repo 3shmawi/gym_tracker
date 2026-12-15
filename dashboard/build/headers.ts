@@ -41,7 +41,8 @@ export function contentSecurityPolicy({ supabaseUrl, turnstile = false, cloudina
     "form-action 'self'",
     "frame-ancestors 'none'",
     turnstile ? `frame-src ${TURNSTILE_ORIGIN}` : "frame-src 'none'",
-    "worker-src 'none'",
+    // The one service worker (/sw.js) shows the owner's push alerts; it has no fetch handler.
+    "worker-src 'self'",
     "manifest-src 'self'",
     'upgrade-insecure-requests',
   ].join('; ');
@@ -65,6 +66,8 @@ export function headersFile(options: HeadersOptions): string {
     '  ! Access-Control-Allow-Origin',
     '/index.html',
     '  Cache-Control: no-store',
+    '/sw.js',
+    '  Cache-Control: no-cache',
     '/',
     '  Cache-Control: no-store',
     '/assets/*',

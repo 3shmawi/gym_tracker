@@ -44,6 +44,8 @@ type Opts = {
   signed?: string | null;
   throwIn?: string;
   adminToken?: string;
+  drain?: () => Promise<unknown>;
+  waitUntil?: boolean;
   snapshots?: { gym: string; paths: string[] }[];
   photos?: { gym: string; files: { name: string; createdAt: number }[] }[];
   livePhotos?: Record<string, string[]>;
@@ -72,6 +74,8 @@ function setup(opts: Opts = {}) {
     link: [] as { deskId: string; customerId: string }[],
     record: [] as { deskId: string; version: string }[],
     feed: 0,
+    drained: 0,
+    waited: [] as Promise<unknown>[],
   };
   const boom = (name: string) => {
     if (opts.throwIn === name) throw new Error("secret detail: " + KEY);
@@ -170,6 +174,15 @@ function setup(opts: Opts = {}) {
         opts.latest === undefined ? `${GYM}/${DESK}/5.bin` : opts.latest,
       ),
     adminToken: () => opts.adminToken,
+    drainPush: opts.drain === undefined ? undefined : () => {
+      calls.drained++;
+      return opts.drain!();
+    },
+    waitUntil: opts.waitUntil
+      ? (work) => {
+        calls.waited.push(work);
+      }
+      : undefined,
     listSnapshots: () => Promise.resolve(opts.snapshots ?? []),
     removeSnapshots: (paths) => {
       calls.removed.push(paths);
@@ -1422,4 +1435,122 @@ Deno.test("update: a database failure is a plain 500 without details", async () 
   assertEquals(res.status, 500);
   assertEquals(json, { ok: false, error: "error" });
   assert(!JSON.stringify(json).includes(KEY));
+});
+
+// ---- Web Push (W7) ----------------------------------------------------------------------------
+
+Deno.test("push: after a successful batch the alerts are sent, and the answer is the same", async () => {
+  const tx = await chainedTx(1, GENESIS);
+  const plain = await call("push", pushBody([tx]));
+  const { res, json, calls } = await call("push", pushBody([tx]), {
+    drain: () => Promise.resolve({ sent: 1 }),
+  });
+  assertEquals(calls.drained, 1);
+  assertEquals(res.status, 200);
+  assertEquals(json, plain.json);
+});
+
+Deno.test("push: a drain that throws never changes the desk's answer", async () => {
+  const tx = await chainedTx(1, GENESIS);
+  const plain = await call("push", pushBody([tx]));
+  const { res, json } = await call("push", pushBody([tx]), {
+    drain: () => Promise.reject(new Error("secret detail: " + KEY)),
+  });
+  assertEquals(res.status, 200);
+  assertEquals(json, plain.json);
+  assert(!JSON.stringify(json).includes(KEY));
+});
+
+Deno.test("push: with waitUntil the drain outlives the response and is not awaited", async () => {
+  const tx = await chainedTx(1, GENESIS);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => release = resolve);
+  const { res, calls } = await call("push", pushBody([tx]), {
+    waitUntil: true,
+    drain: () => gate,
+  });
+  assertEquals(res.status, 200);
+  assertEquals(calls.waited.length, 1);
+  release();
+  await calls.waited[0];
+});
+
+Deno.test("push: nothing is drained when the batch is refused or the body is bad", async () => {
+  const { res, calls } = await call("push", { nope: 1 }, {
+    drain: () => Promise.resolve({}),
+  });
+  assertEquals(res.status, 400);
+  assertEquals(calls.drained, 0);
+  const failed = await call("push", pushBody([await chainedTx(1, GENESIS)]), {
+    drain: () => Promise.resolve({}),
+    throwIn: "apply",
+  });
+  assertEquals(failed.res.status, 500);
+  assertEquals(failed.calls.drained, 0);
+});
+
+Deno.test("admin_push: needs the token; no CORS; an Origin is refused", async () => {
+  const opts = {
+    adminToken: ADMIN,
+    drain: () => Promise.resolve({ sent: 2, gone: 0, failed: 0, skipped: 0 }),
+  };
+  for (const adminToken of [undefined, "short"]) {
+    const r = await call(
+      "admin_push",
+      {},
+      { ...opts, adminToken },
+      adminHeaders(),
+    );
+    assertEquals(r.res.status, 404);
+    assertEquals(r.calls.drained, 0);
+  }
+  for (
+    const headers of [
+      {} as Record<string, string>,
+      adminHeaders("b".repeat(40)),
+      { "x-desk-key": KEY },
+    ]
+  ) {
+    const r = await call("admin_push", {}, opts, headers);
+    assertEquals(r.res.status, 401);
+    assertEquals(r.json, { ok: false, error: "unauthorized" });
+    assertEquals(r.calls.drained, 0);
+  }
+  const origin = await call("admin_push", {}, opts, {
+    ...adminHeaders(),
+    origin: ORIGIN,
+  });
+  assertEquals(origin.res.status, 403);
+  assertEquals(origin.calls.drained, 0);
+
+  const ok = await call("admin_push", {}, opts, adminHeaders());
+  assertEquals(ok.res.status, 200);
+  assertEquals(ok.json, { ok: true, sent: 2, gone: 0, failed: 0, skipped: 0 });
+  assertEquals(ok.res.headers.get("access-control-allow-origin"), null);
+  assertEquals(ok.calls.drained, 1);
+});
+
+Deno.test("admin_push: a body other than {} or a GET is refused; a throwing drain is a plain 500", async () => {
+  const opts = { adminToken: ADMIN, drain: () => Promise.resolve({}) };
+  assertEquals(
+    (await call("admin_push", { x: 1 }, opts, adminHeaders())).res.status,
+    400,
+  );
+  const { deps } = setup(opts);
+  assertEquals(
+    (await handleDesk(request("admin_push", {}, adminHeaders(), "GET"), deps))
+      .status,
+    405,
+  );
+  const bad = await call("admin_push", {}, {
+    adminToken: ADMIN,
+    drain: () => Promise.reject(new Error("secret " + KEY)),
+  }, adminHeaders());
+  assertEquals(bad.res.status, 500);
+  assertEquals(bad.json, { ok: false, error: "error" });
+});
+
+Deno.test("admin_push: without Web Push wired in it says so", async () => {
+  const r = await call("admin_push", {}, { adminToken: ADMIN }, adminHeaders());
+  assertEquals(r.json, { ok: true, skipped: "not_configured" });
 });

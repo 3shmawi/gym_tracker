@@ -2,6 +2,8 @@
 # deployed — migrations (`supabase db push`) and Edge Functions.
 # Secrets (tool/setup_secrets.sh): SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD
 # and ENV_PROD_JSON (the project ref is read from its SUPABASE_URL).
+# Optional: VAPID_PRIVATE_KEY (and the variable VAPID_SUBJECT), the Web Push keys of
+# the owner alerts (docs/features/desk.md → W7).
 # Optional: DESK_ADMIN_TOKEN, set as the desk_api function secret of the same
 # name (the desk retention workflow sends it; docs/features/desk.md → W1a-3).
 # Keep migrations backward compatible: the live app keeps running while the
@@ -81,5 +83,35 @@ jobs:
           envfile="$RUNNER_TEMP/desk_admin.env"
           trap 'rm -f "$envfile"' EXIT
           printf 'DESK_ADMIN_TOKEN=%s\n' "$DESK_ADMIN_TOKEN" > "$envfile"
+          ./scripts/mask_secrets.sh "$envfile"
+          supabase secrets set --env-file "$envfile" --project-ref "$PROJECT_REF"
+
+      # Web Push for the owner's alerts (docs/designs/gym_desk.md §6.15). The
+      # private key is a P-256 JWK (JSON, one line) made by
+      # dashboard/tools/vapid-keys/gen.mjs; it stays a function secret and never
+      # reaches the app or the dashboard. VAPID_SUBJECT is a contact, not secret:
+      # the repository variable of the same name, else the website.
+      - name: Set the Web Push keys
+        if: steps.ref.outputs.ready == 'true'
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
+        run: |
+          if [ -z "$VAPID_PRIVATE_KEY" ]; then
+            echo "::warning::VAPID_PRIVATE_KEY is not set: owner alerts are not sent as Web Push (docs/features/desk.md → W7)."
+            exit 0
+          fi
+          echo "::add-mask::$VAPID_PRIVATE_KEY"
+          d=$(printf '%s' "$VAPID_PRIVATE_KEY" | jq -r 'select(.kty == "EC" and .crv == "P-256") | .d // empty' 2>/dev/null || true)
+          if [ -z "$d" ] || printf '%s' "$VAPID_PRIVATE_KEY" | grep -q "'"; then
+            echo "::error::VAPID_PRIVATE_KEY is not a one-line P-256 JWK. Make a new one with dashboard/tools/vapid-keys/gen.mjs."
+            exit 1
+          fi
+          echo "::add-mask::$d"
+          subject=${VAPID_SUBJECT:-https://azmm.pages.dev}
+          umask 077
+          envfile="$RUNNER_TEMP/vapid.env"
+          trap 'rm -f "$envfile"' EXIT
+          printf "VAPID_PRIVATE_KEY='%s'\nVAPID_SUBJECT=%s\n" "$VAPID_PRIVATE_KEY" "$subject" > "$envfile"
           ./scripts/mask_secrets.sh "$envfile"
           supabase secrets set --env-file "$envfile" --project-ref "$PROJECT_REF"

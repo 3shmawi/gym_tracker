@@ -653,6 +653,7 @@ doesn't stop the run halfway; re-running the script is always safe.
 | `APPLE_TEAM_ID` | Team ID |
 | `ENV_PROD_JSON` | contents of `env/prod.json` (re-upload after changing a key; the release run warns about empty keys — `scripts/check_env.sh`) |
 | `KIT_SYNC_TOKEN` | optional, see "Kit sync" below |
+| `VAPID_PRIVATE_KEY` | Owner alerts on the phone (Web Push, W7): the private half of a P-256 key pair, one-line JWK. Make it with `node dashboard/tools/vapid-keys/gen.mjs <file outside the repo>` (prints only the public key), then `gh secret set VAPID_PRIVATE_KEY < <file>` and delete the file. **Supabase deploy** sets it as the `desk_api` function secret (masked, `umask 077` file, deleted). Without it alerts are simply not pushed |
 | `DESK_ADMIN_TOKEN` | Azm Desk snapshot retention: `openssl rand -hex 32 \| gh secret set DESK_ADMIN_TOKEN`, then re-run **Supabase deploy**, which sets it as the `desk_api` function secret (a file under `umask 077`, masked, deleted); the daily **Desk snapshot retention** workflow sends it. Without it both only warn |
 | `APP_REVIEW_FIRST_NAME`, `APP_REVIEW_LAST_NAME`, `APP_REVIEW_EMAIL`, `APP_REVIEW_PHONE` | App Review contact for Store listing (phone as `+<country> …`); without them the review notes aren't uploaded |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Social posts: Claude writes them on your Pro/Max plan (`claude setup-token`, valid a year); without it, templates write them |
@@ -746,6 +747,15 @@ open the join page, but the app does not show the join screens.
 dashboard's sign-in too. Before turning it on, add `azmm-dash.pages.dev` to the
 Turnstile widget's Domains and set `VITE_TURNSTILE_SITE_KEY` (site key,
 publishable) in the Pages project, then redeploy (feature doc → Deploy → C).
+
+### Web Push (owner alerts, W7)
+Docs checked 2026-12-15 (RFC 8291, RFC 8292, Apple, MDN). Your steps, once:
+1. `node dashboard/tools/vapid-keys/gen.mjs ~/vapid.jwk` (the path must be outside any git repo). It prints the public key only.
+2. `gh secret set VAPID_PRIVATE_KEY < ~/vapid.jwk`, then delete the file.
+3. Repo variable `VAPID_PUBLIC_KEY` = the printed public key (not secret). Optional repo variable `VAPID_SUBJECT` (default `https://azmm.pages.dev`).
+4. Cloudflare Pages project `azmm-dash`, Production and Preview: add `VITE_VAPID_PUBLIC_KEY` with the same public key, then redeploy.
+5. Re-run **Supabase deploy** (applies migration 0043, sets the function secret).
+The **Desk push alerts** workflow (`desk-push.yml`, every 10 minutes) calls `desk_api/admin_push` with `DESK_ADMIN_TOKEN`; the function also drains right after a desk sync. Without the key it does nothing. Do not rotate the key casually: every phone must turn alerts on again.
 
 ### Desk follow-up (N2a) deploy order
 Server first: migration `0040_desk_reminders.sql` (and the `desk_api` / `_shared/desk/rules.ts` change that accepts `reminders`), then the desk release. A desk that sends `reminders` ops before the server knows the table gets them refused. Ship check on the pilot PC: press WhatsApp on a member with a mobile; the default browser opens `wa.me` with the text and hands over to WhatsApp; try a message near 1,800 encoded characters (if it does not open, lower the cap in `whatsapp.ts` and `whatsapp.rs` together).

@@ -5,8 +5,10 @@
 // Routes (POST only, the last path segment): pair, push, pull, status,
 // snapshot_put_url, snapshot_get_url, photo_put_url, photo_get_url, link_code,
 // update (the desk's update feed: docs/designs/desk_releases.md 6.6).
-// A separate admin route, `admin_retention`, is for the retention workflow
-// only (see `adminRetention` below).
+// Two separate admin routes, `admin_retention` (snapshot and photo retention)
+// and `admin_push` (sends the alerts that are waiting with Web Push; also what
+// sends `desk_silent` and the other cron-made alerts), are for the scheduled
+// workflows only (see `adminRetention` and `adminPush` below).
 //
 // Auth (every route but `pair`): the header `x-desk-key` holds the desk key
 // (43 base64url characters). The database stores only SHA-256 of that text
@@ -137,7 +139,17 @@ export type Deps = {
   livePhotoIds(gymId: string): Promise<Set<string>>;
   /** Deletes photo objects (at most 100 per call). */
   removePhotos(paths: string[]): Promise<void>;
+  /**
+   * Sends the alerts that are waiting (Web Push, push.ts). Absent: Web Push is off.
+   * Answers counts only; may throw (the caller never lets that change its answer).
+   */
+  drainPush?(): Promise<unknown>;
+  /** `EdgeRuntime.waitUntil` when the runtime has it: the drain outlives the response. */
+  waitUntil?(work: Promise<unknown>): void;
 };
+
+/** Without `waitUntil`, the push route waits for the drain at most this long. */
+export const DRAIN_CAP_MS = 8000;
 
 export const SNAPSHOT_BUCKET = "desk-snapshots";
 export const PHOTO_BUCKET = "desk-photos";
@@ -251,6 +263,14 @@ export async function handleDesk(req: Request, deps: Deps): Promise<Response> {
   }
 
   const name = route(req);
+  if (name === "admin_push") {
+    try {
+      // Never any CORS headers: this route is not for browsers.
+      return await adminPush(req, deps, { cors: {} });
+    } catch {
+      return failure(env, "error", 500);
+    }
+  }
   if (name === "admin_retention") {
     try {
       // Never any CORS headers: this route is not for browsers.
@@ -308,18 +328,12 @@ async function sameSecret(given: string, expected: string): Promise<boolean> {
   return diff === 0;
 }
 
-/**
- * `POST admin_retention` (header `x-desk-admin`): deletes the snapshot files
- * that the retention rule (retention.ts) no longer keeps. For the scheduled
- * workflow only: no desk key, no browser (a request with an Origin is
- * refused), and it does not exist at all without DESK_ADMIN_TOKEN (32+
- * characters). The answer has counts only: no paths, no gym ids.
- */
-async function adminRetention(
+/** The checks every admin route makes; a Response when the call must stop. */
+async function adminGate(
   req: Request,
   deps: Deps,
   env: Env,
-): Promise<Response> {
+): Promise<Response | null> {
   const token = deps.adminToken();
   if (token === undefined || token.length < ADMIN_TOKEN_MIN) {
     return failure(env, "not_found", 404);
@@ -344,6 +358,73 @@ async function adminRetention(
     body.value === null || typeof body.value !== "object" ||
     Array.isArray(body.value) || Object.keys(body.value).length !== 0
   ) return failure(env, "bad_request", 400);
+  return null;
+}
+
+/**
+ * `POST admin_push` (header `x-desk-admin`): sends the alerts that are waiting
+ * with Web Push. For the scheduled workflow (every 10 minutes: the alerts that
+ * no desk push made, such as `desk_silent`). Same token rules as
+ * `admin_retention`; the answer has counts only.
+ */
+async function adminPush(
+  req: Request,
+  deps: Deps,
+  env: Env,
+): Promise<Response> {
+  const stop = await adminGate(req, deps, env);
+  if (stop !== null) return stop;
+  if (deps.drainPush === undefined) {
+    return reply(env, { ok: true, skipped: "not_configured" }, 200);
+  }
+  const result = await deps.drainPush();
+  return reply(env, { ok: true, ...(result as Record<string, unknown>) }, 200);
+}
+
+/**
+ * After a successful batch: sends the new alerts. It never changes the desk's
+ * answer: a failure is one log word. With `waitUntil` the work outlives the
+ * response; without it the push route waits for it, at most DRAIN_CAP_MS.
+ */
+async function drainAfterApply(deps: Deps): Promise<void> {
+  if (deps.drainPush === undefined) return;
+  const work = (async () => {
+    try {
+      await deps.drainPush!();
+    } catch {
+      console.log("push_drain_failed");
+    }
+  })();
+  if (deps.waitUntil !== undefined) {
+    try {
+      deps.waitUntil(work);
+    } catch {
+      // The runtime refused: the work still runs, just not tracked.
+    }
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, DRAIN_CAP_MS);
+  });
+  await Promise.race([work, cap]);
+  clearTimeout(timer);
+}
+
+/**
+ * `POST admin_retention` (header `x-desk-admin`): deletes the snapshot files
+ * that the retention rule (retention.ts) no longer keeps. For the scheduled
+ * workflow only: no desk key, no browser (a request with an Origin is
+ * refused), and it does not exist at all without DESK_ADMIN_TOKEN (32+
+ * characters). The answer has counts only: no paths, no gym ids.
+ */
+async function adminRetention(
+  req: Request,
+  deps: Deps,
+  env: Env,
+): Promise<Response> {
+  const stop = await adminGate(req, deps, env);
+  if (stop !== null) return stop;
 
   const now = deps.now();
   const gyms = await deps.listSnapshots();
@@ -683,10 +764,13 @@ async function push(
     ...applied.results,
     ...applied.extra.map((txId) => ({ tx_id: txId, status: "applied" })),
   ];
-  return reply(env, {
+  const response = reply(env, {
     ok: true,
     server_time: deps.now(),
     chain_seq: applied.chain_seq,
     results,
   }, 200);
+  // After the commit, in the same request (docs/designs/gym_desk.md §6.15).
+  await drainAfterApply(deps);
+  return response;
 }

@@ -105,7 +105,7 @@ jobs:
       # line, the signature check run before anything is published, and the
       # migration lint. Plain Node, no packages.
       - name: Desk release scripts tests (Node)
-        run: node --test test/scripts/next_desk_version.test.mjs scripts/desk_verify_sig.test.mjs scripts/desk_control.test.mjs scripts/desk_selftest_server.test.mjs dashboard/scripts/check_migrations.test.mjs
+        run: node --test test/scripts/next_desk_version.test.mjs scripts/desk_verify_sig.test.mjs scripts/desk_control.test.mjs scripts/desk_selftest_server.test.mjs dashboard/scripts/check_migrations.test.mjs dashboard/scripts/sw.test.mjs dashboard/tools/vapid-keys/gen.test.mjs
 
       # Runs once `supabase init` has created supabase/config.toml.
       # RLS tests run when a PR touches supabase/ (or on manual runs).
@@ -196,6 +196,8 @@ jobs:
       # D2 exercise pictures: a placeholder cloud name (publishable, not an
       # account), so check_dist.mjs also checks the img-src picture path.
       VITE_CLOUDINARY_CLOUD_NAME: azm-ci-placeholder
+      # W7 Web Push: a placeholder public key (public by design, not a real key), so the panel is built and tested.
+      VITE_VAPID_PUBLIC_KEY: BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
       CI: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

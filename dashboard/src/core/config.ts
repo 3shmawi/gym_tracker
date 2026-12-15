@@ -21,6 +21,13 @@ export interface AppConfig {
    * of pictures (docs/features/dashboard.md → "D2 Exercise media").
    */
   readonly cloudinaryCloudName: string | null;
+  /**
+   * The VAPID public key of the owner's Web Push alerts (RFC 8292; base64url of the
+   * 65-byte P-256 point). Public by design: the browser needs it to subscribe. Null
+   * hides the "Alerts on this phone" panel. The private half is a function secret
+   * and never reaches the dashboard (docs/security.md).
+   */
+  readonly vapidPublicKey: string | null;
 }
 
 const SUPABASE_URL = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
@@ -29,6 +36,8 @@ const PUBLISHABLE_KEY = /^sb_publishable_[A-Za-z0-9_-]{10,200}$/;
 const TURNSTILE_SITE_KEY = /^[0-3]x[A-Za-z0-9_-]{10,64}$/;
 // Same rule as the app (lib/core/media/cloudinary_url.dart).
 const CLOUD_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+// 65 bytes starting with 0x04 (an uncompressed P-256 point) in base64url: 87 characters, the first is B.
+const VAPID_PUBLIC_KEY = /^B[A-Za-z0-9_-]{86}$/;
 
 export type Shell = 'web' | 'desk';
 
@@ -54,7 +63,7 @@ export function parseConfig(env: Record<string, unknown>, shell: Shell = 'web'):
     if (typeof env.VITE_TURNSTILE_SITE_KEY === 'string' && env.VITE_TURNSTILE_SITE_KEY.trim() !== '') {
       throw new ConfigError('The desk build never signs in by email: remove VITE_TURNSTILE_SITE_KEY.');
     }
-    return { supabaseUrl: url, supabaseKey: key, turnstileSiteKey: null, cloudinaryCloudName: null };
+    return { supabaseUrl: url, supabaseKey: key, turnstileSiteKey: null, cloudinaryCloudName: null, vapidPublicKey: null };
   }
   const rawTurnstile = typeof env.VITE_TURNSTILE_SITE_KEY === 'string' ? env.VITE_TURNSTILE_SITE_KEY.trim() : '';
   if (rawTurnstile && !TURNSTILE_SITE_KEY.test(rawTurnstile)) {
@@ -64,5 +73,9 @@ export function parseConfig(env: Record<string, unknown>, shell: Shell = 'web'):
   if (rawCloud && !CLOUD_NAME.test(rawCloud)) {
     throw new ConfigError('VITE_CLOUDINARY_CLOUD_NAME must be a Cloudinary cloud name (lower-case letters, digits, - and _).');
   }
-  return { supabaseUrl: url, supabaseKey: key, turnstileSiteKey: rawTurnstile || null, cloudinaryCloudName: rawCloud || null };
+  const rawVapid = typeof env.VITE_VAPID_PUBLIC_KEY === 'string' ? env.VITE_VAPID_PUBLIC_KEY.trim() : '';
+  if (rawVapid && !VAPID_PUBLIC_KEY.test(rawVapid)) {
+    throw new ConfigError('VITE_VAPID_PUBLIC_KEY must be the VAPID public key (87 base64url characters), never the private key.');
+  }
+  return { supabaseUrl: url, supabaseKey: key, turnstileSiteKey: rawTurnstile || null, cloudinaryCloudName: rawCloud || null, vapidPublicKey: rawVapid || null };
 }

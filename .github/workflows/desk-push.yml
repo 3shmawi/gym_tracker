@@ -1,0 +1,65 @@
+# Owner alerts on the phone: Web Push for the alerts no desk push made
+# (docs/designs/gym_desk.md §6.15, docs/features/desk.md → "Owner alerts on the
+# phone (W7)"). The alerts a desk push creates are sent in that same request;
+# the ones the cron jobs make (`desk_silent`, `app_checkin_pending`, ...) are
+# sent here, every 10 minutes, by calling the desk_api admin route `admin_push`.
+# Without the VAPID keys on the server the route answers "not_configured" and
+# nothing is sent.
+# Needs two repository secrets: ENV_PROD_JSON (its SUPABASE_URL) and
+# DESK_ADMIN_TOKEN (the same value the Supabase deploy sets as a function
+# secret). Without them it only says so. The token reaches the script through
+# env: only and is masked; the request carries it in a header that never
+# appears on a command line. Only the counts of the answer are printed.
+name: Desk push alerts
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desk-push
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call admin_push
+        shell: bash
+        env:
+          ENV_PROD_JSON: ${{ secrets.ENV_PROD_JSON }}
+          DESK_ADMIN_TOKEN: ${{ secrets.DESK_ADMIN_TOKEN }}
+        run: |
+          if [ -z "$ENV_PROD_JSON" ] || [ -z "$DESK_ADMIN_TOKEN" ]; then
+            echo "::notice::ENV_PROD_JSON or DESK_ADMIN_TOKEN is not set: Web Push alerts skipped (docs/features/desk.md → W7)."
+            exit 0
+          fi
+          echo "::add-mask::$DESK_ADMIN_TOKEN"
+          url=$(printf '%s' "$ENV_PROD_JSON" | jq -r '.SUPABASE_URL // empty')
+          if [ -z "$url" ]; then
+            echo "::notice::SUPABASE_URL is missing in ENV_PROD_JSON: Web Push alerts skipped."
+            exit 0
+          fi
+          out=$(mktemp)
+          # -H @<(...) reads the header from a pipe: the token is never in argv.
+          code=$(curl -sS -o "$out" -w '%{http_code}' --max-time 60 \
+            -X POST "${url%/}/functions/v1/desk_api/admin_push" \
+            -H 'content-type: application/json' \
+            -H @<(printf 'x-desk-admin: %s\n' "$DESK_ADMIN_TOKEN") \
+            --data '{}') || true
+          case "$code" in
+            2??)
+              # Counts only, whatever else the answer holds.
+              summary=$(jq -r 'if .skipped then "skipped: " + (.skipped | tostring | gsub("[^a-z_]"; "")) else "sent=\(.sent // 0) gone=\(.gone // 0) failed=\(.failed // 0) skipped=\(.skipped // 0)" end' "$out" 2>/dev/null || true)
+              echo "Web Push answered HTTP $code ${summary:-}"
+              ;;
+            *)
+              echo "::error::Web Push answered HTTP ${code:-none}: is the project paused, or the function or its token wrong?"
+              exit 1
+              ;;
+          esac

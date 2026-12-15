@@ -1034,6 +1034,60 @@ The dashboard page **Follow-up** (`/g/:gymId/followup`, route name `followup`, n
 - **Privacy**: `website/privacy.html` and `terms.html` (EN + AR) each got one paragraph (follow-up lists and WhatsApp).
 - **Analytics events.** None.
 - **Tests.** `supabase/tests/followup_list.test.sql` (both JSON fixtures embedded and run on the SQL, roles, cap, key scan, indexes, timeout), `test/followup-web.test.ts` (parsing, link, CSV, fixture copy equals the JSON), `test/followup-ui.test.tsx`, `test/router.test.ts`, `test/permissions.test.ts`, `e2e/owner-followup.spec.ts` (desktop + phone, en + ar, axe).
+## Owner alerts on the phone (W7, Web Push; migration 0043)
+
+The owner, and a captain with `desk_reports`, can get the alerts of Appendix C as notifications on their phone, even when Azm is closed.
+Design: [designs/gym_desk.md](../designs/gym_desk.md) §6.15 and "W7 decisions (Web Push)".
+
+**Panel "Alerts on this phone"** (top of the Alerts page; `src/desk-owner/PushPanel.tsx`, logic in `push.ts`). States:
+
+| State | What is shown |
+|---|---|
+| no `VITE_VAPID_PUBLIC_KEY` | nothing |
+| unsupported browser | one line: use Chrome, Edge, Firefox or Safari on a recent iPhone |
+| iPhone / iPad, not from the Home Screen | "Add Azm to the Home Screen first" with three steps (Safari: Share, Add to Home Screen, open Azm from there); no button |
+| notifications blocked | how to allow them in the browser or phone settings; no button |
+| off | button "Turn on alerts on this phone". **The permission is asked only when it is pressed** |
+| working | "One moment…", buttons disabled |
+| on | "On for this phone" and "Turn off" |
+| error | the reason in one line and "Try again" (a failed turn-off stays "on") |
+
+Turn on = register `/sw.js`, ask the permission, `pushManager.subscribe({userVisibleOnly: true, applicationServerKey})`, then the RPC
+`push_subscribe(gym, endpoint, p256dh, auth, language)`. Turn off = `push_unsubscribe(endpoint)` and then the browser's own unsubscribe.
+On sign-out the same is done first (best effort, 3 s at most), so a phone that signed out gets nothing. The push address is personal data:
+it is never shown, logged or stored by the page.
+
+**iOS.** Web Push on iPhone and iPad works only for a web app added to the Home Screen (iOS 16.4 or newer); the web build therefore
+links a web app manifest (`public/manifest.webmanifest`, standalone, icons 192 and 512). The desk (Tauri) build has neither the manifest nor the service worker.
+
+**What a notification shows.** Title: the gym's name. Body: the kind and, when it has one, the amount ("A sale was voided — 150 EGP"),
+the days ("A subscription was extended — 3 days") or a count ("App check-ins are waiting — 2 waiting"), in the language the owner had
+when turning alerts on. Never a customer, a staff name, a phone or a reason. A tap opens that gym's Alerts page. Several alerts in one
+run: the newest 5, then "N more alerts".
+
+**How it is sent.** `desk_api` sends after a `push` batch is applied (same request, after the commit; the desk's answer never changes).
+The alerts the cron jobs make are sent by the workflow **Desk push alerts** (every 10 minutes, `admin_push`). A subscription that
+answers 404 or 410 is deleted. Delivery is at most once (see the design).
+
+**Owner setup (once; the same steps are in [release.md](../release.md) → "Web Push (owner alerts)").**
+1. `node dashboard/tools/vapid-keys/gen.mjs ~/azm-secrets/vapid.json` (outside the repository; it prints only the public key).
+2. `gh secret set VAPID_PRIVATE_KEY < ~/azm-secrets/vapid.json`, then delete the file.
+3. Repository variable `VAPID_PUBLIC_KEY` = the printed key; Cloudflare Pages variable `VITE_VAPID_PUBLIC_KEY` = the same key; optional variable `VAPID_SUBJECT`.
+4. Re-run **Supabase deploy** (it sets the function secrets), then redeploy the dashboard.
+Until then the panel is hidden and nothing is claimed or sent.
+
+**Analytics events.** None.
+
+**Tests.** `supabase/tests/push_subscriptions_rls.test.sql` (RLS, forbidden roles, hostile input, the shared browser, the 10-row cap, `push_claim`
+and `push_result`), `supabase/functions/desk_api/{webpush,push_text,push,handler}.test.ts` (RFC 8291 Appendix A byte for byte, the JWT, every
+kind in both languages, the drain with a fake `fetch`, `admin_push`), `dashboard/test/desk-owner-push*.test.ts(x)`, `dashboard/scripts/sw.test.mjs`,
+`dashboard/tools/vapid-keys/gen.test.mjs`, `dashboard/e2e/owner-push.spec.ts` (en and ar, desktop and phone, axe), `test/security/web_push_test.dart`.
+
+**Demo & post (W7).**
+- **Hook:** "The drawer is short? Your phone tells you before you ask."
+- **Scenario** (`e2e/owner-push.spec.ts`, first test): open Alerts, press "Turn on alerts on this phone", allow, see "On for this phone".
+- **Caption (en):** Alerts on the owner's phone, with the amount and never a member's name. #GymOwner #Azm #BuildInPublic
+- **Caption (ar, Egyptian):** تنبيهات على موبايل المالك بالمبلغ ومن غير اسم أي عضو. #جيم #عزم
 
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).

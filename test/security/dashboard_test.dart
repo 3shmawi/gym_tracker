@@ -76,6 +76,7 @@ void main() {
       'VITE_SUPABASE_PUBLISHABLE_KEY',
       'VITE_TURNSTILE_SITE_KEY',
       'VITE_CLOUDINARY_CLOUD_NAME',
+      'VITE_VAPID_PUBLIC_KEY',
     });
     expect(example, contains('sb_publishable_example_not_a_real_key'));
     final ignore = read('dashboard/.gitignore');

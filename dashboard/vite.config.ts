@@ -2,7 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { parseConfig } from './src/core/config';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { deskGenConfig } from './build/deskConfig';
 import { headersFile } from './build/headers';
 
@@ -33,6 +33,25 @@ function deskConfig(supabaseUrl: string): Plugin {
   };
 }
 
+// Web build only: the web app manifest (home-screen install, needed by iOS for Web Push)
+// is linked from index.html. The files in public/ (manifest, sw.js, icon-512.png) are
+// copied by Vite into both builds, so the desk build removes them again: the desk
+// shell has no service worker and no manifest (scripts/check_dist.mjs checks both).
+const WEB_ONLY_FILES = ['sw.js', 'manifest.webmanifest', 'icon-512.png'];
+
+function webPwa(shell: 'web' | 'desk'): Plugin {
+  return {
+    name: 'azm-web-pwa',
+    transformIndexHtml() {
+      return shell === 'web' ? [{ tag: 'link', attrs: { rel: 'manifest', href: '/manifest.webmanifest' }, injectTo: 'head' as const }] : [];
+    },
+    closeBundle() {
+      if (shell !== 'desk') return;
+      for (const name of WEB_ONLY_FILES) rmSync(`dist-desk/${name}`, { force: true });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...pick(process.env) };
   const shell = mode === 'desk' ? 'desk' : 'web';
@@ -40,6 +59,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       preact(),
+      webPwa(shell),
       shell === 'desk' ? deskConfig(config.supabaseUrl) : securityHeaders(config.supabaseUrl, config.turnstileSiteKey !== null, config.cloudinaryCloudName),
     ],
     resolve: { alias: { '@desk-shared': fileURLToPath(new URL('../supabase/functions/_shared/desk', import.meta.url)) } },

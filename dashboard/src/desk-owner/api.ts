@@ -537,6 +537,16 @@ export function toAlertsPage(raw: unknown): AlertsPage {
   };
 }
 
+/** A browser's Web Push subscription: the push service's address and the two keys (base64url). */
+export interface PushSubscriptionData {
+  readonly endpoint: string;
+  readonly p256dh: string;
+  readonly auth: string;
+}
+
+// Only https; the database checks the push service's host (migration 0043).
+const PUSH_ENDPOINT = /^https:\/\/[^\s]{1,990}$/;
+
 // ------------------------------------------------------------ repository ----
 
 export type HeldDecision = 'applied' | 'dropped' | 'rejected';
@@ -645,6 +655,29 @@ export class DeskOwnerRepository {
     if (!isGymId(gymId)) return failed({ kind: 'not_found' });
     if (ids.length > MAX_SEEN_IDS || ids.some((id) => !Number.isSafeInteger(id) || id < 1)) return failed({ kind: 'invalid' });
     return guard(async () => int(this.data(await this.supabase.rpc('gym_alert_seen', { p_gym_id: gymId, p_ids: [...new Set(ids)] })), 0, MAX_SEEN_IDS));
+  }
+
+  /**
+   * Saves this browser's Web Push subscription for the caller in this gym (migration 0043;
+   * owner, or captain with desk_reports). The endpoint and keys go to the server only.
+   */
+  async pushSubscribe(gymId: string, subscription: PushSubscriptionData, lang: 'en' | 'ar'): Promise<Result<void>> {
+    // `lang` is typed, but the value may come from anywhere at run time.
+    if (!isGymId(gymId) || !['en', 'ar'].includes(lang)) return failed({ kind: 'invalid' });
+    if (!PUSH_ENDPOINT.test(subscription.endpoint) || !/^[A-Za-z0-9_-]{87}$/.test(subscription.p256dh) || !/^[A-Za-z0-9_-]{22}$/.test(subscription.auth)) {
+      return failed({ kind: 'invalid' });
+    }
+    return guard(async () => {
+      this.data(await this.supabase.rpc('push_subscribe', { p_gym_id: gymId, p_endpoint: subscription.endpoint, p_p256dh: subscription.p256dh, p_auth: subscription.auth, p_lang: lang }));
+    });
+  }
+
+  /** Removes this browser's subscription (every gym of the caller). */
+  async pushUnsubscribe(endpoint: string): Promise<Result<void>> {
+    if (typeof endpoint !== 'string' || endpoint.length < 1 || endpoint.length > 1000) return failed({ kind: 'invalid' });
+    return guard(async () => {
+      this.data(await this.supabase.rpc('push_unsubscribe', { p_endpoint: endpoint }));
+    });
   }
 
   /** The data of an RPC answer; an error is thrown for guard() to classify. */
