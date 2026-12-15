@@ -16,6 +16,18 @@ tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
 tauri = { version = "=2.13.0", features = [] }
+# The updater, used from Rust only, behind our own commands (src/update.rs;
+# docs/designs/desk_releases.md 6.7). Latest on crates.io, 2026-12-14. It is
+# never given a header: it would send it again with the installer download.
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
+# Our own update check (src/update.rs) is a direct call to desk_api, so the desk
+# key never goes through the plugin. `reqwest` and `rustls` are the versions the
+# plugin already locks (0.13.5 / 0.23.49): one copy, the same features
+# (rustls with no provider; update.rs installs `ring`, as the plugin's check
+# would). `semver` orders versions the way the plugin does.
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring"] }
+semver = "=1.0.28"
 sqlx = { version = "=0.9.1", default-features = false, features = ["sqlite", "runtime-tokio"] }
 serde_json = "=1.0.157"
 serde = { version = "=1.0.230", features = ["derive"] }
@@ -36,6 +48,17 @@ windows-native-keyring-store = "=1.1.0"
 # in 0.101 `ShellExecuteW` is also gated on `Win32_Foundation` (HWND, HINSTANCE) and
 # `Win32_UI_WindowsAndMessaging` (SW_SHOWNORMAL). Nothing else is enabled.
 windows-sys = { version = "=0.101.0", default-features = false, features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[features]
+# Only the self-update test build of the Windows CI (docs/designs/desk_releases.md
+# 6.10, .github/workflows/desk-release.yml, step "Self-update test") turns this
+# on: the update check then also accepts a feed on http://127.0.0.1 and the
+# `--self-update-test` mode exists. Never in `default`, never in a release build.
+update-selftest = []
+
+[dev-dependencies]
+# `tauri::test` (a mock app) for the updater tests in src/update.rs.
+tauri = { version = "=2.13.0", features = ["test"] }
 
 # Argon2 at 19 MiB is slow unoptimised: keep `cargo test` quick.
 [profile.dev.package.argon2]

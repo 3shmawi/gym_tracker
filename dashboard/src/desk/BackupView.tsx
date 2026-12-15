@@ -14,6 +14,8 @@ export interface BackupData {
   lastSnapshotAt: number | null;
   lastLocalCopyAt: number | null;
   copies: LocalCopy[];
+  /** Copies made right before an update installed ("Before update X.Y.Z"). */
+  preUpdate?: LocalCopy[];
   /** Txs the server refused or blocked. */
   refused: number;
   /** The extra folder from `desk_meta.backup_extra_dir`, or null. */
@@ -51,6 +53,10 @@ const NOTICE_KEY = {
 } as const;
 
 /** Board 10, the backup page: three layers, restore from a local copy, refused txs, the extra folder. */
+/** A pre-update copy is selected by this key, so it never clashes with a daily copy of the same name. */
+export const PRE_PREFIX = 'pre-update/';
+export const preKey = (name: string): string => `${PRE_PREFIX}${name}`;
+
 export function BackupView({ data, selected, readOnly, busy, notice, report, onSelect, onRestore, onMakeCopy, onSendReport, onOpenImport }: BackupViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
@@ -123,7 +129,7 @@ export function BackupView({ data, selected, readOnly, busy, notice, report, onS
             {t('dk.bk.restore.title')}
           </h2>
           <p class="cap">{t('dk.bk.restore.body')}</p>
-          {data.copies.length === 0 ? (
+          {data.copies.length === 0 && (data.preUpdate ?? []).length === 0 ? (
             <p class="sub">{t('dk.bk.restore.none')}</p>
           ) : (
             <fieldset class="dk-copies">
@@ -132,6 +138,15 @@ export function BackupView({ data, selected, readOnly, busy, notice, report, onS
                 <label key={copy.name} class={`dk-copy${copy.name === selected ? ' on' : ''}`}>
                   <input type="radio" name="dk-copy" checked={copy.name === selected} onChange={() => { onSelect(copy.name); }} />
                   <span class="grow">{dayWhen(i18n, lang, data.now, copy.at)}</span>
+                  <span class="num cap">{t('dk.bk.restore.size', { n: megabytes(lang, copy.bytes) })}</span>
+                </label>
+              ))}
+              {(data.preUpdate ?? []).map((copy) => (
+                <label key={preKey(copy.name)} class={`dk-copy${preKey(copy.name) === selected ? ' on' : ''}`} data-testid="dk-pre-update-copy">
+                  <input type="radio" name="dk-copy" checked={preKey(copy.name) === selected} onChange={() => { onSelect(preKey(copy.name)); }} />
+                  <span class="grow">
+                    {copy.update_to === undefined ? dayWhen(i18n, lang, data.now, copy.at) : `${t('dk.update.beforeUpdate', { version: copy.update_to })} · ${dayWhen(i18n, lang, data.now, copy.at)}`}
+                  </span>
                   <span class="num cap">{t('dk.bk.restore.size', { n: megabytes(lang, copy.bytes) })}</span>
                 </label>
               ))}

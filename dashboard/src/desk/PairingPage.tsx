@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useHold } from './updateUi';
 import { useI18n } from '../i18n';
 import { PairingError, type PairingCode, type PairingProgress } from '../desksync/pairing';
 import type { PairingStep } from '../desksync/deskState';
@@ -38,6 +39,7 @@ export function PairingPage({ deps, initial, onDone }: { readonly deps: DeskDeps
   const [gym, setGym] = useState<string | null>(null);
   const [runError, setRunError] = useState<PairingCode | null>(null);
   const [busy, setBusy] = useState(false);
+  useHold(deps.updates, 'pairing', busy);
   const firstPin = useRef('');
   const confirmedPin = useRef('');
   const alive = useRef(true);

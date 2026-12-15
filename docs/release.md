@@ -813,6 +813,40 @@ workflow (`bump`: auto, patch, minor, major).
   `-- migration-lint: allow <rule> <reason>` comment (spec 6.9). Shipped
   migrations are never edited.
 
+### Desk updates (R2): control, rollback, acceptance
+Each desk asks the update feed 2 minutes after start and then hourly
+(`desk_api` route `update`). The release workflow registers every release in
+`desk_releases` (its `publish` job, with the service key as secret
+`SUPABASE_SECRET_KEY` and the variable `DESK_SUPABASE_URL`; missing is a
+notice, not a failure: the release then has to be registered with the control
+workflow's `register` path or by hand).
+- **Environment** `desk-control` (main only, like step 4 below; add yourself as
+  a required reviewer) holds the secret `SUPABASE_SECRET_KEY`. The workflow
+  **Desk control** (Actions, manual) runs `scripts/desk_control.sh`:
+  - `pause` / `resume`: no desk is offered anything while paused ("Updates are
+    paused by Azm" in Settings).
+  - `block` (version, reason, optional `rollback_to` lower than it): the release
+    is never offered; desks already on it are sent to `rollback_to` if set (a
+    desk never goes below its own database's `min_binary` or `MIN_ROLLBACK`),
+    else they stay until a fix-forward release.
+  - `unblock` (version).
+- **Rollback runbook**: 1) `pause` at once if the release is dangerous; 2)
+  `block` it with `rollback_to` = the last good version; 3) `resume`; 4) watch
+  `select app_version, count(*) from gym_desks group by 1`; 5) ship the fix as a
+  new release and `unblock` nothing: blocked stays blocked.
+- **Raising `MIN_BINARY`** (a migration the previous binary cannot use): the
+  migration lint accepts it with a warning. Before merging, run the printed
+  query; it must answer 0 (every active desk already runs a build with the
+  downgrade checks). Put that in the PR description.
+- **Acceptance on a real PC** (once, with the first real key; never skipped):
+  1) install release N-1 on a Windows PC and pair it; 2) publish N, wait for
+  the registration; 3) Settings → Updates → Check now; 4) the **Restart to
+  update** chip appears; close the shift first, press it, confirm; 5) the desk
+  restarts as N, the sales are there, Backup lists "Before update N"; 6) `block`
+  N with `rollback_to` N-1 and check the desk offers the rollback; 7) `pause`
+  and check the Settings text. SmartScreen/antivirus may warn on an unsigned
+  (Authenticode) installer: tell the gym owner.
+
 ### Desk releases: owner steps (one time)
 Do them in this order, in your clone on your Mac. The private key only goes
 from its file into `gh secret set`. Do step 4 before the first run: GitHub

@@ -75,7 +75,8 @@ describe('the backup page', () => {
     await click(button('Backup'));
     expect(text()).toContain('The backup page could not load');
     await click(button('Try again'));
-    expect(list).toHaveBeenCalledTimes(2);
+    // The failed read, then the retry: the daily copies and the ones made before an update.
+    expect(list).toHaveBeenCalledTimes(3);
     expect(q('h1').textContent).toBe('Your data is safe');
   });
 

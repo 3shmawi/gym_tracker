@@ -7,6 +7,7 @@ import type { PinApi } from '../desksync/pin';
 import type { StaffSession } from '../desksync/staff';
 import type { DeskStore } from '../desksync/store';
 import type { Syncer } from '../desksync/sync';
+import type { Updater } from '../desksync/updates';
 import type { CameraApi } from './photoCapture';
 
 /** Everything the desk screens use, built once in `desk/main.tsx` (the composition root). */
@@ -14,6 +15,8 @@ export interface DeskDeps {
   store: DeskStore;
   syncer: Syncer;
   backup: BackupCommands;
+  /** Updates: the scheduler and its state (Rust does the work, `desksync/updates.ts`). */
+  updates: Updater;
   /** Member photos on this PC. */
   photos: PhotoCommands;
   pin: PinApi;

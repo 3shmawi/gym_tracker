@@ -618,6 +618,14 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 }
 
 /* the import wizard (board 11) */
+.dk-update{display:inline-flex;align-items:center;min-height:48px;padding:0 16px;border-radius:24px;border:1px solid color-mix(in srgb,var(--p-text) 55%,transparent);background:color-mix(in srgb,var(--p) 16%,var(--surface));color:var(--t1);font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+.dk-update.wait{cursor:not-allowed;opacity:.75;border-style:dashed}
+.dk-update:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.dk-update-card{display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:16px;border:1px solid var(--line);background:var(--surface)}
+.dk-update-facts{display:grid;gap:8px;margin:0}
+.dk-update-facts>div{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.dk-update-facts dt{min-width:120px;color:var(--t2);font-size:13px}
+.dk-update-facts dd{margin:0;font-weight:600}
 .dk-parallel{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 16%,var(--surface));color:var(--t1);font-size:13px;font-weight:700;white-space:nowrap}
 .dk-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .dk-steps li{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;min-height:48px;padding:10px 14px;border-radius:16px;border:1px solid var(--edge);background:var(--surface);color:var(--t2);font-size:15px;font-weight:700;text-align:center}

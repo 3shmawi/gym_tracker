@@ -1,12 +1,13 @@
 # Azm Desk releases: every merge to main that changes the desk makes one
 # signed GitHub Release `desk-vX.Y.Z` (a PRERELEASE, never "Latest": that
-# stays the app's release). Spec: docs/designs/desk_releases.md (R1),
+# stays the app's release). Spec: docs/designs/desk_releases.md (R1 and R2),
 # runbook and owner steps: docs/release.md -> "Desk releases".
 #
 #   version   no secrets   next version (scripts/next_desk_version.sh), config check
 #   build     no secrets   real publishable config, tests, gates, UNSIGNED installer
 #   sign      environment desk-release: the ONLY place the updater key exists
-#   publish   contents: write: server-deploy gate, immutable GitHub Release
+#   publish   contents: write: server-deploy gate, immutable GitHub Release,
+#             then registers it in the update feed (R2; the service key, masked)
 #
 # Until the owner has done the one-time steps (docs/release.md), this workflow
 # does NOT fail: `version` says which step is missing (::notice:: and the run
@@ -29,6 +30,8 @@ on:
       - '.github/workflows/desk-release.yml'
       - 'scripts/next_desk_version.sh'
       - 'scripts/desk_verify_sig.mjs'
+      - 'scripts/desk_selftest_server.mjs'
+      - 'scripts/desk_control.sh'
       - 'dashboard/src-tauri/**'
       - 'dashboard/scripts/check_migrations.mjs'
       - 'dashboard/tools/desk-signer/**'
@@ -40,6 +43,8 @@ on:
       - '.github/workflows/desk-release.yml'
       - 'scripts/next_desk_version.sh'
       - 'scripts/desk_verify_sig.mjs'
+      - 'scripts/desk_selftest_server.mjs'
+      - 'scripts/desk_control.sh'
   workflow_dispatch:
     inputs:
       bump:
@@ -337,6 +342,92 @@ jobs:
           rm release-out/release-info.json
           ls -l release-out
 
+      # R2 (docs/designs/desk_releases.md 6.10): the whole update path on the runner, with a
+      # THROWAWAY key made here (no real secret): build A and build B (feature
+      # `update-selftest`, versions X.Y.Z-selftest.N), a fake feed on 127.0.0.1
+      # (scripts/desk_selftest_server.mjs). A refuses an offer whose signature is for another
+      # version, then updates itself to B for real (pre-update copy, closing fence, installer);
+      # B starts, says it was updated and passes --smoke. The desk key must not reach the download.
+      # Runs after "Release files" (the real installer is already copied) and before the upload.
+      - name: Self-update test (throwaway key, build A to build B)
+        shell: pwsh
+        working-directory: dashboard
+        env:
+          BASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tmp = $env:RUNNER_TEMP
+          $keyFile = Join-Path $tmp 'selftest.key'
+          npx tauri signer generate --ci -w $keyFile
+          if ($LASTEXITCODE -ne 0) { throw 'could not make the throwaway key' }
+          $pubkey = (Get-Content -Raw "$keyFile.pub").Trim()
+          $env:TAURI_SIGNING_PRIVATE_KEY_PATH = $keyFile
+          $port = 47831
+          $feed = "http://127.0.0.1:$port/functions/v1/desk_api/update"
+          $bundle = 'src-tauri/target/release/bundle/nsis'
+          function Build-Selftest([int]$N) {
+            $version = "$($env:BASE_VERSION)-selftest.$N"
+            $cfg = Join-Path $tmp "selftest-$N.json"
+            @{ version = $version; plugins = @{ updater = @{ pubkey = $pubkey; selftestFeed = $feed } } } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 $cfg
+            if (Test-Path $bundle) { Remove-Item -Recurse -Force $bundle }
+            npx tauri build --bundles nsis --features update-selftest --config src-tauri/desk.gen.conf.json --config $cfg -- --locked
+            if ($LASTEXITCODE -ne 0) { throw "build $N failed" }
+            $exe = Get-ChildItem $bundle -Filter '*.exe'
+            if (@($exe).Count -ne 1) { throw "build $N : expected one installer" }
+            $out = Join-Path $tmp "azm-desk_${version}_x64-setup.exe"
+            Copy-Item $exe.FullName $out
+            return @{ Version = $version; Path = $out }
+          }
+          $a = Build-Selftest 1
+          $b = Build-Selftest 2
+          npx tauri signer sign --app-version $b.Version $b.Path
+          if ($LASTEXITCODE -ne 0) { throw 'could not sign build B' }
+          $modeFile = Join-Path $tmp 'mode.txt'
+          $logFile = Join-Path $tmp 'feed.log'
+          Set-Content $modeFile 'refuse'
+          $server = Start-Process node -PassThru -ArgumentList @('../scripts/desk_selftest_server.mjs', '--port', $port, '--installer', $b.Path, '--signature', "$($b.Path).sig", '--version', $b.Version, '--refuse-version', "$($env:BASE_VERSION)-selftest.3", '--mode-file', $modeFile, '--log', $logFile)
+          $dir = 'C:\azm-selftest'
+          try {
+            Start-Sleep -Seconds 2
+            $p = Start-Process -FilePath $a.Path -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "install A failed: exit $($p.ExitCode)" }
+            $exe = Get-ChildItem $dir -Filter '*.exe' | Where-Object { $_.Name -ne 'uninstall.exe' } | Select-Object -First 1
+            # 1. A signature for another version is refused.
+            $m1 = Join-Path $tmp 'marker1.json'
+            $p = Start-Process -FilePath $exe.FullName -ArgumentList '--self-update-test-refuse', $m1 -Wait -PassThru
+            if (-not (Test-Path $m1)) { throw 'the refuse run wrote no marker' }
+            $r = Get-Content -Raw $m1 | ConvertFrom-Json
+            if ($r.refused -ne 'signature') { throw "the bad signature was not refused: $($r | ConvertTo-Json -Compress)" }
+            # 2. The real update, A to B.
+            Set-Content $modeFile 'good'
+            $m2 = Join-Path $tmp 'marker2.json'
+            Start-Process -FilePath $exe.FullName -ArgumentList '--self-update-test', $m2 | Out-Null
+            $deadline = (Get-Date).AddMinutes(4)
+            while (-not (Test-Path $m2) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+            if (-not (Test-Path $m2)) { throw 'build B never reported (the update did not finish)' }
+            $r = Get-Content -Raw $m2 | ConvertFrom-Json
+            if ($r.error) { throw "the update failed: $($r.error)" }
+            if (-not $r.installed -or $r.version -ne $b.Version -or $r.to -ne $b.Version) { throw "unexpected result: $($r | ConvertTo-Json -Compress)" }
+            if ($r.pre_update_copies -lt 1) { throw 'no pre-update copy was made' }
+            # 3. B is a healthy build.
+            Start-Sleep -Seconds 3
+            $p = Start-Process -FilePath $exe.FullName -ArgumentList '--smoke' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "build B smoke test failed: exit $($p.ExitCode)" }
+            # 4. The feed saw the desk key; the download did not carry it.
+            $log = Get-Content $logFile | ForEach-Object { $_ | ConvertFrom-Json }
+            $downloads = @($log | Where-Object { $_.route -eq 'installer' })
+            if ($downloads.Count -lt 1) { throw 'the installer was never downloaded' }
+            if (@($downloads | Where-Object { $_.desk_key }).Count -ne 0) { throw 'the desk key reached the download' }
+            if (@($log | Where-Object { $_.route -eq 'update' -and -not $_.desk_key }).Count -ne 0) { throw 'a feed call had no desk key' }
+          }
+          finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+            if (Test-Path (Join-Path $dir 'uninstall.exe')) {
+              Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S', "_?=$dir" -Wait | Out-Null
+            }
+            Remove-Item -Recurse -Force $keyFile, "$keyFile.pub" -ErrorAction SilentlyContinue
+          }
+
       - name: Upload the unsigned installer
         if: needs.version.outputs.ready == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -503,7 +594,7 @@ jobs:
         run: |
           sha=$(cut -d' ' -f1 release/SHA256SUMS.txt)
           {
-            echo "Azm Desk $VERSION (prerelease: installed by hand in R1)."
+            echo "Azm Desk $VERSION (a prerelease: desks update themselves from it, and a new PC installs it from here)."
             echo
             echo "SHA-256 of \`azm-desk_${VERSION}_x64-setup.exe\`: \`$sha\`"
             echo
@@ -533,3 +624,29 @@ jobs:
           gh release upload "$TAG" --clobber "release/azm-desk_${VERSION}_x64-setup.exe" "release/azm-desk_${VERSION}_x64-setup.exe.sig" release/desk-release.json release/SHA256SUMS.txt
           gh release edit "$TAG" --draft=false --prerelease --latest=false
           echo "Published $TAG (prerelease, not Latest)." >> "$GITHUB_STEP_SUMMARY"
+
+      # From here every desk is offered this release (unless updates are
+      # paused): the feed reads `desk_releases`. The row's url is rebuilt by
+      # the database from the version, so it can only point at this repo's
+      # release asset. A failure after the GitHub Release leaves a release
+      # no desk sees; a re-run only registers (the duplicate is ignored).
+      # Without the service key (owner setup missing) this is a notice, not a
+      # failure: the release exists, desks just are not told about it yet.
+      - name: Register the release in the update feed
+        shell: bash # -eo pipefail: a failed script is a failed step, not hidden by tee
+        env:
+          SUPABASE_URL: ${{ vars.DESK_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SECRET_KEY" ] || [ -z "$SUPABASE_URL" ]; then
+            echo "::notice title=Desk release not registered::SUPABASE_SECRET_KEY or DESK_SUPABASE_URL is not set, so the update feed does not know desk-v$VERSION and no desk is offered it (docs/release.md, Desk releases)."
+            echo "Not registered in the update feed: the service key or DESK_SUPABASE_URL is missing." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::add-mask::$SUPABASE_SECRET_KEY"
+          export ACTION=register
+          export SIGNATURE_FILE="release/azm-desk_${VERSION}_x64-setup.exe.sig"
+          SHA256=$(cut -d' ' -f1 release/SHA256SUMS.txt)
+          MIN_BINARY=$(jq -r .min_binary release/desk-release.json)
+          export SHA256 MIN_BINARY
+          bash scripts/desk_control.sh | tee -a "$GITHUB_STEP_SUMMARY"

@@ -15,6 +15,7 @@ import {
   type PairResult,
   type PullResult,
   type StatusResult,
+  type UpdateFeed,
 } from "./handler.ts";
 
 const NOW = Date.parse("2026-12-09T12:00:00Z");
@@ -47,6 +48,7 @@ type Opts = {
   photos?: { gym: string; files: { name: string; createdAt: number }[] }[];
   livePhotos?: Record<string, string[]>;
   link?: LinkCodeResult;
+  feed?: UpdateFeed;
 };
 
 function setup(opts: Opts = {}) {
@@ -68,6 +70,8 @@ function setup(opts: Opts = {}) {
     removedPhotos: [] as string[][],
     livePhotoGyms: [] as string[],
     link: [] as { deskId: string; customerId: string }[],
+    record: [] as { deskId: string; version: string }[],
+    feed: 0,
   };
   const boom = (name: string) => {
     if (opts.throwIn === name) throw new Error("secret detail: " + KEY);
@@ -139,6 +143,15 @@ function setup(opts: Opts = {}) {
           expires_at: "2026-12-10T12:00:00Z",
         },
       );
+    },
+    updateFeed: () => {
+      boom("updateFeed");
+      calls.feed++;
+      return Promise.resolve(opts.feed ?? { paused: false, releases: [] });
+    },
+    recordUpdateCheck: (deskId, version) => {
+      calls.record.push({ deskId, version });
+      return Promise.resolve();
     },
     signedUploadUrl: (bucket, path) => {
       calls.upload.push({ bucket, path });
@@ -1178,4 +1191,235 @@ Deno.test("admin_retention photos: deleted in chunks of 100, counts only in the 
   assertEquals(deletedCount(json), 150);
   assertEquals(calls.removedPhotos.map((c) => c.length), [100, 50]);
   assertEquals(JSON.stringify(json).includes("gym-secret"), false);
+});
+
+// ---- update ----------------------------------------------------------------
+
+const SIG = "s".repeat(120);
+const rel = (
+  version: string,
+  over: Partial<UpdateFeed["releases"][number]> = {},
+): UpdateFeed["releases"][number] => ({
+  version,
+  url:
+    `https://github.com/3shmawi/gym_tracker/releases/download/desk-v${version}/azm-desk_${version}_x64-setup.exe`,
+  signature: SIG,
+  published_at: "2026-12-10T10:00:00Z",
+  blocked: false,
+  rollback_to: null,
+  ...over,
+});
+const ask = (current: string, feed: UpdateFeed, opts: Opts = {}) =>
+  call("update", { current, target: "windows", arch: "x86_64" }, {
+    feed,
+    ...opts,
+  });
+
+Deno.test("update: needs the desk key, like every other route", async () => {
+  const body = { current: "1.0.0", target: "windows", arch: "x86_64" };
+  for (
+    const headers of [{} as Record<string, string>, { "x-desk-key": "short" }]
+  ) {
+    const { res, json, calls } = await call("update", body, {}, headers);
+    assertEquals(res.status, 401);
+    assertEquals(json.error, "desk_key_invalid");
+    assertEquals(calls.record.length, 0);
+  }
+  const unknown = await call("update", body, { auth: null });
+  assertEquals(unknown.res.status, 401);
+  const revoked = await call("update", body, {
+    auth: { ...ACTIVE, status: "revoked" },
+  });
+  assertEquals(revoked.res.status, 401);
+  assertEquals(revoked.json.error, "desk_revoked");
+  assertEquals(revoked.calls.feed, 0);
+});
+
+Deno.test("update: a retired desk gets the usual not_active", async () => {
+  const { res, json } = await ask("1.0.0", { paused: false, releases: [] }, {
+    auth: {
+      ...ACTIVE,
+      status: "retired",
+      retired_at: new Date(NOW - 86_400_000).toISOString(),
+    },
+  });
+  assertEquals(res.status, 403);
+  assertEquals(json.error, "not_active");
+});
+
+Deno.test("update: bad bodies are 400 and record nothing", async () => {
+  const feed = { paused: false, releases: [rel("2.0.0")] };
+  for (
+    const body of [
+      {},
+      [],
+      "x",
+      { current: "1.0", target: "windows", arch: "x86_64" },
+      { current: "1.0.0-beta", target: "windows", arch: "x86_64" },
+      { current: "v1.0.0", target: "windows", arch: "x86_64" },
+      { current: "1.0.0", target: "linux", arch: "x86_64" },
+      { current: "1.0.0", target: "windows", arch: "arm64" },
+      { current: "1.0.0", target: "windows" },
+      { current: 1, target: "windows", arch: "x86_64" },
+      { current: "1.0.0".padEnd(40, "0"), target: "windows", arch: "x86_64" },
+      { current: "1.0.0; drop table x", target: "windows", arch: "x86_64" },
+    ]
+  ) {
+    const { res, json, calls } = await call("update", body, { feed });
+    assertEquals(res.status, 400, JSON.stringify(body));
+    assertEquals(json, { ok: false, error: "bad_request" });
+    assertEquals(calls.record.length, 0);
+    assertEquals(calls.feed, 0);
+  }
+  const broken = await call("update", "{not json");
+  assertEquals(broken.res.status, 400);
+});
+
+Deno.test("update: records the version, answers the newest release", async () => {
+  const { res, json, calls } = await ask("1.0.0", {
+    paused: false,
+    releases: [rel("1.0.0"), rel("1.2.0"), rel("1.10.0"), rel("1.9.9")],
+  });
+  assertEquals(res.status, 200);
+  assertEquals(json.ok, true);
+  assertEquals(json.update, {
+    version: "1.10.0",
+    url:
+      "https://github.com/3shmawi/gym_tracker/releases/download/desk-v1.10.0/azm-desk_1.10.0_x64-setup.exe",
+    signature: SIG,
+    pub_date: "2026-12-10T10:00:00Z",
+    rollback: false,
+  });
+  assertEquals(calls.record, [{ deskId: DESK, version: "1.0.0" }]);
+});
+
+Deno.test("update: nothing newer is null", async () => {
+  for (const current of ["1.2.0", "1.3.0"]) {
+    const { res, json } = await ask(current, {
+      paused: false,
+      releases: [rel("1.0.0"), rel("1.2.0")],
+    });
+    assertEquals(res.status, 200);
+    assertEquals(json, { ok: true, update: null, paused: false });
+  }
+  const empty = await ask("1.0.0", { paused: false, releases: [] });
+  assertEquals(empty.json, { ok: true, update: null, paused: false });
+});
+
+Deno.test("update: paused answers null but still records the check", async () => {
+  const { res, json, calls } = await ask("1.0.0", {
+    paused: true,
+    releases: [rel("9.0.0")],
+  });
+  assertEquals(res.status, 200);
+  assertEquals(json, { ok: true, update: null, paused: true });
+  assertEquals(calls.record.length, 1);
+});
+
+Deno.test("update: a blocked release is never offered", async () => {
+  const { json } = await ask("1.0.0", {
+    paused: false,
+    releases: [rel("1.0.0"), rel("1.1.0"), rel("1.2.0", { blocked: true })],
+  });
+  assertEquals(json.update.version, "1.1.0");
+  const all = await ask("1.0.0", {
+    paused: false,
+    releases: [rel("1.0.0"), rel("1.1.0", { blocked: true })],
+  });
+  assertEquals(all.json, { ok: true, update: null, paused: false });
+});
+
+Deno.test("update: a desk on a blocked release gets its rollback_to", async () => {
+  const feed = {
+    paused: false,
+    releases: [
+      rel("1.0.0"),
+      rel("1.1.0", { blocked: true, rollback_to: "1.0.0" }),
+    ],
+  };
+  const { json } = await ask("1.1.0", feed);
+  assertEquals(json.update.version, "1.0.0");
+  assertEquals(json.update.rollback, true);
+  assertEquals(json.update.signature, SIG);
+  // a desk on another release is not sent back
+  const other = await ask("1.0.0", feed);
+  assertEquals(other.json, { ok: true, update: null, paused: false });
+});
+
+Deno.test("update: a blocked rollback_to is ignored, a newer fix is offered", async () => {
+  const feed = {
+    paused: false,
+    releases: [
+      rel("1.0.0", { blocked: true }),
+      rel("1.1.0", { blocked: true, rollback_to: "1.0.0" }),
+      rel("1.2.0"),
+    ],
+  };
+  const { json } = await ask("1.1.0", feed);
+  assertEquals(json.update.version, "1.2.0");
+  assertEquals(json.update.rollback, false);
+  const stuck = await ask("1.1.0", {
+    paused: false,
+    releases: feed.releases.slice(0, 2),
+  });
+  assertEquals(stuck.json, { ok: true, update: null, paused: false });
+});
+
+Deno.test("update: a blocked release without rollback_to stays until a fix", async () => {
+  const { json } = await ask("1.1.0", {
+    paused: false,
+    releases: [rel("1.0.0"), rel("1.1.0", { blocked: true })],
+  });
+  assertEquals(json.update, null);
+});
+
+Deno.test("update: pause wins over a rollback", async () => {
+  const { json } = await ask("1.1.0", {
+    paused: true,
+    releases: [
+      rel("1.0.0"),
+      rel("1.1.0", { blocked: true, rollback_to: "1.0.0" }),
+    ],
+  });
+  assertEquals(json.update, null);
+});
+
+Deno.test("update: an expired Cloud still gets updates", async () => {
+  const { res, json, calls } = await ask(
+    "1.0.0",
+    { paused: false, releases: [rel("1.1.0")] },
+    { cloudUntil: "2020-01-01T00:00:00Z" },
+  );
+  assertEquals(res.status, 200);
+  assertEquals(json.update.version, "1.1.0");
+  assertEquals(calls.status.length, 0);
+});
+
+Deno.test("update: no CORS headers on success, none for a webview origin", async () => {
+  const { deps } = setup({ feed: { paused: false, releases: [rel("1.1.0")] } });
+  const res = await handleDesk(
+    request("update", { current: "1.0.0", target: "windows", arch: "x86_64" }, {
+      ...withKey(),
+    }),
+    deps,
+  );
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("access-control-allow-origin"), null);
+  await res.body?.cancel();
+});
+
+Deno.test("update: only POST", async () => {
+  const { deps } = setup();
+  const res = await handleDesk(request("update", null, withKey(), "GET"), deps);
+  assertEquals(res.status, 405);
+  await res.body?.cancel();
+});
+
+Deno.test("update: a database failure is a plain 500 without details", async () => {
+  const { res, json } = await ask("1.0.0", { paused: false, releases: [] }, {
+    throwIn: "updateFeed",
+  });
+  assertEquals(res.status, 500);
+  assertEquals(json, { ok: false, error: "error" });
+  assert(!JSON.stringify(json).includes(KEY));
 });

@@ -16,6 +16,11 @@
 //    Rules: unique, primary-key, trigger, not-null, check, drop, rename.
 //    Objects created by the same migration are free (the old binary does not
 //    know them).
+// 3. MIN_BINARY raised (R2, 6.8): when `min_binary` of this build is above the
+//    previous release's, the findings of step 2 are accepted (that is what the
+//    raise is for) with a warning that prints the wait of 6.8: every active desk
+//    must already run a build with the downgrade checks (at or above
+//    MIN_ROLLBACK of src-tauri/src/update.rs) before this release goes out.
 // Without --previous (the first release) nothing is compared or linted.
 // Exit 0 ok, 1 findings, 2 bad usage.
 import { createHash } from 'node:crypto';
@@ -140,6 +145,36 @@ export function checkShrink(previous, current) {
   return problems;
 }
 
+const numbers = (version) => String(version).split('.').map((n) => Number.parseInt(n, 10));
+
+/** True when `current` is a higher MIN_BINARY than `previous` (both missing or equal: no). */
+export function minBinaryRaised(previous, current) {
+  if (typeof previous !== 'string' || typeof current !== 'string' || previous === current) return false;
+  const a = numbers(previous);
+  const b = numbers(current);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (Number.isNaN(x) || Number.isNaN(y)) return true;
+    if (x !== y) return y > x;
+  }
+  return false;
+}
+
+/** The SQL of 6.8: must answer 0 before a release that raises MIN_BINARY goes out. */
+export function waitSql(minRollback) {
+  return (
+    "select count(*) from gym_desks where status = 'active' and (app_version is null or " +
+    `string_to_array(app_version, '.')::int[] < string_to_array('${minRollback}', '.')::int[]);`
+  );
+}
+
+/** MIN_ROLLBACK as compiled into the desk (the constant in update.rs). */
+export function minRollbackOf(source) {
+  const match = /pub const MIN_ROLLBACK: &str = "(\d+\.\d+\.\d+)";/.exec(source);
+  return match ? match[1] : null;
+}
+
 function main(argv) {
   const arg = (name) => {
     const index = argv.indexOf(name);
@@ -156,19 +191,37 @@ function main(argv) {
     console.log('no previous release: nothing to compare or lint');
     return 0;
   }
-  const current = JSON.parse(readFileSync(currentPath, 'utf8')).migrations ?? [];
-  const previous = JSON.parse(readFileSync(previousPath, 'utf8')).migrations ?? [];
+  const currentInfo = JSON.parse(readFileSync(currentPath, 'utf8'));
+  const previousInfo = JSON.parse(readFileSync(previousPath, 'utf8'));
+  const current = currentInfo.migrations ?? [];
+  const previous = previousInfo.migrations ?? [];
+  const raised = minBinaryRaised(previousInfo.min_binary, currentInfo.min_binary);
   const problems = checkShrink(previous, current);
+  const accepted = [];
   const known = new Set(previous.map((m) => m.version));
   const files = migrationsOf(dir);
   for (const m of files.filter((f) => !known.has(f.version))) {
     for (const finding of lint(readFileSync(join(dir, m.file), 'utf8'))) {
+      if (raised) {
+        accepted.push(`${basename(m.file)}: "${finding.rule}" (accepted: MIN_BINARY was raised): ${finding.statement}`);
+        continue;
+      }
       problems.push(
         `${basename(m.file)}: "${finding.rule}" breaks the previous desk binary: ${finding.statement}\n` +
           `  Raise MIN_BINARY in src-tauri/src/migrations.rs (and wait, docs/designs/desk_releases.md 6.8), or add\n` +
           `  "-- migration-lint: allow ${finding.rule} <why the old binary still works>" before the statement.`,
       );
     }
+  }
+  if (raised) {
+    const updatePath = arg('--update-rs') ?? fileURLToPath(new URL('../src-tauri/src/update.rs', import.meta.url));
+    const floor = existsSync(updatePath) ? minRollbackOf(readFileSync(updatePath, 'utf8')) : null;
+    console.log(
+      `::warning title=MIN_BINARY raised::MIN_BINARY ${previousInfo.min_binary} -> ${currentInfo.min_binary}. ` +
+        `Before this release goes out, every active desk must run a build with the downgrade checks. ` +
+        `This query must answer 0 (docs/designs/desk_releases.md 6.8): ${waitSql(floor ?? '<MIN_ROLLBACK>')}`,
+    );
+    for (const line of accepted) console.log(`::warning::${line}`);
   }
   for (const problem of problems) console.error(`::error::${problem}`);
   if (problems.length === 0) console.log(`migrations ok (${files.filter((f) => !known.has(f.version)).length} new)`);

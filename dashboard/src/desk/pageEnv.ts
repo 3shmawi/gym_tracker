@@ -3,6 +3,7 @@ import { uuidv7 } from '../desksync/ids';
 import type { StaffRow } from '../desksync/staff';
 import type { RequestOwner } from './BackupPage';
 import type { DeskDeps } from './deps';
+import type { UpdateUi } from './updateUi';
 
 /** What every desk page gets from the shell. */
 export interface PageEnv {
@@ -30,6 +31,8 @@ export interface PageEnv {
   gymName: string;
   /** The owner's PIN opened the Follow-up page for this person (they lack `remind`). */
   remindUnlocked: boolean;
+  /** An update is ready (the Cash page offers the restart once the shift is closed). */
+  update?: UpdateUi | null | undefined;
 }
 
 export const ctxOf = (deps: Pick<DeskDeps, 'store'>): DeskCtx => ({ store: deps.store, clock: () => Date.now(), newId: uuidv7 });

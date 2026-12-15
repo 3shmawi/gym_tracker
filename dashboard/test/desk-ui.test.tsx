@@ -38,7 +38,7 @@ function fakeBackup(copies: LocalCopy[] = []): BackupCommands & { restored: stri
       calls.made += 1;
       return Promise.resolve({ ...info, bytes: 10, name: COPY.name, extra_failed: false });
     },
-    localList: () => Promise.resolve(copies),
+    localList: (kind) => Promise.resolve(kind === 'pre_update' ? [] : copies),
     localRestore: (name) => {
       calls.restored.push(name);
       return Promise.resolve({ snapshot_seq: 0, snapshot_pulled_through: 0, snapshot_at: 0 });

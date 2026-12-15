@@ -978,3 +978,37 @@ Each has a recommended answer; the owner accepts them.
     install; offline → no install), m10 (`--ignore-scripts`, no
     clipboard), m11 (public repo check), m12 (concurrency text, no PR
     template, SmartScreen/antivirus). m8 deferred.
+
+## R2 decisions (as built)
+
+Deviations and choices made while building R2, none changes a rule above.
+
+- **`paused` in the answer**: the route answers `{ok, update, paused}` (an
+  additive field) so Settings can say "Updates are paused by Azm". `update` is
+  still `null` while paused.
+- **Feed address**: `dashboard/build/deskConfig.ts` writes
+  `plugins.updater.endpoints` (`<supabase url>/functions/v1/desk_api/update`)
+  into `desk.gen.conf.json`; `tauri.conf.json` keeps the public key and flags
+  only. The Rust feed call reads the merged value (https only).
+- **Self-update test config**: the plugin rejects http endpoints, so the test
+  build (feature `update-selftest`) reads an unknown key
+  `plugins.updater.selftestFeed` that the plugin ignores. The feature also
+  accepts `X.Y.Z-selftest.N` versions and 127.0.0.1 installer URLs; nothing
+  else changes.
+- **Progress**: no progress events; Rust keeps a percent and the webview
+  polls `update_status` once a second while downloading.
+- **Scheduler in the webview** (`desksync/updates.ts`), Rust has commands only
+  (`update_check`, `update_download`, `update_status`, `update_install`,
+  `update_take_outcome`).
+- **Download retries** 5 and 30 minutes, then the next hourly check
+  (webview timers).
+- **Shift close**: the restart is offered on the Cash page once no shift is open,
+  next to the top-bar chip.
+- **Every database command** takes the closing fence (`Db::enter`), including
+  backup, photo and PIN commands.
+- **`MIN_ROLLBACK = 0.1.0`** until the first R2 release is versioned; set it to
+  that version then.
+- **Analytics**: the dashboard has no analytics layer; no events.
+- **Throwaway key**: `tauri signer generate --ci -w` (an unprotected key,
+  because the repo's workflow test forbids `-p` on a signer command line) and
+  `TAURI_SIGNING_PRIVATE_KEY_PATH`.

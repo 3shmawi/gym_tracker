@@ -5,12 +5,13 @@ import type { StaffRow } from '../desksync/staff';
 import { PERMISSIONS } from '../desksync/staff';
 import { FOLLOWUP_LISTS, type FollowupList } from '../desksync/followup';
 import { budgetOf, codePoints, DEFAULT_TEMPLATES, PLACEHOLDERS, renderTemplate, waText } from '../desksync/whatsapp';
-import { formatMoney, longDay } from './format';
+import { formatMoney, formatWhen, longDay } from './format';
+import type { UpdateSnapshot } from '../desksync/updates';
 import { PERM_TEXT } from './permText';
 import { initialOf } from './memberText';
 import { LoadingBlock, PageError } from './StateViews';
 
-export type SettingsSection = 'packages' | 'products' | 'staff' | 'discount' | 'receipt' | 'appearance';
+export type SettingsSection = 'packages' | 'products' | 'staff' | 'discount' | 'receipt' | 'appearance' | 'updates';
 
 const NAV: { section: SettingsSection; label: MessageKey }[] = [
   { section: 'packages', label: 'dk.set.nav.packages' },
@@ -19,6 +20,7 @@ const NAV: { section: SettingsSection; label: MessageKey }[] = [
   { section: 'discount', label: 'dk.set.nav.discount' },
   { section: 'receipt', label: 'dk.set.nav.receipt' },
   { section: 'appearance', label: 'dk.set.nav.appearance' },
+  { section: 'updates', label: 'dk.update.set.title' },
 ];
 
 export interface SettingsData {
@@ -62,6 +64,8 @@ export interface SettingsViewProps {
   receipt: ReceiptForm;
   whatsapp: WhatsappForm;
   reduceEffects: boolean;
+  /** The Updates section (desk builds): the state, whether the signed-in person is the owner, "Check now". */
+  updates?: { snapshot: UpdateSnapshot; isOwner: boolean; onCheck: () => void } | undefined;
   onNav: (section: SettingsSection) => void;
   onRetry: () => void;
   onAddPackage: () => void;
@@ -100,6 +104,7 @@ export function SettingsView(props: SettingsViewProps) {
         <ReceiptSection {...props} />
         <WhatsappSection {...props} />
         <AppearanceSection {...props} />
+        {props.updates === undefined ? null : <UpdatesSection {...props.updates} />}
       </>
     );
   }
@@ -503,6 +508,63 @@ function AppearanceSection({ reduceEffects, onReduce }: SettingsViewProps) {
           <span class="cap">{t('dk.set.app.reduceHint')}</span>
         </span>
       </label>
+    </section>
+  );
+}
+
+function updateStateText(snapshot: UpdateSnapshot, t: ReturnType<typeof useI18n>['t']): { text: string; bad: boolean } {
+  const status = snapshot.status;
+  if (status === null) return { text: t('dk.update.state.checking'), bad: false };
+  if (!status.set_up) return { text: t('dk.update.state.notSetUp'), bad: false };
+  if (snapshot.checking || status.phase === 'checking') return { text: t('dk.update.state.checking'), bad: false };
+  if (status.phase === 'downloading') return { text: t('dk.update.state.downloading', { version: status.available?.version ?? '', percent: String(status.percent) }), bad: false };
+  if (snapshot.ready !== null) return { text: t('dk.update.state.ready', { version: snapshot.ready.version }), bad: false };
+  if (status.paused) return { text: t('dk.update.state.paused'), bad: false };
+  if (snapshot.checkError !== null || status.error === 'check') return { text: t('dk.update.state.checkFailed'), bad: true };
+  if (status.error === 'signature') return { text: t('dk.update.state.signature'), bad: true };
+  if (status.error === 'download') return { text: t('dk.update.state.downloadFailed'), bad: true };
+  if (status.available !== null) return { text: t('dk.update.state.available', { version: status.available.version }), bad: false };
+  return { text: t('dk.update.state.none'), bad: false };
+}
+
+/** Settings, Updates: this desk's version, the last check, what the update is doing, "Check now" (owner), "paused by Azm". */
+function UpdatesSection({ snapshot, isOwner, onCheck }: { readonly snapshot: UpdateSnapshot; readonly isOwner: boolean; readonly onCheck: () => void }) {
+  const i18n = useI18n();
+  const { t, lang } = i18n;
+  const status = snapshot.status;
+  const state = updateStateText(snapshot, t);
+  const working = snapshot.checking || status?.phase === 'checking' || status?.phase === 'downloading';
+  return (
+    <section id="dk-set-updates" class="dk-set-card" aria-labelledby="dk-set-updates-h">
+      <SectionHead id="dk-set-updates" title={t('dk.update.set.title')} />
+      <dl class="dk-update-facts">
+        <div>
+          <dt>{t('dk.update.set.version')}</dt>
+          <dd class="num" dir="ltr" data-testid="dk-update-version">
+            {status?.version ?? '-'}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('dk.update.set.last')}</dt>
+          <dd data-testid="dk-update-last">{status?.last_check_at === null || status === null ? t('dk.update.set.never') : formatWhen(lang, status.last_check_at)}</dd>
+        </div>
+        <div>
+          <dt>{t('dk.update.set.state')}</dt>
+          <dd>
+            <span class={state.bad ? 'errt' : ''} role="status" data-testid="dk-update-state">
+              {state.text}
+            </span>
+          </dd>
+        </div>
+      </dl>
+      <button type="button" class="btn sm self-start" disabled={!isOwner || working || status?.set_up === false} aria-describedby={isOwner ? undefined : 'dk-update-owner'} data-testid="dk-update-check" onClick={onCheck}>
+        {t('dk.update.set.check')}
+      </button>
+      {isOwner ? null : (
+        <p id="dk-update-owner" class="cap">
+          {t('dk.update.set.ownerOnly')}
+        </p>
+      )}
     </section>
   );
 }

@@ -160,24 +160,37 @@ pub fn replace_all(dir: &Path, photos: &[(String, Vec<u8>)]) -> Result<(), Strin
     Ok(())
 }
 
+// The commands are async only to hold the update fence (`Db::enter`): once an
+// update is installing they answer `closing`.
 #[tauri::command]
-pub fn photo_save(db: tauri::State<'_, Db>, id: String, bytes: Vec<u8>) -> Result<(), String> {
+pub async fn photo_save(
+    db: tauri::State<'_, Db>,
+    id: String,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
+    let _open = db.enter().await?;
     save(db.dir(), &id, &bytes)
 }
 
 #[tauri::command]
-pub fn photo_read(db: tauri::State<'_, Db>, id: String) -> Result<tauri::ipc::Response, String> {
+pub async fn photo_read(
+    db: tauri::State<'_, Db>,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    let _open = db.enter().await?;
     read(db.dir(), &id).map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
-pub fn photo_delete(db: tauri::State<'_, Db>, id: String) -> Result<(), String> {
+pub async fn photo_delete(db: tauri::State<'_, Db>, id: String) -> Result<(), String> {
+    let _open = db.enter().await?;
     delete(db.dir(), &id)
 }
 
 #[tauri::command]
-pub fn photo_list(db: tauri::State<'_, Db>) -> Vec<String> {
-    list(db.dir())
+pub async fn photo_list(db: tauri::State<'_, Db>) -> Result<Vec<String>, String> {
+    let _open = db.enter().await?;
+    Ok(list(db.dir()))
 }
 
 #[cfg(test)]

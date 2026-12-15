@@ -9,12 +9,14 @@ pub mod pin;
 pub mod release;
 pub mod secrets;
 pub mod smoke;
+pub mod update;
 pub mod whatsapp;
 
 use tauri::Manager;
 
 pub fn run() {
-    let context = tauri::generate_context!();
+    #[allow(unused_mut)] // only the self-update test build changes it
+    let mut context = tauri::generate_context!();
     // `--release-info <file>`: for the release workflow, no window (the
     // release exe has no console, so the answer goes to a file).
     let args: Vec<String> = std::env::args().collect();
@@ -25,8 +27,25 @@ pub fn run() {
         };
         std::process::exit(code);
     }
+    // The self-update test (docs/designs/desk_releases.md 6.10): no window, and
+    // the marker file the CI waits for. This mode does not exist in a release build.
+    #[cfg(feature = "update-selftest")]
+    let selftest = update::selftest::marker(&args, "--self-update-test")
+        .map(|marker| (marker, false))
+        .or_else(|| {
+            update::selftest::marker(&args, "--self-update-test-refuse")
+                .map(|marker| (marker, true))
+        });
+    #[cfg(feature = "update-selftest")]
+    if selftest.is_some() {
+        context.config_mut().app.windows.clear();
+    }
     tauri::Builder::default()
-        .setup(|app| {
+        // The updater plugin is used from Rust only (src/update.rs): its own
+        // commands answer nothing to the webview, whose capability is exactly
+        // `core:default`.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(move |app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             backup::clean_tmp(&dir);
@@ -36,8 +55,13 @@ pub fn run() {
                 db::migrate(&pool).await?;
                 Ok::<_, String>(pool)
             })?;
-            app.manage(db::Db::new(pool, path, dir));
+            app.manage(db::Db::new(pool, path, dir.clone()));
             app.manage(backup::Held::default());
+            update::init(app, &dir);
+            #[cfg(feature = "update-selftest")]
+            if let Some((marker, refuse)) = &selftest {
+                update::selftest::spawn(app.handle().clone(), marker.clone(), *refuse);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -62,6 +86,11 @@ pub fn run() {
             photo::photo_delete,
             photo::photo_list,
             whatsapp::open_whatsapp,
+            update::update_status,
+            update::update_check,
+            update::update_download,
+            update::update_install,
+            update::update_take_outcome,
         ])
         .run(context)
         .expect("error while running Azm Desk");

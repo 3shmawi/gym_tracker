@@ -7,6 +7,7 @@ import { readAccessFile, type ReadOutcome } from '../importer/readClient';
 import type { SourceDb } from '../importer/source';
 import { businessDate } from '../desksync/days';
 import { loadSettings } from '../desksync/settings';
+import { useHold } from './updateUi';
 import { useI18n } from '../i18n';
 import { StateBlock } from '../ui/states';
 import { useActionDialog } from './ActionDialog';
@@ -39,6 +40,8 @@ export function ImportPage({ env, readFile = readAccessFile }: { readonly env: P
   const [failure, setFailure] = useState<RunFailure | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [busy, setBusy] = useState(false);
+  // An update waits while a file is read or rows are imported.
+  useHold(env.deps.updates, 'import', busy || reading || progress !== null);
   const actor = useMemo(() => ({ staff: env.staff, ownerApproved: true }), [env.staff]);
   const { store } = env.deps;
 

@@ -236,3 +236,21 @@ function parseOptionalDeskId(v: unknown): string | null | false {
   if (v === undefined || v === null) return null;
   return typeof v === "string" && UUID.test(v) ? v : false;
 }
+
+export type UpdateBody = { current: string };
+
+/**
+ * `update`: `{current, target, arch}`. `current` is `X.Y.Z` (digits only, at
+ * most 32 characters), `target` is `windows`, `arch` is `x86_64`. Anything
+ * else is refused. Only `current` is used.
+ */
+export function parseUpdateBody(body: unknown): Parsed<UpdateBody> {
+  if (!isRecord(body)) return BAD;
+  const { current, target, arch } = body;
+  if (
+    typeof current !== "string" || current.length > 32 ||
+    !/^\d+\.\d+\.\d+$/.test(current)
+  ) return BAD;
+  if (target !== "windows" || arch !== "x86_64") return BAD;
+  return { ok: true, value: { current } };
+}

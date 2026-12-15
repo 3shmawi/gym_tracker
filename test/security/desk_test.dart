@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// - a strict CSP, a frozen prototype, no global Tauri object, NSIS only;
 /// - the window may only use `core:default`: the database and the secrets
 ///   are our own commands (src/db.rs, src/secrets.rs); no SQL plugin, shell,
-///   updater or http plugin, no remote URLs;
+///   or http plugin; the updater plugin is used from Rust only (update.rs);
 /// - every Rust dependency is pinned to an exact version.
 /// The built files are checked in CI by dashboard/scripts/check_dist.mjs
 /// (--desk), and the binary by its --smoke mode.
@@ -63,16 +63,39 @@ void main() {
     }
   });
 
-  test('no shell, updater or http plugin, and every crate is pinned', () {
+  test('no shell or http plugin, the updater is pinned and Rust-only, and '
+      'every crate is pinned', () {
     final toml = read('$tauriDir/Cargo.toml');
     for (final plugin in [
       'tauri-plugin-sql',
       'tauri-plugin-shell',
-      'tauri-plugin-updater',
       'tauri-plugin-http',
     ]) {
       expect(toml, isNot(contains(plugin)), reason: plugin);
     }
+    expect(
+      toml,
+      matches(
+        RegExp(
+          r'^tauri-plugin-updater\s*=\s*\{[^}]*version\s*=\s*"=2\.14\.1"',
+          multiLine: true,
+        ),
+      ),
+    );
+    // The window has no updater API: no JS package, no capability.
+    expect(read('dashboard/package.json'), isNot(contains('plugin-updater')));
+    // The feed is called by our own code and the plugin is handed the answer
+    // with no headers: the desk key never reaches the download host.
+    final update = read('$tauriDir/src/update.rs');
+    expect(update, contains('restore_update'));
+    // Headers are set only on our own feed call, never on the plugin.
+    final code = update.split('#[cfg(test)]').first;
+    expect(code, isNot(contains('.headers(')));
+    for (final line in code.split('\n').where((l) => l.contains('.header('))) {
+      expect(line, anyOf(contains('x-desk-key'), contains('content-type')));
+    }
+    expect(update, isNot(contains('println!')));
+    expect(update, isNot(contains('eprintln!')));
     final sections = RegExp(
       r'^\[(?:build-|target\..+\.)?dependencies\]\n((?:(?!\[).*\n?)*)',
       multiLine: true,
@@ -124,7 +147,10 @@ void main() {
     expect(secrets, contains('"desk_key", "backup_keys"'));
     expect(secrets, contains('unknown_secret'));
     final lib = read('$tauriDir/src/lib.rs');
-    expect(lib, isNot(contains('tauri_plugin_')));
+    final plugins = RegExp(r'tauri_plugin_\w+')
+        .allMatches(lib)
+        .map((m) => m[0]);
+    expect(plugins.toSet(), {'tauri_plugin_updater'});
     final toml = read('$tauriDir/Cargo.toml');
     expect(toml, matches(RegExp(r'^keyring-core\s*=\s*"=', multiLine: true)));
     expect(
@@ -141,9 +167,9 @@ void main() {
 
   test('the only plugin config is the updater: a public key, signed '
       'versions, no endpoints, no downgrades, nothing dangerous', () {
-    // R1 (docs/designs/desk_releases.md): the installers are signed and the
-    // public key is committed, but the app has no updater code yet (no
-    // tauri-plugin-updater crate, checked above). The feed URL is per build.
+    // docs/designs/desk_releases.md: the installers are signed and the
+    // public key is committed. The feed URL is per build (the generated
+    // desk.gen.conf.json, dashboard/build/deskConfig.ts), never committed.
     final plugins = config['plugins'] as Map<String, dynamic>;
     expect(plugins.keys, ['updater']);
     final updater = plugins['updater'] as Map<String, dynamic>;

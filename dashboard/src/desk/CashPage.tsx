@@ -116,6 +116,7 @@ export function CashPage({ env }: { readonly env: PageEnv }) {
         onOpen={() => {
           void open();
         }}
+        update={env.update}
       />
       {dialog}
     </>

@@ -20,6 +20,8 @@ import { EMPTY_FORM, type FormValues } from './MemberFormView';
 import { MemberFormPage } from './MemberFormPage';
 import { MembersPage } from './MembersPage';
 import { useOwnerGate } from './OwnerGate';
+import { UpdateDialog, useScreenBusy, useUpdateSnapshot, type UpdateUi } from './updateUi';
+import { waitReasons, type WaitReason } from '../desksync/updates';
 import { ctxOf, type PageEnv } from './pageEnv';
 import { PhotosContext } from './PhotoAvatar';
 import { useReduceEffects } from './prefs';
@@ -75,6 +77,9 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   const [busy, setBusy] = useState(false);
   const { requestOwner, dialog } = useOwnerGate(deps.staff);
   const reduceEffects = useReduceEffects();
+  const updates = useUpdateSnapshot(deps.updates);
+  const screen = useScreenBusy();
+  const [updateOpen, setUpdateOpen] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -101,6 +106,23 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   }, [reload, status, version]);
 
   useEffect(() => deps.syncer.subscribe(setStatus), [deps.syncer]);
+
+  // The update went away (paused, blocked, not available): the dialog goes with it.
+  useEffect(() => {
+    if (updates.ready === null) setUpdateOpen(false);
+  }, [updates.ready]);
+
+  // What happened to the update the last run began: said once.
+  useEffect(() => {
+    const outcome = updates.outcome;
+    if (outcome === null) return;
+    deps.updates.dismissOutcome();
+    setNotice({
+      text: t(outcome.kind === 'installed' ? 'dk.update.outcome.installed' : 'dk.update.outcome.failed', { version: outcome.to, from: outcome.from }),
+      error: outcome.kind === 'failed',
+      undo: undefined,
+    });
+  }, [updates.outcome, deps.updates, t]);
 
   const readOnly = input !== null && shellState(input, now).mode === 'read_only';
   const ctx = useMemo(() => ctxOf(deps), [deps]);
@@ -208,6 +230,31 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
       });
   };
 
+  // Why "Restart to update" waits: the update dialog itself is not one of them.
+  const ui: WaitReason[] = [];
+  if (shiftOpen === true) ui.push('shift');
+  if (screen.dialogs - (updateOpen ? 1 : 0) > 0 || form !== null || switching) ui.push('dialog');
+  if (screen.printing) ui.push('printing');
+  if (status.restoreStep !== null) ui.push('restore');
+  const waiting = waitReasons(ui, updates.holds, status.state === 'syncing');
+  const update: UpdateUi | null =
+    updates.ready === null
+      ? null
+      : {
+          version: updates.ready.version,
+          rollback: updates.ready.rollback,
+          waiting,
+          installing: updates.installing,
+          error: updates.installError,
+          onRestart: () => {
+            if (updateOpen) void deps.updates.install(waiting);
+            else {
+              deps.updates.dismissInstallError();
+              setUpdateOpen(true);
+            }
+          },
+        };
+
   const env: PageEnv = {
     deps,
     ctx,
@@ -232,6 +279,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
     editMember,
     gymName: gym,
     remindUnlocked: remindFor === who.id,
+    update,
   };
   const canFollow = can(who, 'remind') || remindFor === who.id;
 
@@ -314,6 +362,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
         }}
         notice={notice}
         parallelRun={parallel}
+        update={update}
         reduceEffects={reduceEffects}
         onDismissNotice={() => { setNotice(null); }}
       >
@@ -339,6 +388,14 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
           onUnlocked={() => {
             setWho(deps.staff.current);
             setSwitching(false);
+          }}
+        />
+      ) : null}
+      {updateOpen && update !== null ? (
+        <UpdateDialog
+          update={update}
+          onLater={() => {
+            setUpdateOpen(false);
           }}
         />
       ) : null}

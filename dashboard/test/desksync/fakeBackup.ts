@@ -109,7 +109,8 @@ export function fakeBackup(db: Db, clock: () => number = Date.now, keyId = 'k1')
       fake.copies.set(name, copy.bytes);
       return Promise.resolve({ key_id: keyId, snapshot_seq: copy.seq, snapshot_pulled_through: copy.pulled, at: copy.at, bytes: copy.bytes.length, name, extra_failed: false });
     },
-    localList(): Promise<LocalCopy[]> {
+    localList(kind): Promise<LocalCopy[]> {
+      if (kind === 'pre_update') return Promise.resolve([]);
       return Promise.resolve([...fake.copies].map(([name, bytes]) => ({ name, at: Number(name.slice(0, 13)), bytes: bytes.length })).sort((a, b) => b.at - a.at));
     },
     localRestore(name) {

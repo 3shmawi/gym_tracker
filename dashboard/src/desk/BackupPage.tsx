@@ -10,6 +10,8 @@ import { BackupView, type BackupData, type Notice } from './BackupView';
 import type { DeskDeps } from './deps';
 import { useNow } from './hooks';
 import { LoadingBlock } from './StateViews';
+import { useHold } from './updateUi';
+import { PRE_PREFIX, preKey } from './BackupView';
 
 /** Asks for the owner PIN once for one action. [code] is logged (stable); [label] and [warning] are shown. */
 export interface OwnerRequest {
@@ -19,7 +21,7 @@ export interface OwnerRequest {
 }
 export type RequestOwner = (request: OwnerRequest) => Promise<boolean>;
 
-type Load = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; copies: LocalCopy[]; refused: number; extraDir: string | null; imports: ImportState };
+type Load = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; copies: LocalCopy[]; preUpdate: LocalCopy[]; refused: number; extraDir: string | null; imports: ImportState };
 
 /** Wires the backup page to the desk: reads the copies and the refused txs, runs the copy, the restore and the support report. */
 export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChanged, onOpenImport }: { readonly deps: DeskDeps; readonly status: SyncStatus; readonly shell: ShellState; readonly readOnly: boolean; readonly requestOwner: RequestOwner; readonly onChanged: () => void; readonly onOpenImport?: () => void }) {
@@ -30,15 +32,21 @@ export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChan
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [report, setReport] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [restoring, setRestoring] = useState(false);
+  // The update waits while a copy or a restore runs.
+  useHold(deps.updates, 'backup', busy && !restoring);
+  useHold(deps.updates, 'restore', busy && restoring);
 
   const reload = useCallback(async () => {
     try {
-      const copies = await deps.backup.localList();
+      const copies = await deps.backup.localList('daily');
+      // Made right before an update installed: the newest 3, listed as "Before update X.Y.Z".
+      const preUpdate = await deps.backup.localList('pre_update').catch(() => [] as LocalCopy[]);
       const rows = await deps.store.read<{ n: number }>("SELECT count(*) AS n FROM outbox WHERE status IN ('rejected', 'blocked')");
       const extraDir = await deps.store.getMeta('backup_extra_dir');
       const imports = await importState({ store: deps.store });
-      setLoad({ kind: 'ready', copies, refused: rows[0]?.n ?? 0, extraDir: extraDir === null || extraDir === '' ? null : extraDir, imports });
-      setSelected((current) => (current !== null && copies.some((c) => c.name === current) ? current : (copies[0]?.name ?? null)));
+      setLoad({ kind: 'ready', copies, preUpdate, refused: rows[0]?.n ?? 0, extraDir: extraDir === null || extraDir === '' ? null : extraDir, imports });
+      setSelected((current) => (current !== null && (copies.some((c) => c.name === current) || preUpdate.some((c) => preKey(c.name) === current)) ? current : (copies[0]?.name ?? null)));
     } catch {
       setLoad({ kind: 'error' });
     }
@@ -80,6 +88,7 @@ export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChan
     lastSnapshotAt: status.lastSnapshotAt,
     lastLocalCopyAt: status.lastLocalCopyAt,
     copies: load.copies,
+    preUpdate: load.preUpdate,
     refused: load.refused,
     extraDir: load.extraDir,
     photosPending: status.photosPending,
@@ -107,9 +116,10 @@ export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChan
     if (name === null) return;
     if (!(await requestOwner({ code: 'restore_local_copy', label: t('dk.owner.action.restore'), warning: t('dk.owner.restoreWarn') }))) return;
     setBusy(true);
+    setRestoring(true);
     setNotice(null);
     try {
-      await restoreFromLocal(deps.backup, name);
+      await restoreFromLocal(deps.backup, name.startsWith(PRE_PREFIX) ? name.slice(PRE_PREFIX.length) : name, name.startsWith(PRE_PREFIX) ? 'pre_update' : 'daily');
       await deps.syncer.refresh();
       setNotice('restored');
       await reload();
@@ -119,6 +129,7 @@ export function BackupPage({ deps, status, shell, readOnly, requestOwner, onChan
       setNotice('restore_failed');
     } finally {
       setBusy(false);
+      setRestoring(false);
     }
   };
 

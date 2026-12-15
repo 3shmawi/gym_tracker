@@ -27,10 +27,15 @@ export interface LocalMade extends CopyInfo {
   extra_failed: boolean;
 }
 
+/** Which local copy a command means: the daily ones, or those made right before an update (never a path). */
+export type CopyKind = 'daily' | 'pre_update';
+
 export interface LocalCopy {
   name: string;
   at: number;
   bytes: number;
+  /** Pre-update copies: the version the update was going to install. */
+  update_to?: string;
 }
 
 export interface RestoreInfo {
@@ -45,8 +50,8 @@ export interface BackupCommands {
   take(token: string): Promise<Uint8Array>;
   restoreSnapshot(sealed: Uint8Array): Promise<RestoreInfo>;
   localMake(): Promise<LocalMade>;
-  localList(): Promise<LocalCopy[]>;
-  localRestore(name: string): Promise<RestoreInfo>;
+  localList(kind?: CopyKind): Promise<LocalCopy[]>;
+  localRestore(name: string, kind?: CopyKind): Promise<RestoreInfo>;
 }
 
 export function tauriBackup(): BackupCommands {
@@ -55,8 +60,8 @@ export function tauriBackup(): BackupCommands {
     take: async (token) => new Uint8Array(await invoke<ArrayBuffer>('backup_take', { token })),
     restoreSnapshot: (sealed) => invoke<RestoreInfo>('backup_restore_snapshot', sealed),
     localMake: () => invoke<LocalMade>('backup_local_make'),
-    localList: () => invoke<LocalCopy[]>('backup_local_list'),
-    localRestore: (name) => invoke<RestoreInfo>('backup_local_restore', { name }),
+    localList: (kind) => invoke<LocalCopy[]>('backup_local_list', { kind }),
+    localRestore: (name, kind) => invoke<RestoreInfo>('backup_local_restore', { name, kind }),
   };
 }
 
@@ -253,6 +258,6 @@ async function download(deps: RestoreDeps): Promise<string> {
 }
 
 /** Restores a local copy (same PC). The next sync run sends `local_restore` and pulls with `include_own`. */
-export function restoreFromLocal(backup: Pick<BackupCommands, 'localRestore'>, name: string): Promise<RestoreInfo> {
-  return backup.localRestore(name);
+export function restoreFromLocal(backup: Pick<BackupCommands, 'localRestore'>, name: string, kind?: CopyKind): Promise<RestoreInfo> {
+  return kind === undefined ? backup.localRestore(name) : backup.localRestore(name, kind);
 }

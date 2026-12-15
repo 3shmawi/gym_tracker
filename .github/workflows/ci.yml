@@ -105,7 +105,7 @@ jobs:
       # line, the signature check run before anything is published, and the
       # migration lint. Plain Node, no packages.
       - name: Desk release scripts tests (Node)
-        run: node --test test/scripts/next_desk_version.test.mjs scripts/desk_verify_sig.test.mjs dashboard/scripts/check_migrations.test.mjs
+        run: node --test test/scripts/next_desk_version.test.mjs scripts/desk_verify_sig.test.mjs scripts/desk_control.test.mjs scripts/desk_selftest_server.test.mjs dashboard/scripts/check_migrations.test.mjs
 
       # Runs once `supabase init` has created supabase/config.toml.
       # RLS tests run when a PR touches supabase/ (or on manual runs).

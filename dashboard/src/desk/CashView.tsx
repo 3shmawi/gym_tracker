@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useI18n, type MessageKey } from '../i18n';
 import type { PartOfDay, PastShift, ShiftReport, Tally } from '../desksync/cash';
 import { StateBlock } from '../ui/states';
+import { UpdateCard, type UpdateUi } from './updateUi';
 import { formatMoney, formatPlain, formatSigned, formatWhen, parseMoney, shortDay, timeOf } from './format';
 
 /** What the Cash page shows: the open shift with its report, or none; the past shifts. */
@@ -23,6 +24,8 @@ export interface CashViewProps {
   onNote: (value: string) => void;
   onClose: () => void;
   onOpen: () => void;
+  /** An update is ready: with no shift open it is offered here (a closed shift is the best time to restart). */
+  update?: UpdateUi | null | undefined;
 }
 
 export const PART_LABEL: Record<PartOfDay, MessageKey> = { morning: 'dk.cash.part.morning', afternoon: 'dk.cash.part.afternoon', night: 'dk.cash.part.night' };
@@ -59,7 +62,7 @@ export function ExpectedLines({ report, plain }: { readonly report: ShiftReport;
 }
 
 /** Board "Cash": the expected amount, the count and its difference, the past shifts. */
-export function CashView({ data, readOnly, countedText, note, error, busy, onCounted, onNote, onClose, onOpen }: CashViewProps) {
+export function CashView({ data, readOnly, countedText, note, error, busy, onCounted, onNote, onClose, onOpen, update }: CashViewProps) {
   const { t, lang } = useI18n();
   const { report } = data;
   const [first = '', ...rest] = t('dk.cash.title').split(' ');
@@ -168,6 +171,7 @@ export function CashView({ data, readOnly, countedText, note, error, busy, onCou
         {report === null ? null : <span class="badge ok">{t('dk.cash.ops', { n: report.operations })}</span>}
       </div>
       {body}
+      {report === null && update !== null && update !== undefined ? <UpdateCard update={update} /> : null}
       <section class="dk-card-s" aria-labelledby="dk-cash-past-h">
         <h2 id="dk-cash-past-h" class="h2">
           {t('dk.cash.past')}

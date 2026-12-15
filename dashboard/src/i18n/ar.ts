@@ -1,5 +1,6 @@
 import type { MessageKey } from './en';
 import { importAr } from './importAr';
+import { updateAr } from './updateAr';
 
 // Arabic (Egyptian, the app's tone). Same keys and {placeholders} as en.ts.
 const base = {
@@ -2279,4 +2280,4 @@ const base = {
 // Desk-only strings: see en.ts.
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 const webBuild = import.meta.env?.VITE_SHELL === 'web';
-export const ar: Record<MessageKey, string> = { ...base, ...((webBuild ? {} : importAr) as typeof importAr) };
+export const ar: Record<MessageKey, string> = { ...base, ...((webBuild ? {} : importAr) as typeof importAr), ...((webBuild ? {} : updateAr) as typeof updateAr) };

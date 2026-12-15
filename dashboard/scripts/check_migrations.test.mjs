@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkShrink, lint, statements, migrationsOf } from './check_migrations.mjs';
+import { checkShrink, lint, statements, migrationsOf, minBinaryRaised, minRollbackOf, waitSql } from './check_migrations.mjs';
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), 'check_migrations.mjs');
 const rules = (sql) => lint(sql).map((f) => f.rule);
@@ -96,6 +96,47 @@ test('the command line lints only new migrations and compares hashes', () => {
     writeFileSync(join(dir, 'current.json'), info(migrationsOf(join(dir, 'm'))));
     assert.equal(run(...base, '--previous', join(dir, 'prev-one.json')).code, 1);
     assert.equal(run().code, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('MIN_BINARY raised: findings are accepted with the wait SQL of 6.8', () => {
+  assert.equal(minBinaryRaised('0.1.0', '0.2.0'), true);
+  assert.equal(minBinaryRaised('0.9.0', '0.10.0'), true);
+  assert.equal(minBinaryRaised('0.2.0', '0.1.0'), false);
+  assert.equal(minBinaryRaised('0.1.0', '0.1.0'), false);
+  assert.equal(minBinaryRaised(undefined, '0.1.0'), false);
+  assert.equal(minRollbackOf('pub const MIN_ROLLBACK: &str = "1.4.2";'), '1.4.2');
+  assert.equal(minRollbackOf('nothing'), null);
+  assert.match(waitSql('1.4.2'), /^select count\(\*\) from gym_desks where status = 'active' and \(app_version is null or .*'1\.4\.2'/);
+  const dir = mkdtempSync(join(tmpdir(), 'check-migrations-'));
+  try {
+    mkdirSync(join(dir, 'm'));
+    writeFileSync(join(dir, 'm', '0001_a.sql'), 'CREATE TABLE a (id TEXT);\n');
+    writeFileSync(join(dir, 'm', '0002_b.sql'), 'DROP TABLE a;\n');
+    writeFileSync(join(dir, 'update.rs'), 'pub const MIN_ROLLBACK: &str = "1.4.2";\n');
+    const files = migrationsOf(join(dir, 'm')).map(({ version, sha256 }) => ({ version, sha256 }));
+    const info = (list, min) => JSON.stringify({ migrations: list, min_binary: min });
+    writeFileSync(join(dir, 'prev.json'), info(files.slice(0, 1), '0.1.0'));
+    const run = (current) => {
+      writeFileSync(join(dir, 'current.json'), current);
+      try {
+        return { code: 0, out: execFileSync('node', [cli, '--current', join(dir, 'current.json'), '--previous', join(dir, 'prev.json'), '--dir', join(dir, 'm'), '--update-rs', join(dir, 'update.rs')], { encoding: 'utf8', stdio: 'pipe' }) };
+      } catch (error) {
+        return { code: error.status, out: `${error.stdout}${error.stderr}` };
+      }
+    };
+    assert.equal(run(info(files, '0.1.0')).code, 1); // same MIN_BINARY: the drop is a finding
+    const raised = run(info(files, '0.2.0'));
+    assert.equal(raised.code, 0);
+    assert.match(raised.out, /::warning title=MIN_BINARY raised::/);
+    assert.match(raised.out, /string_to_array\('1\.4\.2'/);
+    assert.match(raised.out, /0002_b\.sql: "drop" \(accepted/);
+    // A shipped migration still may not change, raised or not.
+    writeFileSync(join(dir, 'm', '0001_a.sql'), 'CREATE TABLE a (id TEXT, x TEXT);\n');
+    const edited = migrationsOf(join(dir, 'm')).map(({ version, sha256 }) => ({ version, sha256 }));
+    assert.equal(run(info(edited, '0.2.0')).code, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

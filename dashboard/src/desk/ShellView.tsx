@@ -4,6 +4,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import type { Banner, Chip } from '../desksync/deskState';
 import type { StaffRow } from '../desksync/staff';
 import { bannerText, chipText, clockParts } from './format';
+import { UpdateChip, type UpdateUi } from './updateUi';
 
 /** `sell` is reached from a member and `import` from the Backup page, not from the rail (the rail keeps Members / Backup lit). */
 export type DeskPage = 'today' | 'checkin' | 'sales' | 'members' | 'followup' | 'sell' | 'cash' | 'expenses' | 'backup' | 'import' | 'settings';
@@ -57,6 +58,8 @@ export interface ShellViewProps {
   notice?: Notice | null | undefined;
   /** An import was done and Go live is not: the old program runs next to the desk. */
   parallelRun?: boolean | undefined;
+  /** An update is downloaded and checked: the chip in the top bar (disabled, with the reason, while it must wait). */
+  update?: UpdateUi | null | undefined;
   /** "Reduce effects" is on (Settings, Appearance). */
   reduceEffects?: boolean | undefined;
   onDismissNotice?: (() => void) | undefined;
@@ -66,7 +69,7 @@ export interface ShellViewProps {
 const initial = (name: string): string => Array.from(name.trim())[0] ?? '?';
 
 /** The window: the dark rail, the top bar (gym, clock, sync chip, staff), the banners and the page. */
-export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, showFollowup, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notice, parallelRun, reduceEffects, onDismissNotice, children }: ShellViewProps) {
+export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, showFollowup, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notice, parallelRun, update, reduceEffects, onDismissNotice, children }: ShellViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const clock = clockParts(lang, now);
@@ -129,6 +132,7 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noSh
               {t('dk.chip.parallel')}
             </span>
           ) : null}
+          {update === null || update === undefined ? null : <UpdateChip update={update} />}
           <div role="status" class="dk-chip-wrap">
             <button type="button" class={`dk-chip ${chip.kind}`} title={t('dk.chip.open')} onClick={() => { onNavigate('backup'); }}>
               <span class="dot" aria-hidden="true" />

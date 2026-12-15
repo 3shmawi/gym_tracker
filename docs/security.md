@@ -1114,6 +1114,34 @@ Design: `docs/designs/review_sign_in.md`.
 - The owner Desk page (`/g/:gymId/desk`) is owner only; a pairing code is never logged or stored
   in the browser, and a reply with a code of the wrong shape is refused.
 
+## Azm Desk updates (R2, docs/designs/desk_releases.md 6.13)
+- **Secrets**: the updater private key lives only in the `sign` job (environment
+  `desk-release`). The Supabase service key (`SUPABASE_SECRET_KEY`) is read only
+  by the `publish` job's register step and by `desk-control.yml` (environment
+  `desk-control`), only through `env:`, masked with `::add-mask::`, and sent to
+  `curl` on stdin (never on a command line). The self-update test makes a
+  throwaway key per run and never touches a real secret. Nothing secret is in
+  the app: the committed updater public key is public.
+- **Data**: the feed call sends the desk key (header) and `{current, target,
+  arch}`; the server records `gym_desks.app_version` and
+  `last_update_check_at`. `desk_releases` and `desk_update_control` have RLS on,
+  no policy and no grant to `anon` or `authenticated` (pgTAP proves it); only the
+  Edge Function (service role) reads them. The route is not behind Cloud and has
+  no CORS.
+- **Trust**: the webview never sees the feed answer, a URL or a signature (only
+  short codes). Rust accepts an installer only from this repository's
+  release URL, signed by the committed key for the same version
+  (`requireSignedVersion`); redirects are off on the feed call. The desk key is
+  never given to the plugin, so it cannot reach the GitHub download (the
+  self-update test checks the log). The server can name a rollback but cannot
+  push a desk below `desk_meta.min_binary` or `MIN_ROLLBACK` (Rust decides). The
+  `update-selftest` feature (http on 127.0.0.1) is never on by default; a test
+  guards that. The capability stays `core:default`; `tauri-plugin-updater` is
+  pinned and never auto-merged by Dependabot.
+- **Closing fence**: before an install, `Db::close_for_update` waits for calls in
+  flight and refuses new ones, so the installer never meets an open database.
+- Never logged: the desk key, the feed body, the signature.
+
 ## Azm Desk import file (W5)
 
 The old program's Access file is read on this PC only: a Worker parses it, it is never uploaded, and no import events go to analytics. The size is capped (200 MB, checked before reading), the magic bytes are checked, every text is cleaned and length-capped, and failures are typed codes, never raw errors. Imported rows go through the same shared rules as desk-made ones. Tests cover hostile and corrupt bytes, SQL-like text, a password file and an oversize file; `test/importer/read.test.ts` also proves the importer source has no network, storage or HTML-injection calls. The import report kept in `meta` has counts only.

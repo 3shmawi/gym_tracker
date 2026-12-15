@@ -5,6 +5,7 @@
 // in-memory credential store. The Edge Function `desk_api` and the Storage
 // PUT are answered by `page.route`. No network, no real project, no keys.
 import { expect, test as base, type Page, type Route } from '@playwright/test';
+import { fakeUpdateCommands, type FakeUpdates } from '../../test/desksync/fakeUpdates';
 import { fakeBackup, type FakeBackup } from '../../test/desksync/fakeBackup';
 import { fakePin, type FakePin } from '../../test/desksync/fakePin';
 import { nodeSqliteDb } from '../../test/desksync/nodeDb';
@@ -58,6 +59,10 @@ export interface Seed {
   integrity?: 'ok' | 'corrupt';
   /** Ana (staff) may send follow-up messages (the `remind` permission). */
   anaRemind?: boolean;
+  /** An update is downloaded and checked: the chip appears. */
+  update?: { version: string; rollback?: boolean };
+  /** Copies made right before an update (names are made up). */
+  preUpdate?: number;
 }
 
 export class DeskFake {
@@ -65,6 +70,10 @@ export class DeskFake {
   readonly pin: FakePin = fakePin(Date.now());
   readonly backup: FakeBackup = fakeBackup(this.db, () => Date.now());
   readonly secrets = new Map<string, string>();
+  /** The Rust update commands, scripted (`update_*`). */
+  readonly updates: FakeUpdates = fakeUpdateCommands();
+  /** The copies listed as made before an update. */
+  preUpdate: { name: string; at: number; bytes: number; update_to: string }[] = [];
   readonly calls: ApiCall[] = [];
   /** What `desk_api/pair` answers, or an error. */
   pairError: { status: number; error: string } | null = null;
@@ -132,6 +141,12 @@ export class DeskFake {
       );
     }
     if (options.integrity === 'corrupt') this.pin.integrityResult = 'corrupt';
+    if (options.update !== undefined) {
+      const available = { version: options.update.version, rollback: options.update.rollback ?? false };
+      this.updates.status_ = { ...this.updates.status_, phase: 'ready', percent: 100, available, last_check_at: now };
+      this.updates.checkAnswer = { state: 'available', ...available };
+    }
+    this.preUpdate = Array.from({ length: options.preUpdate ?? 0 }, (_, i) => ({ name: `${String(now - (i + 1) * 3_600_000).padStart(13, '0')}.azmbak`, at: now - (i + 1) * 3_600_000, bytes: 4096, update_to: `1.${String(i + 1)}.0` }));
   }
 
   /** The desk's business date today (the gym's zone, as the desk works it out). */
@@ -310,7 +325,7 @@ export class DeskFake {
       case 'backup_local_make':
         return this.backup.localMake();
       case 'backup_local_list':
-        return this.backup.localList();
+        return args.kind === 'pre_update' ? this.preUpdate : this.backup.localList();
       case 'backup_local_restore':
         return this.backup.localRestore(text('name'));
       case 'photo_save': {
@@ -336,6 +351,16 @@ export class DeskFake {
         if (this.whatsappError !== null) throw new Error(this.whatsappError);
         this.whatsapp.push({ digits: text('digits'), text: text('text') });
         return undefined;
+      case 'update_status':
+        return this.updates.status();
+      case 'update_check':
+        return this.updates.check();
+      case 'update_download':
+        return this.updates.download();
+      case 'update_install':
+        return this.updates.install();
+      case 'update_take_outcome':
+        return this.updates.takeOutcome();
       case 'plugin:app|version':
         return '0.1.0-e2e';
       default:
