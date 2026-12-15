@@ -50,6 +50,7 @@ import '../test/helpers/gym_fakes.dart';
 import '../test/helpers/gym_logo_fakes.dart';
 import '../test/helpers/plan_sync_fakes.dart';
 import 'flows/build_plan_flow.dart';
+import 'flows/gym_card_flow.dart';
 import 'flows/gym_pictures_flow.dart';
 import 'flows/move_flow.dart';
 import 'flows/notes_flow.dart';
@@ -123,6 +124,10 @@ void main() {
   testWidgets('first screen: swipe the intro in Arabic, then train on my own', (
     tester,
   ) async {
+    // The intro and the "join or train alone" choice show only with gym
+    // accounts on; the flag service has no value in this run.
+    FeatureFlags.overrides[Flags.gymJoin] = true;
+    addTearDown(FeatureFlags.overrides.clear);
     await freshInstall(tester);
     await app.main();
     useFakeRestAlarm();
@@ -943,6 +948,16 @@ void main() {
     // It goes away by itself.
     await tester.pump(const Duration(seconds: 7));
     expect(find.text('Your captain updated your plan'), findsNothing);
+  });
+
+  testWidgets('gym card: link it, show the barcode, check in at the door', (
+    tester,
+  ) async {
+    await gymCardFlow(
+      tester,
+      freshInstall: freshInstall,
+      openHomeMenu: openHomeMenu,
+    );
   });
 
   // Was nested inside unlockPhone (a merge in #38), so it was declared while

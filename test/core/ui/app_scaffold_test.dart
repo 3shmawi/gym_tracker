@@ -159,6 +159,37 @@ void main() {
     expect(taps, 1);
   });
 
+  testWidgets('glass bar: tappable start and end widgets (InkWell) have '
+      'their Material', (tester) async {
+    // The welcome screen's language pill is an InkWell at the start edge:
+    // GlassAppBar gave it no Material, and every iOS integration test that
+    // reached the welcome screen failed on "No Material widget found".
+    var taps = 0;
+    await _pumpGlass(
+      tester,
+      AppScaffold(
+        leading: InkWell(
+          key: const Key('start'),
+          onTap: () => taps++,
+          child: const SizedBox.square(dimension: 48),
+        ),
+        actions: [
+          InkWell(
+            key: const Key('end'),
+            onTap: () => taps++,
+            child: const SizedBox.square(dimension: 48),
+          ),
+        ],
+        body: const SizedBox.expand(),
+      ),
+      platform: TargetPlatform.iOS,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const Key('start')));
+    await tester.tap(find.byKey(const Key('end')));
+    expect(taps, 2);
+  });
+
   testWidgets('glass bar: a page that can pop gets a back button', (
     tester,
   ) async {

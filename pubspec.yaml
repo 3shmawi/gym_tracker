@@ -28,6 +28,8 @@ dependencies:
   flutter_local_notifications: ^23.0.0
   timezone: ^0.11.2
   mobile_scanner: 7.5.0
+  barcode_widget: 2.0.4
+  screen_brightness: 2.1.12
   # Move games: the front camera's frames go to the on-device pose model
   # (docs/designs/move_games.md §9). Pinned: native code and models.
   camera: 0.12.2

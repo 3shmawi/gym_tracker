@@ -16,6 +16,9 @@ import 'package:gym_tracker/features/gym/presentation/joined_page.dart';
 import 'package:gym_tracker/features/gym/presentation/profile_page.dart';
 import 'package:gym_tracker/features/gym/presentation/scanner_page.dart';
 import 'package:gym_tracker/features/gym/presentation/welcome_page.dart';
+import 'package:gym_tracker/features/gym_card/presentation/card_page.dart';
+import 'package:gym_tracker/features/gym_card/presentation/checkin_page.dart';
+import 'package:gym_tracker/features/gym_card/presentation/link_page.dart';
 import 'package:gym_tracker/features/library/presentation/exercise_guide_page.dart';
 import 'package:gym_tracker/features/library/presentation/library_page.dart';
 import 'package:gym_tracker/features/move/domain/entities/move_exercise.dart';
@@ -57,6 +60,12 @@ Future<String?> _accountGate(BuildContext context, GoRouterState state) async {
       ? null
       : AppRoutes.welcome;
 }
+
+/// The gym card screens: behind the `gym_card` flag (off, and off when the
+/// flag service has no value: they open the home screen). They hang from
+/// `/profile`, whose own gate keeps signed-out people out.
+Future<String?> _gymCardGate(BuildContext context, GoRouterState state) async =>
+    await FeatureFlags.isEnabled(Flags.gymCard) ? null : AppRoutes.home;
 
 /// First launch with gym accounts on: ask "join a gym or train alone?" once.
 /// People who already have a plan, or an account, are never asked.
@@ -149,6 +158,24 @@ final appRouter = GoRouter(
           path: 'delete',
           name: 'profile_delete',
           builder: (context, state) => const DeleteAccountPage(),
+        ),
+        GoRoute(
+          path: 'card',
+          name: 'gym_card',
+          redirect: _gymCardGate,
+          builder: (context, state) => const GymCardPage(),
+          routes: [
+            GoRoute(
+              path: 'link',
+              name: 'gym_card_link',
+              builder: (context, state) => const GymCardLinkPage(),
+            ),
+            GoRoute(
+              path: 'checkin',
+              name: 'gym_card_checkin',
+              builder: (context, state) => const GymCheckinPage(),
+            ),
+          ],
         ),
       ],
     ),

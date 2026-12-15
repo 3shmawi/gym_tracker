@@ -185,6 +185,48 @@ class LocalNotifications {
     return true;
   }
 
+  /// A calm reminder at [at] (the member's gym subscription, for one): the
+  /// default importance, no alarm, no vibration pattern. Skipped (false) when
+  /// [at] has passed. Never needs "Alarms & reminders": a reminder that
+  /// arrives within the hour is as good as one on the minute, so it is always
+  /// inexact.
+  Future<bool> scheduleReminder({
+    required int id,
+    required DateTime at,
+    required String title,
+    required String body,
+    required String channelId,
+    required String channelName,
+    Color? color,
+  }) async {
+    if (!await _init()) return false;
+    final when = tz.TZDateTime.from(wholeSecond(at), tz.UTC);
+    if (!when.isAfter(tz.TZDateTime.now(tz.UTC))) return false;
+    await _plugin.zonedSchedule(
+      id: id,
+      scheduledDate: when,
+      title: title,
+      body: body,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          channelId,
+          channelName,
+          icon: androidIcon,
+          color: color,
+          visibility: NotificationVisibility.private,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBanner: true,
+          presentList: true,
+          threadIdentifier: channelId,
+        ),
+      ),
+    );
+    return true;
+  }
+
   /// The notification in the background: loud, with its own vibration
   /// pattern, in the "alarm or timer" category. On screen the app rings by
   /// itself (`RestChime`), so this never has to.

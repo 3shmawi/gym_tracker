@@ -205,7 +205,9 @@ class AppScaffold extends StatelessWidget {
               // Like the design and the lite bar: the title follows the
               // start button; the actions sit at the end edge.
               centerTitle: false,
-              leading: start,
+              // Like the title: an InkWell at either edge (the welcome
+              // screen's language pill) needs a Material too.
+              leading: start == null ? null : _material(start),
               // A tappable title (the home level, an InkWell) needs a
               // Material; GlassAppBar doesn't give it one.
               title: titleWidget != null
@@ -220,7 +222,9 @@ class AppScaffold extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           )),
-              actions: actions.isEmpty ? null : actions,
+              actions: actions.isEmpty
+                  ? null
+                  : [for (final action in actions) _material(action)],
             )
           : null,
       // Transparent Material: ListTile, InkWell, TextField… need one, and
@@ -238,6 +242,10 @@ class AppScaffold extends StatelessWidget {
     );
   }
 }
+
+/// A transparent Material for a bar child: GlassAppBar gives none.
+Widget _material(Widget child) =>
+    Material(type: MaterialType.transparency, child: child);
 
 /// Lite mode: a plain bar and body. GlassScaffold re-captures the screen
 /// behind it every frame, which slow devices and software-rendered

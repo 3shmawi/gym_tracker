@@ -3,9 +3,11 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/data/repositories/prefs_gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
+import 'package:gym_tracker/features/gym_card/data/prefs_gym_card_cache.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helpers/gym_fakes.dart';
+import '../../gym_card/fakes.dart';
 
 void main() {
   Future<(PrefsGymLocalRepository, SharedPreferences)> make([
@@ -44,6 +46,20 @@ void main() {
     expect(value(await repo.loadWorkspace()), const SoloWorkspace());
     expect(value(await repo.loadMemberships()), isEmpty);
     expect(value(await repo.loadOnboardingDone()), isTrue);
+  });
+
+  test('clear also forgets every gym card and its reminders', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final reminders = FakeReminders();
+    final cards = PrefsGymCardCache(prefs, reminders: reminders);
+    final repo = PrefsGymLocalRepository(prefs, cards: cards);
+    await cards.write('g1', sampleCard(), savedAt: DateTime.utc(2026, 12, 14));
+    await cards.write('g2', sampleCard(), savedAt: DateTime.utc(2026, 12, 14));
+    await repo.clear();
+    expect(await cards.read('g1'), isNull);
+    expect(await cards.read('g2'), isNull);
+    expect(reminders.calls, contains('cancelAll'));
   });
 
   test('a broken or hostile cache reads as empty, never as an error', () async {

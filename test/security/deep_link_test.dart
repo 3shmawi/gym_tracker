@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/bootstrap.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
+import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/notifications/rest_timer_channel.dart';
 import 'package:gym_tracker/core/router/app_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
@@ -14,6 +15,7 @@ import 'package:gym_tracker/core/router/not_found_page.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_view.dart';
+import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/presentation/delete_account_view.dart';
@@ -23,6 +25,11 @@ import 'package:gym_tracker/features/gym/presentation/joined_view.dart';
 import 'package:gym_tracker/features/gym/presentation/profile_view.dart';
 import 'package:gym_tracker/features/gym/presentation/scanner_view.dart';
 import 'package:gym_tracker/features/gym/presentation/welcome_view.dart';
+import 'package:gym_tracker/features/gym_card/data/prefs_gym_card_cache.dart';
+import 'package:gym_tracker/features/gym_card/presentation/card_view.dart';
+import 'package:gym_tracker/features/gym_card/presentation/checkin_view.dart';
+import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
+import 'package:gym_tracker/features/gym_card/presentation/link_view.dart';
 import 'package:gym_tracker/features/move/domain/entities/move_exercise.dart';
 import 'package:gym_tracker/features/move/domain/entities/round.dart';
 import 'package:gym_tracker/features/move/domain/repositories/pose_source.dart';
@@ -47,10 +54,11 @@ import 'package:gym_tracker/features/workout/presentation/progress_page.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../features/gym_card/fakes.dart';
 import '../helpers/fake_rest_alarm.dart';
 import '../helpers/fake_rest_timer.dart';
 import '../helpers/gym_app.dart';
-import '../helpers/gym_fakes.dart' show anonymousSession;
+import '../helpers/gym_fakes.dart' show anonymousSession, member;
 import '../helpers/memory_notes.dart';
 import '../helpers/pump_app.dart' show l10nEn;
 
@@ -636,6 +644,120 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: path);
         expect(find.byType(NotesPage), findsNothing, reason: path);
+      }
+    });
+  });
+
+  group('/profile/card (the gym card)', () {
+    const paths = [
+      '/profile/card',
+      '/profile/card/link',
+      '/profile/card/checkin',
+      '/profile/card?gym=g-m1',
+      '/profile/card?redirect=https://evil.example.com',
+      '/profile/card/link?code=K7M2QX',
+      '/profile/card/checkin?code=ABCDEFGHJKMNPQRS',
+      '/profile/card/checkin?code=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+      "/profile/card?gym=x'%3B%20DROP%20TABLE%20gym_card_links%3B--",
+    ];
+
+    Future<GymApp> open(
+      WidgetTester tester, {
+      required bool flag,
+      FakeGymCardRepository? server,
+      AccountSession session = const AccountSession(
+        isSignedIn: true,
+        email: 'a@b.co',
+      ),
+    }) async {
+      final app = GymApp(session: session);
+      app.gyms.membershipsResult = Success([member()]);
+      app.local.workspace = const GymWorkspace('m1');
+      await app.pump(
+        tester,
+        overrides: [
+          gymCardRepositoryProvider.overrideWithValue(FakeGymCardRepository()),
+          gymCardCacheProvider.overrideWithValue(InMemoryGymCardCache()),
+          gymCardRemindersProvider.overrideWithValue(FakeReminders()),
+          screenBrightnessProvider.overrideWithValue(FakeBrightness()),
+        ],
+      );
+      FeatureFlags.overrides[Flags.gymCard] = flag;
+      return app;
+    }
+
+    testWidgets('flag off (the default): every link opens home', (
+      tester,
+    ) async {
+      await open(tester, flag: false);
+      for (final path in paths) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NextWorkoutPage), findsOneWidget, reason: path);
+        expect(find.byType(GymCardView), findsNothing, reason: path);
+        expect(find.byType(LinkView), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('signed out: every link opens home, even with the flag on', (
+      tester,
+    ) async {
+      await open(tester, flag: true, session: AccountSession.signedOut);
+      for (final path in paths) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(GymCardView), findsNothing, reason: path);
+        expect(find.byType(LinkView), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('flag on: query values are ignored, never used', (
+      tester,
+    ) async {
+      final server = FakeGymCardRepository();
+      await open(tester, flag: true, server: server);
+      for (final path in paths) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+      }
+      // Nothing in a link can link a card or check in.
+      expect(server.linked, isEmpty);
+      expect(server.checkedIn, isEmpty);
+    });
+
+    testWidgets('look-alike paths are not found', (tester) async {
+      await open(tester, flag: true);
+      for (final path in [
+        '/profile/card/x',
+        '/profile/card/link/x',
+        '/profile/card/checkin/x',
+        '/profile/cards',
+        '/profile/card/../../settings/x',
+        '/card',
+        '/checkin',
+      ]) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(GymCardView), findsNothing, reason: path);
+        expect(find.byType(LinkView), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('a check-in code in a link opens nothing', (tester) async {
+      await open(tester, flag: true);
+      for (final path in [
+        'azm-checkin:ABCDEFGHJKMNPQRS',
+        'azm://checkin/ABCDEFGHJKMNPQRS',
+        '/azm-checkin:ABCDEFGHJKMNPQRS',
+      ]) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(CheckinResultView), findsNothing, reason: path);
       }
     });
   });

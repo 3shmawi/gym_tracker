@@ -162,6 +162,15 @@ extension AppFailureMessage on AppFailure {
       AuthCodeProblem.tooMany => l10n.backupTooMany,
       AuthCodeProblem.emailTaken => l10n.backupEmailTaken,
     },
+    GymCardFailure(:final problem) => switch (problem) {
+      GymCardProblem.invalidCode => l10n.cardErrInvalidCode,
+      GymCardProblem.expired => l10n.cardErrExpired,
+      GymCardProblem.used => l10n.cardErrUsed,
+      GymCardProblem.notMember => l10n.cardErrNotMember,
+      GymCardProblem.alreadyLinked => l10n.cardErrAlreadyLinked,
+      GymCardProblem.notLinked => l10n.cardErrNotLinked,
+      GymCardProblem.tooManyAttempts => l10n.cardErrTooMany,
+    },
     LastOwnerFailure() => l10n.errorLastOwner,
     PlanChangedFailure() => l10n.errorPlanChanged,
     NotesFailure(:final problem) => switch (problem) {

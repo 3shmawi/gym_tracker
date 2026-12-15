@@ -6,18 +6,23 @@ import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_logo_repository.dart';
+import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_cache.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// [GymLocalRepository] on the phone. Nothing here is secret: a workspace
 /// name, gym names and roles. The session lives in secure storage.
 class PrefsGymLocalRepository implements GymLocalRepository {
-  const new(this._prefs, {this.logos});
+  const new(this._prefs, {this.logos, this.cards});
 
   final SharedPreferences _prefs;
 
   /// The gyms' logos on the phone: cleared with the rest of the gym state
   /// (sign-out, a session ended, the account deleted).
   final GymLogoStore? logos;
+
+  /// The member's gym card on the phone (a name and a barcode), and the
+  /// reminders made from it: cleared with the rest of the gym state.
+  final GymCardCache? cards;
 
   static const workspaceKey = 'gym.workspace';
   static const membershipsKey = 'gym.memberships';
@@ -88,5 +93,6 @@ class PrefsGymLocalRepository implements GymLocalRepository {
       await _prefs.remove(key);
     }
     await logos?.clear();
+    await cards?.clearAll();
   }, retries: 0);
 }

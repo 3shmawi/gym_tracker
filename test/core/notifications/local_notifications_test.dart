@@ -45,6 +45,16 @@ void main() {
 
   List<String> methods() => [for (final c in calls) c.method];
 
+  Future<bool> reminderIn(LocalNotifications n, Duration d) =>
+      n.scheduleReminder(
+        id: 71001,
+        at: DateTime.now().add(d),
+        title: 'Ends soon',
+        body: 'Renew',
+        channelId: 'gym_card',
+        channelName: 'Gym reminders',
+      );
+
   Future<bool> scheduleIn(LocalNotifications n, Duration d) => n.schedule(
     id: 1,
     at: DateTime.now().add(d),
@@ -176,6 +186,25 @@ void main() {
       expect(methods(), isNot(contains('zonedSchedule')));
     });
 
+    test(
+      'a reminder is calm and inexact, and skips a moment gone by',
+      () async {
+        final n = LocalNotifications();
+        expect(await reminderIn(n, const Duration(seconds: -5)), isFalse);
+        expect(methods(), isNot(contains('zonedSchedule')));
+        expect(await reminderIn(n, const Duration(hours: 5)), isTrue);
+        final call = calls.singleWhere((c) => c.method == 'zonedSchedule');
+        final args = call.arguments as Map<Object?, Object?>;
+        expect(args['id'], 71001);
+        final details = args['platformSpecifics']! as Map<Object?, Object?>;
+        expect(details['scheduleMode'], 'inexactAllowWhileIdle');
+        expect(details['channelId'], 'gym_card');
+        expect(details['importance'], isNot(Importance.max.value));
+        expect(details['category'], isNull, reason: 'not an alarm');
+        expect(methods(), isNot(contains('canScheduleExactNotifications')));
+      },
+    );
+
     test('settings, cancel and launch details', () async {
       final n = LocalNotifications();
       await n.openOnTimeSettings();
@@ -296,6 +325,25 @@ void main() {
         (false, false, false, false),
       );
       expect(details['sound'], 'rest_over.wav');
+    });
+
+    test('a reminder shows on screen and is not time-sensitive', () async {
+      await reminderIn(LocalNotifications(), const Duration(hours: 5));
+      final call = calls.singleWhere((c) => c.method == 'zonedSchedule');
+      final args = call.arguments as Map<Object?, Object?>;
+      final details = args['platformSpecifics']! as Map<Object?, Object?>;
+      expect(
+        (
+          details['presentAlert'],
+          details['presentBanner'],
+          details['presentList'],
+        ),
+        (true, true, true),
+      );
+      expect(
+        details['interruptionLevel'],
+        isNot(InterruptionLevel.timeSensitive.index),
+      );
     });
 
     test('time-sensitive: it breaks through Focus', () async {

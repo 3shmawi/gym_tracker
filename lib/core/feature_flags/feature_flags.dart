@@ -113,4 +113,12 @@ abstract final class Flags {
   /// library alone (docs/designs/exercise_sections.md, Q3). Turn on one gym
   /// at a time in PostHog.
   static const gymExerciseSections = 'gym_exercise_sections';
+
+  /// The member's gym card: the Profile row and every `/profile/card` screen
+  /// (link the card, the card with its barcode, self check-in) and the
+  /// reminders made from it. Off, and off when the flag service has no
+  /// value: none of it shows and the links open the home screen
+  /// (docs/designs/gym_desk.md §6.14). The owner turns it on in PostHog for
+  /// the pilot gym.
+  static const gymCard = 'gym_card';
 }

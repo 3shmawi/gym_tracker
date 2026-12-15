@@ -10,6 +10,9 @@ also a deep link.
 | `/progress` | Progress: every exercise, first → latest weight |
 | `/progress/<exerciseId>` | One exercise's history (unknown ids: "not in your plan") |
 | `/notes[?exercise=<id>][&compose=1]` | Notes, behind the `notes` flag (off: home). `exercise`: one exercise's thread (an id not matching `^[A-Za-z0-9_-]{1,64}$` is dropped: the whole thread); `compose=1` only opens the keyboard |
+| `/profile/card` | The gym card, behind the `gym_card` flag (off or signed out: home). Reads no query values. Look-alikes (`/profile/card/x`) are not found |
+| `/profile/card/link` | Link the gym card with a desk code (same gate). The code is typed or scanned, never read from the link |
+| `/profile/card/checkin` | Scan the gym's door QR (`azm-checkin:<code>`, not a link) to check in (same gate) |
 | `/plan` | Plan editor: the days in order (no plan: "Build your plan", an empty plan) |
 | `/plan/<dayId>` | One plan day's exercises (unknown ids: "This day isn't in your plan") |
 | `/plan/<dayId>/<exerciseId>` | An exercise's names and targets (unknown ids: "not in your plan") |

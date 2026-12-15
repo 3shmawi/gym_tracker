@@ -31,6 +31,18 @@ abstract final class AppRoutes {
   /// Delete account (signed-in people only).
   static const deleteAccount = '/profile/delete';
 
+  /// The member's gym card (`gym_card` flag, signed-in people only): the
+  /// barcode and QR, the subscription, check in and unlink. The gym is the
+  /// active workspace's: no id in the path, so a link can't name another.
+  static const gymCard = '/profile/card';
+
+  /// Link the card with the desk's 6-character code (typed or scanned).
+  /// Opening it never sends a code.
+  static const gymCardLink = '/profile/card/link';
+
+  /// Scan the gym's check-in QR (`azm-checkin:<code>`, not a link).
+  static const gymCardCheckin = '/profile/card/checkin';
+
   /// The invite link path for a valid code (the code is encoded, so any
   /// text is safe).
   static String joinCode(String code) => '$join/${Uri.encodeComponent(code)}';

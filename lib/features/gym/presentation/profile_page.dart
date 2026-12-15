@@ -17,6 +17,7 @@ import 'package:gym_tracker/features/gym/presentation/profile_view.dart';
 import 'package:gym_tracker/features/gym/presentation/solo_import_controller.dart';
 import 'package:gym_tracker/features/gym/presentation/solo_import_sheet.dart';
 import 'package:gym_tracker/features/gym/presentation/workspace_switcher.dart';
+import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// `/profile`: my account. Only for signed-in people (the router sends
@@ -31,6 +32,10 @@ class ProfilePage extends ConsumerWidget {
     final imported =
         ref.watch(soloImportStatusProvider).value?.choice ==
         SoloImportChoice.done;
+    // The gym card row: the flag is on and the person trains as a trainee.
+    final cardRow =
+        ref.watch(gymCardEnabledProvider) && ref.watch(cardGymProvider) != null;
+    final cardLinked = ref.watch(cachedGymCardProvider).value != null;
     return ProfileView(
       session: ref.watch(accountSessionProvider),
       state: ref.watch(gymControllerProvider),
@@ -43,6 +48,14 @@ class ProfilePage extends ConsumerWidget {
           ? null
           : () => unawaited(showSoloImportSheet(context, offer)),
       soloImported: imported,
+      gymCardLinked: cardLinked,
+      onGymCard: !cardRow
+          ? null
+          : () => unawaited(
+              context.push<void>(
+                cardLinked ? AppRoutes.gymCard : AppRoutes.gymCardLink,
+              ),
+            ),
       onAddEmail: (email) async => switch (await actions.addEmail(email)) {
         Success() => null,
         Failed(:final failure) => failure,

@@ -93,6 +93,11 @@ void main() {
       // The first screen: the language picked, the intro slide skipped.
       'welcome_language_changed',
       'welcome_intro_skipped',
+      // The gym card (docs/features/gym_card.md): never the name or number.
+      'gym_card_linked',
+      'gym_card_unlinked',
+      'gym_card_viewed',
+      'gym_checkin_requested',
     });
     // `via`: scan | link | code. `reason`: a word. `to`: solo | gym. Never a
     // code, a name, an id or an email. Sync: booleans and counts only.
@@ -115,6 +120,9 @@ void main() {
       // `language`: en | ar. `slide`: 1-3.
       'language',
       'slide',
+      // Gym card: `via`: typed | scan. `offline`: a bool. `result`: a word
+      // (inside, ended, already_in, wrong_code, ...).
+      'offline',
     });
   });
 

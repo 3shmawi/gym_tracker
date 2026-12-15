@@ -13,6 +13,7 @@ import 'package:gym_tracker/core/monitoring/monitoring.dart';
 import 'package:gym_tracker/core/notifications/local_notifications.dart';
 import 'package:gym_tracker/core/notifications/rest_timer_channel.dart';
 import 'package:gym_tracker/core/screen_awake/screen_awake.dart';
+import 'package:gym_tracker/core/screen_brightness/screen_brightness_control.dart';
 import 'package:gym_tracker/features/backup/data/in_memory_backup.dart';
 import 'package:gym_tracker/features/backup/data/prefs_backup_settings.dart';
 import 'package:gym_tracker/features/backup/data/sqlite_backup_queue.dart';
@@ -54,6 +55,13 @@ import 'package:gym_tracker/features/gym/domain/repositories/picture_catalog_rep
 import 'package:gym_tracker/features/gym/domain/repositories/session_outbox.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/solo_import_repository.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/restore_gym_history.dart';
+import 'package:gym_tracker/features/gym_card/data/notification_gym_card_reminders.dart';
+import 'package:gym_tracker/features/gym_card/data/prefs_gym_card_cache.dart';
+import 'package:gym_tracker/features/gym_card/data/supabase_gym_card_repository.dart';
+import 'package:gym_tracker/features/gym_card/data/unconfigured_gym_card_repository.dart';
+import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_cache.dart';
+import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_reminders.dart';
+import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_repository.dart';
 import 'package:gym_tracker/features/move/data/datasources/flame_move_sounds.dart';
 import 'package:gym_tracker/features/move/data/datasources/mlkit_pose_source.dart';
 import 'package:gym_tracker/features/move/data/datasources/tts_move_voice.dart';
@@ -128,6 +136,20 @@ abstract final class Dependencies {
 
   /// Keeps the screen on during a Move games round.
   static ScreenAwake screenAwake = const ChannelScreenAwake();
+
+  /// Full brightness while the member's gym card shows. Silent until [init]
+  /// runs (and in widget tests).
+  static ScreenBrightnessControl screenBrightness =
+      const SilentScreenBrightness();
+
+  /// The member's gym card (server, the phone's copy and the reminders made
+  /// from it; docs/features/gym_card.md). Until [init] runs, in widget tests
+  /// and without Supabase values in the env file there is no server and no
+  /// reminder.
+  static GymCardRepository gymCardRepository =
+      const UnconfiguredGymCardRepository();
+  static GymCardCache gymCardCache = InMemoryGymCardCache();
+  static GymCardReminders gymCardReminders = const SilentGymCardReminders();
 
   /// Gym accounts. Until [init] runs, in widget tests and without Supabase
   /// values in the env file, joining fails with "offline" and nobody is
@@ -231,8 +253,18 @@ abstract final class Dependencies {
       timer: restTimer,
     );
     restChime = FlameRestChime.new;
+    screenBrightness = const PluginScreenBrightness();
+    gymCardReminders = NotificationGymCardReminders(
+      LocalNotifications(),
+      prefs,
+    );
+    gymCardCache = PrefsGymCardCache(prefs, reminders: gymCardReminders);
     gymLogoStore = FileGymLogoStore(prefs, getApplicationSupportDirectory);
-    gymLocalRepository = PrefsGymLocalRepository(prefs, logos: gymLogoStore);
+    gymLocalRepository = PrefsGymLocalRepository(
+      prefs,
+      logos: gymLogoStore,
+      cards: gymCardCache,
+    );
     soloImportStore = PrefsSoloImportStore(prefs);
     gymPlanStore = PrefsGymPlanStore(prefs);
     gymMediaStore = PrefsGymMediaStore(prefs);
@@ -254,6 +286,7 @@ abstract final class Dependencies {
             : const TurnstileCaptcha(siteKey: Env.turnstileSiteKey).token,
       );
       soloImportRepository = SupabaseSoloImportRepository(Backend.client);
+      gymCardRepository = SupabaseGymCardRepository(Backend.client);
       gymPlanRepository = SupabaseGymPlanRepository(Backend.client);
       sessionUploader = SupabaseSessionUploader(Backend.client);
       backupRemote = SupabaseBackupRemote(Backend.client);
@@ -265,6 +298,7 @@ abstract final class Dependencies {
       gymRepository = const UnconfiguredGymRepository();
       accountRepository = const UnconfiguredAccountRepository();
       soloImportRepository = const UnconfiguredSoloImportRepository();
+      gymCardRepository = const UnconfiguredGymCardRepository();
       gymPlanRepository = const UnconfiguredGymPlanRepository();
       sessionUploader = const UnconfiguredSessionUploader();
       backupRemote = const UnconfiguredBackupRemote();

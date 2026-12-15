@@ -915,7 +915,7 @@ Spec: [`docs/designs/money_reports.md`](../designs/money_reports.md). Migrations
 
 ## W6a - Gym card links and check-in from the app (migration 0039)
 
-Server, desk and owner web only; the Azm app side is W6b. Design: `docs/designs/gym_desk.md` §6.14.
+Server, desk and owner web only; the Azm app side is W6b (done: [gym_card.md](gym_card.md), flag `gym_card`). Design: `docs/designs/gym_desk.md` §6.14.
 
 - **Server** (`supabase/migrations/0039_gym_card_links.sql`, pgTAP `supabase/tests/gym_card_links.test.sql`):
   tables `desk_customer_links`, `gym_checkin_codes`, `checkin_requests` (server-owned, RLS on, read-only

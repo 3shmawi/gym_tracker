@@ -32,6 +32,11 @@ abstract final class AppColors {
   static const cameraInkOutline = Color(0xFF0C1610);
   static const cameraInkFar = Color(0xFFBFC9C2);
 
+  /// A barcode or QR is always dark on light, in both themes: scanners
+  /// (2D imagers at the desk) read that and nothing else reliably.
+  static const scanSurface = Color(0xFFFFFFFF);
+  static const scanInk = Color(0xFF000000);
+
   /// Text/icons on a [primary] fill.
   static const onPrimary = Color(0xFF04210F);
 
