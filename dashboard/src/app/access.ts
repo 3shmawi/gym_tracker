@@ -28,9 +28,10 @@ export function routeAllowed(route: Route, gym: Access): boolean {
       // The front desk PC: pairing and locking it is the owner's (desk_pairing_create and desk_revoke say the same).
       return gym.role === 'owner';
     case 'today':
+    case 'followup':
     case 'alerts':
     case 'money':
-      // Money and reports: the owner, or a captain with desk_reports (report_today, gym_alerts_list say the same).
+      // Money and reports: the owner, or a captain with desk_reports (report_today, followup_list, gym_alerts_list say the same).
       return canReports(gym);
     case 'settings':
       // Read for every captain (they see the gym's name and colour); only the owner changes it.

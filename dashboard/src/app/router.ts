@@ -23,6 +23,7 @@ export type Route =
   | { readonly name: 'activity'; readonly gymId: string }
   | { readonly name: 'desk'; readonly gymId: string }
   | { readonly name: 'today'; readonly gymId: string }
+  | { readonly name: 'followup'; readonly gymId: string }
   | { readonly name: 'alerts'; readonly gymId: string }
   | { readonly name: 'money'; readonly gymId: string; readonly from?: string | undefined; readonly to?: string | undefined }
   | { readonly name: 'exercise'; readonly gymId: string; readonly exerciseId: string }
@@ -59,6 +60,8 @@ export function parsePath(pathname: string, search = ''): Route {
     const range = parseRangeQuery(search);
     return range.from && range.to ? { name: 'money', gymId: money[1], from: range.from, to: range.to } : { name: 'money', gymId: money[1] };
   }
+  const followup = /^\/g\/([^/]+)\/followup$/.exec(path);
+  if (followup?.[1] && isGymId(followup[1])) return { name: 'followup', gymId: followup[1] };
   const alerts = /^\/g\/([^/]+)\/alerts$/.exec(path);
   if (alerts?.[1] && isGymId(alerts[1])) return { name: 'alerts', gymId: alerts[1] };
   const templates = /^\/g\/([^/]+)\/templates$/.exec(path);
@@ -103,6 +106,8 @@ export function pathOf(route: Route): string {
       return `/g/${route.gymId}/desk`;
     case 'today':
       return `/g/${route.gymId}/today`;
+    case 'followup':
+      return `/g/${route.gymId}/followup`;
     case 'alerts':
       return `/g/${route.gymId}/alerts`;
     case 'money':

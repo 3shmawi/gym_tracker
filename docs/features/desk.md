@@ -1021,6 +1021,20 @@ The desk page **Follow-up** (menu, after Members) lists who to contact, in three
 
 Not in N2a: the web page (N2b), a WhatsApp button on the member panel, CSV.
 
+## N2b: Follow-up lists on the owner web (spec [designs/renewals_followup.md](../designs/renewals_followup.md))
+
+The dashboard page **Follow-up** (`/g/:gymId/followup`, route name `followup`, nav item after Today) shows the same three lists as the desk, read only, from the server mirrors.
+
+- **Server** (migration `0042_followup.sql`): `private.desk_followup(gym, today, customer)` is the set-based definition (end dates, open freezes, used sessions and status from grouped CTEs; the freeze state machine of `derive.ts` done with window functions; debt copied from `report_today`, so the debt count equals `report_today.debts.customers`). Granted to nobody. `public.followup_list(p_gym_id, p_list)` is `security definer`, `stable`, `search_path = ''`, granted to `authenticated`: `forbidden` (42501) unless owner or captain with `desk_reports`, then `invalid_list` (22023). It always returns `date`, `as_of`, `list`, `counts` and `contacted`; the **owner** also gets `rows` (at most 500, in the list's order), `total`, `truncated` and `templates` (the string values of the three template keys, cut at 1,000); a **captain** gets none of those keys, so no name or phone. No function-level `statement_timeout` (the role's 8 s applies). The lookup indexes came with 0037 and 0040; nothing new.
+- **Owner page**: list chips with counts, "n of m contacted", the note "Contacts from here aren't marked yet. Mark them on the desk.", a Contacted filter (All / Not contacted / Contacted, on the loaded rows), a table on a wide screen and cards on a phone. WhatsApp builds the link with the desk's `whatsapp.ts` (number rules, one-pass template, 1,800 cap), checks `new URL()` is `https://wa.me`, and calls `window.open(url, '_blank', 'noopener,noreferrer')`. No mark is written (deferred, design 11). A landline or missing number shows "No mobile number"; a deleted member shows "Deleted member" with no button.
+- **Captain with `desk_reports`**: three count cards with "n contacted" and "Only the owner sees members' names and phones." The page asks the server for a list, but a captain's reply has no rows.
+- **CSV** (owner): Export asks first ("This file has members' names and numbers. Keep it private."), then downloads `azm-followup-<list>-<date>.csv` made in the browser from the rows on screen (after the Contacted filter). Columns: name, WhatsApp link `https://wa.me/<digits>` (no text), package, end date, days, debt (EGP, 2 decimals), last visit, contacted at, contacted by. UTF-8 BOM, CRLF, a `'` before any text cell that starts with `=`, `+`, `-`, `@`, tab, CR or LF (the Money CSV helpers in `reportCsv.ts`). When the list was cut the button says "Export the first 500" and the first line is `# First 500 of 742 rows`.
+- **Today**: the "Ending this week" tile has a "See the list" link (its number stays `report_today.expiring_week`, F11).
+- **States**: loading, empty per list, error with retry, `not_deployed` (function missing), offline (refresh disabled), "the desk hasn't synced yet" when there is no desk data.
+- **Privacy**: `website/privacy.html` and `terms.html` (EN + AR) each got one paragraph (follow-up lists and WhatsApp).
+- **Analytics events.** None.
+- **Tests.** `supabase/tests/followup_list.test.sql` (both JSON fixtures embedded and run on the SQL, roles, cap, key scan, indexes, timeout), `test/followup-web.test.ts` (parsing, link, CSV, fixture copy equals the JSON), `test/followup-ui.test.tsx`, `test/router.test.ts`, `test/permissions.test.ts`, `e2e/owner-followup.spec.ts` (desktop + phone, en + ar, axe).
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 

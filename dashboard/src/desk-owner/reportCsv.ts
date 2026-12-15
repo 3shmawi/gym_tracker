@@ -11,9 +11,9 @@ export type CsvTable = 'days' | 'categories' | 'packages' | 'products' | 'sessio
 export const CSV_TABLES: readonly CsvTable[] = ['days', 'categories', 'packages', 'products', 'sessions'];
 
 type T = (key: MessageKey) => string;
-type Cell = string | number;
+export type Cell = string | number;
 
-const BOM = '\uFEFF';
+export const BOM = '\uFEFF';
 /** A leading `= + - @` or a tab, CR or LF can start a formula. */
 const FORMULA = /^[=+\-@\t\r\n]/;
 /** Characters that draw nothing; they may hide a formula's first character. */
@@ -31,7 +31,7 @@ export function safeText(text: string): string {
   return FORMULA.test(probe) || FORMULA.test(text) ? `'${text}` : text;
 }
 
-function cell(value: Cell): string {
+export function cell(value: Cell): string {
   // Numbers are written by the builders (never a risky start); text is made safe here.
   const text = typeof value === 'number' ? String(value) : value;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -39,6 +39,9 @@ function cell(value: Cell): string {
 
 const money = (n: number): Cell => amount(n);
 const text = (s: string | null): Cell => safeText(s ?? '');
+
+/** A file's text from its rows: BOM, CRLF lines, every cell quoted when it needs it. */
+export const joinCsv = (rows: readonly (readonly Cell[])[]): string => BOM + rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 
 /** The rows (header first) of a table. */
 export function csvRows(table: CsvTable, report: ReportRange, t: T): Cell[][] {
@@ -67,7 +70,7 @@ export function csvRows(table: CsvTable, report: ReportRange, t: T): Cell[][] {
 
 /** The file's text: BOM, CRLF lines. */
 export function toCsv(table: CsvTable, report: ReportRange, t: T): string {
-  return BOM + csvRows(table, report, t).map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  return joinCsv(csvRows(table, report, t));
 }
 
 export const csvFileName = (table: CsvTable, report: ReportRange): string => `azm-money-${table}-${report.from}-${report.to}.csv`;

@@ -160,6 +160,7 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
   const r = data.report;
   const deskRoute: Route = { name: 'desk', gymId: gym.id };
   const alertsRoute: Route = { name: 'alerts', gymId: gym.id };
+  const followupRoute: Route = { name: 'followup', gymId: gym.id };
   const methods = METHODS.filter((m) => r.moneyIn.byMethod[m] > 0);
   const delta = r.checkIns.today - r.checkIns.yesterday;
   const peak = busiestHour(r.checkIns.byHour);
@@ -256,6 +257,9 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
           <span class="rep-kpi-label">{t('owt.expiring')}</span>
           <b class="rep-kpi-n num">{r.expiringWeek}</b>
           <span class="cap warn">{t('owt.expiringHint')}</span>
+          <a href={pathOf(followupRoute)} data-testid="today-followup-link" onClick={linkHandler(followupRoute)}>
+            {t('fw.seeList')}
+          </a>
         </div>
         <div class="rep-kpi" data-testid="kpi-debts">
           <span class="rep-kpi-label">{t('owt.debts')}</span>

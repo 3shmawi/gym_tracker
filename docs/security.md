@@ -1167,6 +1167,14 @@ The old program's Access file is read on this PC only: a Worker parses it, it is
 - `remind` is off by default; the lists are counter work. A desk in read-only mode can open a chat but writes no mark. `reminders` rows hold ids, a list, a channel and a date only (no phone, no text).
 - Templates are plain text owned by the gym; values are filled in one pass, cleaned of control, bidi and zero-width characters and cut at 80 code points. The web page and CSV come in N2b.
 
+## Follow-up lists on the owner web (N2b)
+
+- `followup_list` (migration 0042) is `security definer`, `stable`, `search_path = ''`; execute is revoked from `public` and `anon` and granted to `authenticated`. `private.desk_followup` is granted to nobody. Order of checks: `forbidden` (owner or captain with `desk_reports`, null gym, other gym), then `invalid_list`, so a stranger learns nothing about list names. No function-level statement timeout (the role's 8 s applies); at most 500 rows.
+- **Captains never get names or phones**: their reply has only `date`, `as_of`, `list`, `counts` and `contacted`; pgTAP scans the reply's keys. A deleted member has no name or phone in the owner's rows either.
+- The web WhatsApp button only opens a link built from the stored template, after a `new URL()` check that the host is `wa.me` and the scheme `https`, with `noopener,noreferrer`. The link lands in the browser history of the owner's device (and, if that browser syncs, in Google's or Microsoft's account): accepted and documented here and in the privacy policy.
+- The CSV is built in the browser from the rows on screen, after a notice, and never stored on the server. Every text cell that starts with `=`, `+`, `-`, `@`, tab, CR or LF (invisible and bidi characters skipped when checking) gets a `'` prefix; money is a plain number; the WhatsApp cell is a plain `https://wa.me/<digits>` link. Tests: `test/followup-web.test.ts`, `e2e/owner-followup.spec.ts`.
+- Names are rendered as text (`<bdi>`), never as markup (`test/followup-ui.test.tsx`).
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.

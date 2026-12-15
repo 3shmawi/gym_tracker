@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CodedError, isMissingFunction } from '../core/failure';
 import { failed, guard, unwrap, type Result } from '../core/result';
+import type { FollowupList } from '../desksync/followup';
 import { isGymId } from '../gyms/gyms';
 
 // The owner's side of Azm Desk (migrations 0035 and 0036, design
@@ -171,6 +172,54 @@ export interface ReportRange {
   readonly cashSessionsTruncated: boolean;
   /** Null when there is no room before the first valid day. */
   readonly previous: RangePrevious | null;
+}
+
+
+/** The three follow-up lists (migration 0042, docs/designs/renewals_followup.md). */
+export const FOLLOWUP_LISTS: readonly FollowupList[] = ['expiring', 'expired', 'debt'];
+/** followup_list gives an owner at most this many rows. */
+export const FOLLOWUP_CAP = 500;
+
+/** The newest contacted mark of a row (made on the desk). */
+export interface FollowupContact {
+  readonly at: Date;
+  readonly staffName: string | null;
+  readonly channel: 'whatsapp' | 'other';
+}
+
+/** One member to follow up. Owner only: a captain never gets rows. */
+export interface FollowupItem {
+  readonly customerId: string;
+  /** '' for a deleted (anonymized) member. */
+  readonly name: string;
+  readonly phone: string | null;
+  readonly packageName: string | null;
+  /** `expiring`: the last day of cover; `expired`: the day it ended; `debt`: null. */
+  readonly endDate: string | null;
+  /** `expiring`: days left; `expired`: days since; `debt`: null. */
+  readonly days: number | null;
+  /** Piastres. */
+  readonly debt: number;
+  readonly lastVisit: string | null;
+  readonly archived: boolean;
+  readonly deleted: boolean;
+  readonly contacted: FollowupContact | null;
+}
+
+/** followup_list: the counts for everyone allowed, the rows and templates for the owner only. */
+export interface FollowupReply {
+  readonly date: string;
+  readonly asOf: Date | null;
+  readonly list: FollowupList;
+  readonly counts: Readonly<Record<FollowupList, number>>;
+  readonly contacted: Readonly<Record<FollowupList, number>>;
+  /** Null for a captain (the server leaves the keys out). */
+  readonly detail: {
+    readonly rows: readonly FollowupItem[];
+    readonly total: number;
+    readonly truncated: boolean;
+    readonly templates: Readonly<Partial<Record<FollowupList, string>>>;
+  } | null;
 }
 
 /** The server's limits (migration 0038). */
@@ -409,6 +458,55 @@ export function toReportRange(raw: unknown): ReportRange {
   };
 }
 
+const countsOf = (raw: unknown): Record<FollowupList, number> => {
+  const c = record(raw);
+  return { expiring: int(c.expiring, 0, 1_000_000), expired: int(c.expired, 0, 1_000_000), debt: int(c.debt, 0, 1_000_000) };
+};
+
+const isList = (value: unknown): value is FollowupList => value === 'expiring' || value === 'expired' || value === 'debt';
+
+const dateOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : dateOnly(value));
+
+function toFollowupItem(raw: unknown): FollowupItem {
+  const row = record(raw);
+  if (typeof row.customer_id !== 'string' || row.customer_id.length < 1 || row.customer_id.length > 64) return bad();
+  if (typeof row.archived !== 'boolean' || typeof row.deleted !== 'boolean') return bad();
+  const c = row.contacted === null || row.contacted === undefined ? null : record(row.contacted);
+  if (c !== null && c.channel !== 'whatsapp' && c.channel !== 'other') return bad();
+  return {
+    customerId: row.customer_id,
+    // Plain text only; a deleted member has no name or phone whatever the reply says.
+    name: row.deleted ? '' : typeof row.name === 'string' ? row.name.slice(0, 80) : bad(),
+    phone: row.deleted ? null : textOrNull(row.phone, 40),
+    packageName: textOrNull(row.package, 80),
+    endDate: dateOrNull(row.end_date),
+    days: row.days === null || row.days === undefined ? null : int(row.days, -1_000_000, 1_000_000),
+    debt: int(row.debt),
+    lastVisit: dateOrNull(row.last_visit),
+    archived: row.archived,
+    deleted: row.deleted,
+    contacted: c === null ? null : { at: when(c.at), staffName: textOrNull(c.staff_name, 80), channel: c.channel as 'whatsapp' | 'other' },
+  };
+}
+
+export function toFollowupReply(raw: unknown): FollowupReply {
+  const r = record(raw);
+  if (typeof r.date !== 'string' || !DATE.test(r.date) || !isList(r.list)) return bad();
+  let detail: FollowupReply['detail'] = null;
+  if ('rows' in r || 'total' in r || 'truncated' in r || 'templates' in r) {
+    const rows = list(r.rows);
+    if (rows.length > FOLLOWUP_CAP || typeof r.truncated !== 'boolean') return bad();
+    const stored = record(r.templates);
+    const templates: Partial<Record<FollowupList, string>> = {};
+    for (const key of FOLLOWUP_LISTS) {
+      const value = stored[key];
+      if (typeof value === 'string') templates[key] = value.slice(0, 1000);
+    }
+    detail = { rows: rows.map(toFollowupItem), total: int(r.total, 0, 1_000_000), truncated: r.truncated, templates };
+  }
+  return { date: r.date, asOf: whenOrNull(r.as_of), list: r.list, counts: countsOf(r.counts), contacted: countsOf(r.contacted), detail };
+}
+
 function toRefs(raw: unknown): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {};
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
@@ -524,6 +622,13 @@ export class DeskOwnerRepository {
         ),
       ),
     );
+  }
+
+  /** The follow-up lists (owner: rows and templates of `list`; a captain with desk_reports: counts only; migration 0042). */
+  async followupList(gymId: string, list: FollowupList): Promise<Result<FollowupReply>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (!isList(list)) return failed({ kind: 'invalid' });
+    return guard(async () => toFollowupReply(this.data(await this.supabase.rpc('followup_list', { p_gym_id: gymId, p_list: list }))));
   }
 
   /** One page of alerts, newest first. `before` is the `next` of the page before. */

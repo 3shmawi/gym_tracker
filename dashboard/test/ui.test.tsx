@@ -371,10 +371,11 @@ describe('Shell', () => {
     expect(q('a[href$="/desk"]')).toBeNull();
   });
 
-  it('shows Today, Money and Alerts first, to an owner and to a captain with money and reports, and to no other captain', async () => {
+  it('shows Today, Follow-up, Money and Alerts first, to an owner and to a captain with money and reports, and to no other captain', async () => {
     const links = () => [...host.querySelectorAll('nav.nav-side a')].map((a) => a.textContent);
     await mount(<Shell {...base} onPrefs={vi.fn()} gym={first} gyms={[first]} nav="today">x</Shell>);
-    expect(links().slice(0, 4)).toEqual(['Today', 'Money', 'Alerts', 'Members']);
+    expect(links().slice(0, 5)).toEqual(['Today', 'Follow-up', 'Money', 'Alerts', 'Members']);
+    expect(q('nav a[href$="/followup"]')).not.toBeNull();
     expect(q('nav a[href$="/money"]')).not.toBeNull();
     expect(q('nav a[aria-current=page]')?.textContent).toBe('Today');
     expect(q('nav a[href$="/today"]')).not.toBeNull();
@@ -383,13 +384,15 @@ describe('Shell', () => {
     expect(q('nav a[aria-current=page]')?.textContent).toBe('Alerts');
     const money = { ...gym(2, 'captain', 'Elite'), permissions: new Set(['desk_reports' as const]) };
     await mount(<Shell {...base} onPrefs={vi.fn()} gym={money} gyms={[money]} nav="today">x</Shell>);
-    expect(links()).toEqual(['Today', 'Money', 'Alerts', 'Settings']);
+    expect(links()).toEqual(['Today', 'Follow-up', 'Money', 'Alerts', 'Settings']);
     const plain = gym(3, 'captain', 'Plain');
     await mount(<Shell {...base} onPrefs={vi.fn()} gym={plain} gyms={[plain]} nav="members">x</Shell>);
     expect(links()).not.toContain('Today');
     expect(links()).not.toContain('Alerts');
     expect(links()).not.toContain('Money');
+    expect(links()).not.toContain('Follow-up');
     expect(q('a[href$="/money"]')).toBeNull();
+    expect(q('a[href$="/followup"]')).toBeNull();
     expect(q('a[href$="/today"]')).toBeNull();
     expect(q('a[href$="/alerts"]')).toBeNull();
   });
