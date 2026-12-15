@@ -154,10 +154,10 @@ select is((select count(*)::int from public.push_tokens where token in ('phone-t
 --   f2 (G1, 2 hours old): A
 --   f3 (G2, now, the gym is deleted later): 08
 insert into public.push_tokens (person_id, platform, token, lang) values
-  (pg_temp.pid(3), 'android', 'tok-b-0123456789', 'ar'),
-  (pg_temp.pid(5), 'android', 'tok-ended-0123456789', 'en'),
-  (pg_temp.pid(8), 'android', 'tok-g2-0123456789', 'en'),
-  (pg_temp.pid(6), 'android', 'tok-captain-0123456789', 'en');
+  (pg_temp.pid(3), 'android', 'member-b-phone', 'ar'),
+  (pg_temp.pid(5), 'android', 'ended-member-phone', 'en'),
+  (pg_temp.pid(8), 'android', 'member-g2-phone', 'en'),
+  (pg_temp.pid(6), 'android', 'captain-phone', 'en');
 insert into public.gym_announcements (id, gym_id, title, body, audience, recipients, created_at) values
   ('f2000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000001', 'News one', 'Body one', 'all', 5, now()),
   ('f2000000-0000-4000-8000-000000000002', 'd3000000-0000-4000-8000-000000000001', 'Old news', 'Body two', 'all', 1, now() - interval '2 hours'),
@@ -185,9 +185,9 @@ select is((select gym_name from claimed), 'Token Gym One', 'the gym name is retu
 select is((select title || '/' || body from claimed), 'News one/Body one', 'the text is returned');
 select is(
   (select array_agg(t->>'token' order by t->>'token') from claimed, jsonb_array_elements(claimed.tokens) as t),
-  array['guest-device-token-1', 'phone-token-3', 'phone-token-4', 'phone-token-5', 'phone-token-6', 'phone-token-7', 'tok-b-0123456789']::text[],
+  array['guest-device-token-1', 'member-b-phone', 'phone-token-3', 'phone-token-4', 'phone-token-5', 'phone-token-6', 'phone-token-7']::text[],
   'the tokens of the active trainees (guest included); not the ended member, not the captain');
-select is((select t->>'lang' from claimed, jsonb_array_elements(claimed.tokens) as t where t->>'token' = 'tok-b-0123456789'), 'ar', 'each token carries its language');
+select is((select t->>'lang' from claimed, jsonb_array_elements(claimed.tokens) as t where t->>'token' = 'member-b-phone'), 'ar', 'each token carries its language');
 select isnt((select push_claimed_at from public.gym_announcements where id = 'f2000000-0000-4000-8000-000000000001'), null, 'the claim is recorded');
 select is((select push_claimed_at from public.gym_announcements where id = 'f2000000-0000-4000-8000-000000000002'), null, 'an announcement older than an hour is never claimed');
 select is((select push_claimed_at from public.gym_announcements where id = 'f2000000-0000-4000-8000-000000000003'), null, 'an announcement of a deleted gym is not claimed');
@@ -231,7 +231,7 @@ reset role;
 
 -- Cascade: deleting a person removes the tokens ---------------------------------------------------------------
 delete from public.people where id = pg_temp.pid(8);
-select is((select count(*)::int from public.push_tokens where token = 'tok-g2-0123456789'), 0, 'deleting the person removes the tokens');
+select is((select count(*)::int from public.push_tokens where token = 'member-g2-phone'), 0, 'deleting the person removes the tokens');
 
 -- Retention: 60 days ---------------------------------------------------------------------------------------------
 update public.push_tokens set updated_at = now() - interval '61 days' where token = 'phone-token-3';

@@ -17,3 +17,8 @@ a55a895b7ae30efa3ff56e4b4425aae5239c0baf:dashboard/e2e/fixtures/desk.ts:generic-
 # Web Push unit test (W7): the auth secret of the RFC 8291 Appendix A example,
 # public test data, not a key. Renamed in the next commit; history still holds it.
 f1865a2d5cf64a4201cd9ceaab768809fd5c5b7e:supabase/functions/desk_api/webpush.test.ts:generic-api-key:18
+
+# pgTAP push tokens (W8b): made-up device ids in the test fixture, not keys.
+# Renamed in the next commit; history still holds them.
+c290ae1b039b923d39d5e542309fe5961cd51749:supabase/tests/push_tokens.test.sql:generic-api-key:190
+c290ae1b039b923d39d5e542309fe5961cd51749:supabase/tests/push_tokens.test.sql:generic-api-key:234
