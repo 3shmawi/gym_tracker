@@ -9,6 +9,8 @@ import { withSlot } from '../ui/rich';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import { MAX_SEEN_IDS, type AlertsPage as AlertsData, type DeskOwnerRepository, type GymAlert, type HeldTx } from './api';
 import { AlertDetail } from './AlertDetail';
+import { PushPanel } from './PushPanel';
+import type { PushService } from './push';
 import { alertIcon, alertTitle, clip } from './alertText';
 import { relativeAgo } from './DeskOwnerPage';
 import { egp } from './money';
@@ -76,7 +78,7 @@ function errorKey(failure: Failure): MessageKey {
 const stamp = (lang: Lang, at: Date): string =>
   new Intl.DateTimeFormat(numberLocale(lang), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(at);
 
-export function AlertsPage({ gym, desk, online }: { readonly gym: ManagedGym; readonly desk: DeskOwnerRepository; readonly online: boolean }) {
+export function AlertsPage({ gym, desk, online, push = null }: { readonly gym: ManagedGym; readonly desk: DeskOwnerRepository; readonly online: boolean; /** Web Push (W7); null hides the "Alerts on this phone" panel. */ readonly push?: PushService | null }) {
   const { t, lang } = useI18n();
   const owner = gym.role === 'owner';
   const [data, setData] = useState<Data>({ state: 'loading' });
@@ -279,6 +281,8 @@ export function AlertsPage({ gym, desk, online }: { readonly gym: ManagedGym; re
           </div>
         ) : null}
       </div>
+
+      {push ? <PushPanel service={push} gymId={gym.id} online={online} /> : null}
 
       <div class="chips" role="group" aria-label={t('owa.filters')}>
         <button type="button" class={`chip${filter === 'unseen' ? ' on' : ''}`} aria-pressed={filter === 'unseen'} data-testid="filter-unseen" onClick={() => { setFilter('unseen'); }}>

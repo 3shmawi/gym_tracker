@@ -14,6 +14,7 @@ import { FollowupPage } from '../desk-owner/FollowupPage';
 import { MoneyPage } from '../desk-owner/MoneyPage';
 import { AlertsPage } from '../desk-owner/AlertsPage';
 import type { DeskOwnerRepository } from '../desk-owner/api';
+import type { PushService } from '../desk-owner/push';
 import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/captainInvites';
 import type { MembersRepository } from '../members/members';
 import type { MediaRepository } from '../exercises/media';
@@ -69,6 +70,8 @@ export interface AppServices {
   readonly activity: ActivityRepository;
   /** The front desk PC, owner side: status, pairing, lock, reports and alerts (migrations 0035, 0036). */
   readonly deskOwner: DeskOwnerRepository;
+  /** Web Push of the owner's alerts (W7); null when no VAPID public key is configured. */
+  readonly push?: PushService | null;
 }
 
 type Session =
@@ -177,7 +180,8 @@ export function App({ services }: { readonly services: AppServices }) {
   const signOut = useCallback(() => {
     signingOut.current = true;
     setNotNow(false);
-    void services.auth.signOut().then(() => {
+    // Alerts on this phone end with the session (best effort, a few seconds at most).
+    void (services.push?.release() ?? Promise.resolve()).then(() => services.auth.signOut()).then(() => {
       signingOut.current = false;
       setSession({ state: 'signed_out' });
       navigate({ name: 'sign_in' }, true);
@@ -323,7 +327,7 @@ export function App({ services }: { readonly services: AppServices }) {
           case 'alerts':
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="alerts">
-                <AlertsPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} />
+                <AlertsPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} push={services.push ?? null} />
               </Shell>
             );
           case 'activity':

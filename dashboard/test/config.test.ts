@@ -9,7 +9,7 @@ const SERVICE_JWT = 'eyJhbGciOiJIUzI1NiJ9.' + btoa('{"role":"service' + '_role"}
 
 describe('parseConfig', () => {
   it('accepts a valid config and trims a trailing slash', () => {
-    expect(parseConfig({ VITE_SUPABASE_URL: `${URL}/`, VITE_SUPABASE_PUBLISHABLE_KEY: KEY })).toEqual({ supabaseUrl: URL, supabaseKey: KEY, turnstileSiteKey: null, cloudinaryCloudName: null });
+    expect(parseConfig({ VITE_SUPABASE_URL: `${URL}/`, VITE_SUPABASE_PUBLISHABLE_KEY: KEY })).toEqual({ supabaseUrl: URL, supabaseKey: KEY, turnstileSiteKey: null, cloudinaryCloudName: null, vapidPublicKey: null });
   });
   it('rejects a secret key without echoing it', () => {
     expect(() => parseConfig({ VITE_SUPABASE_URL: URL, VITE_SUPABASE_PUBLISHABLE_KEY: SECRET_KEY })).toThrow(ConfigError);
@@ -71,7 +71,7 @@ describe('parseConfig', () => {
   describe('desk shell', () => {
     const base = { VITE_SUPABASE_URL: URL, VITE_SUPABASE_PUBLISHABLE_KEY: KEY };
     it('has no Turnstile and no Cloudinary', () => {
-      expect(parseConfig({ ...base, VITE_CLOUDINARY_CLOUD_NAME: 'demo' }, 'desk')).toEqual({ supabaseUrl: URL, supabaseKey: KEY, turnstileSiteKey: null, cloudinaryCloudName: null });
+      expect(parseConfig({ ...base, VITE_CLOUDINARY_CLOUD_NAME: 'demo' }, 'desk')).toEqual({ supabaseUrl: URL, supabaseKey: KEY, turnstileSiteKey: null, cloudinaryCloudName: null, vapidPublicKey: null });
     });
     it('refuses a Turnstile key', () => {
       expect(() => parseConfig({ ...base, VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA' }, 'desk')).toThrow(ConfigError);
@@ -79,5 +79,29 @@ describe('parseConfig', () => {
     it('still validates the Supabase settings', () => {
       expect(() => parseConfig({}, 'desk')).toThrow(ConfigError);
     });
+  });
+});
+
+describe('VAPID public key', () => {
+  const base = { VITE_SUPABASE_URL: URL, VITE_SUPABASE_PUBLISHABLE_KEY: KEY };
+  const PUBLIC = 'B' + 'A'.repeat(86);
+  it('is null when empty or missing, and read when valid', () => {
+    expect(parseConfig(base).vapidPublicKey).toBeNull();
+    expect(parseConfig({ ...base, VITE_VAPID_PUBLIC_KEY: '  ' }).vapidPublicKey).toBeNull();
+    expect(parseConfig({ ...base, VITE_VAPID_PUBLIC_KEY: ` ${PUBLIC} ` }).vapidPublicKey).toBe(PUBLIC);
+  });
+  it('rejects anything that is not a public key, without echoing it', () => {
+    // A private scalar (43 characters) or a JWK must never be accepted here.
+    for (const bad of ['A'.repeat(43), 'B' + 'A'.repeat(85), PUBLIC + 'A', '{"d":"x"}', 'B' + '+'.repeat(86), 'C' + 'A'.repeat(86)]) {
+      expect(() => parseConfig({ ...base, VITE_VAPID_PUBLIC_KEY: bad }), bad).toThrow(ConfigError);
+    }
+    try {
+      parseConfig({ ...base, VITE_VAPID_PUBLIC_KEY: 'A'.repeat(43) });
+    } catch (e) {
+      expect(String(e)).not.toContain('AAAA');
+    }
+  });
+  it('is ignored by the desk build', () => {
+    expect(parseConfig({ ...base, VITE_VAPID_PUBLIC_KEY: PUBLIC }, 'desk').vapidPublicKey).toBeNull();
   });
 });

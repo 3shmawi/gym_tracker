@@ -5,6 +5,8 @@
 // - _headers: the CSP and the other security headers are there, and
 //   connect-src names only 'self' and our Supabase project; img-src only
 //   'self' and the picture library's Cloudinary path;
+// - the web build has the manifest and sw.js (no fetch handler, no import, no
+//   remote URL), the desk build has neither;
 // - no secret-looking strings anywhere in dist/.
 // docs/security.md → "Captain dashboard".
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -24,6 +26,18 @@ for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
 if (/<style\b/i.test(html)) fail('index.html has an inline <style>');
 if (/\sstyle=/i.test(html)) fail('index.html has a style= attribute');
 if (/\son[a-z]+=/i.test(html)) fail('index.html has an inline event handler');
+
+// The web app manifest and the Web Push service worker belong to the web build only.
+const pwaFiles = ['sw.js', 'manifest.webmanifest'];
+if (desk) {
+  for (const name of [...pwaFiles, 'icon-512.png']) if (existsSync(join(dist, name))) fail(`dist-desk/ has ${name} (web build only)`);
+  if (/rel=["']?manifest/i.test(html)) fail('dist-desk/index.html links a web app manifest');
+} else {
+  for (const name of pwaFiles) if (!existsSync(join(dist, name))) fail(`dist/ has no ${name}`);
+  if (!/<link[^>]+rel="manifest"[^>]+href="\/manifest\.webmanifest"/i.test(html)) fail('dist/index.html does not link /manifest.webmanifest');
+  const sw = existsSync(join(dist, 'sw.js')) ? readFileSync(join(dist, 'sw.js'), 'utf8') : '';
+  if (/importScripts|addEventListener\(\s*['"]fetch|onfetch|eval\(|https?:\/\//.test(sw)) fail('sw.js uses importScripts, fetch, eval or a remote URL');
+}
 
 if (desk) {
   if (existsSync(join(dist, '_headers'))) fail('dist-desk/ has a _headers file (the desk app gets its CSP from Tauri)');
@@ -70,6 +84,9 @@ if (desk) {
   expect('object-src', ["'none'"]);
   expect('base-uri', ["'none'"]);
   expect('frame-ancestors', ["'none'"]);
+  // The one service worker and the manifest are ours; nothing else may run as a worker.
+  expect('worker-src', ["'self'"]);
+  expect('manifest-src', ["'self'"]);
   const url = (process.env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '');
   expect('connect-src', ["'self'", url, url.replace(/^https:/, 'wss:')]);
   // Exercise pictures (D2): only this cloud's upload path, never the whole host.

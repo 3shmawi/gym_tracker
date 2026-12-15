@@ -551,6 +551,8 @@ export interface MockOptions {
   deskLinks?: { membership_id: string; customer_id: string; linked_at: string }[];
   /** Migration 0036: make gym_alert_seen fail, or desk_held_decide fail after this many decisions. */
   reports?: { markSeenFails?: boolean; decideFailsAt?: number };
+  /** Migration 0043 (Web Push): make push_subscribe / push_unsubscribe answer 500. */
+  push?: { subscribeFails?: boolean; unsubscribeFails?: boolean };
   /** Migration 0036: what report_today answers (default: seedReport()). */
   report?: Record<string, unknown>;
   /** Migration 0038: what report_range answers for a range (default: seedRange(from, to)); `fails` answers 500, `missing` as before the migration. */
@@ -616,11 +618,13 @@ export interface Mock {
   readonly held: FakeHeldTx[];
   /** Migration 0035/0036: the decisions made, in order: tx id and accept. */
   readonly decisions: { txId: string; accept: boolean }[];
+  /** Migration 0043: the push subscriptions the signed-in person saved (gym, language and the endpoint). */
+  pushSubs: { gym_id: string; endpoint: string; lang: string }[];
   /** Migration 0030: the live email invites (owner side) and the ones waiting for the signed-in person. */
   readonly captainInvites: FakeCaptainInvite[];
   readonly myInvites: FakeMyInvite[];
   /** Changes failure options in the middle of a test. */
-  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
+  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
 }
 
@@ -679,6 +683,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     revoke: options.deskOwner?.revoke ?? 'ok',
     markSeenFails: options.reports?.markSeenFails ?? false,
     decideFailsAt: options.reports?.decideFailsAt,
+    pushSubscribeFails: options.push?.subscribeFails ?? false,
+    pushUnsubscribeFails: options.push?.unsubscribeFails ?? false,
   };
   let pairingCount = 0;
   let checkinCount = 0;
@@ -714,6 +720,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     alerts: options.alerts ?? [],
     held: options.held ?? [],
     decisions: [],
+    pushSubs: [],
     captainInvites: options.captainInvites ?? [],
     myInvites: options.myInvites ?? [],
     uploads: [],
@@ -1190,6 +1197,22 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         }
       }
       return json(route, 200, changed);
+    }
+    // Migration 0043: Web Push subscriptions. The fake keeps the endpoint to prove what was sent; tests never see it on screen.
+    if (path === '/rest/v1/rpc/push_subscribe') {
+      mock.rpcs.push({ name: 'push_subscribe', body: record });
+      const gymId = String(record.p_gym_id);
+      if (!can(gymId, 'desk_reports')) return error(route, 403, '42501', 'forbidden');
+      if (behaviour.pushSubscribeFails) return error(route, 500, 'XX000', 'boom');
+      mock.pushSubs = mock.pushSubs.filter((x) => !(x.gym_id === gymId && x.endpoint === record.p_endpoint));
+      mock.pushSubs.push({ gym_id: gymId, endpoint: String(record.p_endpoint), lang: String(record.p_lang) });
+      return json(route, 200, null);
+    }
+    if (path === '/rest/v1/rpc/push_unsubscribe') {
+      mock.rpcs.push({ name: 'push_unsubscribe', body: record });
+      if (behaviour.pushUnsubscribeFails) return error(route, 500, 'XX000', 'boom');
+      mock.pushSubs = mock.pushSubs.filter((x) => x.endpoint !== record.p_endpoint);
+      return json(route, 200, null);
     }
     if (path === '/rest/v1/rpc/desk_held_txs') {
       mock.rpcs.push({ name: 'desk_held_txs', body: record });

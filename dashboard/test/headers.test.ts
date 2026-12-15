@@ -14,6 +14,15 @@ describe('security headers', () => {
     expect(csp).not.toContain('unsafe-eval');
     expect(csp.split(/[\s;]+/)).not.toContain('*');
   });
+  it('lets only our own service worker and manifest load, and nothing else changes', () => {
+    const directives: Record<string, string> = Object.fromEntries(csp.split('; ').map((d): [string, string] => [d.split(' ')[0] ?? '', d.split(' ').slice(1).join(' ')]));
+    expect(directives['worker-src']).toBe("'self'");
+    expect(directives['manifest-src']).toBe("'self'");
+    expect(directives['connect-src']).toBe(`'self' ${supabaseUrl} wss://abcdefghijklmnopqrst.supabase.co`);
+    expect(directives['script-src']).toBe("'self'");
+    expect(directives['default-src']).toBe("'self'");
+    expect(headersFile({ supabaseUrl })).toMatch(/\/sw\.js\n {2}Cache-Control: no-cache/);
+  });
   it('writes a valid _headers file', () => {
     const file = headersFile({ supabaseUrl });
     expect(file).toContain('Strict-Transport-Security');

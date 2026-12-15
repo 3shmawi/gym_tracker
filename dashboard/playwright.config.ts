@@ -8,6 +8,8 @@ const env = {
   VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_e2e_placeholder_key',
   // Exercise pictures (D2): a placeholder cloud; e2e/fixtures/supabase.ts answers it.
   VITE_CLOUDINARY_CLOUD_NAME: 'azm-e2e',
+  // Owner alerts (W7, Web Push): a placeholder public key so the panel shows. Public by design; not a real key.
+  VITE_VAPID_PUBLIC_KEY: `B${'A'.repeat(86)}`,
 };
 
 // Locally, a preinstalled Chromium can be used: PW_CHROMIUM=/path/to/chrome.

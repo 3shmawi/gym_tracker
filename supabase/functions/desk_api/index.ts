@@ -15,6 +15,7 @@ import {
   type PullResult,
   type StatusResult,
 } from "./handler.ts";
+import { type ClaimRow, drainPush } from "./push.ts";
 
 type Admin = SupabaseContext["supabaseAdmin"];
 
@@ -25,8 +26,10 @@ function asObject<T>(data: unknown): T {
   return data as T;
 }
 
+type EdgeRuntimeLike = { waitUntil?: (work: Promise<unknown>) => void };
+
 function makeDeps(admin: Admin): Deps {
-  return {
+  const deps: Deps = {
     now: () => Date.now(),
     adminToken: () => Deno.env.get("DESK_ADMIN_TOKEN"),
     async listSnapshots() {
@@ -212,6 +215,33 @@ function makeDeps(admin: Admin): Deps {
       return best === null ? null : best.path;
     },
   };
+  // Web Push (push.ts): off until VAPID_PRIVATE_KEY and VAPID_SUBJECT are set.
+  deps.drainPush = () =>
+    drainPush({
+      vapidPrivateKey: () => Deno.env.get("VAPID_PRIVATE_KEY"),
+      vapidSubject: () => Deno.env.get("VAPID_SUBJECT"),
+      now: () => Date.now(),
+      fetch: (url, init) => fetch(url, init),
+      async claim(limit) {
+        const { data, error } = await admin.rpc("push_claim", {
+          p_limit: limit,
+        });
+        if (error || !Array.isArray(data)) throw new Error("claim failed");
+        return data as ClaimRow[];
+      },
+      async result(ok, gone) {
+        const { error } = await admin.rpc("push_result", {
+          p_ok: ok,
+          p_gone: gone,
+        });
+        if (error) throw new Error("result failed");
+      },
+    });
+  const runtime = (globalThis as { EdgeRuntime?: EdgeRuntimeLike }).EdgeRuntime;
+  if (typeof runtime?.waitUntil === "function") {
+    deps.waitUntil = (work) => runtime.waitUntil!(work);
+  }
+  return deps;
 }
 
 const SNAPSHOT_BUCKET = "desk-snapshots";

@@ -10,6 +10,7 @@ import { GymSectionsRepository } from '../exercises/gymSections';
 import { MediaRepository } from '../exercises/media';
 import { ActivityRepository } from '../activity/activity';
 import { DeskOwnerRepository } from '../desk-owner/api';
+import { browserPushEnv, PushService } from '../desk-owner/push';
 import { CaptainInvitesRepository } from '../members/captainInvites';
 import { MembersRepository } from '../members/members';
 import { PlansRepository } from '../plans/plans';
@@ -26,6 +27,7 @@ export function start(): void {
   try {
     const config = parseConfig(import.meta.env);
     const supabase = makeSupabase(config);
+    const deskOwner = new DeskOwnerRepository(supabase);
     const services = {
       auth: new AuthService(supabase),
       gyms: new GymsRepository(supabase),
@@ -41,7 +43,8 @@ export function start(): void {
       progress: new ProgressRepository(supabase),
       gymSettings: new GymSettingsRepository(supabase),
       activity: new ActivityRepository(supabase),
-      deskOwner: new DeskOwnerRepository(supabase),
+      deskOwner,
+      push: config.vapidPublicKey ? new PushService(deskOwner, browserPushEnv(), config.vapidPublicKey) : null,
     };
     render(<App services={services} />, root);
   } catch (error: unknown) {
