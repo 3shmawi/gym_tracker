@@ -9,6 +9,7 @@ import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/link_guard.dart';
 import 'package:gym_tracker/core/router/not_found_page.dart';
 import 'package:gym_tracker/core/router/router_refresh.dart';
+import 'package:gym_tracker/features/announcements/presentation/announcements_page.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_page.dart';
 import 'package:gym_tracker/features/gym/presentation/delete_account_page.dart';
 import 'package:gym_tracker/features/gym/presentation/join_page.dart';
@@ -158,6 +159,11 @@ final appRouter = GoRouter(
           path: 'delete',
           name: 'profile_delete',
           builder: (context, state) => const DeleteAccountPage(),
+        ),
+        GoRoute(
+          path: 'news',
+          name: 'gym_news',
+          builder: (context, state) => const AnnouncementsPage(),
         ),
         GoRoute(
           path: 'card',

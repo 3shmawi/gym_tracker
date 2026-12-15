@@ -1076,6 +1076,8 @@ functions** that return the caller's own customer.
 
 ### 6.15 Notifications
 
+Announcements to members are specified in [gym_announcements.md](gym_announcements.md) (W8a: stored and shown in the app; W8b/W8c: FCM push).
+
 | Who | What | How | Cost |
 |---|---|---|---|
 | **Member** | "Your subscription ends in 3 days" / "1 day" / "2 sessions left" | **Local notifications** in Azm (`flutter_local_notifications`, already used). Scheduled from the cached `my_gym_card` summary every time it refreshes. No server is involved. | free |

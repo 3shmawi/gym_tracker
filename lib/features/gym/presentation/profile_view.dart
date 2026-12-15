@@ -31,6 +31,8 @@ class ProfileView extends StatelessWidget {
     this.soloImported = false,
     this.onGymCard,
     this.gymCardLinked = false,
+    this.onGymNews,
+    this.gymNewsUnread = false,
     this.logos = const {},
     this.colors = const {},
     super.key,
@@ -55,6 +57,11 @@ class ProfileView extends StatelessWidget {
   /// trainee): null hides the row. [gymCardLinked] says which words.
   final VoidCallback? onGymCard;
   final bool gymCardLinked;
+
+  /// "Gym news" (any active trainee): null hides the row. [gymNewsUnread]
+  /// shows the dot.
+  final VoidCallback? onGymNews;
+  final bool gymNewsUnread;
   final VoidCallback onSwitch;
   final VoidCallback onSignOut;
   final VoidCallback onDelete;
@@ -86,6 +93,8 @@ class ProfileView extends StatelessWidget {
           soloImported: soloImported,
           onGymCard: onGymCard,
           gymCardLinked: gymCardLinked,
+          onGymNews: onGymNews,
+          gymNewsUnread: gymNewsUnread,
           logos: logos,
           colors: colors,
         ),
@@ -106,6 +115,8 @@ class _Content extends StatelessWidget {
     required this.soloImported,
     required this.onGymCard,
     required this.gymCardLinked,
+    required this.onGymNews,
+    required this.gymNewsUnread,
     required this.logos,
     required this.colors,
   });
@@ -119,6 +130,8 @@ class _Content extends StatelessWidget {
   final bool soloImported;
   final VoidCallback? onGymCard;
   final bool gymCardLinked;
+  final VoidCallback? onGymNews;
+  final bool gymNewsUnread;
   final VoidCallback onSwitch;
   final VoidCallback onSignOut;
   final VoidCallback onDelete;
@@ -212,6 +225,38 @@ class _Content extends StatelessWidget {
                     divider: false,
                     trailing: const _Chevron(),
                     onTap: onGymCard,
+                  ),
+                ),
+                SizedBox(height: AppDimens.sm2),
+              ],
+              if (onGymNews != null) ...[
+                AppCard(
+                  child: AppListRow(
+                    key: const Key('profile_gym_news'),
+                    leading: AppLogoTile.icon(AdaptiveIcons.megaphone(context)),
+                    title: l10n.newsProfileRow,
+                    divider: false,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: AppDimens.sm,
+                      children: [
+                        if (gymNewsUnread)
+                          Semantics(
+                            label: l10n.newsProfileUnread,
+                            child: Container(
+                              key: const Key('profile_gym_news_dot'),
+                              width: AppDimens.sm,
+                              height: AppDimens.sm,
+                              decoration: BoxDecoration(
+                                color: palette.brand,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        const _Chevron(),
+                      ],
+                    ),
+                    onTap: onGymNews,
                   ),
                 ),
                 SizedBox(height: AppDimens.sm2),

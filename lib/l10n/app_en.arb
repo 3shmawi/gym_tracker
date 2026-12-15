@@ -1817,5 +1817,13 @@
   "cardReminderSessions": "{count, plural, =1{1 session left} other{{count} sessions left}}",
   "@cardReminderSessions": {"placeholders": {"count": {"type": "int"}}},
   "cardReminderBody": "Renew at the front desk to keep training.",
-  "cardSessionsLabel": "Sessions"
+  "cardSessionsLabel": "Sessions",
+  "newsProfileRow": "Gym news",
+  "newsProfileUnread": "New",
+  "newsTitle": "Gym news",
+  "newsEmptyTitle": "No news from your gym yet",
+  "newsEmptyBody": "When your gym sends news, it shows up here.",
+  "newsToday": "Today",
+  "newsYesterday": "Yesterday",
+  "newsOfflineNote": "You're offline. Showing the news from your last visit."
 }

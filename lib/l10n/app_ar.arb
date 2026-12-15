@@ -858,5 +858,13 @@
   "cardReminderEndsTomorrow": "اشتراكك بينتهي بكره",
   "cardReminderSessions": "{count, plural, =1{فاضل حصة} =2{فاضل حصتين} few{فاضل {count} حصص} other{فاضل {count} حصة}}",
   "cardReminderBody": "جدّد من الاستقبال علشان تكمّل تمرينك.",
-  "cardSessionsLabel": "الحصص"
+  "cardSessionsLabel": "الحصص",
+  "newsProfileRow": "أخبار الجيم",
+  "newsProfileUnread": "جديد",
+  "newsTitle": "أخبار الجيم",
+  "newsEmptyTitle": "مفيش أخبار من الجيم لسه",
+  "newsEmptyBody": "لما الجيم يبعت أخبار هتظهر هنا.",
+  "newsToday": "النهاردة",
+  "newsYesterday": "إمبارح",
+  "newsOfflineNote": "إنت أوفلاين. بنعرض الأخبار من آخر زيارة."
 }

@@ -1124,6 +1124,25 @@ kind in both languages, the drain with a fake `fetch`, `admin_push`), `dashboard
 - **Caption (en):** Alerts on the owner's phone, with the amount and never a member's name. #GymOwner #Azm #BuildInPublic
 - **Caption (ar, Egyptian):** تنبيهات على موبايل المالك بالمبلغ ومن غير اسم أي عضو. #جيم #عزم
 
+## Owner web: Announcements (W8a, migration 0044; spec [designs/gym_announcements.md](../designs/gym_announcements.md))
+
+- **Page**: `/g/:gymId/announcements` (`desk-owner/AnnouncementsPage.tsx` and `AnnouncementsView.tsx`),
+  owner only (a captain gets "not found"; the nav item is hidden for captains). Nav item after
+  Alerts.
+- **Server**: `announce_reach` (how many members each audience reaches, plus the gym's time zone),
+  `gym_announce` (title 1-60, body 1-500 code points; audience `all`, `running` or `ended`; 2 per
+  gym per rolling 24 hours, `too_many` returns `retry_at`; at most 5000 recipients) and
+  `gym_announcements_list` (keyset paging).
+- **Text rules**: one definition in SQL (`private.announce_clean`) and TS (`announceText.ts`),
+  shared test vectors in `supabase/tests/fixtures/announce_text_cases.json` (pgTAP and Vitest read
+  the same file).
+- **Page behaviour**: the audience radios show the reach, a preview card shows the text as the
+  member will see it, a confirm dialog names the audience and the count, and a blocked button says
+  when the owner can send again. Text is always drawn as plain text.
+- **Tests**: `test/announcements.test.ts`, `announcements-ui.test.tsx`, cases in `router`,
+  `permissions` and `ui` tests; Playwright `e2e/owner-announcements.spec.ts` (send, limit,
+  captain, phone width, ar, axe).
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 

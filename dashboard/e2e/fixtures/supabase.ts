@@ -134,6 +134,18 @@ export interface FakeAlert {
   seen: boolean;
 }
 
+/** Migration 0044: one announcement as gym_announcements_list returns it. */
+export interface FakeAnnouncement {
+  id: string;
+  gym_id: string;
+  title: string;
+  body: string;
+  audience: 'all' | 'running' | 'ended';
+  recipients: number;
+  created_at: string;
+  push: { state: 'none' | 'sending' | 'sent' | 'failed'; sent: number | null; failed: number | null };
+}
+
 /** Migration 0035: a transaction from a retired PC, waiting for the owner (what desk_held_txs returns). */
 export interface FakeHeldTx {
   tx_id: string;
@@ -559,6 +571,20 @@ export interface MockOptions {
   range?: { reply?: (from: string, to: string, owner: boolean) => Record<string, unknown>; fails?: boolean; missing?: boolean };
   /** Migration 0042: what followup_list answers (default: seedFollowup(list, owner)); `fails` answers 500, `missing` as before the migration. */
   followup?: { reply?: (list: 'expiring' | 'expired' | 'debt', owner: boolean) => Record<string, unknown>; fails?: boolean; missing?: boolean };
+  /**
+   * Migration 0044: the gym's announcements (default: none), what announce_reach counts, and failures:
+   * `fails` answers 500, `missing` as before the migration, `sendError` makes gym_announce answer that refusal
+   * (`too_many` with `retryAt`), `sendFails` answers 500 to the send only.
+   */
+  announcements?: {
+    items?: FakeAnnouncement[];
+    reach?: { all?: number; running?: number; ended?: number; linked?: number; time_zone?: string };
+    fails?: boolean;
+    missing?: boolean;
+    sendFails?: boolean;
+    sendError?: 'no_recipients' | 'too_many' | 'too_many_recipients';
+    retryAt?: string;
+  };
   /** Migration 0036: the gym's alerts (default: none). */
   alerts?: FakeAlert[];
   /** Migration 0035: transactions held from a retired PC (default: none). */
@@ -616,6 +642,8 @@ export interface Mock {
   /** Migration 0036: the alerts, and the held transactions the owner still has to decide. */
   readonly alerts: FakeAlert[];
   readonly held: FakeHeldTx[];
+  /** Migration 0044: the live announcements (newest first as the list gives them). */
+  readonly announcements: FakeAnnouncement[];
   /** Migration 0035/0036: the decisions made, in order: tx id and accept. */
   readonly decisions: { txId: string; accept: boolean }[];
   /** Migration 0043: the push subscriptions the signed-in person saved (gym, language and the endpoint). */
@@ -719,6 +747,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     desks: options.desks ?? [],
     alerts: options.alerts ?? [],
     held: options.held ?? [],
+    announcements: options.announcements?.items ?? [],
     decisions: [],
     pushSubs: [],
     captainInvites: options.captainInvites ?? [],
@@ -1168,6 +1197,42 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (list !== 'expiring' && list !== 'expired' && list !== 'debt') return error(route, 400, '22023', 'invalid_list');
       const asOwner = mine(gymId)?.role === 'owner';
       return json(route, 200, options.followup?.reply ? options.followup.reply(list, asOwner) : seedFollowup(list, asOwner));
+    }
+    // ---- Migration 0044: announcements (owner only) ----
+    if (path === '/rest/v1/rpc/announce_reach' || path === '/rest/v1/rpc/gym_announce' || path === '/rest/v1/rpc/gym_announcements_list') {
+      const name = path.split('/').pop() ?? '';
+      mock.rpcs.push({ name, body: record });
+      const behaviourA = options.announcements ?? {};
+      if (behaviourA.missing) return error(route, 404, 'PGRST202', 'Could not find the function');
+      const gymId = String(record.p_gym_id);
+      if (mine(gymId)?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
+      if (behaviourA.fails || (name === 'gym_announce' && behaviourA.sendFails)) return error(route, 500, 'XX000', 'boom');
+      if (name === 'announce_reach') {
+        return json(route, 200, { all: 12, running: 8, ended: 2, linked: 9, time_zone: 'Africa/Cairo', ...behaviourA.reach });
+      }
+      if (name === 'gym_announce') {
+        if (behaviourA.sendError === 'too_many') return json(route, 200, { ok: false, error: 'too_many', retry_at: behaviourA.retryAt ?? new Date(Date.now() + 5 * 3_600_000).toISOString() });
+        if (behaviourA.sendError) return json(route, 200, { ok: false, error: behaviourA.sendError });
+        const audience = record.p_audience as 'all' | 'running' | 'ended';
+        const counts = { all: 12, running: 8, ended: 2, ...behaviourA.reach };
+        const row: FakeAnnouncement = {
+          id: `0b1c2d3e-4f50-4a6b-8c7d-${String(mock.announcements.length + 1).padStart(12, '0')}`,
+          gym_id: gymId,
+          title: String(record.p_title).trim(),
+          body: String(record.p_body).trim(),
+          audience,
+          recipients: counts[audience],
+          created_at: new Date().toISOString(),
+          push: { state: 'none', sent: null, failed: null },
+        };
+        mock.announcements.unshift(row);
+        return json(route, 200, { ok: true, id: row.id, recipients: row.recipients, created_at: row.created_at });
+      }
+      const rows = mock.announcements.filter((a) => a.gym_id === gymId);
+      const before = typeof record.p_before_at === 'string' ? Date.parse(record.p_before_at) : null;
+      const older = before === null ? rows : rows.filter((a) => Date.parse(a.created_at) < before || (Date.parse(a.created_at) === before && a.id < String(record.p_before_id)));
+      const shown = older.slice(0, 20);
+      return json(route, 200, { items: shown.map((a) => withoutGym(a)), more: older.length > shown.length });
     }
     if (path === '/rest/v1/rpc/gym_alerts_list') {
       mock.rpcs.push({ name: 'gym_alerts_list', body: record });

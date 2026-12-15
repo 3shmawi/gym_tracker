@@ -625,6 +625,26 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
   no network, no extra permission (checked 2026-12-14).
 - **Tests**: `test/features/gym_card/`, `test/security/deep_link_test.dart`.
 
+### Gym announcements (W8a, migration 0044)
+- **Who can send**: only the gym's owner with a permanent account
+  (`private.i_own` and `private.is_permanent`); `gym_announce`, `announce_reach` and
+  `gym_announcements_list` raise 42501 for anyone else. Members read through `my_announcements`,
+  which returns only their own active trainee memberships' news. Both tables have RLS on and no
+  policy, and all privileges are revoked from `anon` and `authenticated`.
+- **Text rules**: control and bidi characters (`U+0000-0008`, `000B-001F`, `007F-009F`, `061C`,
+  `200B-200F`, `202A-202E`, `2060`, `2066-2069`, `FEFF`) are removed by the server
+  (`private.announce_clean`) and by the dashboard (`announceText.ts`) with shared test vectors;
+  title 1-60 and body 1-500 code points. Text is drawn as plain text in the web page and the app:
+  no HTML, no markdown, no link detection.
+- **Limits**: 2 per gym in a rolling 24 hours (counted after `lock_gym`), 5000 recipients.
+- **Retention**: `private.desk_purge()` deletes announcements after 90 days, and at once for
+  soft-deleted gyms; the app asks for the last 30 days, at most 50.
+- **What the phone keeps**: only `announcements_seen_<gymId>` (a time stamp) in shared
+  preferences, and the last list in memory for the run. Analytics: `announcements_viewed` with a
+  count bucket only; no text, no ids.
+- **Tests**: `supabase/tests/gym_announcements.test.sql`, `test/features/announcements/`,
+  `test/security/deep_link_test.dart` (`/profile/news`), the dashboard Vitest and Playwright files.
+
 ### Captain dashboard (`dashboard/`, azmm-dash.pages.dev)
 Docs read 2026-11-04: Supabase email OTP
 (https://supabase.com/docs/guides/auth/auth-email-passwordless), Cloudflare
