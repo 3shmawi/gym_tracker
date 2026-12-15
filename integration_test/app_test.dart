@@ -124,6 +124,10 @@ void main() {
   testWidgets('first screen: swipe the intro in Arabic, then train on my own', (
     tester,
   ) async {
+    // The intro and the "join or train alone" choice show only with gym
+    // accounts on; the flag service has no value in this run.
+    FeatureFlags.overrides[Flags.gymJoin] = true;
+    addTearDown(FeatureFlags.overrides.clear);
     await freshInstall(tester);
     await app.main();
     useFakeRestAlarm();
