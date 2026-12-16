@@ -92,7 +92,9 @@ Future<void> announcementsFlow(
   expect(find.byKey(const Key('news_push_offer')), findsOneWidget);
   await tester.tap(find.byKey(const Key('news_push_enable')));
   await tester.pumpAndSettle();
-  expect(push.calls, ['enable:en']);
+  // The app start already asked to refresh a token that was never turned on
+  // (a no-op for this person); the tap is the one enable.
+  expect(push.calls.where((c) => !c.startsWith('refresh:')), ['enable:en']);
   expect(find.byKey(const Key('news_push_on')), findsOneWidget);
   expect(find.byKey(const Key('news_push_offer')), findsNothing);
   await beat(tester, 1500);
