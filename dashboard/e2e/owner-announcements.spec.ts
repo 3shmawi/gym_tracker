@@ -99,7 +99,10 @@ test.describe('owner: Announcements', () => {
   });
 
   test('"too many" says when the owner can send again, in the gym\'s time', async ({ page }) => {
-    await open(page, { path: PATH, announcements: { sendError: 'too_many', retryAt: '2026-12-16T07:30:00Z' } });
+    // Always in the future (a fixed date expired and enabled Send again), and in
+    // December, when Cairo is UTC+2.
+    const retryAt = `${new Date().getUTCFullYear() + 1}-12-16T07:30:00Z`;
+    await open(page, { path: PATH, announcements: { sendError: 'too_many', retryAt } });
     await write(page);
     await page.getByTestId('ann-send').click();
     await page.getByTestId('ann-confirm').click();

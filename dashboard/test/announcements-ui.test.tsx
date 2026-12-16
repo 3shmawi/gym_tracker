@@ -171,7 +171,7 @@ describe('Announcements page', () => {
   });
 
   it('too_many says when the owner can send again, in the gym\'s zone, and blocks the button', async () => {
-    const repo = fake({ announce: () => Promise.resolve(ok({ ok: false, error: 'too_many', retryAt: new Date('2026-12-16T07:30:00Z') })) });
+    const repo = fake({ announce: () => Promise.resolve(ok({ ok: false, error: 'too_many', retryAt: new Date(`${new Date().getUTCFullYear() + 1}-12-16T07:30:00Z`) })) });
     await mount(view(repo));
     await fill();
     await click(sendBtn());
