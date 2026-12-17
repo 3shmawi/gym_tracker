@@ -42,7 +42,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IEFaTS1QTEFDRUhPTERFUiByZXBsYWNlIHdpdGggdGhlIG93bmVyIHVwZGF0ZXIgcHVibGljIGtleSAoZG9jcy9yZWxlYXNlLm1kLCBEZXNrIHJlbGVhc2VzKQpBWk0tUExBQ0VIT0xERVIK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE5QUQ4RUYwNzBCMTNEQzEKUldUQlBiRnc4STZ0cVhETG94aS9KNUZyOE9vZ2tRWUFIalQ1N0RMQUF4YStkUXBHcmNUVmNDN2gK",
       "requireSignedVersion": true,
       "windows": {
         "installMode": "passive"
