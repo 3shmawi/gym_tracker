@@ -9,6 +9,7 @@ import { ctxOf } from './pageEnv';
 import { restoreFromCloud, syncKeys, tauriBackup } from '../desksync/backup';
 import { tauriDb } from '../desksync/db';
 import { tauriOpenWhatsapp } from '../desksync/openWhatsapp';
+import { tauriSaveCardImage } from '../desksync/saveCardImage';
 import { completePairing, pair } from '../desksync/pairing';
 import { tauriPhotos } from '../desksync/photos';
 import { tauriPin } from '../desksync/pin';
@@ -85,6 +86,7 @@ export function start(): void {
     linkCode: (customerId) => api.linkCode(customerId),
     requestDecide: (input) => api.requestDecide(input),
     openWhatsapp: tauriOpenWhatsapp(),
+    saveCardImage: tauriSaveCardImage(),
     pin,
     staff,
     appVersion,

@@ -12,6 +12,8 @@ import { anonymizeMember, removeMemberPhoto, setMemberPhoto } from '../desksync/
 import { loadSettings } from '../desksync/settings';
 import { useActionDialog } from './ActionDialog';
 import { useAmountDialog } from './AmountDialog';
+import { blobToBase64, renderCardPng } from './cardImage';
+import { waNumber } from '../desksync/whatsapp';
 import { CardPrintDialog, currentCardSlot, rememberPrinted, useCardPrinter } from './CardPrintDialog';
 import type { CardData } from './CardView';
 import { errorKey } from './errorText';
@@ -26,13 +28,14 @@ import type { PageEnv } from './pageEnv';
 
 /** Wires board 4: list + search + tabs, the member panel and its actions. */
 export function MembersPage({ env, customerId, query: initialQuery }: { readonly env: PageEnv; readonly customerId: string | null; readonly query: string }) {
-  const { t, lang } = useI18n();
+  const { t, lang, dir } = useI18n();
   const { ctx, staff, readOnly } = env;
   const [query, setQueryState] = useState(initialQuery);
   const [filter, setFilterState] = useState<CustomerFilter>('all');
   // Ticked for batch card printing; a new search or tab starts over.
   const [checked, setChecked] = useState<string[]>([]);
-  const [cardFor, setCardFor] = useState<{ card: CardData; slot: number } | null>(null);
+  const [cardFor, setCardFor] = useState<{ card: CardData; slot: number; phone: string | null } | null>(null);
+  const [cardBusy, setCardBusy] = useState(false);
   const printCards = useCardPrinter(env.deps.print, env.gymName);
   const [linkFor, setLinkFor] = useState<{ id: string; name: string } | null>(null);
   const [photoFor, setPhotoFor] = useState<{ id: string; name: string; barcode: string } | null>(null);
@@ -252,6 +255,50 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     });
   };
 
+  const cardPng = (card: CardData): Promise<Blob> => renderCardPng(card, { gymName: env.gymName, t, dir });
+  const cardWhatsapp = (): void => {
+    if (cardFor === null || cardBusy) return;
+    const digits = waNumber(cardFor.phone);
+    if (digits === null) return;
+    const { card } = cardFor;
+    setCardBusy(true);
+    void (async () => {
+      try {
+        try {
+          const blob = await cardPng(card);
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        } catch {
+          env.notify(t('dk.card.copyFailed'), { error: true });
+          return;
+        }
+        try {
+          await env.deps.openWhatsapp(digits, t('dk.card.waText', { gym: env.gymName }));
+        } catch {
+          env.notify(t('dk.card.openFailed'), { error: true });
+          return;
+        }
+        env.notify(t('dk.card.waPaste'));
+      } finally {
+        setCardBusy(false);
+      }
+    })();
+  };
+  const cardSave = (): void => {
+    if (cardFor === null || cardBusy) return;
+    const { card } = cardFor;
+    setCardBusy(true);
+    void (async () => {
+      try {
+        const file = await env.deps.saveCardImage(card.barcode, await blobToBase64(await cardPng(card)));
+        env.notify(t('dk.card.saved', { file }));
+      } catch {
+        env.notify(t('dk.card.saveFailed'), { error: true });
+      } finally {
+        setCardBusy(false);
+      }
+    })();
+  };
+
   let panel: PanelState = { kind: 'none' };
   if (selected !== null) {
     if (panelLoad.kind === 'loading') panel = { kind: 'loading' };
@@ -259,7 +306,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
     else if (panelLoad.data !== null) {
       const id = selected;
       const { customer } = panelLoad.data.overview;
-      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onCollect: () => { collect(id, panelLoad.data?.overview.debt ?? 0); }, onRefund: refund, onEdit: () => { env.editMember(id); }, onPrintCard: () => { void loadPhotoUrl(env.deps.photos, customer.photo_id).then((photoUrl) => { setCardFor({ card: { name: customer.name, barcode: customer.barcode, photoUrl }, slot: currentCardSlot() }); }); }, onLink: () => { setLinkFor({ id, name: customer.name }); }, onPhoto: () => { setPhotoFor({ id, name: customer.name, barcode: customer.barcode }); }, onRemovePhoto: () => { removePhoto(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
+      panel = { kind: 'ready', props: { data: panelLoad.data, tab, readOnly, onTab: setTab, onSell: () => { env.sell(id); }, onCollect: () => { collect(id, panelLoad.data?.overview.debt ?? 0); }, onRefund: refund, onEdit: () => { env.editMember(id); }, onPrintCard: () => { void loadPhotoUrl(env.deps.photos, customer.photo_id).then((photoUrl) => { setCardFor({ card: { name: customer.name, barcode: customer.barcode, photoUrl }, slot: currentCardSlot(), phone: customer.phone }); }); }, onLink: () => { setLinkFor({ id, name: customer.name }); }, onPhoto: () => { setPhotoFor({ id, name: customer.name, barcode: customer.barcode }); }, onRemovePhoto: () => { removePhoto(id); }, onArchive: () => { archive(id); }, onUnarchive: () => { unarchive(id); }, onDelete: () => { remove(id); } } };
     }
   }
 
@@ -289,7 +336,7 @@ export function MembersPage({ env, customerId, query: initialQuery }: { readonly
       {amountDialog}
       {linkFor === null ? null : <LinkCodeDialog name={linkFor.name} request={() => requestLinkCode({ store: ctx.store, api: { linkCode: env.deps.linkCode } }, { staff }, linkFor.id)} onClose={() => { setLinkFor(null); }} />}
       {photoFor === null ? null : <PhotoDialog camera={env.deps.camera} name={photoFor.name} barcode={photoFor.barcode} onUse={savePhoto} onCancel={() => { setPhotoFor(null); }} />}
-      {cardFor === null ? null : <CardPrintDialog gymName={env.gymName} card={cardFor.card} initialSlot={cardFor.slot} onPrint={printOne} onCancel={() => { setCardFor(null); }} />}
+      {cardFor === null ? null : <CardPrintDialog gymName={env.gymName} card={cardFor.card} initialSlot={cardFor.slot} onPrint={printOne} onCancel={() => { setCardFor(null); }} onWhatsapp={cardWhatsapp} onSaveImage={cardSave} busy={cardBusy} waDisabledReason={waNumber(cardFor.phone) === null ? t('dk.card.noNumber') : null} />}
     </>
   );
 }
