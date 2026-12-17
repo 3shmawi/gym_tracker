@@ -49,6 +49,8 @@ rules and their tests — is in [backend.md](backend.md). First time: run
 `python -m unittest discover -s scripts/make_invites` inside the venv that
 `scripts/make_invites/run.sh` builds. Making QR cards:
 `docs/features/gym_accounts_backend.md`.
+Desk against the real backend (Docker): `docs/features/desk.md` → Tests
+(`supabase functions serve --no-verify-jwt`, then `cd dashboard && npm run test:real`).
 
 ## 3. Run
 ```bash

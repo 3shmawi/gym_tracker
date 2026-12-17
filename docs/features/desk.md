@@ -1272,11 +1272,35 @@ vectors, smoke);
 `supabase/functions/_shared/desk/*.test.ts` (W1a-1);
 `test/security/desk_test.dart`; CI smoke run of the installer's binary.
 
+**Real-backend test** (`dashboard/test-real/desk-real.test.ts`, config
+`vitest.real.config.ts`, CI job `desk-real`). The desk tests above use a fake
+server, so a desk and a server that disagree would pass them. This one runs the
+real desk client code (`DeskApi`, `completePairing`, `Syncer`, the store on
+`node:sqlite`; only the Tauri parts are the same in-memory fakes) against the
+real local Supabase stack and the real `desk_api` Edge Function: owner signs in
+and asks for a pairing code, desk 1 pairs and syncs a member, a subscription, a
+sale and a check-in (rows checked in the server tables, the sale in
+`report_today`), a second PC pairs with a new code and restores the data (desk 1
+becomes retired), then the refusals: `code_used`, `code_unknown`, a retired desk
+refused on `pull`, a revoked desk refused everywhere, and a desk of one gym
+unable to read another gym's data. It uses only the local stack's public dev
+keys, never a real project. Without the three variables the file is skipped.
+To run it by hand (Docker, Supabase CLI 2.120.0):
+```bash
+supabase start -x studio,imgproxy,mailpit,logflare,vector,supavisor,realtime,postgres-meta
+supabase functions serve --no-verify-jwt          # leave running
+eval "$(supabase status -o env | sed -n 's/^API_URL=/export SUPABASE_URL=/p;s/^ANON_KEY=/export SUPABASE_ANON_KEY=/p;s/^SERVICE_ROLE_KEY=/export SUPABASE_LOCAL_ADMIN_KEY=/p')"
+cd dashboard && npm run test:real
+```
+CI runs it when a PR touches `supabase/`, `dashboard/src/desksync/` or
+`dashboard/test-real/`, and on every push to `main`.
+
+Screenshots of every desk screen for a visual review: `npm run desk:shots`
+(docs/release.md → "Desk releases").
+
 ## Door check-in QR
 
 The check-in screen can show the gym's door QR (button "Show check-in QR"), and Settings -> "QR الحضور"
 gives the desk the code (typed, or a new one). Design, storage (`desk_meta` `door_code`), server
 functions and tests: [docs/designs/desk_door_code.md](../designs/desk_door_code.md). The owner is told
 with the alert `door_code_changed` when the desk makes a new code. No analytics events.
-Screenshots of every desk screen for a visual review: `npm run desk:shots`
-(docs/release.md → "Desk releases").
