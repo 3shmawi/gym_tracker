@@ -46,6 +46,7 @@ In `desksync/pairing.ts` `pair()`:
    "paired" marker).
 5. On `409 key_in_use` (see 3.2): delete the key, make a new one, retry once.
 6. On every other failure, keep the key. A later try reuses it.
+7. If the answer still carries a `desk_key` (a server from before this change), that key is saved instead: the server hashed that one.
 
 Before pairing, nothing reads `desk_key`: the syncer and the API run only
 when `desk_id` is set (sync.ts:215/227).

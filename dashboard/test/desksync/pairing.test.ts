@@ -108,12 +108,6 @@ describe('pairing', () => {
     expect(await isPaired(store)).toBe(false);
   });
 
-  it('ignores a desk_key in the answer', async () => {
-    const { api, secrets, store } = setup(() => Promise.resolve({ ...result, desk_key: 'server-made' }));
-    await pair({ api, secrets, store }, 'ABCD1234', 'PC');
-    expect(secrets.values.get('desk_key')).not.toBe('server-made');
-  });
-
   it('makes a 43-character base64url key', () => {
     for (let i = 0; i < 20; i++) expect(newDeskKey()).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(newDeskKey()).not.toBe(newDeskKey());
@@ -135,5 +129,14 @@ describe('failureCode', () => {
     expect(failureCode(new DeskApiError(500, 'error'))).toBe('api_500_error');
     expect(failureCode(new TypeError('01012345678 is not a function'))).toBe('TypeError');
     expect(failureCode(42)).toBe('number');
+  });
+});
+
+describe('pair against an older server', () => {
+  it('keeps the key the server made when it returns one', async () => {
+    const serverKey = 's'.repeat(43);
+    const { api, secrets, store } = setup(() => Promise.resolve({ ...result, desk_key: serverKey }));
+    await pair({ api, secrets, store }, 'ABCD1234', 'Front PC');
+    expect(secrets.values.get('desk_key')).toBe(serverKey);
   });
 });

@@ -50,6 +50,9 @@ export async function pair(deps: { api: DeskApi; secrets: Secrets; store: DeskSt
     await deps.secrets.set('desk_key', key);
     result = await deps.api.pair(code, deviceName, await sha256Hex(key));
   }
+  // A server without key_hash support (before migration 0049 deployed) made its own
+  // key and returned it: that one is the desk's key then.
+  if (typeof result.desk_key === 'string' && result.desk_key !== key) await deps.secrets.set('desk_key', result.desk_key);
   await deps.secrets.set('backup_keys', JSON.stringify(result.keys));
   const { store } = deps;
   await store.setMeta('gym_id', result.gym.id);
