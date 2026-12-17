@@ -22,13 +22,13 @@ function securityHeaders(supabaseUrl: string, turnstile: boolean, cloudinaryClou
 // Desk build: Tauri reads the per-build CSP from this generated file
 // (`tauri build --config src-tauri/desk.gen.conf.json`). It is git-ignored.
 // A release build also gets its version from AZM_DESK_VERSION (build/deskConfig.ts).
-function deskConfig(supabaseUrl: string): Plugin {
+function deskConfig(supabaseUrl: string, sentryDsn: string | null): Plugin {
   return {
     name: 'azm-desk-config',
     apply: 'build',
     closeBundle() {
       mkdirSync('src-tauri', { recursive: true });
-      writeFileSync('src-tauri/desk.gen.conf.json', `${JSON.stringify(deskGenConfig(supabaseUrl, process.env.AZM_DESK_VERSION), null, 2)}\n`);
+      writeFileSync('src-tauri/desk.gen.conf.json', `${JSON.stringify(deskGenConfig(supabaseUrl, process.env.AZM_DESK_VERSION, sentryDsn), null, 2)}\n`);
     },
   };
 }
@@ -60,7 +60,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       preact(),
       webPwa(shell),
-      shell === 'desk' ? deskConfig(config.supabaseUrl) : securityHeaders(config.supabaseUrl, config.turnstileSiteKey !== null, config.cloudinaryCloudName),
+      shell === 'desk' ? deskConfig(config.supabaseUrl, config.sentryDsn) : securityHeaders(config.supabaseUrl, config.turnstileSiteKey !== null, config.cloudinaryCloudName),
     ],
     resolve: { alias: { '@desk-shared': fileURLToPath(new URL('../supabase/functions/_shared/desk', import.meta.url)) } },
     define: { 'import.meta.env.VITE_SHELL': JSON.stringify(shell) },

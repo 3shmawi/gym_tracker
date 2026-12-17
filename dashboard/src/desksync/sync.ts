@@ -62,7 +62,21 @@ export interface SyncerDeps {
    */
   afterPull?: () => Promise<number>;
   fetch?: typeof fetch;
+  /**
+   * Called with errors the syncer does not expect (anything but a DeskApiError with a
+   * known status), and where they happened. For error reporting; never throws, never
+   * changes what the syncer does.
+   */
+  onUnexpected?: (error: unknown, where: string) => void;
 }
+
+/**
+ * Known statuses: offline (0), the codes the server answers on purpose, and server
+ * errors (5xx: already in the server's own logs, and the syncer retries them with
+ * backoff, so reporting each retry would only repeat them).
+ */
+const KNOWN_STATUS: ReadonlySet<number> = new Set([0, 401, 402, 403, 409, 413, 429]);
+const isUnexpected = (error: unknown): boolean => !(error instanceof DeskApiError && (KNOWN_STATUS.has(error.status) || error.status >= 500));
 
 const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
 
@@ -240,6 +254,7 @@ export class Syncer {
       this.set({ state: this.cloudExpired ? 'cloud_expired' : 'idle', lastError: this.cloudExpired ? 'cloud_expired' : null });
       synced = true;
     } catch (error: unknown) {
+      this.report(error, 'sync_run');
       this.fail(error);
       if (isDeadKey(error)) await recordRevoked(this.deps.store).catch(() => undefined);
       await this.refresh().catch(() => undefined);
@@ -291,6 +306,7 @@ export class Syncer {
         await makeLocalCopy({ store, backup });
         this.set({ lastLocalError: null });
       } catch (error: unknown) {
+        this.report(error, 'sync_local_copy');
         this.localRetryAt = now + RETRY_AFTER_MS;
         this.set({ lastLocalError: errorCode(error) });
       }
@@ -330,10 +346,20 @@ export class Syncer {
         this.set({ lastSnapshotError: null });
       }
     } catch (error: unknown) {
+      this.report(error, 'sync_snapshot');
       this.snapshotRetryAt = now + RETRY_AFTER_MS;
       this.set({ lastSnapshotError: errorCode(error) });
     }
     await this.refresh().catch(() => undefined);
+  }
+
+  private report(error: unknown, where: string): void {
+    if (!isUnexpected(error)) return;
+    try {
+      this.deps.onUnexpected?.(error, where);
+    } catch {
+      // Reporting must never change what the syncer does.
+    }
   }
 
   private fail(error: unknown): void {
