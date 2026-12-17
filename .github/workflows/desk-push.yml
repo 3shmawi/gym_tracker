@@ -55,8 +55,8 @@ jobs:
           case "$code" in
             2??)
               # Counts only, whatever else the answer holds.
-              summary=$(jq -r 'if .skipped then "skipped: " + (.skipped | tostring | gsub("[^a-z_]"; "")) else "sent=\(.sent // 0) gone=\(.gone // 0) failed=\(.failed // 0) skipped=\(.skipped // 0)" end' "$out" 2>/dev/null || true)
-              echo "Web Push answered HTTP $code ${summary:-}"
+              summary=$(jq -r 'def word: tostring | gsub("[^a-z_]"; ""); def counts(o): if o == null then "none" elif (o.skipped | type) == "string" then "skipped " + (o.skipped | word) else ([o | to_entries[] | select(.value | type == "number") | "\(.key | word)=\(.value)"] | join(" ")) end; "alerts: " + counts(.) + " | news: " + counts(.announcements) + " | requests: " + counts(.members)' "$out" 2>/dev/null || true)
+              echo "Push sweep answered HTTP $code ${summary:-}"
               ;;
             *)
               echo "::error::Web Push answered HTTP ${code:-none}: is the project paused, or the function or its token wrong?"
