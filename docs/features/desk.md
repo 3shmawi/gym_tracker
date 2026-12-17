@@ -50,14 +50,19 @@ The other screens come with W2+ and need their own boards.
 ## Run and build
 Needs Node 22, Rust (rustup picks 1.97.0) and the WebView: WebView2 on Windows
 (preinstalled on Windows 11), WebKitGTK on Linux, WKWebView on macOS.
-Placeholder values are enough:
+Placeholder values are enough to build and test. To pair and sync from
+`desk:dev`, use your real project's URL and publishable key: `desk:dev` first
+runs the desk build, which writes `src-tauri/desk.gen.conf.json` with a CSP
+that allows only that project, and passes it to `tauri dev`. The base CSP in
+`tauri.conf.json` allows no network at all, so without it every server call
+fails and the desk says it is offline.
 
 ```bash
 cd dashboard
 export VITE_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co
 export VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_dev_placeholder_key
 npm ci
-npm run desk:dev      # tauri dev: Vite on :5173 in desk mode + the window
+npm run desk:dev      # desk build (writes the CSP for your project) + tauri dev: Vite on :5173 + the window
 npm run desk:build    # Vite desk bundle + NSIS installer (Windows)
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 src-tauri/target/release/azm-desk.exe --smoke   # after desk:build
@@ -320,8 +325,8 @@ counter `next_barcode`, signed by a fixed placeholder staff id). It is a
 check screen, not the product UI.
 
 **Run it**: `cd dashboard && npm run desk:dev` (needs the Linux/macOS/Windows
-WebView and a real Supabase project in `VITE_SUPABASE_URL`; the desk bundle
-CSP only allows that project). Tests: `npm test`, `cargo test --locked
+WebView and a real Supabase project in `VITE_SUPABASE_URL`; `desk:dev` passes
+the generated CSP, which only allows that project). Tests: `npm test`, `cargo test --locked
 --manifest-path src-tauri/Cargo.toml`.
 
 **Not in W1a-2** (snapshots and `status` keys came in W1a-3): photos, unpair, "no longer

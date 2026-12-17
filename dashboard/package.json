@@ -13,7 +13,7 @@
     "build": "vite build",
     "build:desk": "vite build --mode desk",
     "tauri": "tauri",
-    "desk:dev": "tauri dev",
+    "desk:dev": "vite build --mode desk && tauri dev --config src-tauri/desk.gen.conf.json",
     "desk:build": "vite build --mode desk && tauri build --bundles nsis --config src-tauri/desk.gen.conf.json -- --locked",
     "preview": "vite preview --strictPort --port 4173",
     "typecheck": "tsc --noEmit -p tsconfig.json",
