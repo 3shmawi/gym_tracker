@@ -40,6 +40,7 @@ export interface Rig {
   photos: FakePhotos;
   camera: FakeCamera;
   whatsapp: { calls: { digits: string; text: string }[]; fail: boolean };
+  saved: { calls: { barcode: string; pngBase64: string }[]; fail: boolean };
   /** What `request_decide` was asked, and an error to answer instead. */
   decisions: { calls: RequestDecideInput[]; error: DeskApiError | null };
   /** The Rust update commands, scripted; `updater` runs on them (not started: tests call it). */
@@ -135,6 +136,7 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
   const photos = fakePhotos();
   const camera = fakeCamera();
   const syncer = new Syncer({ store, api });
+  const saved: { calls: { barcode: string; pngBase64: string }[]; fail: boolean } = { calls: [], fail: false };
   const whatsapp: { calls: { digits: string; text: string }[]; fail: boolean } = { calls: [], fail: false };
   const decisions: { calls: RequestDecideInput[]; error: DeskApiError | null } = { calls: [], error: null };
   const updates = fakeUpdateCommands(options.update);
@@ -164,12 +166,17 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
       whatsapp.calls.push({ digits, text });
       return Promise.resolve();
     },
+    saveCardImage: (barcode, pngBase64) => {
+      if (saved.fail) return Promise.reject(new Error('write_failed'));
+      saved.calls.push({ barcode, pngBase64 });
+      return Promise.resolve(`azm-card-${barcode}.png`);
+    },
     copyText: (text) => {
       copied.push(text);
       return Promise.resolve();
     },
   };
-  return { deps, store, pin, backup, copied, db, photos, camera, whatsapp, decisions, updates, updater };
+  return { deps, store, pin, backup, copied, db, photos, camera, whatsapp, saved, decisions, updates, updater };
 }
 
 let host: HTMLElement | null = null;

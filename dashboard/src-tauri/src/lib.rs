@@ -1,6 +1,7 @@
 //! Azm Desk: the Tauri shell of the captain dashboard (docs/features/desk.md).
 
 pub mod backup;
+pub mod card_image;
 pub mod chain;
 pub mod db;
 pub mod migrations;
@@ -86,6 +87,7 @@ pub fn run() {
             photo::photo_delete,
             photo::photo_list,
             whatsapp::open_whatsapp,
+            card_image::save_card_image,
             update::update_status,
             update::update_check,
             update::update_download,

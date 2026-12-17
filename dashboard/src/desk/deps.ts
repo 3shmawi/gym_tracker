@@ -2,6 +2,7 @@ import type { LinkCodeResult, RequestDecideInput } from '../desksync/api';
 import type { BackupCommands, RestoreStep } from '../desksync/backup';
 import type { CompletePairingInput } from '../desksync/pairing';
 import type { OpenWhatsapp } from '../desksync/openWhatsapp';
+import type { SaveCardImage } from '../desksync/saveCardImage';
 import type { PhotoCommands } from '../desksync/photos';
 import type { PinApi } from '../desksync/pin';
 import type { StaffSession } from '../desksync/staff';
@@ -40,4 +41,6 @@ export interface DeskDeps {
   camera: CameraApi;
   /** Opens WhatsApp for a number and a message (the Rust command `open_whatsapp`). */
   openWhatsapp: OpenWhatsapp;
+  /** Saves a member card PNG to Downloads, answers the file name (the Rust command `save_card_image`). */
+  saveCardImage: SaveCardImage;
 }

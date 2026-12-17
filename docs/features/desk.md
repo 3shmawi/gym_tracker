@@ -813,6 +813,27 @@ slot memory, batch, sheet, hostile names); Playwright `e2e/desk-card.spec.ts` (a
 card from slot 3 with print media emulated, Ctrl+P, 9 members on 2 sheets) and the two new
 screens in `desk-a11y.spec.ts`. No analytics events.
 
+### Card as a picture on WhatsApp
+
+Next to Print the card dialog has "Send on WhatsApp" and "Save as picture"
+(`cardImage.ts`, `MembersPage.tsx`). The card is drawn as a 1712 x 1080 px PNG (85.6 x 54 mm
+at 20 px/mm) on a 2D canvas, the same layout as `MemberCard` (band, photo or initial, name,
+Code 128 bars, code, QR, door note), mirrored in Arabic. WhatsApp chat links carry text only,
+so: the PNG is copied to the clipboard (`navigator.clipboard.write`), the member's chat opens
+with a short text (`open_whatsapp`, Windows only), and the notice says to press Ctrl+V in the
+chat and Send. If the copy fails WhatsApp is not opened (the notice says to save the picture
+and attach it). The button is disabled, with the reason shown, when the member has no number
+`waNumber` accepts. "Save as picture" calls the Rust command `save_card_image`
+(`src-tauri/src/card_image.rs`): it checks the PNG signature and 5 MiB, names the file
+`azm-card-<barcode>.png` (barcode reduced to `A-Za-z0-9-`, 32 characters; `-2`, `-3` ... up to
+99, never overwriting), writes it with `create_new` into the OS Downloads folder only (no path
+comes from the webview) and answers just the file name. Errors are fixed words (`too_large`,
+`not_png`, `no_downloads`, `write_failed`); nothing logs a path. One picture action runs at a
+time (`busy`). The picture is as sensitive as the printed card (name, member code, QR): it
+goes only to the member's own number, and the file stays in the PC's Downloads folder. No
+analytics events. Tests: `test/desk-card-image.test.tsx` (geometry, dialog, flows, mocked
+canvas), `e2e/desk-card.spec.ts` (real canvas, a11y), Rust unit tests in `card_image.rs`.
+
 ## Member photos (W2c-2) — board Photo
 
 **Taking one.** The member panel's avatar shows the photo (or the initial), with

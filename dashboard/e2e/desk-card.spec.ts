@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { dk, expect, openDesk, OWNER_PIN, signInReady, test, type Lang } from './fixtures/desk';
 
@@ -98,6 +99,23 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(dialog).toBeVisible();
       await page.keyboard.press('Control+p');
       await page.waitForFunction(() => window.__prints.length === 1);
+    });
+
+    test('save as picture draws a real PNG and the dialog has no a11y violations with the new buttons', async ({ page, desk }) => {
+      await desk.seed();
+      const made = await desk.member('Mona Said', { start: 0, phone: '01012345678' });
+      await openDesk(page, desk, lang);
+      await toMembers(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'dk.card.open') }).click();
+      const dialog = page.getByRole('dialog', { name: dk(lang, 'dk.card.title') });
+      await expect(dialog.getByRole('button', { name: dk(lang, 'dk.card.whatsapp') })).toBeEnabled();
+      const axe = await new AxeBuilder({ page }).include('[role=dialog]').analyze();
+      expect(axe.violations).toEqual([]);
+      await dialog.getByRole('button', { name: dk(lang, 'dk.card.saveImage') }).click();
+      await expect(page.getByText(dk(lang, 'dk.card.saved', { file: `azm-card-${made.barcode}.png` }))).toBeVisible();
+      expect(desk.savedCards).toHaveLength(1);
+      expect(desk.savedCards[0]?.barcode).toBe(made.barcode);
+      expect(desk.savedCards[0]?.length).toBeGreaterThan(2000);
     });
 
     test('batch: 9 selected members print on 2 sheets, in list order', async ({ page, desk }) => {

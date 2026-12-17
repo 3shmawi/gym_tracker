@@ -29,10 +29,18 @@ export interface CardPrintDialogProps {
   initialSlot: number;
   onPrint: (slot: number) => void;
   onCancel: () => void;
+  /** Sends the card as a picture on WhatsApp (the button shows only when given). */
+  onWhatsapp?: () => void;
+  /** Saves the card as a PNG in Downloads (the button shows only when given). */
+  onSaveImage?: () => void;
+  /** A picture action is running: both buttons wait. */
+  busy?: boolean;
+  /** Why WhatsApp can't be used for this member (no number), shown next to the disabled button. */
+  waDisabledReason?: string | null;
 }
 
 /** Board CardPrint: the card at real size on one side, the 8 places of the sheet on the other. */
-export function CardPrintDialog({ gymName, card, initialSlot, onPrint, onCancel }: CardPrintDialogProps) {
+export function CardPrintDialog({ gymName, card, initialSlot, onPrint, onCancel, onWhatsapp, onSaveImage, busy = false, waDisabledReason = null }: CardPrintDialogProps) {
   const { t } = useI18n();
   const [slot, setSlot] = useState(initialSlot);
   const current = useRef(slot);
@@ -100,10 +108,31 @@ export function CardPrintDialog({ gymName, card, initialSlot, onPrint, onCancel 
           </fieldset>
         </div>
         <p class="cap">{t('dk.card.note')}</p>
+        {waDisabledReason === null || onWhatsapp === undefined ? null : (
+          <p class="cap" id="dk-mcard-wa-reason">
+            {waDisabledReason}
+          </p>
+        )}
         <div class="acts">
           <button type="button" class="btn" onClick={onCancel}>
             {t('dk.cancel')} <kbd>Esc</kbd>
           </button>
+          {onSaveImage === undefined ? null : (
+            <button type="button" class="btn" disabled={busy} onClick={onSaveImage}>
+              {t('dk.card.saveImage')}
+            </button>
+          )}
+          {onWhatsapp === undefined ? null : (
+            <button
+              type="button"
+              class="btn"
+              disabled={busy || waDisabledReason !== null}
+              aria-describedby={waDisabledReason === null ? undefined : 'dk-mcard-wa-reason'}
+              onClick={onWhatsapp}
+            >
+              {t('dk.card.whatsapp')}
+            </button>
+          )}
           <button
             type="button"
             class="btn pri"
