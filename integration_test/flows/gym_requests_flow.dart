@@ -66,13 +66,25 @@ Future<void> gymRequestsFlow(
   await tester.tap(find.byKey(const Key('joined_start')));
   await tester.pumpAndSettle();
 
-  // Profile: the gym card (already linked in the fake server).
+  // Profile: the gym card. A fresh install has no linked card yet, so the
+  // member links it with the code the desk gave first.
   await openHomeMenu(tester);
   await tester.tap(find.byKey(const Key('home_settings_button')));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('settings_account')));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('profile_gym_card')));
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.descendant(
+      of: find.byKey(const Key('link_code')),
+      matching: find.byType(TextField),
+    ),
+    'K7M2QX',
+  );
+  await tester.pump();
+  await beat(tester, 1000);
+  await tester.tap(find.byKey(const Key('link_submit')));
   await tester.pumpAndSettle();
   expect(find.byType(GymCardView), findsOneWidget);
   await beat(tester, 1200);
