@@ -13,13 +13,14 @@ import { alertIcon, alertTitle } from './alertText';
 import { LastWeekCard } from './LastWeekCard';
 import { Money } from '../desk/Money';
 import { relativeAgo } from './DeskOwnerPage';
+import { AUTO_REFRESH_MS, useAutoRefresh } from './useAutoRefresh';
 
 // The owner's Today page (docs/designs/gym_desk.md §6.8): the money, the
 // numbers and what needs a look, "as of the last sync". Owner, or a captain
 // with desk_reports (the report_today RPC checks it too). Read only.
 
-/** A reload when the tab comes back is skipped if the last one was this recent. */
-export const REVISIT_MS = 30_000;
+/** A reload when the tab comes back is skipped if the last one was this recent (see useAutoRefresh). */
+export const REVISIT_MS = AUTO_REFRESH_MS;
 
 type Data =
   | { readonly state: 'loading' }
@@ -65,11 +66,15 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
   const hasData = useRef(false);
 
   const load = useCallback(
-    async (quiet: boolean) => {
+    async (quiet: boolean, silent = false) => {
       const mine = ++token.current;
-      if (quiet) setRefreshing(true);
-      else setData({ state: 'loading' });
-      setNotice(null);
+      if (silent) {
+        // A background refresh: no spinner, no notice; a failure keeps what is on screen.
+      } else {
+        if (quiet) setRefreshing(true);
+        else setData({ state: 'loading' });
+        setNotice(null);
+      }
       const result = await desk.reportToday(gym.id);
       if (mine !== token.current) return;
       setRefreshing(false);
@@ -78,6 +83,8 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
       if (result.ok) {
         hasData.current = true;
         setData({ state: 'ready', report: result.value });
+      } else if (silent && hasData.current) {
+        // Nothing new to say: the last good numbers stay.
       } else if (quiet && hasData.current) {
         // The last good numbers stay on screen; the notice says the refresh failed.
         setNotice({ text: tRef.current(reportErrorKey(result.failure)) });
@@ -115,16 +122,8 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
     };
   }, []);
 
-  // Coming back to the tab reloads (at most every 30 s), so the numbers are not a day old.
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - loadedAt.current >= REVISIT_MS && hasData.current) void load(true);
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [load]);
+  // Reloads itself every 30 s while the tab is visible and online (and when it comes back).
+  useAutoRefresh(() => (hasData.current ? load(true, true) : undefined));
 
   const head = (
     <div class="page-head">

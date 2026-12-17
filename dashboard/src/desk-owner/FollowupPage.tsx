@@ -14,6 +14,7 @@ import { openLink, waLink } from './followupLink';
 import { Money } from '../desk/Money';
 import { downloadCsv } from './reportCsv';
 import { reportErrorKey } from './TodayPage';
+import { useAutoRefresh } from './useAutoRefresh';
 
 // The owner's Follow-up page (docs/designs/renewals_followup.md 6.5, 6.7): who ends this
 // week, who ended and has not come back, who owes money, "as of the last sync". The owner
@@ -49,11 +50,13 @@ export function FollowupPage({ gym, desk, online, initialList }: { readonly gym:
   tRef.current = t;
 
   const load = useCallback(
-    async (which: FollowupList, quiet: boolean) => {
+    async (which: FollowupList, quiet: boolean, silent = false) => {
       const mine = ++token.current;
-      setNotice(null);
-      if (quiet && hasData.current) setRefreshing(true);
-      else setData({ state: 'loading' });
+      if (!silent) {
+        setNotice(null);
+        if (quiet && hasData.current) setRefreshing(true);
+        else setData({ state: 'loading' });
+      }
       const result = await desk.followupList(gym.id, which);
       if (mine !== token.current) return;
       setRefreshing(false);
@@ -61,6 +64,8 @@ export function FollowupPage({ gym, desk, online, initialList }: { readonly gym:
       if (result.ok) {
         hasData.current = true;
         setData({ state: 'ready', reply: result.value });
+      } else if (silent && hasData.current) {
+        // a background refresh keeps the old rows and says nothing
       } else if (quiet && hasData.current) setNotice(tRef.current(reportErrorKey(result.failure)));
       else {
         hasData.current = false;
@@ -89,6 +94,10 @@ export function FollowupPage({ gym, desk, online, initialList }: { readonly gym:
       clearInterval(timer);
     };
   }, []);
+
+  const askingRef = useRef(asking);
+  askingRef.current = asking;
+  useAutoRefresh(() => (hasData.current && !askingRef.current ? load(list, true, true) : undefined));
 
   const pickList = (next: FollowupList) => {
     if (next === list) return;

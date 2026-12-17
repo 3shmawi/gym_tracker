@@ -334,7 +334,20 @@ stores `desk_key` and `backup_keys` (JSON) in Credential Manager, then meta
 `desk_id`). It refuses when `desk_id` is already set. No unpair in W1a-2.
 
 **Sync loop** (`sync.ts`, `Syncer`): a run is push then pull; at start, every
-60 s, on the window's `online` event and on "Sync now"; one run at a time.
+20 s, on the window's `online` event, on "Sync now" and shortly after a local
+write; one run at a time. `DeskStore.onWrite` tells the syncer about each
+committed `write()`; it runs 3 s after the last write of a burst, never later
+than 10 s after the first one (`WRITE_DEBOUNCE_MS`, `WRITE_MAX_WAIT_MS`), and
+at least 5 s after the previous run started. It never jumps the queue during a
+backoff or a `Retry-After` pause, and not when the PC is revoked. A run with
+nothing in the outbox does not call `push` (only `push` is rate limited, 30 calls
+a minute per desk), so the 20 s cadence costs three pulls a minute. `status`
+stays at most every 10 min; snapshots, photos and local copies keep their own
+timing. The owner web pages (Today, Money, Follow-up, Alerts, Requests, Desk)
+reload themselves every 30 s while the tab is visible and online
+(`desk-owner/useAutoRefresh.ts`), silently: the data stays, no spinner, a failed
+background call shows nothing; so a sale at the desk reaches the owner's phone
+in well under a minute.
 Push sends whole txs in batches of at most 500 ops / ~1 MB (a bigger single tx
 goes alone). Pull loops `after_server_seq = pulled_through` (limit 1000) until a
 short page and moves the cursor to `through`.

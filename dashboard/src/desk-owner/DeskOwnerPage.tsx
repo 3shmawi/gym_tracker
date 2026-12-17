@@ -1,3 +1,4 @@
+import { useAutoRefresh } from './useAutoRefresh';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Failure } from '../core/failure';
 import type { Lang } from '../core/prefs';
@@ -84,6 +85,9 @@ export function DeskOwnerPage({ gym, desk, online }: { readonly gym: ManagedGym;
       token.current++;
     };
   }, [load]);
+
+  // The devices list refreshes itself (the quiet reload keeps what is shown and ignores a failure).
+  useAutoRefresh(() => (status.state === 'ready' ? load(true) : undefined));
 
   // "2 minutes ago" stays true while the page is open.
   useEffect(() => {

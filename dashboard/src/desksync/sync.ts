@@ -1,5 +1,5 @@
 // The pusher and the puller (docs/designs/gym_desk.md §6.5, R7, R9, R10).
-// A run is a push followed by a pull. Runs at start, every 60 s, when the
+// A run is a push followed by a pull. Runs at start, every 20 s, a few seconds after a local write, when the
 // network comes back and on "Sync now"; only one run at a time.
 import { DeskApiError, type DeskApi, type PushOpWire, type PushRequest } from './api';
 import { downloadMissingPhotos, uploadDuePhotos, type PhotoCommands } from './photos';
@@ -39,7 +39,15 @@ export const MAX_BATCH_OPS = 500;
 /** R7 says 1 MB; the server's limit is 1 MiB, this keeps headroom for the envelope. */
 export const MAX_BATCH_BYTES = 1_000_000;
 const PULL_LIMIT = 1000;
-const RUN_EVERY_MS = 60_000;
+// The server limits only `push` (30 calls a minute per desk, desk_rate_check) and a run
+// with nothing to send does not call it, so a run every 20 s costs 3 pulls a minute.
+const RUN_EVERY_MS = 20_000;
+/** A local write starts a run this long after the last write of a burst... */
+export const WRITE_DEBOUNCE_MS = 3_000;
+/** ...but never later than this after the first write of the burst. */
+export const WRITE_MAX_WAIT_MS = 10_000;
+/** Write-triggered runs start at least this far apart (at most 12 runs a minute: under the 30 pushes a minute the server allows). */
+const MIN_WRITE_RUN_GAP_MS = 5_000;
 const MAX_BACKOFF_S = 300;
 /** `status` is asked at most this often by a run (the shell banners depend on it). */
 const STATUS_EVERY_MS = 10 * 60_000;
@@ -129,6 +137,10 @@ export class Syncer {
   private readonly listeners = new Set<(status: SyncStatus) => void>();
   private inFlight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private writeTimer: ReturnType<typeof setTimeout> | undefined;
+  private burstStart = 0;
+  private lastRunStart = 0;
+  private unsubscribeWrites: (() => void) | undefined;
   private started = false;
   private cloudExpired = false;
   private backoffSeconds = 0;
@@ -161,14 +173,43 @@ export class Syncer {
     if (this.started) return;
     this.started = true;
     globalThis.addEventListener('online', this.onOnline);
+    this.unsubscribeWrites = this.deps.store.onWrite(this.onWrite);
     void this.tick();
   }
 
   stop(): void {
     this.started = false;
     clearTimeout(this.timer);
+    clearTimeout(this.writeTimer);
+    this.writeTimer = undefined;
+    this.unsubscribeWrites?.();
+    this.unsubscribeWrites = undefined;
     globalThis.removeEventListener('online', this.onOnline);
   }
+
+  /** A local write: show the new pending count now and push soon (debounced). */
+  private readonly onWrite = (): void => {
+    void this.refresh().catch(() => undefined);
+    if (!this.started || this.status.state === 'revoked') return;
+    const now = this.clock();
+    if (this.writeTimer === undefined) this.burstStart = now;
+    clearTimeout(this.writeTimer);
+    const wait = Math.max(0, Math.min(WRITE_DEBOUNCE_MS, this.burstStart + WRITE_MAX_WAIT_MS - now));
+    this.writeTimer = setTimeout(this.onWriteDue, wait);
+  };
+
+  private readonly onWriteDue = (): void => {
+    this.writeTimer = undefined;
+    if (!this.started || this.status.state === 'revoked') return;
+    // Errors and Retry-After keep their own pace: the normal timer decides.
+    if (this.backoffSeconds > 0 || this.delayMs !== RUN_EVERY_MS) return;
+    const gap = this.lastRunStart + MIN_WRITE_RUN_GAP_MS - this.clock();
+    if (gap > 0) {
+      this.writeTimer = setTimeout(this.onWriteDue, gap);
+      return;
+    }
+    void this.tick();
+  };
 
   /** "Sync now": joins the run in progress, or starts one. */
   syncNow(): Promise<void> {
@@ -184,6 +225,7 @@ export class Syncer {
   };
 
   private async tick(): Promise<void> {
+    clearTimeout(this.timer);
     await this.syncNow();
     if (!this.started || this.status.state === 'revoked') return;
     clearTimeout(this.timer);
@@ -225,6 +267,7 @@ export class Syncer {
   /** One push then one pull, then the backups. Never throws: the outcome is in the status. */
   async runOnce(): Promise<void> {
     if (this.status.state === 'revoked') return;
+    this.lastRunStart = this.clock();
     let deskId: string | null = null;
     let synced = false;
     try {

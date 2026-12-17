@@ -14,6 +14,7 @@ import type { PushService } from './push';
 import { alertIcon, alertTitle, clip } from './alertText';
 import { relativeAgo } from './DeskOwnerPage';
 import { egp } from './money';
+import { useAutoRefresh } from './useAutoRefresh';
 
 // The owner's Alerts page (docs/designs/gym_desk.md §6.8, Appendix C): what
 // needs a look, newest first, and (owner only) the records an old PC made after
@@ -95,20 +96,31 @@ export function AlertsPage({ gym, desk, online, push = null }: { readonly gym: M
   const tRef = useRef(t);
   tRef.current = t;
   const heldRef = useRef<HTMLElement>(null);
+  // "Show more" pages are not thrown away by a background refresh.
+  const pagedMore = useRef(false);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const busyRef = useRef(false);
 
   const load = useCallback(
-    async (quiet: boolean) => {
+    async (quiet: boolean, silent = false) => {
       const mine = ++token.current;
-      if (!quiet) setData({ state: 'loading' });
+      if (!quiet) {
+        setData({ state: 'loading' });
+        pagedMore.current = false;
+      }
       const [page, heldResult] = await Promise.all([desk.alerts(gym.id), owner ? desk.heldTxs(gym.id) : Promise.resolve(null)]);
       if (mine !== token.current) return;
       setNow(new Date());
-      if (page.ok) setData({ state: 'ready', items: page.value.alerts, next: page.value.next, unseen: page.value.unseen });
+      if (page.ok) {
+        setData({ state: 'ready', items: page.value.alerts, next: page.value.next, unseen: page.value.unseen });
+        pagedMore.current = false;
+      } else if (silent) return; // a background refresh keeps the old data and says nothing
       else if (!quiet) setData({ state: 'failed', failure: page.failure });
       else setNotice({ tone: 'err', text: tRef.current(errorKey(page.failure)) });
       if (heldResult) {
         if (heldResult.ok) setHeld(heldResult.value);
-        else if (page.ok) setNotice({ tone: 'err', text: tRef.current(errorKey(heldResult.failure)) });
+        else if (page.ok && !silent) setNotice({ tone: 'err', text: tRef.current(errorKey(heldResult.failure)) });
       }
     },
     [desk, gym.id, owner],
@@ -129,6 +141,9 @@ export function AlertsPage({ gym, desk, online, push = null }: { readonly gym: M
       clearInterval(timer);
     };
   }, []);
+
+  busyRef.current = running !== null || markingAll || loadingMore || busyIds.size > 0 || confirm !== null;
+  useAutoRefresh(() => (dataRef.current.state === 'ready' && !pagedMore.current && !busyRef.current ? load(true, true) : undefined));
 
   const groups = useMemo(() => groupHeld(held), [held]);
   const ready = data.state === 'ready' ? data : null;
@@ -180,6 +195,7 @@ export function AlertsPage({ gym, desk, online, push = null }: { readonly gym: M
     setLoadingMore(true);
     const result = await desk.alerts(gym.id, ready.next);
     setLoadingMore(false);
+    if (result.ok) pagedMore.current = true;
     if (!result.ok) {
       setNotice({ tone: 'err', text: tRef.current(errorKey(result.failure)) });
       return;
