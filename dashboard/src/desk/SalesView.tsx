@@ -6,7 +6,8 @@ import { useI18n, type MessageKey } from '../i18n';
 import type { CustomerSummary } from '../desksync/customers';
 import type { ProductStock } from '../desksync/products';
 import type { SaleMethod, SaleSummary } from '../desksync/sales';
-import { formatMoney, formatPlain, timeOf } from './format';
+import { formatMoney, timeOf } from './format';
+import { Money } from './Money';
 import { initialOf } from './memberText';
 import { searchKey } from '../desksync/text';
 
@@ -16,6 +17,18 @@ export interface BasketLine {
   /** Piastres per unit. */
   price: number;
   qty: number;
+  /** What the desk's count says is in stock (may be zero or below). */
+  stock: number;
+}
+
+/** How many of the line the count cannot cover (0 when it all fits). */
+export function shortOf(line: Pick<BasketLine, 'qty' | 'stock'>): number {
+  return Math.max(0, line.qty - Math.max(line.stock, 0));
+}
+
+/** "300 g" stays on one line: a number and a short unit are joined with a no-break space. */
+export function keepTogether(name: string): string {
+  return name.replace(/(\d)\s+(\p{L}{1,3})(?![\p{L}\d])/gu, '$1\u00A0$2');
 }
 
 export interface Note {
@@ -54,9 +67,10 @@ export interface SalesViewProps {
   onOpenSettings: () => void;
 }
 
-/** What a tile says about the stock: the count, "only n" in the warning colour when low, "out" at zero or less. */
-export function stockText(product: Pick<ProductStock, 'stock' | 'low'>): { key: MessageKey; n: number; tone: 'ok' | 'low' | 'out' } {
-  if (product.stock <= 0) return { key: 'dk.sale.stock.out', n: 0, tone: 'out' };
+/** What a tile says about the stock: the count, "only n" in the warning colour when low, "out" at zero, "n short" below zero. */
+export function stockText(product: Pick<ProductStock, 'stock' | 'low'>): { key: MessageKey; n: number; tone: 'ok' | 'low' | 'out' | 'short' } {
+  if (product.stock < 0) return { key: 'dk.sale.stock.short', n: -product.stock, tone: 'short' };
+  if (product.stock === 0) return { key: 'dk.sale.stock.out', n: 0, tone: 'out' };
   if (product.low) return { key: 'dk.sale.stock.low', n: product.stock, tone: 'low' };
   return { key: 'dk.sale.stock.in', n: product.stock, tone: 'ok' };
 }
@@ -155,7 +169,7 @@ export function SalesView(props: SalesViewProps) {
                       {p.name}
                     </span>
                     <span class="dk-tile-row">
-                      <b class="num">{formatPlain(lang, p.price)}</b>
+                      <Money lang={lang} piastres={p.price} />
                       <span class={`dk-stock ${stock.tone}`}>{t(stock.key, { n: stock.n })}</span>
                     </span>
                   </button>
@@ -185,7 +199,7 @@ export function SalesView(props: SalesViewProps) {
           )}
         </div>
         {empty ? (
-          <p class="sub dk-empty-line">{t('dk.sale.empty')}</p>
+          <p class="sub dk-empty-line">{t('dk.sale.empty.hint')}</p>
         ) : (
           <ul class="dk-bill-lines">
             {lines.map((line) => (
@@ -199,8 +213,17 @@ export function SalesView(props: SalesViewProps) {
                 }}
               >
                 <div class="dk-bill-name">
-                  <b dir="auto">{line.name}</b>
-                  <span class="cap num">{t('dk.sale.line.price', { price: formatPlain(lang, line.price), qty: line.qty })}</span>
+                  <b dir="auto">{keepTogether(line.name)}</b>
+                  <span class="cap">
+                    <Money lang={lang} piastres={line.price} /> × <bdi class="num">{line.qty}</bdi>
+                  </span>
+                  {shortOf(line) === 0 ? null : (
+                    <span class="errt dk-line-short" role="status">
+                      {line.stock > 0
+                        ? t('dk.sale.short.some', { stock: line.stock, name: line.name, n: shortOf(line) })
+                        : t('dk.sale.short.none', { name: line.name, n: shortOf(line) })}
+                    </span>
+                  )}
                 </div>
                 <div class="dk-qty">
                   <button type="button" class="btn sm" aria-label={`${t('dk.sale.line.minus')}: ${line.name}`} onClick={() => { props.onQty(line.productId, -1); }}>
@@ -211,15 +234,20 @@ export function SalesView(props: SalesViewProps) {
                     +
                   </button>
                 </div>
-                <b class="num dk-line-total">{formatPlain(lang, line.price * line.qty)}</b>
+                <b class="dk-line-total">
+                  <Money lang={lang} piastres={line.price * line.qty} />
+                </b>
               </li>
             ))}
           </ul>
         )}
+        {empty ? null : (
         <dl class="dk-bill-sums">
           <div>
             <dt>{t('dk.sale.subtotal')}</dt>
-            <dd class="num">{formatPlain(lang, props.subtotal)}</dd>
+            <dd>
+              <Money lang={lang} piastres={props.subtotal} />
+            </dd>
           </div>
           <div>
             <dt>
@@ -244,9 +272,10 @@ export function SalesView(props: SalesViewProps) {
           </div>
           <div class="grand">
             <dt>{t('dk.sale.total')}</dt>
-            <dd class="num">{props.total === null ? '—' : formatMoney(lang, props.total)}</dd>
+            <dd>{props.total === null ? '—' : <Money lang={lang} piastres={props.total} />}</dd>
           </div>
         </dl>
+        )}
         {props.discountError === null ? null : (
           <p id="dk-sale-discount-err" class="errt" role="alert">
             {t(props.discountError)}

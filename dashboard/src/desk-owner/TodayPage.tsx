@@ -11,7 +11,7 @@ import { METHODS, type DeskOwnerRepository, type Method, type ReportToday, type 
 import { AlertDetail } from './AlertDetail';
 import { alertIcon, alertTitle } from './alertText';
 import { LastWeekCard } from './LastWeekCard';
-import { egp, egpOut } from './money';
+import { Money } from '../desk/Money';
 import { relativeAgo } from './DeskOwnerPage';
 
 // The owner's Today page (docs/designs/gym_desk.md §6.8): the money, the
@@ -216,30 +216,30 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
 
       <section class="rep-hero" aria-labelledby="owt-money" data-testid="today-money">
         <h2 class="rep-hero-label" id="owt-money">{t('owt.moneyIn')}</h2>
-        <div class="rep-hero-total num" data-testid="today-total">{egp(lang, r.moneyIn.total)}</div>
+        <div class="rep-hero-total" data-testid="today-total"><Money lang={lang} piastres={r.moneyIn.total} /></div>
         <dl class="rep-hero-parts">
           <div>
             <dt>{t('owt.subs')}</dt>
-            <dd class="num up">{egp(lang, r.moneyIn.subscriptions)}</dd>
+            <dd class="up"><Money lang={lang} piastres={r.moneyIn.subscriptions} /></dd>
           </div>
           <div>
             <dt>{t('owt.sales')}</dt>
-            <dd class="num up">{egp(lang, r.moneyIn.sales)}</dd>
+            <dd class="up"><Money lang={lang} piastres={r.moneyIn.sales} /></dd>
           </div>
           {r.moneyIn.collections > 0 ? (
             <div>
               <dt>{t('owt.collections')}</dt>
-              <dd class="num up">{egp(lang, r.moneyIn.collections)}</dd>
+              <dd class="up"><Money lang={lang} piastres={r.moneyIn.collections} /></dd>
             </div>
           ) : null}
           <div>
             <dt>{t('owt.out')}</dt>
-            <dd class="num out" data-testid="today-out">{egpOut(lang, r.moneyOut)}</dd>
+            <dd class="out" data-testid="today-out"><Money lang={lang} piastres={r.moneyOut} out /></dd>
           </div>
           {r.refunds > 0 ? (
             <div>
               <dt>{t('owt.refunds')}</dt>
-              <dd class="num out" data-testid="today-refunds">{egpOut(lang, r.refunds)}</dd>
+              <dd class="out" data-testid="today-refunds"><Money lang={lang} piastres={r.refunds} out /></dd>
             </div>
           ) : null}
         </dl>
@@ -249,7 +249,7 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
           ) : (
             methods.map((m) => (
               <li key={m}>
-                {t(METHOD_KEY[m])} <b class="num">{egp(lang, r.moneyIn.byMethod[m])}</b>
+                {t(METHOD_KEY[m])} <b><Money lang={lang} piastres={r.moneyIn.byMethod[m]} /></b>
               </li>
             ))
           )}
@@ -277,7 +277,7 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
         </div>
         <div class="rep-kpi" data-testid="kpi-debts">
           <span class="rep-kpi-label">{t('owt.debts')}</span>
-          <b class="rep-kpi-n num">{egp(lang, r.debts.total)}</b>
+          <b class="rep-kpi-n"><Money lang={lang} piastres={r.debts.total} /></b>
           <span class="cap">{t('owt.debtsMembers', { n: r.debts.customers })}</span>
         </div>
       </div>
@@ -288,7 +288,7 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
         <h2 class="h2" id="owt-cash">{t('owt.cashTitle')}</h2>
         {r.cash.open ? (
           <>
-            <div class="rep-cash-n num" data-testid="today-cash-expected">{r.cash.expected !== null ? egp(lang, r.cash.expected) : '—'}</div>
+            <div class="rep-cash-n" data-testid="today-cash-expected">{r.cash.expected !== null ? <Money lang={lang} piastres={r.cash.expected} /> : '—'}</div>
             <p class="cap">{t('owt.cashExpected')}</p>
             {r.cash.openedAt ? (
               <p class="cap" data-testid="today-cash-opened">

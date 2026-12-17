@@ -89,8 +89,9 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noSh
         <div class="dk-logo sm" aria-hidden="true">
           ع
         </div>
-        {NAV.filter((item) => (item.page !== 'followup' || showFollowup === true) && (item.page !== 'requests' || showRequests === true)).map(navButton)}
-        <div class="dk-grow" />
+        <div class="dk-rail-nav">
+          {NAV.filter((item) => (item.page !== 'followup' || showFollowup === true) && (item.page !== 'requests' || showRequests === true)).map(navButton)}
+        </div>
         {navButton({ page: 'settings', icon: 'settings', label: 'dk.nav.settings' })}
         <button type="button" class="dk-avatar-btn" aria-label={t('dk.nav.switch', { name: staff.name })} title="F12" onClick={onSwitch}>
           <span aria-hidden="true">{initial(staff.name)}</span>

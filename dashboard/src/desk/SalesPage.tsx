@@ -14,7 +14,7 @@ import { useLoad } from './hooks';
 import type { PageEnv } from './pageEnv';
 import { usePrintHost } from './printHost';
 import { ReceiptSheet } from './ReceiptView';
-import { CustomerPickerView, SalesView, type BasketLine, type Note } from './SalesView';
+import { CustomerPickerView, SalesView, shortOf, type BasketLine, type Note } from './SalesView';
 import { LoadingBlock, PageError } from './StateViews';
 
 interface Basket {
@@ -59,7 +59,7 @@ export function SalesPage({ env }: { readonly env: PageEnv }) {
   const lines: BasketLine[] = [];
   for (const [productId, qty] of basket.qty) {
     const p = byId.get(productId);
-    if (p !== undefined) lines.push({ productId, name: p.name, price: p.price, qty });
+    if (p !== undefined) lines.push({ productId, name: p.name, price: p.price, qty, stock: p.stock });
   }
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
   const typed = parseMoney(discountText);
@@ -131,12 +131,16 @@ export function SalesPage({ env }: { readonly env: PageEnv }) {
     try {
       // One PIN for everything this sale needs: the `sell` permission and a discount past the limit.
       const over = overLimit(discount, subtotal, data.settings.discount_limit_pct);
-      const needsOwner = !can(staff, 'sell') || (over && !can(staff, 'discount_over_limit'));
+      // Selling more than the count says is in stock needs the owner too (the same single PIN).
+      const short = lines.filter((l) => shortOf(l) > 0);
+      const needsStock = short.length > 0 && staff.role !== 'owner';
+      const needsOwner = !can(staff, 'sell') || (over && !can(staff, 'discount_over_limit')) || needsStock;
       let actor: Actor = { staff };
       if (needsOwner) {
-        const code = over && !can(staff, 'discount_over_limit') ? 'discount_over_limit' : 'sell';
-        const label = code === 'sell' ? t('dk.owner.action.sell') : t('dk.owner.action.discountSale');
-        if (!(await env.requestOwner({ code, label }))) return;
+        const code = over && !can(staff, 'discount_over_limit') ? 'discount_over_limit' : needsStock ? 'sell_over_stock' : 'sell';
+        const label = code === 'sell' ? t('dk.owner.action.sell') : code === 'sell_over_stock' ? t('dk.owner.action.sellOverStock') : t('dk.owner.action.discountSale');
+        const warning = needsStock ? short.map((l) => (l.stock > 0 ? t('dk.sale.short.some', { stock: l.stock, name: l.name, n: shortOf(l) }) : t('dk.sale.short.none', { name: l.name, n: shortOf(l) }))).join('\n') : undefined;
+        if (!(await env.requestOwner({ code, label, ...(warning === undefined ? {} : { warning }) }))) return;
         actor = { staff, ownerApproved: true };
       }
       const result = await sellProducts(ctx, actor, { lines: lines.map((l) => ({ productId: l.productId, qty: l.qty })), discount, method, customerId: customer?.id });

@@ -881,8 +881,11 @@ Vitest `test/desksync/photos.test.ts`, `test/desk-photo.test.tsx`; Playwright
 - **Permissions**: `sell` (cashier), `discount_over_limit` (discount past the limit), `void`
   (sale and purchase voids), `stock` (count, buy stock); products themselves are owner only.
   Without the permission the owner's PIN is asked once.
-- **Deviations from the board**: only the "All" chip (no category column); sales are never blocked
-  by stock; the English rail label is "Sales" (the Arabic one is "الكاشير").
+- **Deviations from the board**: only the "All" chip (no category column); selling more than the stock count
+  needs the owner PIN (one PIN for the whole sale; the basket shows the exact shortfall per product,
+  stock below zero shows as "n short", never a minus); the English rail label is "Sales" (the Arabic one is "الكاشير").
+- **Drawer rule**: a drawer expense larger than the open shift's expected cash shows "The drawer has only X — Y short" under the amount and needs the owner PIN (`expense_over_drawer`); the Cash page shows a negative expected amount with its minus and a warning.
+- **UI notes (2026-12-17)**: money is rendered by `src/desk/Money.tsx` (number isolated left-to-right, unit in the page direction; never inside `.num`); numeric table columns align to the start like their headers; count strings use `src/i18n/plural.ts` (Arabic one/two/few); the WhatsApp editor inserts chips with `execCommand` (native undo) plus an Undo button.
 - **Keys**: F9 cash, Esc clears the search, Delete removes the line in focus.
 - **Tests**: Vitest `test/desksync/{products,sales,purchases}.test.ts`, `test/desk-sales.test.tsx`;
   Playwright `e2e/desk-sales.spec.ts` (ar + en) and 7 screens in `desk-a11y.spec.ts`.
@@ -1082,7 +1085,7 @@ The desk page **Follow-up** (menu, after Members) lists who to contact, in three
 
 **Today tile.** "Ending this week" shows how many of those are contacted and a link to the page. The Members tab "Ending soon" uses the same definition (7 days).
 
-**Templates.** Settings -> "Receipt and WhatsApp": one text per list, placeholders `{name}` `{package}` `{end_date}` `{amount}` (one pass, so a member named `{amount}` stays as typed), 500 code points and 15 lines, no control characters, bidi and zero-width characters removed. A live preview uses an 80-character name; the counter shows the encoded link length against 1,800; "Reset to default" removes the saved text. Defaults in English and Arabic.
+**Templates.** Settings -> "Receipt and WhatsApp": one text per list, placeholders `{name}` `{package}` `{end_date}` `{amount}` (one pass, so a member named `{amount}` stays as typed), 500 code points and 15 lines, no control characters, bidi and zero-width characters removed. The live preview shows one normal name ("Mohamed Abdelrahman" / "محمد عبد الرحمن"); the counter and the "will be shortened" note use the longest possible name (80 characters), so the limit warning stays honest. The counter shows the encoded link length against 1,800; "Reset to default" removes the saved text. Defaults in English and Arabic.
 
 **Link rules** (`src/desksync/whatsapp.ts`, mirrored in `src-tauri/src/whatsapp.rs`): `waNumber` accepts Egyptian mobiles (`01[0125]`, `+20`, `0020`) and other countries' numbers with `+` or `00` (8-15 digits), and refuses a country-20 landline; the text is percent-encoded with the RFC 3986 unreserved set only, capped at 1,800 encoded characters and 1,000 code points, cut on whole characters (an emoji with its joiners is one) back to a space, then " ...". Rust validates again, builds the URL itself (only `https://wa.me/<digits>?text=<encoded>`), opens it with `ShellExecuteW` (`windows-sys` pinned `=0.101.0`, only on Windows, `unsupported` elsewhere) and logs nothing. No plugin; the capability stays `core:default`.
 

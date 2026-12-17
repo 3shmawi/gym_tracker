@@ -7,7 +7,8 @@ import { Icon } from '../ui/icons';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import { METHODS, RANGE_MIN_DATE, type CashSession, type Method, type ReportRange } from './api';
 import { clip } from './alertText';
-import { egp, egpOut } from './money';
+import { Money } from '../desk/Money';
+import { egp } from './money';
 import { relativeAgo } from './DeskOwnerPage';
 import { CSV_TABLES, csvFileName, downloadCsv, toCsv, type CsvTable } from './reportCsv';
 import { bestBucket, bucketDays, changeOf, dayLabel, isGood, PRESETS, rangeLabel, type DateRange, type Preset, type RangeProblem } from './ranges';
@@ -273,37 +274,37 @@ export function MoneyView({
         <div class="stack" aria-busy={refreshing} data-testid="money">
           <section class="rep-hero" aria-labelledby="rng-net">
             <h2 class="rep-hero-label" id="rng-net">{t('rng.net')}</h2>
-            <div class={`rep-hero-total num${r.net < 0 ? ' rng-neg' : ''}`} data-testid="money-net">{egp(lang, r.net)}</div>
+            <div class={`rep-hero-total${r.net < 0 ? ' rng-neg' : ''}`} data-testid="money-net"><Money lang={lang} piastres={r.net} /></div>
             <div class="cap rng-hero-delta" data-testid="money-net-change">{delta(r.net, cmp?.net, false, true)}</div>
             <dl class="rep-hero-parts">
               <div>
                 <dt>{t('rng.moneyIn')}</dt>
-                <dd class="num up" data-testid="money-in">{egp(lang, r.moneyIn.total)} {delta(r.moneyIn.total, cmp?.moneyIn, false, false)}</dd>
+                <dd class="up" data-testid="money-in"><Money lang={lang} piastres={r.moneyIn.total} /> {delta(r.moneyIn.total, cmp?.moneyIn, false, false)}</dd>
               </div>
               <div>
                 <dt>{t('owt.subs')}</dt>
-                <dd class="num up">{egp(lang, r.moneyIn.subscriptions)}</dd>
+                <dd class="up"><Money lang={lang} piastres={r.moneyIn.subscriptions} /></dd>
               </div>
               <div>
                 <dt>{t('owt.sales')}</dt>
-                <dd class="num up">{egp(lang, r.moneyIn.sales)}</dd>
+                <dd class="up"><Money lang={lang} piastres={r.moneyIn.sales} /></dd>
               </div>
               <div>
                 <dt>{t('owt.collections')}</dt>
-                <dd class="num up">{egp(lang, r.moneyIn.collections)}</dd>
+                <dd class="up"><Money lang={lang} piastres={r.moneyIn.collections} /></dd>
               </div>
               <div>
                 <dt>{t('owt.refunds')}</dt>
-                <dd class="num out" data-testid="money-refunds">{egpOut(lang, r.refunds.total)} {delta(r.refunds.total, cmp?.refunds, true, false)}</dd>
+                <dd class="out" data-testid="money-refunds"><Money lang={lang} piastres={r.refunds.total} out /> {delta(r.refunds.total, cmp?.refunds, true, false)}</dd>
               </div>
               <div>
                 <dt>{t('owt.out')}</dt>
-                <dd class="num out" data-testid="money-out">{egpOut(lang, r.moneyOut.total)} {delta(r.moneyOut.total, cmp?.moneyOut, true, false)}</dd>
+                <dd class="out" data-testid="money-out"><Money lang={lang} piastres={r.moneyOut.total} out /> {delta(r.moneyOut.total, cmp?.moneyOut, true, false)}</dd>
               </div>
               {r.moneyOut.stockPurchases > 0 ? (
                 <div>
                   <dt>{t('rng.stock')}</dt>
-                  <dd class="num out" data-testid="money-stock">{egpOut(lang, r.moneyOut.stockPurchases)}</dd>
+                  <dd class="out" data-testid="money-stock"><Money lang={lang} piastres={r.moneyOut.stockPurchases} out /></dd>
                 </div>
               ) : null}
             </dl>
@@ -313,7 +314,7 @@ export function MoneyView({
               ) : (
                 methods.map((m) => (
                   <li key={m}>
-                    {t(METHOD_KEY[m])} <b class="num">{egp(lang, r.moneyIn.byMethod[m])}</b>
+                    {t(METHOD_KEY[m])} <b><Money lang={lang} piastres={r.moneyIn.byMethod[m]} /></b>
                   </li>
                 ))
               )}
@@ -339,20 +340,20 @@ export function MoneyView({
                   {r.days.map((d) => (
                     <tr key={d.date}>
                       <th scope="row">{dayLabel(lang, d.date, true)}</th>
-                      <td class="num">{egp(lang, d.in)}</td>
-                      <td class="num">{egp(lang, d.refunds)}</td>
-                      <td class="num">{egp(lang, d.out)}</td>
-                      <td class={`num${d.net < 0 ? ' rng-neg' : ''}`}>{egp(lang, d.net)}</td>
+                      <td><Money lang={lang} piastres={d.in} /></td>
+                      <td><Money lang={lang} piastres={d.refunds} /></td>
+                      <td><Money lang={lang} piastres={d.out} /></td>
+                      <td class={d.net < 0 ? 'rng-neg' : ''}><Money lang={lang} piastres={d.net} /></td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr data-testid="money-table-total">
                     <th scope="row">{t('rng.total')}</th>
-                    <td class="num">{egp(lang, total.in)}</td>
-                    <td class="num">{egp(lang, total.refunds)}</td>
-                    <td class="num">{egp(lang, total.out)}</td>
-                    <td class={`num${total.net < 0 ? ' rng-neg' : ''}`}>{egp(lang, total.net)}</td>
+                    <td><Money lang={lang} piastres={total.in} /></td>
+                    <td><Money lang={lang} piastres={total.refunds} /></td>
+                    <td><Money lang={lang} piastres={total.out} /></td>
+                    <td class={total.net < 0 ? 'rng-neg' : ''}><Money lang={lang} piastres={total.net} /></td>
                   </tr>
                 </tfoot>
               </table>
@@ -361,19 +362,19 @@ export function MoneyView({
               {r.days.map((d) => (
                 <li key={d.date} class="rng-row">
                   <b>{dayLabel(lang, d.date, true)}</b>
-                  <span class="cap num">
-                    {t('rng.colIn')} {egp(lang, d.in)} · {t('rng.colOut')} {egp(lang, d.out)}
-                    {d.refunds > 0 ? ` · ${t('rng.colRefunds')} ${egp(lang, d.refunds)}` : ''}
+                  <span class="cap">
+                    {t('rng.colIn')} <Money lang={lang} piastres={d.in} /> · {t('rng.colOut')} <Money lang={lang} piastres={d.out} />
+                    {d.refunds > 0 ? <> · {t('rng.colRefunds')} <Money lang={lang} piastres={d.refunds} /></> : ''}
                   </span>
-                  <span class={`num${d.net < 0 ? ' rng-neg' : ''}`}>{egp(lang, d.net)}</span>
+                  <span class={d.net < 0 ? 'rng-neg' : ''}><Money lang={lang} piastres={d.net} /></span>
                 </li>
               ))}
               <li class="rng-row rng-total">
                 <b>{t('rng.total')}</b>
-                <span class="cap num">
-                  {t('rng.colIn')} {egp(lang, total.in)} · {t('rng.colOut')} {egp(lang, total.out)}
+                <span class="cap">
+                  {t('rng.colIn')} <Money lang={lang} piastres={total.in} /> · {t('rng.colOut')} <Money lang={lang} piastres={total.out} />
                 </span>
-                <span class={`num${total.net < 0 ? ' rng-neg' : ''}`}>{egp(lang, total.net)}</span>
+                <span class={total.net < 0 ? 'rng-neg' : ''}><Money lang={lang} piastres={total.net} /></span>
               </li>
             </ul>
           </section>
@@ -391,7 +392,7 @@ export function MoneyView({
                     return (
                       <li key={`${c.category}-${i}`} class="rng-cat">
                         <span class="rng-cat-name">{key ? t(key) : <bdi>{clip(c.category)}</bdi>}</span>
-                        <span class="num">{egp(lang, c.amount)}</span>
+                        <span><Money lang={lang} piastres={c.amount} /></span>
                         <span class="rng-meter" aria-hidden="true">
                           <span style={{ width: `${Math.max(2, Math.round((c.amount / max) * 100))}%` }} />
                         </span>
@@ -421,7 +422,7 @@ export function MoneyView({
               </div>
               <div class="rep-kpi">
                 <span class="rep-kpi-label">{t('rng.subsValue')}</span>
-                <b class="rep-kpi-n num">{egp(lang, r.subscriptions.value)}</b>
+                <b class="rep-kpi-n"><Money lang={lang} piastres={r.subscriptions.value} /></b>
               </div>
             </div>
             {r.subscriptions.byPackage.length > 0 ? (
@@ -429,8 +430,8 @@ export function MoneyView({
                 {r.subscriptions.byPackage.map((p, i) => (
                   <li key={`${p.package}-${i}`} class="rng-row">
                     <b><bdi>{clip(p.package)}</bdi></b>
-                    <span class="cap num">{t('rng.count', { n: p.count })}</span>
-                    <span class="num">{egp(lang, p.value)}</span>
+                    <span class="cap">{t('rng.count', { n: p.count })}</span>
+                    <span><Money lang={lang} piastres={p.value} /></span>
                   </li>
                 ))}
               </ul>
@@ -446,8 +447,8 @@ export function MoneyView({
                 {r.products.map((p, i) => (
                   <li key={`${p.name}-${i}`} class="rng-row">
                     <b><bdi>{clip(p.name)}</bdi></b>
-                    <span class="cap num">{t('rng.qty', { n: p.qty })}</span>
-                    <span class="num">{egp(lang, p.revenue)}</span>
+                    <span class="cap">{t('rng.qty', { n: p.qty })}</span>
+                    <span><Money lang={lang} piastres={p.revenue} /></span>
                   </li>
                 ))}
               </ul>
@@ -510,8 +511,8 @@ function Sessions({ report, lang, owner }: { readonly report: ReportRange; reado
   const rows = report.cashSessions;
   const shift = (s: CashSession) => `${shortDay(lang, s.businessDate)} · ${timeIn(lang, s.openedAt, report.timeZone)}`;
   const diff = (s: CashSession) => (
-    <span class={`num${s.flagged ? ' rng-neg' : ''}`}>
-      {egp(lang, s.difference)}
+    <span class={s.flagged ? 'rng-neg' : ''}>
+      <Money lang={lang} piastres={s.difference} />
       {s.flagged ? (
         <>
           <span aria-hidden="true"> ⚑</span>
@@ -547,8 +548,8 @@ function Sessions({ report, lang, owner }: { readonly report: ReportRange; reado
                       {note(s)}
                     </th>
                     <td>{s.staffName ? <bdi>{clip(s.staffName)}</bdi> : '—'}</td>
-                    <td class="num">{egp(lang, s.expected)}</td>
-                    <td class="num">{egp(lang, s.counted)}</td>
+                    <td><Money lang={lang} piastres={s.expected} /></td>
+                    <td><Money lang={lang} piastres={s.counted} /></td>
                     <td>{diff(s)}</td>
                   </tr>
                 ))}
@@ -560,7 +561,7 @@ function Sessions({ report, lang, owner }: { readonly report: ReportRange; reado
               <li key={`${s.closedAt.getTime()}${shift(s)}`} class="rng-row">
                 <b>{shift(s)}</b>
                 <span class="cap">{s.staffName ? <bdi>{clip(s.staffName)}</bdi> : '—'}</span>
-                <span class="cap num">{t('rng.colExpected')} {egp(lang, s.expected)} · {t('rng.colCounted')} {egp(lang, s.counted)}</span>
+                <span class="cap">{t('rng.colExpected')} <Money lang={lang} piastres={s.expected} /> · {t('rng.colCounted')} <Money lang={lang} piastres={s.counted} /></span>
                 {diff(s)}
                 {note(s)}
               </li>

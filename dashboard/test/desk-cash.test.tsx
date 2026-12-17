@@ -66,7 +66,7 @@ describe('the Cash page', () => {
     await submitDialog();
     expect(dialog()).toBeNull();
     expect((await openSession(rig.store, await loadSettings(rig.store)))?.float).toBe(10_000);
-    expect(q('[data-testid="cash-expected"]').textContent).toBe('100');
+    expect(q('[data-testid="cash-expected"]').textContent).toBe('100 EGP');
     expect(text()).toContain('0 operations in this shift');
   });
 
@@ -144,8 +144,8 @@ describe('the Cash page', () => {
 
     // The past shifts table has it, flagged: 60 is over the 50 EGP alert.
     const cells = Array.from(q('.dk-table.cash tbody tr').querySelectorAll('td')).map((c) => c.textContent.trim());
-    expect(cells[1]).toBe('100');
-    expect(cells[2]).toBe('40');
+    expect(cells[1]).toBe('100 EGP');
+    expect(cells[2]).toBe('40 EGP');
     expect(cells[3]).toContain('−60');
     expect(q('.dk-table.cash .dk-flag').getAttribute('aria-label')).toBe('Over the alert limit');
     // Back to "no shift".

@@ -11,7 +11,7 @@ import { FOLLOWUP_LISTS, type DeskOwnerRepository, type FollowupItem, type Follo
 import { relativeAgo } from './DeskOwnerPage';
 import { followupCsv, followupCsvName } from './followupCsv';
 import { openLink, waLink } from './followupLink';
-import { egp } from './money';
+import { Money } from '../desk/Money';
 import { downloadCsv } from './reportCsv';
 import { reportErrorKey } from './TodayPage';
 
@@ -239,7 +239,7 @@ export function FollowupPage({ gym, desk, online, initialList }: { readonly gym:
       </button>
     );
   };
-  const money = (item: FollowupItem) => (item.debt > 0 ? <span class="num">{egp(lang, item.debt)}</span> : '—');
+  const money = (item: FollowupItem) => (item.debt > 0 ? <span><Money lang={lang} piastres={item.debt} /></span> : '—');
 
   const wide = (
     <div class="rng-wide tbl-wrap">

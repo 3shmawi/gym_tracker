@@ -3,7 +3,8 @@ import { StateBlock } from '../ui/states';
 import { Icon } from '../ui/icons';
 import { FOLLOWUP_LISTS, type FollowupList, type FollowupMark, type FollowupResult, type FollowupRow } from '../desksync/followup';
 import { waNumber } from '../desksync/whatsapp';
-import { ago, formatMoney, shortDay } from './format';
+import { ago, shortDay } from './format';
+import { Money } from './Money';
 import { LoadingBlock, PageError } from './StateViews';
 
 export type ShowState = 'todo' | 'done' | 'all';
@@ -109,12 +110,10 @@ export function FollowupView(props: FollowupViewProps) {
               <th scope="col">{t('dk.fu.col.member')}</th>
               <th scope="col">{t('dk.fu.col.package')}</th>
               {withDate ? <th scope="col">{t(list === 'expiring' ? 'dk.fu.col.ends' : list === 'inactive' ? 'dk.fu.col.away' : 'dk.fu.col.ended')}</th> : null}
-              <th scope="col" class="end">
-                {t('dk.fu.col.debt')}
-              </th>
+              <th scope="col">{t('dk.fu.col.debt')}</th>
               <th scope="col">{t('dk.fu.col.visit')}</th>
               <th scope="col">{t('dk.fu.col.contacted')}</th>
-              <th scope="col">
+              <th scope="col" class="act">
                 <span class="sr-only">{t('dk.fu.col.actions')}</span>
               </th>
             </tr>
@@ -149,7 +148,7 @@ export function FollowupView(props: FollowupViewProps) {
                           '—'
                         ) : (
                           <span class="dk-fu-date">
-                            <b class="num">{t('dk.fu.away.since', { n: row.days })}</b>
+                            <b>{t('dk.fu.away.since', { n: row.days })}</b>
                             {row.endDate === null ? null : <span class="cap">{t('dk.fu.away.ends', { date: shortDay(lang, row.endDate) })}</span>}
                           </span>
                         )
@@ -157,7 +156,7 @@ export function FollowupView(props: FollowupViewProps) {
                         '—'
                       ) : (
                         <span class="dk-fu-date">
-                          <b class="num">{shortDay(lang, row.endDate)}</b>
+                          <b>{shortDay(lang, row.endDate)}</b>
                           <span class="cap">
                             <WhenText list={list} days={row.days} />
                           </span>
@@ -165,12 +164,12 @@ export function FollowupView(props: FollowupViewProps) {
                       )}
                     </td>
                   ) : null}
-                  <td class="end">{row.debt > 0 ? <b class="debt-n num">{formatMoney(lang, row.debt)}</b> : <span class="dk-quiet">—</span>}</td>
-                  <td>{row.lastVisit === null ? <span class="dk-quiet">{t('dk.fu.visit.none')}</span> : <span class="num">{shortDay(lang, row.lastVisit)}</span>}</td>
+                  <td>{row.debt > 0 ? <b class="debt-n"><Money lang={lang} piastres={row.debt} /></b> : <span class="dk-quiet">—</span>}</td>
+                  <td>{row.lastVisit === null ? <span class="dk-quiet">{t('dk.fu.visit.none')}</span> : <span>{shortDay(lang, row.lastVisit)}</span>}</td>
                   <td>
                     <ContactedCell mark={row.contacted} now={now} />
                   </td>
-                  <td class="end">
+                  <td class="act">
                     {row.deleted ? null : (
                       <span class="dk-row-btns">
                         {digits === null ? (

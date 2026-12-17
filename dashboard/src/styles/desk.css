@@ -22,6 +22,10 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
 /* ---- window ---- */
 .dk-app{display:flex;gap:16px;padding:16px;min-height:100vh;align-items:flex-start}
 .dk-rail{flex:none;width:76px;position:sticky;top:16px;height:calc(100vh - 32px);min-height:480px;border-radius:28px;padding:18px 0;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:0 18px 40px rgba(7,18,12,.25);overflow-y:auto}
+.dk-rail-nav{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:10px;scrollbar-width:none}
+.dk-rail-nav::-webkit-scrollbar{display:none}
+.dk-rail > .dk-avatar-btn{margin-block-start:auto}
+@media (max-height:820px){.dk-rail{gap:6px;padding-block:12px}.dk-rail-nav{gap:6px}.dk-logo.sm{margin-block-end:6px}}
 .dk-logo{width:56px;height:56px;border-radius:18px;background:var(--p);color:var(--on-p);display:grid;place-items:center;font-family:"Cairo","Inter",sans-serif;font-weight:800;font-size:24px}
 .dk-logo.sm{width:44px;height:44px;border-radius:14px;font-size:20px;margin-block-end:14px;flex:none}
 .dk-nav-btn,.dk-avatar-btn{width:48px;height:48px;border-radius:16px;border:0;background:transparent;color:var(--t2);display:grid;place-items:center;cursor:pointer;padding:0;flex:none}
@@ -277,7 +281,9 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
 .dk-table th,.dk-table td{padding:6px 12px;text-align:start;border-block-end:1px solid var(--line);vertical-align:middle}
 .dk-table thead th{font-size:13px;font-weight:700;color:var(--t2)}
 .dk-table th:nth-child(1){width:38%}.dk-table th:nth-child(2){width:24%}.dk-table th:nth-child(3){width:20%}.dk-table th:nth-child(4){width:18%}
-.dk-table .end{text-align:end}
+.dk-table :is(th,td).num{direction:inherit;unicode-bidi:normal;text-align:start}
+.dk-table .end{text-align:start}
+.dk-table .act{text-align:end}
 .dk-table tbody tr:last-child th,.dk-table tbody tr:last-child td{border-block-end:0}
 .dk-table tr.on{background:color-mix(in srgb,var(--up) 10%,var(--surface))}
 .dk-name-btn{display:flex;flex-direction:column;align-items:flex-start;gap:0;width:100%;min-height:48px;padding:2px 0;border:0;background:transparent;color:var(--t1);font-family:inherit;font-size:14px;text-align:start;cursor:pointer;justify-content:center;min-width:0}
@@ -472,7 +478,7 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-cash-kicker{margin:0 0 2px;font-size:14px}
 .dk-cash-cols{align-items:stretch}
 .dk-cash-card{flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:12px}
-.dk-cash-none{max-width:560px}
+.dk-cash-none{max-width:none;width:100%;text-align:center}
 .dk-count{border-radius:24px;padding:20px;box-shadow:0 18px 40px rgba(7,18,12,.25)}
 .dk-count .cap{margin:0}
 .dk-close-btn{width:100%;min-height:56px;font-size:17px;font-weight:800}
@@ -488,7 +494,7 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-cash-lines{margin:0;display:flex;flex-direction:column;gap:10px;font-size:15px;font-weight:600}
 .dk-cash-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .dk-cash-line dt,.dk-cash-line dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.dk-cash-line dd{font-family:"Inter","Cairo",sans-serif;font-weight:700;font-variant-numeric:tabular-nums;text-align:end;direction:ltr}
+.dk-cash-line dd{font-family:"Inter","Cairo",sans-serif;font-weight:700;font-variant-numeric:tabular-nums;text-align:end}
 .dk-cash-line dd.plus{color:var(--up)}
 .dk-cash-line dd.minus{color:var(--err)}
 .dk-cash-rule{border:0;height:1px;margin:2px 0;background:var(--line)}
@@ -512,7 +518,7 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-kpi-text{font-size:22px;font-weight:800;margin-block-start:6px}
 .dk-table.exp th:nth-child(1){width:25%}.dk-table.exp th:nth-child(2){width:15%}.dk-table.exp th:nth-child(3){width:25%}.dk-table.exp th:nth-child(4){width:11%}.dk-table.exp th:nth-child(5){width:14%}.dk-table.exp th:nth-child(6){width:10%}
 .dk-table.exp th[scope="row"]{font-weight:700;overflow-wrap:anywhere}
-.dk-table.exp td.end{font-family:"Inter",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.dk-table.exp .money{font-weight:700}
 .dk-table.exp tr.voided th,.dk-table.exp tr.voided td{color:var(--t2)}
 .struck{text-decoration:line-through}
 .dk-debt-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;border:1px solid var(--edge);background:color-mix(in srgb,var(--err) 10%,var(--surface));font-size:14px;font-weight:700}
@@ -556,7 +562,8 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-tile-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;font-weight:600;color:var(--t2)}
 .dk-tile-row b{font-family:"Inter",sans-serif;font-size:16px;font-weight:800;color:var(--t1)}
 .dk-stock.low{color:var(--down)}
-.dk-stock.out{color:var(--err)}
+.dk-stock.out,.dk-stock.short{color:var(--err)}
+.dk-line-short{font-size:12px;font-weight:700;line-height:1.35}
 .dk-bill{flex:1 1 340px;min-width:320px;max-width:100%;display:flex;flex-direction:column;gap:14px;padding:20px;border-radius:24px;background:var(--surface);border:1px solid var(--edge);box-shadow:0 18px 40px -20px rgba(0,0,0,.35)}
 .dk-bill-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .dk-bill-cust{display:inline-flex;align-items:center;gap:2px;min-width:0}
@@ -564,11 +571,11 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-bill-lines li{display:flex;align-items:center;gap:10px;padding:10px 0;border-block-end:1px solid var(--line)}
 .dk-bill-lines li:last-child{border-block-end:0}
 .dk-bill-name{flex:1;min-width:0;display:flex;flex-direction:column}
-.dk-bill-name b{overflow-wrap:anywhere}
+.dk-bill-name b{overflow-wrap:break-word;word-break:normal}
 .dk-qty{display:flex;align-items:center;gap:6px}
 .dk-qty .btn{min-width:44px;padding:0}
 .dk-qty b{min-width:22px;text-align:center}
-.dk-line-total{min-width:56px;text-align:end;font-family:"Inter",sans-serif}
+.dk-line-total{min-width:72px;text-align:end;font-family:"Inter",sans-serif}
 .dk-bill-sums{margin:0;padding:12px 14px;border-radius:16px;background:var(--chip);display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
 .dk-bill-sums > div{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .dk-bill-sums dt,.dk-bill-sums dd{margin:0}
@@ -586,7 +593,8 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-pick-list .btn{width:100%;justify-content:space-between}
 .dk-table.prod th:nth-child(n){width:auto}
 .dk-table.prod td.end,.dk-table.prod td.num{font-family:"Inter","Cairo",sans-serif;font-variant-numeric:tabular-nums}
-.dk-row-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.dk-row-btns{display:flex;gap:6px;flex-wrap:nowrap;white-space:nowrap;justify-content:flex-end}
+.dk-row-btns .btn{white-space:nowrap;flex:none}
 .dk-pur{border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 18px 40px -20px rgba(0,0,0,.45)}
 .dk-pur h2{margin:0;font-size:18px;font-weight:800}
 .dk-pur .sub{margin:0;color:var(--t2)}
@@ -667,6 +675,7 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-fu-filters .dk-tabs-s{margin-block:0}
 .dk-tabs-s.sub button{min-height:44px;font-weight:600}
 .dk-fu-pkg{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
+.dk-fu-pkg > span,.dk-fu-pkg > label{white-space:nowrap;flex:none}
 .dk-fu-pkg .in{min-height:44px;max-width:220px}
 .dk-fu-note{margin:0}
 .dk-fu-date,.dk-fu-contacted{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
@@ -689,3 +698,7 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-wa textarea.in{min-height:84px;resize:vertical}
 .dk-wa-preview{display:flex;flex-direction:column;gap:4px}
 .dk-wa-bubble{margin:0;padding:10px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--edge);white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;font-weight:600}
+.dk-pin-extra{white-space:pre-line}
+.dk-app .rep{max-width:none}
+.dk-app .rep.rep-narrow{max-width:760px}
+.dk-table.fu th.act{width:350px}.dk-table.prod th.act{width:190px}.dk-table.exp th.act{width:110px}

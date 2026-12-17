@@ -22,7 +22,7 @@ export function OwnerPinView({ action, extra, wrong, busy, onSubmit, onCancel }:
           {t('dk.owner.title')}
         </h2>
         <p class="sub">{t('dk.owner.body', { action })}</p>
-        {extra === undefined ? null : <p class="cap">{extra}</p>}
+        {extra === undefined ? null : <p class="cap dk-pin-extra">{extra}</p>}
         <div class="field">
           <label for="dk-owner-pin">{t('dk.owner.label')}</label>
           <input id="dk-owner-pin" class="in dk-pin-in" type="password" inputMode="numeric" autoComplete="off" maxLength={6} dir="ltr" value={pin} aria-invalid={wrong} onInput={(e) => { setPin(e.currentTarget.value); }} />

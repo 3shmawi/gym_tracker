@@ -207,7 +207,7 @@ describe('the shell', () => {
   it('works in Arabic with Western digits and logical layout', async () => {
     await unlocked({ license: 'none', pairedAt: Date.now() - 9 * 86_400_000 }, 'ar');
     expect(q('nav').getAttribute('aria-label')).toBe('القائمة الرئيسية');
-    expect(q('.dk-banner').textContent).toContain('فاضل 5 يوم');
+    expect(q('.dk-banner').textContent).toContain('فاضل 5 أيام');
     const css = readFileSync('src/styles/desk.css', 'utf8');
     expect(css).not.toMatch(/(margin|padding)-(left|right)|(^|[^-])(left|right)\s*:|text-align:\s*(left|right)|border-(left|right)/m);
   });
@@ -297,7 +297,7 @@ describe('banners and chip', () => {
     expect(rendered.map((b) => b.className.replace('dk-banner ', ''))).toEqual(['err', 'err', 'err', 'warn', 'warn', 'warn', 'info', 'info', 'err']);
     expect(rendered.map((b) => b.getAttribute('role'))).toEqual(['alert', 'alert', 'alert', 'status', 'status', 'status', 'status', 'status', 'alert']);
     expect(rendered[2]?.textContent).toContain('ساعة الجهاز غلط (متأخرة 3 ساعة)');
-    expect(rendered[3]?.textContent).toContain('مفيش نسخة احتياطية من 8 يوم');
+    expect(rendered[3]?.textContent).toContain('مفيش نسخة احتياطية من 8 أيام');
     await click(button('اعمل نسخة دلوقتي'));
     expect(actions).toEqual(['no_backup']);
   });

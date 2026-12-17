@@ -449,7 +449,8 @@ describe('read-only and states', () => {
     await scan(m.barcode);
     expect(card()).toContain('مسموح — أهلاً يا محمد');
     expect(card()).toContain('باقي 28 يوم');
-    expect(q('.dk-cmeta').getAttribute('dir')).toBe('ltr');
+    const meta = Array.from(root().querySelectorAll('.dk-cmeta bdi')).map((b) => [b.getAttribute('dir'), b.textContent]);
+    expect(meta).toEqual([['ltr', m.barcode], ['ltr', '01000000009']]);
     expect(q('.dk-cname').getAttribute('dir')).toBe('auto');
     expect(root().querySelector('[style]')).toBeNull();
   });

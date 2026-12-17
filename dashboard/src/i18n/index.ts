@@ -3,6 +3,7 @@ import { useContext } from 'preact/hooks';
 import type { Lang } from '../core/prefs';
 import { ar } from './ar';
 import { en, type MessageKey } from './en';
+import { PLURALS } from './plural';
 
 export type { MessageKey };
 
@@ -12,11 +13,18 @@ export type Params = Readonly<Record<string, string | number>>;
 
 /** Looks up a message and fills {placeholders}. Values are plain text. */
 export function translate(lang: Lang, key: MessageKey, params: Params = {}): string {
-  const template = tables[lang][key];
+  const template = pluralOf(lang, key, params) ?? tables[lang][key];
   return template.replace(/\{([a-zA-Z]+)\}/g, (whole, name: string) => {
     const value = params[name];
     return value === undefined ? whole : formatValue(lang, value);
   });
+}
+
+function pluralOf(lang: Lang, key: MessageKey, params: Params): string | undefined {
+  const n = params.n;
+  if (typeof n !== 'number') return undefined;
+  const category = n === 0 && lang === 'ar' ? 'zero' : new Intl.PluralRules(lang).select(n);
+  return PLURALS[lang][`${key}_${category}`];
 }
 
 /** Arabic with Western digits (123), like the app; English as before. */

@@ -22,6 +22,7 @@ import { DeskStore } from '../../src/desksync/store';
 import { sellSubscription } from '../../src/desksync/subscriptions';
 import { ar } from '../../src/i18n/ar';
 import { en } from '../../src/i18n/en';
+import { PLURALS } from '../../src/i18n/plural';
 
 export { expect };
 export type Lang = 'en' | 'ar';
@@ -37,7 +38,9 @@ const ANA_ID = '0194a1b2-0000-7000-8000-000000000002';
 const strings = { en, ar } as const;
 /** The desk's own message for a key, with {placeholders} filled (digits as the app writes them). */
 export function dk(lang: Lang, key: keyof typeof en, values: Record<string, string | number> = {}): string {
-  let text: string = strings[lang][key];
+  const n = values.n;
+  const plural = typeof n === 'number' ? PLURALS[lang][`${key}_${n === 0 && lang === 'ar' ? 'zero' : new Intl.PluralRules(lang).select(n)}`] : undefined;
+  let text: string = plural ?? strings[lang][key];
   for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, String(value));
   return text;
 }

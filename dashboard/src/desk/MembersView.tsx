@@ -4,7 +4,7 @@ import { StateBlock } from '../ui/states';
 import { Icon } from '../ui/icons';
 import { useI18n, type MessageKey } from '../i18n';
 import type { CustomerFilter, CustomerSummary } from '../desksync/customers';
-import { formatMoney } from './format';
+import { Money } from './Money';
 import { statusChip } from './memberText';
 import { MemberPanelView, type MemberPanelProps } from './MemberPanelView';
 import { PhotoAvatar } from './PhotoAvatar';
@@ -98,9 +98,7 @@ export function MembersView(props: MembersViewProps) {
               <th scope="col">{t('dk.members.col.member')}</th>
               <th scope="col">{t('dk.members.col.package')}</th>
               <th scope="col">{t('dk.members.col.status')}</th>
-              <th scope="col" class="end">
-                {t('dk.members.col.debt')}
-              </th>
+              <th scope="col">{t('dk.members.col.debt')}</th>
             </tr>
           </thead>
           <tbody>
@@ -133,7 +131,7 @@ export function MembersView(props: MembersViewProps) {
                   <td>
                     {row.archived ? <span class="badge">{t('dk.mp.archived')}</span> : <span class={`badge ${chip.tone}`}>{t(chip.key)}</span>}
                   </td>
-                  <td class="end">{row.debt > 0 ? <b class="debt-n">{formatMoney(lang, row.debt)}</b> : <span class="dk-quiet">—</span>}</td>
+                  <td>{row.debt > 0 ? <b class="debt-n"><Money lang={lang} piastres={row.debt} /></b> : <span class="dk-quiet">—</span>}</td>
                 </tr>
               );
             })}
