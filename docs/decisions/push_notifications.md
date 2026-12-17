@@ -1,0 +1,56 @@
+# Decision: gym news as push notifications (W8b)
+
+Status: **accepted** (2026-12-15, design: [../designs/gym_announcements.md](../designs/gym_announcements.md)).
+
+## Question
+Can the app tell a member "your gym sent news" when the app is closed, without
+adding Firebase Analytics, config files with keys, or a second backend?
+
+## Decision
+- **Firebase Cloud Messaging only**, on **Android only**. Two packages:
+  `firebase_core ^5.3.0` and `firebase_messaging ^17.2.0` (pub.dev, checked
+  2026-12-15). `test/security/push_config_test.dart` allows no other Firebase
+  package. iOS stays inert: no APNs key, no entitlement, no `GoogleService-Info.plist`.
+- **No `google-services.json`, no Gradle plugin.** The four public values
+  (`FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`,
+  `FIREBASE_ANDROID_API_KEY`, `FIREBASE_ANDROID_APP_ID`) come from
+  `env/<name>.json` and build `FirebaseOptions` at run time. With any of them
+  empty the service is "unavailable" and the screen shows no push offer. The
+  Android API key is restricted in Google Cloud (docs/security.md); the
+  secret scanner allows its pattern only in git-ignored `env/*.json`.
+- **Off until the member turns it on**, from Profile -> Gym news (flag `gym_push`).
+  Auto-init and Firebase Analytics collection are off in the manifest.
+- **Registration ID = Firebase Installation ID.** Spike result (docs checked
+  2026-12-15: `firebase_messaging` 17.2.0 `lib/src/messaging.dart` doc comments,
+  CHANGELOG 17.0.0, FCM "Best practices for registration management"):
+  `register()` / `onRegistered` return the installation ID, which is the
+  `message.token` of HTTP v1 sends. It needs the manifest value
+  `firebase_messaging_installation_id_enabled=true`, which turns `getToken` and
+  `deleteToken` off. minSdk of the plugin is 24; the app uses 26.
+- **Server**: table `push_tokens` (migration `0045`), RLS on and no policy,
+  token RPCs for `authenticated`, claim/result RPCs for `service_role` only.
+  The `notify_members` Edge Function (service-account OAuth2 JWT with WebCrypto,
+  FCM HTTP v1) sends each announcement once; `desk_api/admin_push` (the
+  10-minute workflow) also drains announcements that were missed.
+- **Content**: "gym name: title" and the first 180 code points of the message, as a
+  notification message (the system shows it while the app is closed or in the
+  background); data `{type, gym_id, id}`; channel `gym_news`; private on the
+  lock screen. Nothing else leaves the server except through FCM.
+
+## Limits and deviations
+- Android has no localized "public version" text in FCM or in
+  `flutter_local_notifications` 23.0.4, so a private notification shows
+  Android's own "Contents hidden" on a locked screen.
+- Dead tokens: HTTP 404 with `UNREGISTERED` deletes the token; 400
+  `INVALID_ARGUMENT` only when another token of the same run worked (so a wrong
+  project never wipes the table). At most 5 tokens per person; a token unused for
+  60 days is purged; a claim is valid for one hour.
+- No background message handler: the system shows the notification itself when
+  the app is not in front; the app shows it (channel `gym_news`) when it is. A
+  tap opens the News screen, after switching to that gym when the person is an
+  active trainee there.
+
+## Secrets
+Only `FCM_SERVICE_ACCOUNT` (a Supabase function secret, set by the owner
+locally; never in the repo, CI logs or the app). See docs/security.md and
+docs/release.md.

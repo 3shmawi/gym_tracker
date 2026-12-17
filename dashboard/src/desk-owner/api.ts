@@ -238,6 +238,8 @@ export interface AnnounceReach {
   readonly running: number;
   readonly ended: number;
   readonly linked: number;
+  /** Members with notifications on in the app (migration 0045); 0 when the server has no such count. */
+  readonly withPush: number;
   /** The gym's time zone (IANA), for "you can send again at". */
   readonly timeZone: string;
 }
@@ -590,6 +592,10 @@ const PUSH_STATES: ReadonlySet<string> = new Set(['none', 'sending', 'sent', 'fa
 const ZONE = /^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/;
 const COUNT_MAX = 1_000_000;
 
+function pushCount(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= COUNT_MAX ? raw : 0;
+}
+
 export function toAnnounceReach(raw: unknown): AnnounceReach {
   const r = record(raw);
   if (typeof r.time_zone !== 'string' || !ZONE.test(r.time_zone)) return bad();
@@ -598,6 +604,8 @@ export function toAnnounceReach(raw: unknown): AnnounceReach {
     running: int(r.running, 0, COUNT_MAX),
     ended: int(r.ended, 0, COUNT_MAX),
     linked: int(r.linked, 0, COUNT_MAX),
+    // Added by migration 0045: a server without it, or a value that is not a count, reads as none.
+    withPush: pushCount(r.with_push),
     timeZone: r.time_zone,
   };
 }
@@ -772,9 +780,24 @@ export class DeskOwnerRepository {
     if (!AUDIENCE_SET.has(audience)) return { ok: true, value: { ok: false, error: 'invalid_audience' } };
     if (cleanAnnounce(title, true) === null) return { ok: true, value: { ok: false, error: 'invalid_text', field: 'title' } };
     if (cleanAnnounce(body, false) === null) return { ok: true, value: { ok: false, error: 'invalid_text', field: 'body' } };
-    return guard(async () =>
-      toAnnounceResult(this.data(await this.supabase.rpc('gym_announce', { p_gym_id: gymId, p_title: title, p_body: body, p_audience: audience }))),
-    );
+    return guard(async () => {
+      const answer = toAnnounceResult(this.data(await this.supabase.rpc('gym_announce', { p_gym_id: gymId, p_title: title, p_body: body, p_audience: audience })));
+      if (answer.ok) this.notifyMembers(answer.id);
+      return answer;
+    });
+  }
+
+  /**
+   * Asks the `notify_members` function to push a sent announcement (W8b). Fire and forget: the
+   * announcement is already saved and the daily/5-minute drain sends it anyway, so a failure here
+   * (offline, function not deployed, push not set up) never reaches the owner.
+   */
+  private notifyMembers(announcementId: string): void {
+    try {
+      void Promise.resolve(this.supabase.functions.invoke('notify_members', { body: { announcement_id: announcementId } })).catch(() => undefined);
+    } catch {
+      // Nothing to do: see above.
+    }
   }
 
   /** The gym's announcements, newest first, 20 a page. `before` is the `cursor` and `id` of the last item of the page before. */

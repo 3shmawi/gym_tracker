@@ -5,13 +5,33 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_controller.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_view.dart';
+import 'package:gym_tracker/features/announcements/presentation/news_push_controller.dart';
+import 'package:gym_tracker/l10n/l10n.dart';
 
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
 import '../fakes.dart';
 
-Widget view(AsyncValue<NewsLoad> state, {VoidCallback? onRetry}) =>
-    AnnouncementsView(state: state, now: sampleNow, onRetry: onRetry ?? () {});
+final AppLocalizations l10nAr = lookupAppLocalizations(const Locale('ar'));
+
+Widget view(
+  AsyncValue<NewsLoad> state, {
+  VoidCallback? onRetry,
+  NewsPushPanel panel = NewsPushPanel.none,
+  bool busy = false,
+  NewsPushNotice? notice,
+  VoidCallback? onEnable,
+  VoidCallback? onDisable,
+}) => AnnouncementsView(
+  state: state,
+  now: sampleNow,
+  onRetry: onRetry ?? () {},
+  pushPanel: panel,
+  pushBusy: busy,
+  pushNotice: notice,
+  onEnablePush: onEnable,
+  onDisablePush: onDisable,
+);
 
 final AsyncData<NewsLoad> _loaded = AsyncData(
   NewsLoad(
@@ -86,6 +106,92 @@ void main() {
       expect(find.byType(LoadingView), findsOneWidget);
     });
 
+    group('notifications', () {
+      testWidgets('nothing shows without an offer', (tester) async {
+        await tester.pumpApp(view(_loaded));
+        expect(find.byKey(const Key('news_push_offer')), findsNothing);
+        expect(find.byKey(const Key('news_push_on')), findsNothing);
+      });
+
+      testWidgets('the offer asks, and says what it does', (tester) async {
+        var enabled = 0;
+        await tester.pumpApp(
+          view(_loaded, panel: NewsPushPanel.offer, onEnable: () => enabled++),
+        );
+        expect(find.text(l10nEn.newsPushOfferDetail), findsOneWidget);
+        await tester.tap(find.byKey(const Key('news_push_enable')));
+        expect(enabled, 1);
+      });
+
+      testWidgets('the offer also shows above the empty state', (tester) async {
+        await tester.pumpApp(
+          view(
+            const AsyncData(NewsLoad(items: [])),
+            panel: NewsPushPanel.offer,
+          ),
+        );
+        expect(find.byKey(const Key('news_push_offer')), findsOneWidget);
+        expect(find.byKey(const Key('news_empty')), findsOneWidget);
+      });
+
+      testWidgets('a busy offer cannot be tapped twice', (tester) async {
+        var enabled = 0;
+        await tester.pumpApp(
+          view(
+            _loaded,
+            panel: NewsPushPanel.offer,
+            busy: true,
+            onEnable: () => enabled++,
+          ),
+        );
+        await tester.tap(find.byKey(const Key('news_push_enable')));
+        expect(enabled, 0);
+      });
+
+      testWidgets('a "no" and a failure say why', (tester) async {
+        await tester.pumpApp(
+          view(
+            _loaded,
+            panel: NewsPushPanel.offer,
+            notice: NewsPushNotice.denied,
+          ),
+        );
+        expect(find.text(l10nEn.newsPushDenied), findsOneWidget);
+        await tester.pumpApp(
+          view(
+            _loaded,
+            panel: NewsPushPanel.offer,
+            notice: NewsPushNotice.failed,
+          ),
+        );
+        expect(find.text(l10nEn.newsPushFailed), findsOneWidget);
+      });
+
+      testWidgets('on: a quiet line with a way to turn it off', (tester) async {
+        var disabled = 0;
+        await tester.pumpApp(
+          view(_loaded, panel: NewsPushPanel.on, onDisable: () => disabled++),
+        );
+        expect(find.text(l10nEn.newsPushOn), findsOneWidget);
+        expect(find.byKey(const Key('news_push_offer')), findsNothing);
+        await tester.tap(find.byKey(const Key('news_push_off')));
+        expect(disabled, 1);
+      });
+
+      testWidgets('Arabic renders both', (tester) async {
+        await tester.pumpApp(
+          view(_loaded, panel: NewsPushPanel.offer),
+          locale: const Locale('ar'),
+        );
+        expect(find.text(l10nAr.newsPushOffer), findsOneWidget);
+        await tester.pumpApp(
+          view(_loaded, panel: NewsPushPanel.on),
+          locale: const Locale('ar'),
+        );
+        expect(find.text(l10nAr.newsPushOn), findsOneWidget);
+      });
+    });
+
     testWidgets('Arabic renders', (tester) async {
       await tester.pumpApp(view(_loaded), locale: const Locale('ar'));
       expect(find.text('عرض الصيف'), findsOneWidget);
@@ -97,5 +203,12 @@ void main() {
     'gym_news_empty': () => view(const AsyncData(NewsLoad(items: []))),
     'gym_news_error': () =>
         view(const AsyncError(NetworkFailure(), StackTrace.empty)),
+    'gym_news_push_offer': () => view(_loaded, panel: NewsPushPanel.offer),
+    'gym_news_push_denied': () => view(
+      _loaded,
+      panel: NewsPushPanel.offer,
+      notice: NewsPushNotice.denied,
+    ),
+    'gym_news_push_on': () => view(_loaded, panel: NewsPushPanel.on),
   });
 }

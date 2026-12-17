@@ -13,6 +13,14 @@ import {
   vapidPublicKey,
 } from "../_shared/webpush.ts";
 import { type PushLang, pushText, summaryText } from "../_shared/push_text.ts";
+import {
+  PARALLEL,
+  runPool,
+  sendRequest,
+  TIMEOUT_MS,
+} from "../_shared/send_pool.ts";
+
+export { PARALLEL, TIMEOUT_MS };
 
 /** A row of public.push_claim: one alert for one subscription. */
 export type ClaimRow = {
@@ -52,8 +60,6 @@ export type DrainResult =
 export const CLAIM_LIMIT = 200;
 /** At most this many notifications per subscription and run; the rest is one summary. */
 export const PER_SUB_CAP = 5;
-export const PARALLEL = 8;
-export const TIMEOUT_MS = 10_000;
 
 /** The rule of private.push_endpoint_ok (migration 0043); the path is printable ASCII here (real endpoints are). */
 const ENDPOINT =
@@ -171,57 +177,46 @@ export async function drainPush(deps: PushDeps): Promise<DrainResult> {
   let failed = 0;
   let notSent = skipped;
 
-  let next = 0;
-  const worker = async () => {
-    for (;;) {
-      const message = messages[next++];
-      if (message === undefined) return;
-      const { sub } = message;
-      if (gone.has(sub.sub_id)) {
-        notSent++;
-        continue;
-      }
-      // Checked again right before the request, whatever the database said.
-      if (!endpointAllowed(sub.endpoint)) {
-        notSent++;
-        continue;
-      }
-      try {
-        const request = await buildPushRequest({
-          target: {
-            endpoint: sub.endpoint,
-            p256dh: sub.p256dh,
-            auth: sub.auth,
-          },
-          payload: message.payload,
-          vapidJwk: key,
-          subject,
-          nowSeconds: Math.floor(deps.now() / 1000),
-          encrypt: deps.encrypt,
-        });
-        const res = await deps.fetch(request.url, {
-          ...request.init,
-          redirect: "manual",
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        });
-        await res.body?.cancel().catch(() => {});
-        if (res.status >= 200 && res.status < 300) {
-          sent++;
-          ok.add(sub.sub_id);
-        } else if (res.status === 404 || res.status === 410) {
-          gone.add(sub.sub_id);
-          ok.delete(sub.sub_id);
-        } else {
-          failed++;
-        }
-      } catch {
+  const worker = async (message: Message) => {
+    const { sub } = message;
+    if (gone.has(sub.sub_id)) {
+      notSent++;
+      return;
+    }
+    // Checked again right before the request, whatever the database said.
+    if (!endpointAllowed(sub.endpoint)) {
+      notSent++;
+      return;
+    }
+    try {
+      const request = await buildPushRequest({
+        target: {
+          endpoint: sub.endpoint,
+          p256dh: sub.p256dh,
+          auth: sub.auth,
+        },
+        payload: message.payload,
+        vapidJwk: key,
+        subject,
+        nowSeconds: Math.floor(deps.now() / 1000),
+        encrypt: deps.encrypt,
+      });
+      const res = await sendRequest(deps.fetch, request.url, request.init);
+      await res.body?.cancel().catch(() => {});
+      if (res.status >= 200 && res.status < 300) {
+        sent++;
+        ok.add(sub.sub_id);
+      } else if (res.status === 404 || res.status === 410) {
+        gone.add(sub.sub_id);
+        ok.delete(sub.sub_id);
+      } else {
         failed++;
       }
+    } catch {
+      failed++;
     }
   };
-  await Promise.all(
-    Array.from({ length: Math.min(PARALLEL, messages.length) }, worker),
-  );
+  await runPool(messages, worker);
 
   const okIds = [...ok].filter((id) => !gone.has(id));
   if (okIds.length > 0 || gone.size > 0) {

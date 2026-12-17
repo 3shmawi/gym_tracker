@@ -443,3 +443,13 @@ verify_jwt = false
 [functions.delete-account]
 enabled = true
 verify_jwt = true
+
+# Gym news push (docs/designs/gym_announcements.md, W8b): the owner's dashboard
+# calls it with the owner's JWT after sending an announcement. The platform
+# checks the JWT before the function runs; the function checks it again, only
+# the announcement's gym owner is served, and the body is one UUID. The one
+# secret it reads is FCM_SERVICE_ACCOUNT (`supabase secrets set`); it is never
+# logged or returned.
+[functions.notify_members]
+enabled = true
+verify_jwt = true

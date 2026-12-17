@@ -16,6 +16,7 @@ import 'package:gym_tracker/features/workout/data/repositories/local_workout_rep
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helpers/gym_fakes.dart';
+import '../../../helpers/push_fakes.dart';
 
 void main() {
   group('RedeemInvite', () {
@@ -320,6 +321,52 @@ void main() {
       expect(local.workspace, const GymWorkspace('m1'));
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(LocalWorkoutRepository.historyKey), isNotNull);
+    });
+
+    test('sign out turns push off first (server row and phone)', () async {
+      final push = FakePushService(enabled: true);
+      await SignOut(account, local, push: push)();
+      expect(push.calls, ['disable']);
+      expect(account.signOuts, 1);
+    });
+
+    test('a failing push never blocks a sign out', () async {
+      final push = FakePushService(failDisable: true);
+      final result = await SignOut(account, local, push: push)();
+      expect(result, isA<Success<void>>());
+      expect(account.signOuts, 1);
+    });
+
+    test('a failed sign out still stopped push (the session lives)', () async {
+      account.signOutResult = offline;
+      final push = FakePushService(enabled: true);
+      await SignOut(account, local, push: push)();
+      expect(push.calls, ['disable']);
+    });
+
+    test('delete stops push on the phone only, after the server', () async {
+      final push = FakePushService(enabled: true);
+      await DeleteAccount(account, local, workouts, push: push)(
+        eraseLocalWorkouts: false,
+      );
+      expect(push.calls, ['stopLocal']);
+    });
+
+    test('a refused delete leaves push alone', () async {
+      account.deleteResult = const Failed(LastOwnerFailure(['Iron House']));
+      final push = FakePushService(enabled: true);
+      await DeleteAccount(account, local, workouts, push: push)(
+        eraseLocalWorkouts: false,
+      );
+      expect(push.calls, isEmpty);
+      expect(push.enabled, isTrue);
+    });
+
+    test('a session ended from outside stops push on the phone only', () async {
+      final push = FakePushService(enabled: true);
+      await HandleSessionEnded(local, push: push)();
+      expect(push.calls, ['stopLocal']);
+      expect(local.workspace, const SoloWorkspace());
     });
 
     test('HandleSessionEnded forgets the gym state', () async {

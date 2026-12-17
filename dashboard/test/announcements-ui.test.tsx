@@ -14,7 +14,7 @@ import { I18nContext, makeI18n, messageTables } from '../src/i18n';
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
 const NOW = new Date('2026-12-15T12:00:00Z');
 const owner: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 };
-const REACH: AnnounceReach = { all: 12, running: 8, ended: 2, linked: 9, timeZone: 'Africa/Cairo' };
+const REACH: AnnounceReach = { all: 12, running: 8, ended: 2, linked: 9, withPush: 5, timeZone: 'Africa/Cairo' };
 
 let counter = 0;
 const item = (over: Partial<AnnouncementItem> = {}): AnnouncementItem => {
@@ -107,6 +107,7 @@ describe('Announcements page', () => {
     expect(q('[data-testid=ann-aud-ended]')?.parentElement?.textContent).toBe('Ended in the last 30 days · 2');
     expect((q('[data-testid=ann-aud-all]') as HTMLInputElement).checked).toBe(true);
     expect(q('[data-testid=ann-reach]')?.textContent).toContain('(12 members)');
+    expect(q('[data-testid=ann-reach]')?.textContent).toContain('5 of all members have notifications on.');
     expect(all('[data-testid^=ann-item-]')).toHaveLength(2);
     expect(q('[data-testid=ann-preview]')?.textContent).toContain(en('ann.previewEmpty'));
     expect(sendBtn().disabled).toBe(true);
@@ -170,7 +171,7 @@ describe('Announcements page', () => {
   });
 
   it('too_many says when the owner can send again, in the gym\'s zone, and blocks the button', async () => {
-    const repo = fake({ announce: () => Promise.resolve(ok({ ok: false, error: 'too_many', retryAt: new Date('2026-12-16T07:30:00Z') })) });
+    const repo = fake({ announce: () => Promise.resolve(ok({ ok: false, error: 'too_many', retryAt: new Date(`${new Date().getUTCFullYear() + 1}-12-16T07:30:00Z`) })) });
     await mount(view(repo));
     await fill();
     await click(sendBtn());

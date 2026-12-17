@@ -889,13 +889,19 @@ void main() {
       );
     });
 
-    test('the payload is never read', () {
-      // The notification can't carry a route: LocalNotifications only asks
-      // "did a notification open the app", and bootstrap goes to one route.
+    test('the payload never steers the app', () {
+      // A rest or card notification carries no route: bootstrap goes to one
+      // route. The only payload read is the gym news one (W8b), handed
+      // unparsed to NewsPushHost, which accepts a bare UUID and nothing else
+      // (PushNewsTap.tryParse), never a path or a link.
       final source = File('lib/core/notifications/local_notifications.dart')
           .readAsStringSync();
-      expect(source, isNot(contains('.payload')));
-      expect(source, isNot(contains('notificationResponse')));
+      expect(source, isNot(contains('go_router')));
+      expect(source, isNot(contains('AppRoutes')));
+      expect(source, isNot(contains('appRouter')));
+      expect(source, contains('payload.length <= 512'));
+      final push = File('lib/core/push/push_service.dart').readAsStringSync();
+      expect(push, contains('tryParse'));
     });
   });
 

@@ -1,0 +1,130 @@
+// HTTP layer of notify_members: the gym owner's dashboard calls it right after
+// sending an announcement, and it sends the push notifications to the members'
+// phones (drain.ts). Dependencies are injected so it can be tested without a
+// network or a database.
+//
+// The caller proves who they are with their own JWT (verify_jwt = true, checked
+// again here); the body is exactly `{ "announcement_id": "<uuid>" }` and only the
+// OWNER of that announcement's gym (a permanent session) is accepted: anyone
+// else, and an unknown id, get the same 403. The answer is 202 at once; the
+// sending runs after it (`waitUntil`). Without the secret FCM_SERVICE_ACCOUNT
+// the answer is 200 `{ok:true, push:"off"}` and nothing is claimed.
+//
+// It never logs an id, a token, a text or a key: only a fixed word.
+import { MAX_BODY_BYTES, readJsonBody } from "../_shared/read_json_body.ts";
+
+export type Caller = {
+  userId: string;
+  /** The session is a guest (anonymous) one: it can never own a gym. */
+  anonymous: boolean;
+};
+
+export type Deps = {
+  /** Verifies the JWT; null when the caller is not a signed-in user. */
+  authenticate(req: Request): Promise<Caller | null>;
+  /** Whether [userId] is the active owner of the gym of this announcement. */
+  ownsAnnouncement(userId: string, announcementId: string): Promise<boolean>;
+  /** Whether the secret FCM_SERVICE_ACCOUNT is set. */
+  configured(): boolean;
+  /** Sends what is waiting (drain.ts); answers counts only, may throw. */
+  drain(): Promise<unknown>;
+  /** `EdgeRuntime.waitUntil` when the runtime has it. */
+  waitUntil?(work: Promise<unknown>): void;
+};
+
+const HEADERS = {
+  "content-type": "application/json",
+  "cache-control": "no-store",
+  "x-content-type-options": "nosniff",
+};
+
+function json(
+  body: unknown,
+  status: number,
+  extra: Record<string, string> = {},
+) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...HEADERS, ...extra },
+  });
+}
+
+function fail(
+  error: string,
+  status: number,
+  extra: Record<string, string> = {},
+) {
+  return json({ ok: false, error }, status, extra);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The body must be exactly `{ announcement_id: <uuid> }`; returns the id. */
+export function announcementIdOf(body: unknown): string | null {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return null;
+  }
+  const keys = Object.keys(body);
+  if (keys.length !== 1 || keys[0] !== "announcement_id") return null;
+  const id = (body as Record<string, unknown>).announcement_id;
+  return typeof id === "string" && UUID.test(id) ? id : null;
+}
+
+export async function handleNotify(
+  req: Request,
+  deps: Deps,
+): Promise<Response> {
+  if (req.method !== "POST") {
+    return fail("method_not_allowed", 405, { allow: "POST" });
+  }
+  if (
+    !(req.headers.get("content-type") ?? "").toLowerCase().startsWith(
+      "application/json",
+    )
+  ) {
+    return fail("unsupported_media_type", 415);
+  }
+
+  const caller = await deps.authenticate(req);
+  if (caller === null) return fail("unauthorized", 401);
+
+  const body = await readJsonBody(req, MAX_BODY_BYTES);
+  if (!body.ok) {
+    return body.reason === "too_large"
+      ? fail("payload_too_large", 413)
+      : fail("invalid_request", 400);
+  }
+  const id = announcementIdOf(body.value);
+  if (id === null) return fail("invalid_request", 400);
+
+  let owns = false;
+  if (!caller.anonymous) {
+    try {
+      owns = await deps.ownsAnnouncement(caller.userId, id);
+    } catch {
+      console.error("notify_members: owner check failed");
+      return fail("server_error", 500);
+    }
+  }
+  if (!owns) return fail("forbidden", 403);
+
+  if (!deps.configured()) return json({ ok: true, push: "off" }, 200);
+
+  const work = (async () => {
+    try {
+      await deps.drain();
+    } catch {
+      console.error("notify_members: drain failed");
+    }
+  })();
+  if (deps.waitUntil !== undefined) {
+    try {
+      deps.waitUntil(work);
+    } catch {
+      // The runtime refused: the work still runs, just not tracked.
+    }
+  } else {
+    await work;
+  }
+  return json({ ok: true }, 202);
+}

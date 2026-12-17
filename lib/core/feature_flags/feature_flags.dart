@@ -121,4 +121,11 @@ abstract final class Flags {
   /// (docs/designs/gym_desk.md §6.14). The owner turns it on in PostHog for
   /// the pilot gym.
   static const gymCard = 'gym_card';
+
+  /// "Get gym news as notifications" on the news list (Android): turning push
+  /// on. Off, and off when the flag service has no value: the button does not
+  /// show (docs/designs/gym_announcements.md §5 A12). A phone that already
+  /// turned it on keeps getting its notifications. The owner turns it on in
+  /// PostHog once the Firebase project is set up (docs/release.md).
+  static const gymPush = 'gym_push';
 }

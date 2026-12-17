@@ -133,12 +133,15 @@ processing on our behalf).
 | App activity → **In-app search history** | yes | no | yes | optional | App functionality |
 | App info and performance → **Crash logs** | yes | no | no | required | Analytics |
 | App info and performance → **Diagnostics** | yes | no | no | required | Analytics |
-| Device or other IDs → **Device or other IDs** | yes | no | no | required | Analytics, Fraud prevention, security, and compliance |
+| Device or other IDs → **Device or other IDs** | yes | no | no | required | App functionality, Analytics, Fraud prevention, security, and compliance |
 
 Notes for the form:
 - "Device or other IDs" covers the PostHog anonymous id (analytics), the
   install id (sign-in, security) and ML Kit's per-installation id
-  (diagnostics). All are random ids, not hardware ids.
+  (diagnostics), and, on Android, the Firebase Installation ID used as the
+  push registration ID for gym news (only when a member turns notifications
+  on, W8b; App functionality; not shared, Google only delivers the message).
+  All are random ids, not hardware ids.
 - "Diagnostics" covers Sentry's performance traces and ML Kit's usage
   metrics (Move games, the QR scanner on Android).
 - Not declared, because the app doesn't collect them: location, contacts,

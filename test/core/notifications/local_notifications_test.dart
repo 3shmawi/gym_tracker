@@ -221,6 +221,82 @@ void main() {
     });
   });
 
+  group('Android gym news', () {
+    setUp(() => on(TargetPlatform.android));
+
+    test('the channel is "gym_news", made once named by the caller', () async {
+      await LocalNotifications().createNewsChannel(name: 'أخبار الجيم');
+      final call = calls.singleWhere(
+        (c) => c.method == 'createNotificationChannel',
+      );
+      final args = call.arguments as Map<Object?, Object?>;
+      expect(args['id'], LocalNotifications.newsChannelId);
+      expect(args['id'], 'gym_news');
+      expect(args['name'], 'أخبار الجيم');
+    });
+
+    test('a news notification is private on the lock screen', () async {
+      await LocalNotifications().showNews(
+        id: 91001,
+        title: 'Iron House: Closed',
+        body: 'We are closed.',
+        channelName: 'Gym news',
+        payload: '{"type":"announcement"}',
+      );
+      final call = calls.singleWhere((c) => c.method == 'show');
+      final args = call.arguments as Map<Object?, Object?>;
+      expect(args['id'], 91001);
+      expect(args['payload'], '{"type":"announcement"}');
+      final details = args['platformSpecifics']! as Map<Object?, Object?>;
+      expect(details['channelId'], 'gym_news');
+      expect(details['visibility'], NotificationVisibility.private.index);
+    });
+
+    test('the launch payload is only for a launch by a notification', () async {
+      final n = LocalNotifications();
+      expect(await n.launchPayload(), isNull);
+      answers['getNotificationAppLaunchDetails'] = {
+        'notificationLaunchedApp': true,
+        'notificationResponse': {
+          'notificationResponseType': 0,
+          'id': 1,
+          'payload': 'the-payload',
+        },
+      };
+      expect(await n.launchPayload(), 'the-payload');
+    });
+
+    test('a tap on a notification with a payload reaches taps', () async {
+      final n = LocalNotifications();
+      await n.cancel(1);
+      final seen = <String>[];
+      final sub = n.taps.listen(seen.add);
+      Future<void> tap(Object? payload) async {
+        const codec = StandardMethodCodec();
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage(
+              channel.name,
+              codec.encodeMethodCall(
+                MethodCall('didReceiveNotificationResponse', {
+                  'notificationId': 1,
+                  'notificationResponseType': 0,
+                  'payload': payload,
+                }),
+              ),
+              (_) {},
+            );
+      }
+
+      await tap('{"type":"announcement"}');
+      await tap(null);
+      await tap('');
+      await tap('x' * 600);
+      await pumpEventQueue();
+      expect(seen, ['{"type":"announcement"}']);
+      await sub.cancel();
+    });
+  });
+
   group('iOS', () {
     setUp(() => on(TargetPlatform.iOS));
 

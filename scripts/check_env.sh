@@ -24,11 +24,11 @@ fi
 
 value() { jq -r --arg k "$1" '.[$k] // "" | tostring' "$file"; }
 
-need=(POSTHOG_API_KEY POSTHOG_HOST)
-if grep -q '^  cloud_firestore:' pubspec.yaml 2>/dev/null; then
-  need+=(FIREBASE_PROJECT_ID FIREBASE_MESSAGING_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID FIREBASE_IOS_API_KEY FIREBASE_IOS_APP_ID)
-else
-  need+=(SUPABASE_URL SUPABASE_PUBLISHABLE_KEY)
+need=(POSTHOG_API_KEY POSTHOG_HOST SUPABASE_URL SUPABASE_PUBLISHABLE_KEY)
+# Push (FCM, Android only, optional): empty values only turn push off, so this
+# is a warning like every other line here (docs/decisions/push_notifications.md).
+if grep -q '^  firebase_messaging:' pubspec.yaml 2>/dev/null; then
+  need+=(FIREBASE_PROJECT_ID FIREBASE_MESSAGING_SENDER_ID FIREBASE_ANDROID_API_KEY FIREBASE_ANDROID_APP_ID)
 fi
 grep -q '^  sentry_flutter:' pubspec.yaml 2>/dev/null && need+=(SENTRY_DSN)
 grep -q '^  clarity_flutter:' pubspec.yaml 2>/dev/null && need+=(CLARITY_PROJECT_ID)

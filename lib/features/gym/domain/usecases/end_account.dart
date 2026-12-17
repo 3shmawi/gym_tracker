@@ -1,18 +1,23 @@
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/core/push/push_service.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
 import 'package:gym_tracker/features/notes/domain/repositories/notes_repository.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 
 /// Signs out: the session ends on this phone and the workspace goes back to
-/// solo. Solo workouts on the phone are not touched.
+/// solo. Solo workouts on the phone are not touched. The phone stops getting
+/// the gym's push notifications first (the server needs the session to drop
+/// its id; the phone unregisters even when that fails).
 class SignOut {
-  const new(this._account, this._local);
+  const new(this._account, this._local, {this.push});
 
   final AccountRepository _account;
   final GymLocalRepository _local;
+  final PushService? push;
 
   Future<Result<void>> call() async {
+    await _stopPush(push, serverToo: true);
     final result = await _account.signOut();
     if (result is Success<void>) await _local.clear();
     return result;
@@ -22,11 +27,13 @@ class SignOut {
 /// The session was ended from outside (the server refused to refresh it:
 /// revoked, expired, deleted): the person is solo again.
 class HandleSessionEnded {
-  const new(this._local);
+  const new(this._local, {this.push});
 
   final GymLocalRepository _local;
+  final PushService? push;
 
   Future<void> call() async {
+    await _stopPush(push, serverToo: false);
     await _local.clear();
   }
 }
@@ -35,21 +42,41 @@ class HandleSessionEnded {
 /// phone's gym state; with `eraseLocalWorkouts` also this phone's history
 /// and notes.
 class DeleteAccount {
-  const new(this._account, this._local, this._workouts, {this.notes});
+  const new(
+    this._account,
+    this._local,
+    this._workouts, {
+    this.notes,
+    this.push,
+  });
 
   final AccountRepository _account;
   final GymLocalRepository _local;
   final WorkoutRepository _workouts;
   final NotesRepository? notes;
+  final PushService? push;
 
   Future<Result<void>> call({required bool eraseLocalWorkouts}) async {
     final result = await _account.deleteAccount();
     if (result is! Success<void>) return result;
+    // The server rows went with the account (cascade): only the phone.
+    await _stopPush(push, serverToo: false);
     await _local.clear();
     if (eraseLocalWorkouts) {
       await _workouts.clearHistory();
       await notes?.clear();
     }
     return result;
+  }
+}
+
+/// Turns the phone's push off. Never fails the caller: ending a session or
+/// deleting an account must not wait for, or break on, a notification.
+Future<void> _stopPush(PushService? push, {required bool serverToo}) async {
+  if (push == null) return;
+  try {
+    await (serverToo ? push.disable() : push.stopLocal());
+  } on Object {
+    return;
   }
 }

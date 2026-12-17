@@ -5,6 +5,7 @@ import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/core/push/push_service.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
@@ -29,6 +30,11 @@ final gymLocalRepositoryProvider = Provider<GymLocalRepository>(
   (ref) => Dependencies.gymLocalRepository,
 );
 
+/// Override in tests: `pushServiceProvider.overrideWithValue(fake)`.
+final pushServiceProvider = Provider<PushService>(
+  (ref) => Dependencies.pushService,
+);
+
 /// Who is signed in. Follows the repository's changes, including the server
 /// refusing to refresh a session (revoked, expired, deleted): the person is
 /// then solo again.
@@ -48,7 +54,9 @@ class AccountSessionNotifier extends Notifier<AccountSession> {
       // The gym state rebuilds by itself (it watches this provider, and is
       // empty while signed out); only the phone's copy needs clearing.
       if (wasSignedIn && !next.isSignedIn) {
-        unawaited(HandleSessionEnded(local)());
+        unawaited(
+          HandleSessionEnded(local, push: ref.read(pushServiceProvider))(),
+        );
       }
     });
     ref.onDispose(() => unawaited(sub.cancel()));
@@ -146,6 +154,7 @@ class AccountActions {
     final result = await SignOut(
       _ref.read(accountRepositoryProvider),
       _ref.read(gymLocalRepositoryProvider),
+      push: _ref.read(pushServiceProvider),
     )();
     if (result is Success<void>) {
       unawaited(Analytics.capture('account_signed_out'));
@@ -165,6 +174,7 @@ class AccountActions {
       _ref.read(gymLocalRepositoryProvider),
       _ref.read(workoutRepositoryProvider),
       notes: _ref.read(notesRepositoryProvider),
+      push: _ref.read(pushServiceProvider),
     )(eraseLocalWorkouts: eraseLocalWorkouts);
     if (result is Success<void>) {
       unawaited(Analytics.capture('account_deleted'));

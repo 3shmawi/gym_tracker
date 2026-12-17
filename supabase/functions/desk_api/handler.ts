@@ -144,6 +144,11 @@ export type Deps = {
    * Answers counts only; may throw (the caller never lets that change its answer).
    */
   drainPush?(): Promise<unknown>;
+  /**
+   * Sends the gym news that is still waiting (FCM, notify_members/drain.ts).
+   * Absent: off. Only the `admin_push` sweep calls it. Counts only; may throw.
+   */
+  drainAnnouncements?(): Promise<unknown>;
   /** `EdgeRuntime.waitUntil` when the runtime has it: the drain outlives the response. */
   waitUntil?(work: Promise<unknown>): void;
 };
@@ -374,11 +379,31 @@ async function adminPush(
 ): Promise<Response> {
   const stop = await adminGate(req, deps, env);
   if (stop !== null) return stop;
-  if (deps.drainPush === undefined) {
+  if (deps.drainPush === undefined && deps.drainAnnouncements === undefined) {
     return reply(env, { ok: true, skipped: "not_configured" }, 200);
   }
-  const result = await deps.drainPush();
-  return reply(env, { ok: true, ...(result as Record<string, unknown>) }, 200);
+  // The gym news first: a failure of one sender never stops the other, and the
+  // answer never carries more than counts.
+  let announcements: unknown;
+  if (deps.drainAnnouncements !== undefined) {
+    try {
+      announcements = await deps.drainAnnouncements();
+    } catch {
+      console.log("announce_drain_failed");
+    }
+  }
+  const result = deps.drainPush === undefined
+    ? { skipped: "not_configured" }
+    : await deps.drainPush();
+  return reply(
+    env,
+    {
+      ok: true,
+      ...(result as Record<string, unknown>),
+      ...(announcements === undefined ? {} : { announcements }),
+    },
+    200,
+  );
 }
 
 /**

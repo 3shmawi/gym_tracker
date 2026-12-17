@@ -1,0 +1,89 @@
+// Edge Function `notify_members` — see handler.ts. Deployed with
+// verify_jwt = true (supabase/config.toml). The secret key is provided by the
+// platform; the only secret our code reads is FCM_SERVICE_ACCOUNT (a Google
+// service-account key, set with `supabase secrets set`), and it is never
+// logged or returned.
+import { createSupabaseContext, type SupabaseContext } from "@supabase/server";
+import { type Caller, type Deps, handleNotify } from "./handler.ts";
+import { type AnnouncementClaim, drainAnnouncements } from "./drain.ts";
+
+type Admin = SupabaseContext["supabaseAdmin"];
+type EdgeRuntimeLike = { waitUntil?: (work: Promise<unknown>) => void };
+
+function serviceAccount(): string | undefined {
+  return Deno.env.get("FCM_SERVICE_ACCOUNT");
+}
+
+function makeDeps(admin: Admin, caller: Caller): Deps {
+  const deps: Deps = {
+    authenticate: () => Promise.resolve(caller),
+    async ownsAnnouncement(userId, announcementId) {
+      const announcement = await admin.from("gym_announcements")
+        .select("gym_id").eq("id", announcementId).maybeSingle();
+      if (announcement.error) throw new Error("announcement failed");
+      if (announcement.data === null) return false;
+      const person = await admin.from("people")
+        .select("id").eq("auth_user_id", userId).maybeSingle();
+      if (person.error) throw new Error("person failed");
+      if (person.data === null) return false;
+      const membership = await admin.from("memberships")
+        .select("id")
+        .eq("gym_id", announcement.data.gym_id)
+        .eq("person_id", person.data.id)
+        .eq("role", "owner")
+        .eq("status", "active")
+        .limit(1);
+      if (membership.error) throw new Error("membership failed");
+      return (membership.data ?? []).length > 0;
+    },
+    configured: () => (serviceAccount() ?? "").trim() !== "",
+    drain: () => drainWith(admin),
+  };
+  const runtime = (globalThis as { EdgeRuntime?: EdgeRuntimeLike }).EdgeRuntime;
+  if (typeof runtime?.waitUntil === "function") {
+    deps.waitUntil = (work) => runtime.waitUntil!(work);
+  }
+  return deps;
+}
+
+function drainWith(admin: Admin) {
+  return drainAnnouncements({
+    serviceAccount,
+    now: () => Date.now(),
+    fetch: (url, init) => fetch(url, init),
+    async claim(limit) {
+      const { data, error } = await admin.rpc("announce_claim", {
+        p_limit: limit,
+      });
+      if (error || !Array.isArray(data)) throw new Error("claim failed");
+      return data as AnnouncementClaim[];
+    },
+    async result(id, sent, failed, dead) {
+      const { error } = await admin.rpc("announce_result", {
+        p_id: id,
+        p_sent: sent,
+        p_failed: failed,
+        p_dead_tokens: dead,
+      });
+      if (error) throw new Error("result failed");
+    },
+  });
+}
+
+export default {
+  async fetch(req: Request): Promise<Response> {
+    const { data: ctx, error } = await createSupabaseContext(req, {
+      auth: "user",
+    });
+    if (error || ctx === null || !ctx.userClaims) {
+      return Response.json({ ok: false, error: "unauthorized" }, {
+        status: 401,
+      });
+    }
+    const caller: Caller = {
+      userId: ctx.userClaims.id,
+      anonymous: ctx.jwtClaims?.is_anonymous === true,
+    };
+    return handleNotify(req, makeDeps(ctx.supabaseAdmin, caller));
+  },
+};

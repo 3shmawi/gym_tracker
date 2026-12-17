@@ -7,7 +7,7 @@
 A gym owner writes a short piece of news ("Closed on Friday") on the owner web
 dashboard and sends it to all members, to running subscriptions or to ended ones.
 Members read it in the app under Profile → **Gym news**; a dot on that row shows
-news they have not opened yet. There is no push yet (W8b/W8c).
+news they have not opened yet. On Android, with the flag `gym_push` on and Firebase set up, a member can also turn on **notifications** there, so news arrives as a push (W8b; decision: [push_notifications.md](../decisions/push_notifications.md)). iOS has no push yet (W8c).
 
 ## User flows
 1. Owner: dashboard → Announcements → write title and text → pick the audience → preview → confirm.
@@ -24,23 +24,35 @@ news they have not opened yet. There is no push yet (W8b/W8c).
 - Routes / deep links: `/profile/news` (`AppRoutes.gymNews`, name `gym_news`), child of `profile` behind the account gate, no flag; `azm://profile/news` ([deep_links.md](../deep_links.md)).
 - Owner side: [desk.md → Owner web: Announcements](desk.md).
 
+## Push notifications (W8b)
+- **Member**: News screen -> "Get news as notifications" -> Android asks permission -> on. Turn off in the same place. Signing out, deleting the account or losing the session removes the registration.
+- **Code**: `lib/core/push/` (`PushService`, `FirebasePushService`, the only Firebase import is `firebase_messaging_adapter.dart`), `LocalNotifications` shows a message that arrives while the app is open (channel `gym_news`), `NewsPushHost` (in `AppShell`) opens the News screen on a tap (payload = type, gym id and announcement id, each checked as a UUID).
+- **Server**: `push_token_save` / `push_token_delete`, `announce_claim` / `announce_result` (migration `0045_push_tokens.sql`); Edge Function `notify_members` (called by the dashboard after sending, fire and forget; the `admin_push` workflow drains what was missed).
+- **Owner web**: the reach line adds "N of all members have notifications on" (`with_push` of `announce_reach`).
+- **Setup**: owner steps in [release.md](../release.md) -> "Gym news push (W8b)".
+- Lock screen: Android shows "Contents hidden" (no localized public version is possible, see the decision).
+
 ## Analytics events
 | Event | When | Properties |
 |---|---|---|
 | `announcements_viewed` | the news list loaded | `count_bucket`: `0`, `1-5`, `6-20` or `21+` |
+| `push_enabled` | the member turned notifications on | none |
+| `push_enable_failed` | turning on did not work | `reason`: `denied` or `failed` |
+| `push_disabled` | the member turned notifications off | none |
 
 ## Feature flags
-None for the read-only list (design A7).
+`gym_push` (default off): shows the notifications offer on the News screen. The list itself has no flag (design A7). Push also needs the four `FIREBASE_*` values in the env file; without them the offer never shows.
 
 ## Tests
 - Unit: `test/features/announcements/` (entity parsing, use cases, repository, seen store, notifier)
 - Widget: `test/features/announcements/presentation/` (loaded, empty, error, offline, Arabic; `screensUiTests`), `test/features/gym/presentation/profile_view_test.dart` (the row and the dot)
-- Security: `test/security/deep_link_test.dart` (`/profile/news`), `supabase/tests/gym_announcements.test.sql`
+- Push: `test/core/push/`, `test/features/announcements/presentation/news_push_*_test.dart`, `supabase/tests/push_tokens*.test.sql`, `supabase/functions/notify_members/*.test.ts`
+- Security: `test/security/deep_link_test.dart` (`/profile/news`), `test/security/push_config_test.dart`, `supabase/tests/gym_announcements.test.sql`
 - Integration: `integration_test/flows/announcements_flow.dart` (registered in `app_test.dart`; needs a device)
 
 ## Decisions & edge cases
 - Design and decisions: [designs/gym_announcements.md](../designs/gym_announcements.md).
-- Docs checked 2026-12-15 (design §11): FCM HTTP v1 send, FCM registration best practices, the Flutter client setup, `firebase_core 5.3.0` and `firebase_messaging 17.2.0` on pub.dev. They matter for W8b/W8c; W8a uses no Firebase.
+- Docs checked 2026-12-15 (design §11): FCM HTTP v1 send, FCM registration best practices, the Flutter client setup, `firebase_core 5.3.0` and `firebase_messaging 17.2.0` on pub.dev. W8b uses them (decision above); W8a uses no Firebase.
 - The row shows for any active trainee (the gym card does not need to be linked). A captain has no row.
 - The server returns at most 50 items from the last 30 days; an item of the wrong shape is dropped, a reply of the wrong shape is a failure.
 - A member of two gyms sees the news of the current workspace's gym only.

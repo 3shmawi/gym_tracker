@@ -578,10 +578,12 @@ export interface MockOptions {
    */
   announcements?: {
     items?: FakeAnnouncement[];
-    reach?: { all?: number; running?: number; ended?: number; linked?: number; time_zone?: string };
+    reach?: { all?: number; running?: number; ended?: number; linked?: number; with_push?: number; time_zone?: string };
     fails?: boolean;
     missing?: boolean;
     sendFails?: boolean;
+    /** W8b: notify_members answers 500 (the owner must not notice). */
+    pushFails?: boolean;
     sendError?: 'no_recipients' | 'too_many' | 'too_many_recipients';
     retryAt?: string;
   };
@@ -1198,6 +1200,10 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       const asOwner = mine(gymId)?.role === 'owner';
       return json(route, 200, options.followup?.reply ? options.followup.reply(list, asOwner) : seedFollowup(list, asOwner));
     }
+    // ---- W8b: the push after an announcement (recorded in `requests`; the answer never matters to the page) ----
+    if (path === '/functions/v1/notify_members') {
+      return json(route, options.announcements?.pushFails ? 500 : 202, { ok: true });
+    }
     // ---- Migration 0044: announcements (owner only) ----
     if (path === '/rest/v1/rpc/announce_reach' || path === '/rest/v1/rpc/gym_announce' || path === '/rest/v1/rpc/gym_announcements_list') {
       const name = path.split('/').pop() ?? '';
@@ -1208,7 +1214,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (mine(gymId)?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
       if (behaviourA.fails || (name === 'gym_announce' && behaviourA.sendFails)) return error(route, 500, 'XX000', 'boom');
       if (name === 'announce_reach') {
-        return json(route, 200, { all: 12, running: 8, ended: 2, linked: 9, time_zone: 'Africa/Cairo', ...behaviourA.reach });
+        return json(route, 200, { all: 12, running: 8, ended: 2, linked: 9, with_push: 5, time_zone: 'Africa/Cairo', ...behaviourA.reach });
       }
       if (name === 'gym_announce') {
         if (behaviourA.sendError === 'too_many') return json(route, 200, { ok: false, error: 'too_many', retry_at: behaviourA.retryAt ?? new Date(Date.now() + 5 * 3_600_000).toISOString() });
