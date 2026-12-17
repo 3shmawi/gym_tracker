@@ -3,7 +3,8 @@ import { useI18n, type MessageKey } from '../i18n';
 import type { PartOfDay, PastShift, ShiftReport, Tally } from '../desksync/cash';
 import { StateBlock } from '../ui/states';
 import { UpdateCard, type UpdateUi } from './updateUi';
-import { formatMoney, formatPlain, formatSigned, formatWhen, parseMoney, shortDay, timeOf } from './format';
+import { formatMoney, formatWhen, parseMoney, shortDay, timeOf } from './format';
+import { Money } from './Money';
 
 /** What the Cash page shows: the open shift with its report, or none; the past shifts. */
 export interface CashData {
@@ -34,7 +35,7 @@ export const PART_LABEL: Record<PartOfDay, MessageKey> = { morning: 'dk.cash.par
 export type DiffTone = 'ok' | 'short' | 'over';
 export const diffTone = (difference: number): DiffTone => (difference === 0 ? 'ok' : difference < 0 ? 'short' : 'over');
 
-function Line({ label, value, tone }: { readonly label: string; readonly value: string; readonly tone?: 'plus' | 'minus' }) {
+function Line({ label, value, tone }: { readonly label: string; readonly value: ComponentChildren; readonly tone?: 'plus' | 'minus' }) {
   return (
     <div class="dk-cash-line">
       <dt>{label}</dt>
@@ -46,9 +47,10 @@ function Line({ label, value, tone }: { readonly label: string; readonly value: 
 /** The lines of the "what should be in the drawer" card, shared with the printed report. */
 export function ExpectedLines({ report, plain }: { readonly report: ShiftReport; readonly plain?: boolean }) {
   const { t, lang } = useI18n();
-  const money = (n: number): string => (plain === true ? formatPlain(lang, n) : formatMoney(lang, n));
-  const plus = (tally: Tally): string => `+${money(tally.sum)}`;
-  const minus = (n: number): string => (n === 0 ? money(0) : `−${money(n)}`);
+  const bare = plain === true;
+  const money = (n: number, signed = false) => <Money lang={lang} piastres={n} signed={signed} bare={bare} />;
+  const plus = (tally: Tally) => money(tally.sum, true);
+  const minus = (n: number) => money(-n, true);
   return (
     <dl class="dk-cash-lines">
       <Line label={t('dk.cash.float')} value={money(report.float)} />
@@ -101,13 +103,20 @@ export function CashView({ data, readOnly, countedText, note, error, busy, onCou
           <hr class="dk-cash-rule" />
           <div class="dk-cash-total">
             <span>{t('dk.cash.expected')}</span>
-            <b class="num" data-testid="cash-expected">
-              {formatPlain(lang, report.expected)}
+            <b data-testid="cash-expected" class={report.expected < 0 ? 'dk-d-short' : ''}>
+              <Money lang={lang} piastres={report.expected} />
             </b>
           </div>
+          {report.expected < 0 ? (
+            <p class="errt dk-cash-neg" role="status" data-testid="cash-expected-negative">
+              {t('dk.cash.expected.negative', { amount: formatMoney(lang, -report.expected) })}
+            </p>
+          ) : null}
           <div class="dk-cash-nc">
             <span>{t('dk.cash.noncash')}</span>
-            <b class="num">{formatPlain(lang, report.nonCash)}</b>
+            <b>
+              <Money lang={lang} piastres={report.nonCash} />
+            </b>
           </div>
         </section>
 
@@ -132,10 +141,12 @@ export function CashView({ data, readOnly, countedText, note, error, busy, onCou
             </p>
           ) : (
             <div class={`dk-diff ${tone}`} role="status">
-              <b class="num">{formatSigned(lang, difference)}</b>
+              <b>
+                <Money lang={lang} piastres={difference} signed />
+              </b>
               <span>
-                {tone === 'ok' ? t('dk.cash.diff.ok') : t(tone === 'short' ? 'dk.cash.diff.short' : 'dk.cash.diff.over', { amount: formatMoney(lang, Math.abs(difference)) })}
-                {over ? ` ${t('dk.cash.diff.alert', { limit: formatMoney(lang, data.alertLimit) })}` : ''}
+                {report.expected < 0 ? t('dk.cash.expected.negative', { amount: formatMoney(lang, -report.expected) }) : tone === 'ok' ? t('dk.cash.diff.ok') : t(tone === 'short' ? 'dk.cash.diff.short' : 'dk.cash.diff.over', { amount: formatMoney(lang, Math.abs(difference)) })}
+                {over && report.expected >= 0 ? ` ${t('dk.cash.diff.alert', { limit: formatMoney(lang, data.alertLimit) })}` : ''}
               </span>
             </div>
           )}
@@ -185,15 +196,9 @@ export function CashView({ data, readOnly, countedText, note, error, busy, onCou
                 <tr>
                   <th scope="col">{t('dk.cash.col.shift')}</th>
                   <th scope="col">{t('dk.cash.col.staff')}</th>
-                  <th scope="col" class="end">
-                    {t('dk.cash.col.expected')}
-                  </th>
-                  <th scope="col" class="end">
-                    {t('dk.cash.col.counted')}
-                  </th>
-                  <th scope="col" class="end">
-                    {t('dk.cash.col.diff')}
-                  </th>
+                  <th scope="col">{t('dk.cash.col.expected')}</th>
+                  <th scope="col">{t('dk.cash.col.counted')}</th>
+                  <th scope="col">{t('dk.cash.col.diff')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -203,10 +208,14 @@ export function CashView({ data, readOnly, countedText, note, error, busy, onCou
                       {t(PART_LABEL[shift.partOfDay])} · {shortDay(lang, shift.businessDate)}
                     </th>
                     <td dir="auto">{shift.staffName}</td>
-                    <td class="end num">{formatPlain(lang, shift.expected)}</td>
-                    <td class="end num">{formatPlain(lang, shift.counted)}</td>
-                    <td class={`end num dk-d-${diffTone(shift.difference)}`}>
-                      {formatSigned(lang, shift.difference)}
+                    <td>
+                      <Money lang={lang} piastres={shift.expected} />
+                    </td>
+                    <td>
+                      <Money lang={lang} piastres={shift.counted} />
+                    </td>
+                    <td class={`dk-d-${diffTone(shift.difference)}`}>
+                      <Money lang={lang} piastres={shift.difference} signed />
                       {shift.flagged ? (
                         <span class="dk-flag" role="img" aria-label={t('dk.cash.flag')} title={t('dk.cash.flag')}>
                           {' '}
@@ -257,10 +266,10 @@ export function ShiftSheet({ gymName, report, counted, difference, note, closedA
         <ExpectedLines report={report} plain />
         <hr class="dk-cash-rule" />
         <dl class="dk-cash-lines">
-          <Line label={t('dk.cash.expected')} value={formatPlain(lang, report.expected)} />
-          <Line label={t('dk.cash.rep.counted')} value={formatPlain(lang, counted)} />
-          <Line label={t('dk.cash.rep.diff')} value={formatSigned(lang, difference)} />
-          <Line label={t('dk.cash.noncash')} value={formatPlain(lang, report.nonCash)} />
+          <Line label={t('dk.cash.expected')} value={<Money lang={lang} piastres={report.expected} bare />} />
+          <Line label={t('dk.cash.rep.counted')} value={<Money lang={lang} piastres={counted} bare />} />
+          <Line label={t('dk.cash.rep.diff')} value={<Money lang={lang} piastres={difference} signed bare />} />
+          <Line label={t('dk.cash.noncash')} value={<Money lang={lang} piastres={report.nonCash} bare />} />
         </dl>
         {note === '' ? null : (
           <p class="note" dir="auto">

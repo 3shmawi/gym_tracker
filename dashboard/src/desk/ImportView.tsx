@@ -6,6 +6,7 @@ import type { Plan, ProblemCode } from '../importer/plan';
 import type { ImportReport, ImportState } from '../importer/run';
 import type { ReadErrorCode } from '../importer/source';
 import { dayWhen, formatMoney, megabytes } from './format';
+import { Money } from './Money';
 
 export type ImportStep = 1 | 2 | 3 | 4;
 
@@ -338,9 +339,7 @@ export function ImportView(props: ImportViewProps) {
                       <th scope="col">{t('dk.imp.col.name')}</th>
                       <th scope="col">{t('dk.imp.col.package')}</th>
                       <th scope="col">{t('dk.imp.col.ends')}</th>
-                      <th scope="col" class="end">
-                        {t('dk.imp.col.remaining')}
-                      </th>
+                      <th scope="col">{t('dk.imp.col.remaining')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -357,7 +356,7 @@ export function ImportView(props: ImportViewProps) {
                           </span>
                         </td>
                         <td>{row.endDate === null ? '—' : <bdi dir="ltr">{row.endDate}</bdi>}</td>
-                        <td class="end">{row.remaining > 0 ? <b class="debt-n">{formatMoney(lang, row.remaining)}</b> : <span class="dk-quiet">0</span>}</td>
+                        <td>{row.remaining > 0 ? <b class="debt-n"><Money lang={lang} piastres={row.remaining} /></b> : <span class="dk-quiet">0</span>}</td>
                       </tr>
                     ))}
                   </tbody>

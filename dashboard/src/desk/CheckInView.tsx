@@ -207,9 +207,9 @@ function Matches({
                 <b class="dk-ell" dir="auto" title={row.name}>
                   {row.name}
                 </b>
-                <span class="dk-code-s" dir="ltr">
-                  {row.barcode}
-                  {row.phone === null ? "" : ` · ${row.phone}`}
+                <span class="dk-code-s">
+                  <bdi dir="ltr">{row.barcode}</bdi>
+                  {row.phone === null ? null : <> · <bdi dir="ltr">{row.phone}</bdi></>}
                 </span>
               </span>
             </button>
@@ -317,10 +317,10 @@ function ResultView(props: CheckInViewProps) {
           <div class="dk-cname" dir="auto" title={name}>
             {name}
           </div>
-          <div class="dk-cmeta" dir="ltr">
-            <bdi>{card.customer.barcode}</bdi>
+          <div class="dk-cmeta">
+            <bdi dir="ltr">{card.customer.barcode}</bdi>
             {card.customer.phone === null ? null : (
-              <span> · {card.customer.phone}</span>
+              <> · <bdi dir="ltr">{card.customer.phone}</bdi></>
             )}
           </div>
           <dl class="dk-facts">

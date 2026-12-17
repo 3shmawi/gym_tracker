@@ -44,7 +44,7 @@ for (const lang of ['ar', 'en'] as const) {
       await open.getByLabel(dk(lang, 'dk.cash.open.float')).fill('100');
       await page.keyboard.press('Enter');
       await expect(open).toBeHidden();
-      await expect(page.locator('[data-testid="cash-expected"]')).toHaveText('100');
+      await expect(page.locator('[data-testid="cash-expected"]')).toContainText('100');
 
       // A renewal paid 200 of 500 in cash.
       await page.getByRole('button', { name: dk(lang, 'dk.nav.members') }).click();
@@ -74,7 +74,7 @@ for (const lang of ['ar', 'en'] as const) {
 
       // The Cash page: 100 + 200 + 100 - 30.
       await page.getByRole('button', { name: dk(lang, 'dk.nav.cash') }).click();
-      await expect(page.locator('[data-testid="cash-expected"]')).toHaveText('370');
+      await expect(page.locator('[data-testid="cash-expected"]')).toContainText('370');
       await expect(page.locator('.dk-cash-lines')).toContainText(dk(lang, 'dk.cash.subs', { n: 1 }));
       await expect(page.locator('.dk-cash-lines')).toContainText(dk(lang, 'dk.cash.collections', { n: 1 }));
       await expect(page.locator('.dk-cash-lines')).toContainText(dk(lang, 'dk.cash.expenses', { n: 1 }));

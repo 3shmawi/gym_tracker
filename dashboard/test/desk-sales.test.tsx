@@ -6,6 +6,7 @@ import { act } from 'preact/test-utils';
 import { DeskApp } from '../src/desk/DeskApp';
 import { openShift } from '../src/desksync/cash';
 import { addProduct, adjustStock, getProduct, listProducts } from '../src/desksync/products';
+import { sellProducts } from '../src/desksync/sales';
 import { saveSettings } from '../src/desksync/settings';
 import { ANA, ANA_PIN, addMember, button, click, ctxFor, fill, makeRig, mount, OWNER, OWNER_PIN, press, q, root, rowsOf, settle, show, signIn, text, unmount, type Rig } from './deskHarness';
 
@@ -108,7 +109,8 @@ describe('the Cashier page', () => {
     const tiles = Array.from(root().querySelectorAll('.dk-tile')).map((t) => t.textContent);
     expect(tiles.some((t) => t.includes('Water') && t.includes('Only 4'))).toBe(true);
     expect(tiles.some((t) => t.includes('Creatine') && t.includes('4 in stock'))).toBe(true);
-    expect(text()).toContain('The bill is empty');
+    expect(text()).toContain('Pick a product or scan a barcode');
+    expect(root().querySelector('.dk-bill-sums')).toBeNull();
     // Last sale line: none yet.
     expect(text()).toContain('No sale yet today.');
   });
@@ -120,13 +122,13 @@ describe('the Cashier page', () => {
     expect(billLines()[0]).toContain('Water');
     expect(input('input[data-scan]').value).toBe('');
     await scanCode('111');
-    expect(billLines()[0]).toContain('10 × 2');
+    expect(billLines()[0]).toContain('10 EGP × 2');
     expect(total()).toBe('20 EGP');
     await click(button('One more: Water'));
     expect(total()).toBe('30 EGP');
     await click(button('One less: Water'));
     await click(button('One less: Water'));
-    expect(billLines()[0]).toContain('10 × 1');
+    expect(billLines()[0]).toContain('10 EGP × 1');
     await click(button('One less: Water'));
     expect(root().querySelector('.dk-bill-lines')).toBeNull();
     await scanCode('222');
@@ -165,7 +167,39 @@ describe('the Cashier page', () => {
     expect((await getProduct(rig.store, water))?.stock).toBe(46);
     expect((await getProduct(rig.store, creatine))?.stock).toBe(3);
     expect(text()).toMatch(/Last sale · .* · 850 EGP/);
-    expect(input('#dk-sale-discount').value).toBe('');
+    expect(root().querySelector('.dk-bill-sums')).toBeNull();
+  });
+
+  it('shows the exact shortfall under a line and asks the owner PIN once for a sale over the count', async () => {
+    const { rig, creatine } = await stocked();
+    await toSales(rig, 'Ana');
+    for (let i = 0; i < 4; i += 1) await scanCode('222');
+    expect(root().querySelector('.dk-line-short')).toBeNull();
+    await scanCode('222');
+    await scanCode('222');
+    expect(q('.dk-line-short').textContent).toBe('Only 4 Creatine in stock — 2 short');
+    await click(payBtn('Cash'));
+    expect(dialog()?.textContent).toContain('Sell more than in stock');
+    expect(dialog()?.textContent).toContain('Only 4 Creatine in stock — 2 short');
+    // Cancelled: nothing sold, the warning stays.
+    await click(button('Cancel'));
+    expect(await rowsOf(rig, 'SELECT id FROM sales')).toHaveLength(0);
+    expect(root().querySelector('.dk-line-short')).not.toBeNull();
+    await click(payBtn('Cash'));
+    await ownerPin();
+    expect(dialog()).toBeNull();
+    expect(await rowsOf(rig, 'SELECT id FROM sales')).toHaveLength(1);
+    expect((await getProduct(rig.store, creatine))?.stock).toBe(-2);
+  });
+
+  it('an out-of-stock product says so, and a product below zero reads "n short" on its tile', async () => {
+    const { rig, creatine } = await stocked();
+    await sellProducts(ctxFor(rig), { staff: owner }, { lines: [{ productId: creatine, qty: 5 }], discount: 0, method: 'card' });
+    await toSales(rig);
+    expect(tile('Creatine').textContent).toContain('1 short');
+    expect(tile('Creatine').textContent).not.toContain('-1');
+    await scanCode('222');
+    expect(q('.dk-line-short').textContent).toBe('Creatine is out of stock — 1 short');
   });
 
   it('refuses a discount above the total on screen and pays nothing', async () => {
@@ -389,6 +423,33 @@ describe('Expenses, buy stock', () => {
     await boot(rig, as);
     await click(button('Expenses'));
   };
+
+  it('an expense larger than the drawer shows the exact shortfall and needs the owner PIN (staff), not when smaller', async () => {
+    const { rig } = await stocked();
+    await openShift(ctxFor(rig), { staff: owner }, 20_000);
+    await toExpenses(rig, 'Ana');
+    await fill(input('#dk-exp-amount'), '100');
+    expect(root().querySelector('.dk-exp-short')).toBeNull();
+    await fill(input('#dk-exp-amount'), '250');
+    expect(q('.dk-exp-short').textContent).toBe('The drawer has only 200 EGP — 50 EGP short');
+    await act(() => {
+      q<HTMLFormElement>('.dk-exp-form').requestSubmit();
+    });
+    await settle();
+    expect(dialog()?.textContent).toContain('Expense larger than the drawer');
+    await click(button('Cancel'));
+    expect(await rowsOf(rig, 'SELECT id FROM expenses')).toHaveLength(0);
+    await act(() => {
+      q<HTMLFormElement>('.dk-exp-form').requestSubmit();
+    });
+    await settle();
+    await ownerPin();
+    expect(await rowsOf(rig, 'SELECT amount FROM expenses')).toEqual([{ amount: 25_000 }]);
+    // The cash page now shows the negative expected amount with its warning.
+    await click(button('Cash'));
+    expect(q('[data-testid="cash-expected"]').textContent).toContain('-50');
+    expect(q('[data-testid="cash-expected-negative"]').textContent).toContain('50 EGP more than the drawer held');
+  });
 
   it('buys stock: more in stock, a stock purchase on the list, the last cost updated; voiding takes it back', async () => {
     const { rig, water } = await stocked();

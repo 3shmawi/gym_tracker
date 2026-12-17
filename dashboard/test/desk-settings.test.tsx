@@ -577,6 +577,45 @@ describe('WhatsApp messages', () => {
     expect(saveButton('whatsapp').disabled).toBe(true);
   });
 
+  it('previews one name, while the counter uses the longest name', async () => {
+    const rig = await gym();
+    await open(rig);
+    await fill(box('debt'), '{name}');
+    const preview = q('[data-testid=dk-wa-preview-debt]').textContent;
+    expect(preview).toBe('Mohamed Abdelrahman');
+    expect(q('#dk-set-wa-debt-count').textContent).toContain('6 / 500');
+    expect(q('#dk-set-wa-debt-count').textContent).toMatch(/Link length: (\d+) \/ 1,800/);
+    const used = Number(/Link length: (\d+)/.exec(q('#dk-set-wa-debt-count').textContent)?.[1]);
+    expect(used).toBeGreaterThan(encodeURIComponent('Mohamed Abdelrahman').length + 20);
+  });
+
+  it('a chip goes at the end when never focused, then after a token, and Undo restores the text', async () => {
+    const rig = await gym();
+    await open(rig);
+    await fill(box('debt'), 'Hi');
+    const within = (label: string): HTMLButtonElement => {
+      const found = Array.from(box('debt').closest('.dk-wa')?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((b) => (b.getAttribute('aria-label') ?? b.textContent) === label);
+      if (found === undefined) throw new Error(label);
+      return found;
+    };
+    const chip = (name: string): HTMLButtonElement => within(`Add {${name}} to the message`);
+    const undo = (): HTMLButtonElement => within('Undo');
+    expect(undo().disabled).toBe(true);
+    await click(chip('name'));
+    await settle();
+    expect(box('debt').value).toBe('Hi{name}');
+    expect(undo().disabled).toBe(false);
+    box('debt').setSelectionRange(4, 4);
+    box('debt').dispatchEvent(new Event('select'));
+    await click(chip('amount'));
+    await settle();
+    expect(box('debt').value).toBe('Hi{name}{amount}');
+    await click(undo());
+    await settle();
+    expect(box('debt').value).toBe('Hi{name}');
+    expect(undo().disabled).toBe(true);
+  });
+
   it('saves only what differs from the default and keeps other keys', async () => {
     const rig = await gym();
     await rig.db.tx([{ sql: "INSERT INTO settings (id, created_at, staff_id, tx_id, time_zone, discount_limit_pct, cash_diff_alert, receipt_header, wa_templates, updated_at) VALUES ('gym', 1, ?, 'tx-settings', 'Africa/Cairo', 10, 5000, '', '{\"other\":\"keep\"}', 1)", params: [OWNER] }]);

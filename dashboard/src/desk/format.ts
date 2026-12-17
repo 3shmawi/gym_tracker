@@ -176,3 +176,8 @@ export function formatSigned(lang: Lang, piastres: number): string {
   if (piastres === 0) return formatPlain(lang, 0);
   return `${piastres > 0 ? '+' : '−'}${formatPlain(lang, Math.abs(piastres))}`;
 }
+
+/** The unit word of an amount: "EGP" / "ج.م" (the `dk.money` text without its number). */
+export function moneyUnit(lang: Lang): string {
+  return translate(lang, 'dk.money', { amount: '' }).trim();
+}

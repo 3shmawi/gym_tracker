@@ -455,8 +455,13 @@ cases on both):
   line), so the parts add up to the discount exactly and no line goes below zero. Over the gym's
   limit it needs `discount_over_limit` or the owner PIN (one PIN for the whole sale); the server
   raises the alert by itself (`sale_lines` has no approver column).
-- **Selling below zero is allowed.** A stock count never blocks the counter; the tile shows
-  "out" at zero or less. Stock is always the sum of `stock_moves`.
+- **Selling more than the stock count needs the owner PIN** (owner decision 2026-12-17): the basket
+  shows the exact shortfall per product; stock can still go below zero after that, and it shows as
+  "n short", never a minus. Stock is always the sum of `stock_moves`.
+- **Same rule for the drawer** (owner decision 2026-12-17): an expense paid from the drawer that is larger
+  than what the open shift's drawer holds (the shift report's `expected`) shows the exact shortfall in the
+  form and needs the owner PIN (`expense_over_drawer`; one PIN). If `expected` is still below zero (old
+  data), the Cash page shows it with its sign and a warning instead of calling the difference "over".
 - **Credit.** A credit sale needs a live customer, has `on_credit = 1` and no payment. Debt
   payments go to subscriptions first, then credit sales, oldest first; such a payment carries
   `sale_id` and no `subscription_id`. In the shift report a payment on a sale made in a later tx

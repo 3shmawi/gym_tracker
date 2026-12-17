@@ -87,7 +87,7 @@ for (const lang of ['ar', 'en'] as const) {
       // The Cash page: 100 float + 20 sale - 240 purchase (the purchase was before the shift: no drawer row).
       await page.getByRole('button', { name: dk(lang, 'dk.nav.cash'), exact: true }).click();
       await expect(page.locator('.dk-cash-lines')).toContainText(dk(lang, 'dk.cash.sales', { n: 1 }));
-      await expect(page.locator('[data-testid="cash-expected"]')).toHaveText('120');
+      await expect(page.locator('[data-testid="cash-expected"]')).toContainText('120');
 
       // Void the last sale: the stock is back, and the refund is on the Cash page.
       await page.getByRole('button', { name: dk(lang, 'dk.nav.sales') }).click();
@@ -100,7 +100,7 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.locator('.dk-tile')).toContainText(dk(lang, 'dk.sale.stock.in', { n: 60 }));
       await expect(page.locator('.dk-last-sale')).toContainText(dk(lang, 'dk.sale.last.none'));
       await page.getByRole('button', { name: dk(lang, 'dk.nav.cash'), exact: true }).click();
-      await expect(page.locator('[data-testid="cash-expected"]')).toHaveText('100');
+      await expect(page.locator('[data-testid="cash-expected"]')).toContainText('100');
 
       expect(await desk.db.query("SELECT kind, amount, method FROM payments ORDER BY created_at, rowid")).toEqual([
         { kind: 'payment', amount: 2_000, method: 'cash' },

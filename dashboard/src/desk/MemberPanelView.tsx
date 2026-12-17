@@ -86,9 +86,9 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
           <h2 id="dk-mp-name" class="dk-pname" dir="auto" title={name}>
             {name}
           </h2>
-          <div class="dk-cmeta" dir="ltr">
-            {customer.phone === null ? null : <span>{customer.phone} · </span>}
-            <bdi>{customer.barcode}</bdi>
+          <div class="dk-cmeta">
+            <bdi dir="ltr">{customer.barcode}</bdi>
+            {customer.phone === null ? null : <> · <bdi dir="ltr">{customer.phone}</bdi></>}
           </div>
           <div class="badges">
             {deleted ? null : (

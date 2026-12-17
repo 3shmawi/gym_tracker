@@ -6,6 +6,9 @@ import { PERMISSIONS } from '../desksync/staff';
 import { FOLLOWUP_LISTS, type FollowupList } from '../desksync/followup';
 import { budgetOf, codePoints, DEFAULT_TEMPLATES, PLACEHOLDERS, renderTemplate, waText } from '../desksync/whatsapp';
 import { formatMoney, formatWhen, longDay } from './format';
+import { insertRange } from './waInsert';
+import { useRef, useState } from 'preact/hooks';
+import { Money } from './Money';
 import type { UpdateSnapshot } from '../desksync/updates';
 import { PERM_TEXT } from './permText';
 import { initialOf } from './memberText';
@@ -161,9 +164,7 @@ function PackagesSection({ packages, readOnly, onAddPackage, onEditPackage }: Se
                 <th scope="col">{t('dk.set.pkg.days')}</th>
                 <th scope="col">{t('dk.set.pkg.sessions')}</th>
                 <th scope="col">{t('dk.set.pkg.freeze')}</th>
-                <th scope="col" class="end">
-                  {t('dk.set.pkg.price')}
-                </th>
+                <th scope="col">{t('dk.set.pkg.price')}</th>
                 <th scope="col">{t('dk.set.pkg.active')}</th>
               </tr>
             </thead>
@@ -180,7 +181,9 @@ function PackagesSection({ packages, readOnly, onAddPackage, onEditPackage }: Se
                   <td class="num">{p.days}</td>
                   <td class={p.sessions === null ? '' : 'num'}>{p.sessions === null ? t('dk.set.open') : p.sessions}</td>
                   <td class="num">{p.max_freeze_days}</td>
-                  <td class="end">{formatMoney(lang, p.list_price)}</td>
+                  <td>
+                    <Money lang={lang} piastres={p.list_price} />
+                  </td>
                   <td>{t(p.active ? 'dk.set.yes' : 'dk.set.no')}</td>
                 </tr>
               ))}
@@ -206,14 +209,10 @@ function ProductsSection({ products, readOnly, onAddProduct, onEditProduct, onCo
               <tr>
                 <th scope="col">{t('dk.set.prod.name')}</th>
                 <th scope="col">{t('dk.set.prod.barcode')}</th>
-                <th scope="col" class="end">
-                  {t('dk.set.prod.price')}
-                </th>
-                <th scope="col" class="end">
-                  {t('dk.set.prod.stock')}
-                </th>
+                <th scope="col">{t('dk.set.prod.price')}</th>
+                <th scope="col">{t('dk.set.prod.stock')}</th>
                 <th scope="col">{t('dk.set.prod.status')}</th>
-                <th scope="col">
+                <th scope="col" class="act">
                   <span class="sr-only">{t('dk.set.prod.actions')}</span>
                 </th>
               </tr>
@@ -224,16 +223,20 @@ function ProductsSection({ products, readOnly, onAddProduct, onEditProduct, onCo
                   <th scope="row" dir="auto">
                     <b class="dk-ell">{p.name}</b>
                   </th>
-                  <td class="num" dir="ltr">
-                    {p.barcode ?? '—'}
+                  <td>
+                    <span class="num" dir="ltr">
+                      {p.barcode ?? '—'}
+                    </span>
                   </td>
-                  <td class="end num">{formatMoney(lang, p.price)}</td>
-                  <td class={`end num${p.low ? ' dk-d-short' : ''}`}>
-                    {p.stock}
-                    {p.low ? <span class="sr-only"> {t('dk.set.prod.low')}</span> : null}
+                  <td>
+                    <Money lang={lang} piastres={p.price} />
+                  </td>
+                  <td class={p.low || p.stock < 0 ? 'dk-d-short' : ''}>
+                    {p.stock < 0 ? <span>{t('dk.sale.stock.short', { n: -p.stock })}</span> : <span class="num">{p.stock}</span>}
+                    {p.low && p.stock >= 0 ? <span class="sr-only"> {t('dk.set.prod.low')}</span> : null}
                   </td>
                   <td>{t(p.active ? 'dk.set.prod.on' : 'dk.set.prod.off')}</td>
-                  <td class="end">
+                  <td class="act">
                     <span class="dk-row-btns">
                       <button type="button" class="btn sm" disabled={readOnly} aria-label={t('dk.set.prod.editFor', { name: p.name })} onClick={() => { onEditProduct(p.id); }}>
                         {t('dk.set.prod.editRow')}
@@ -402,23 +405,72 @@ function ReceiptSection({ receipt, readOnly, onReceipt, onSaveReceipt }: Setting
   );
 }
 
-/** An 80-character member name: the longest a name can be inside a message. */
+/** An 80-character member name: the longest a name can be inside a message (only the length counter uses it). */
 const SAMPLE_NAME = { en: 'Mohamed Abdelrahman '.repeat(4).trim(), ar: 'محمد عبد الرحمن '.repeat(5).trim() } as const;
+/** The one realistic name the preview shows. */
+export const PREVIEW_NAME = { en: 'Mohamed Abdelrahman', ar: 'محمد عبد الرحمن' } as const;
 const LIST_LABEL: Record<FollowupList, MessageKey> = { expiring: 'dk.fu.list.expiring', expired: 'dk.fu.list.expired', debt: 'dk.fu.list.debt', inactive: 'dk.fu.list.inactive' };
+
+function without(map: Partial<Record<FollowupList, string>>, key: FollowupList): Partial<Record<FollowupList, string>> {
+  return Object.fromEntries(Object.entries(map).filter(([k]) => k !== key));
+}
 
 function WhatsappSection({ whatsapp, readOnly, onWhatsapp, onResetWhatsapp, onSaveWhatsapp }: SettingsViewProps) {
   const { t, lang } = useI18n();
-  const sample = { name: SAMPLE_NAME[lang], package: t('dk.set.wa.pkg'), end_date: longDay(lang, '2026-12-20'), amount: formatMoney(lang, 35_000) };
-  const insert = (list: FollowupList, token: string): void => {
+  const sample = { name: PREVIEW_NAME[lang], package: t('dk.set.wa.pkg'), end_date: longDay(lang, '2026-12-20'), amount: formatMoney(lang, 35_000) };
+  const worst = { ...sample, name: SAMPLE_NAME[lang] };
+  // The caret of each template as the person left it, and the text from just before the last chip.
+  const carets = useRef<Partial<Record<FollowupList, { start: number; end: number }>>>({});
+  const chipping = useRef(false);
+  const [undo, setUndo] = useState<Partial<Record<FollowupList, string>>>({});
+  const boxOf = (list: FollowupList): HTMLTextAreaElement | null => {
     const el = document.getElementById(`dk-set-wa-${list}`);
+    return el instanceof HTMLTextAreaElement ? el : null;
+  };
+  const remember = (list: FollowupList, box: HTMLTextAreaElement): void => {
+    carets.current[list] = { start: box.selectionStart, end: box.selectionEnd };
+  };
+  const insert = (list: FollowupList, token: string): void => {
+    const box = boxOf(list);
     const value = whatsapp.values[list];
-    const box = el instanceof HTMLTextAreaElement ? el : null;
-    const start = box?.selectionStart ?? value.length;
-    const end = box?.selectionEnd ?? start;
-    onWhatsapp(list, `${value.slice(0, start)}${token}${value.slice(end)}`);
+    const { start, end } = insertRange(value, carets.current[list] ?? null);
+    let native = false;
+    if (box !== null) {
+      // execCommand keeps the browser's own undo (Ctrl+Z) working; it fires `input`, which updates the state.
+      chipping.current = true;
+      try {
+        box.focus();
+        box.setSelectionRange(start, end);
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only way to insert text that keeps the browser's undo
+        native = typeof document.execCommand === 'function' && document.execCommand('insertText', false, token);
+      } catch {
+        native = false;
+      } finally {
+        chipping.current = false;
+      }
+    }
+    if (!native) {
+      onWhatsapp(list, `${value.slice(0, start)}${token}${value.slice(end)}`);
+      setTimeout(() => {
+        box?.focus();
+        box?.setSelectionRange(start + token.length, start + token.length);
+        if (box !== null) remember(list, box);
+      }, 0);
+    } else if (box !== null) {
+      remember(list, box);
+    }
+    setUndo((old) => ({ ...old, [list]: value }));
+  };
+  const undoChip = (list: FollowupList): void => {
+    const before = undo[list];
+    if (before === undefined) return;
+    onWhatsapp(list, before);
+    setUndo((old) => without(old, list));
+    const box = boxOf(list);
     setTimeout(() => {
       box?.focus();
-      box?.setSelectionRange(start + token.length, start + token.length);
+      box?.setSelectionRange(before.length, before.length);
+      if (box !== null) remember(list, box);
     }, 0);
   };
   return (
@@ -437,7 +489,8 @@ function WhatsappSection({ whatsapp, readOnly, onWhatsapp, onResetWhatsapp, onSa
           const value = whatsapp.values[list];
           const err = whatsapp.errors[list];
           const cut = waText(renderTemplate(value, sample));
-          const budget = budgetOf(cut.message);
+          const longest = waText(renderTemplate(value, worst));
+          const budget = budgetOf(longest.message);
           return (
             <div key={list} class="dk-set-field dk-wa">
               <label for={`dk-set-wa-${list}`}>{t(LIST_LABEL[list])}</label>
@@ -447,6 +500,9 @@ function WhatsappSection({ whatsapp, readOnly, onWhatsapp, onResetWhatsapp, onSa
                     <bdi dir="ltr">{`{${name}}`}</bdi>
                   </button>
                 ))}
+                <button type="button" class="btn sm" disabled={readOnly || undo[list] === undefined} onClick={() => { undoChip(list); }}>
+                  {t('dk.set.wa.undo')}
+                </button>
               </div>
               <textarea
                 id={`dk-set-wa-${list}`}
@@ -457,9 +513,18 @@ function WhatsappSection({ whatsapp, readOnly, onWhatsapp, onResetWhatsapp, onSa
                 value={value}
                 aria-invalid={err !== undefined}
                 aria-describedby={`dk-set-wa-${list}-count${err === undefined ? '' : ` dk-set-wa-${list}-err`}`}
-                onInput={(e) => { onWhatsapp(list, e.currentTarget.value); }}
+                onInput={(e) => {
+                  remember(list, e.currentTarget);
+                  if (!chipping.current) {
+                    setUndo((old) => (old[list] === undefined ? old : without(old, list)));
+                  }
+                  onWhatsapp(list, e.currentTarget.value);
+                }}
+                onSelect={(e) => { remember(list, e.currentTarget); }}
+                onKeyUp={(e) => { remember(list, e.currentTarget); }}
+                onClick={(e) => { remember(list, e.currentTarget); }}
               />
-              <span id={`dk-set-wa-${list}-count`} class="cap num">
+              <span id={`dk-set-wa-${list}-count`} class="cap">
                 {t('dk.set.wa.count', { n: codePoints(value) })} · {t('dk.set.wa.budget', { used: budget.used, max: budget.max })}
               </span>
               {err === undefined ? null : (
@@ -472,7 +537,7 @@ function WhatsappSection({ whatsapp, readOnly, onWhatsapp, onResetWhatsapp, onSa
                 <p class="dk-wa-bubble" dir="auto" data-testid={`dk-wa-preview-${list}`}>
                   {cut.message}
                 </p>
-                {cut.shortened ? (
+                {longest.shortened ? (
                   <p class="cap" role="status">
                     {t('dk.set.wa.shortened')}
                   </p>

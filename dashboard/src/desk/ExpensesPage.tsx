@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { useI18n } from '../i18n';
 import type { Actor } from '../desksync/ctx';
+import { openSession, shiftReport } from '../desksync/cash';
 import { listExpenses, recordExpense, voidExpense, type ExpensePeriod } from '../desksync/expenses';
 import { DeskError } from '../desksync/errors';
 import { listProducts } from '../desksync/products';
@@ -10,7 +11,7 @@ import { can, type Permission } from '../desksync/staff';
 import { useActionDialog } from './ActionDialog';
 import { errorField, errorKey } from './errorText';
 import { ExpensesView, type ExpenseForm, type PurchaseForm } from './ExpensesView';
-import { parseMoney } from './format';
+import { formatMoney, parseMoney } from './format';
 import { toLatinDigits } from '../desksync/text';
 import { useLoad } from './hooks';
 import type { PageEnv } from './pageEnv';
@@ -37,7 +38,7 @@ const wholeQty = (text: string): number | null => {
 
 /** Wires board Expenses: the list of a period, the new-expense form, voiding. */
 export function ExpensesPage({ env }: { readonly env: PageEnv }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { ctx, staff, readOnly } = env;
   const [period, setPeriod] = useState<ExpensePeriod>('today');
   const [form, setForm] = useState<ExpenseForm>(EMPTY);
@@ -47,10 +48,16 @@ export function ExpensesPage({ env }: { readonly env: PageEnv }) {
   const { ask, dialog } = useActionDialog();
 
   const { state, retry } = useLoad(
-    async () => ({
-      list: await listExpenses(ctx.store, await loadSettings(ctx.store), period, ctx.clock()),
+    async () => {
+      const settings = await loadSettings(ctx.store);
+      const open = await openSession(ctx.store, settings);
+      return {
+      list: await listExpenses(ctx.store, settings, period, ctx.clock()),
+      /** What the open shift's drawer should hold now (the cash page's own number), or null with no shift. */
+      drawer: open === null ? null : ((await shiftReport(ctx.store, settings, open.id))?.expected ?? null),
       products: await listProducts(ctx.store, { activeOnly: true }),
-    }),
+      };
+    },
     [ctx.store, env.refresh, period],
   );
 
@@ -74,7 +81,15 @@ export function ExpensesPage({ env }: { readonly env: PageEnv }) {
     running.current = true;
     setForm((now) => ({ ...now, busy: true, error: null }));
     try {
-      const actor = await actorFor('expenses', 'expenses', t('dk.owner.action.expense'));
+      // More than the drawer holds needs the owner (one PIN, which also covers the `expenses` permission).
+      const have = state.kind === 'ready' && state.data.drawer !== null ? Math.max(0, state.data.drawer) : null;
+      const over = form.fromDrawer && have !== null && amount > have;
+      const actor =
+        over && staff.role !== 'owner'
+          ? (await env.requestOwner({ code: 'expense_over_drawer', label: t('dk.owner.action.expenseOverDrawer'), warning: t('dk.exp.drawerShort', { have: formatMoney(lang, have), short: formatMoney(lang, amount - have) }) }))
+            ? ({ staff, ownerApproved: true } satisfies Actor)
+            : null
+          : await actorFor('expenses', 'expenses', t('dk.owner.action.expense'));
       if (actor === null) {
         setForm((now) => ({ ...now, busy: false }));
         return;
@@ -165,6 +180,7 @@ export function ExpensesPage({ env }: { readonly env: PageEnv }) {
         purchase={{ ...purchase, total: purchaseTotal }}
         now={ctx.clock()}
         form={form}
+        drawerHave={state.data.drawer === null ? null : Math.max(0, state.data.drawer)}
         readOnly={readOnly}
         onPeriod={setPeriod}
         onCategory={(category) => { edit({ category }); }}

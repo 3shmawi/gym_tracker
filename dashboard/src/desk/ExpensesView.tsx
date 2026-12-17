@@ -3,7 +3,8 @@ import { useI18n, type MessageKey } from '../i18n';
 import { EXPENSE_CATEGORIES, type ExpenseList, type ExpensePeriod } from '../desksync/expenses';
 import type { ProductStock } from '../desksync/products';
 import { StateBlock } from '../ui/states';
-import { dayWhen, formatMoney } from './format';
+import { dayWhen, formatMoney, parseMoney } from './format';
+import { Money } from './Money';
 
 export const CATEGORY_LABEL: Record<string, MessageKey> = {
   cleaning: 'dk.exp.cat.cleaning',
@@ -50,6 +51,8 @@ export interface ExpensesViewProps {
   list: ExpenseList;
   now: number;
   form: ExpenseForm;
+  /** Piastres the open shift's drawer holds now (never below 0); null with no shift open. */
+  drawerHave?: number | null;
   purchase: PurchaseForm;
   products: ProductStock[];
   readOnly: boolean;
@@ -65,9 +68,11 @@ export interface ExpensesViewProps {
 }
 
 /** Board Expenses: the period, three numbers, the table and the new-expense form. */
-export function ExpensesView({ period, list, now, form, purchase, products, readOnly, onPeriod, onCategory, onAmount, onDrawer, onNote, onSubmit, onVoid, onPurchase, onBuy }: ExpensesViewProps) {
+export function ExpensesView({ period, list, now, form, drawerHave = null, purchase, products, readOnly, onPeriod, onCategory, onAmount, onDrawer, onNote, onSubmit, onVoid, onPurchase, onBuy }: ExpensesViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
+  const typed = form.fromDrawer && drawerHave !== null ? parseMoney(form.amountText) : null;
+  const drawerShort = typed !== null && drawerHave !== null && typed > drawerHave ? { have: drawerHave, short: typed - drawerHave } : null;
   const current = PERIODS.find((p) => p.period === period) ?? PERIODS[0];
   const [first = '', ...rest] = t('dk.exp.title').split(' ');
   const fieldError = (field: 'amount' | 'note', id: string): ComponentChildren =>
@@ -96,15 +101,15 @@ export function ExpensesView({ period, list, now, form, purchase, products, read
         <section class="dk-kpis" aria-label={t('dk.exp.numbers')}>
           <div class="dk-kpi">
             <div class="k">{t(current?.sum ?? 'dk.exp.sum.month')}</div>
-            <div class="v num">{formatMoney(lang, list.totals.expenses)}</div>
+            <div class="v"><Money lang={lang} piastres={list.totals.expenses} /></div>
           </div>
           <div class="dk-kpi">
             <div class="k">{t('dk.exp.purchases')}</div>
-            <div class="v num">{formatMoney(lang, list.totals.purchases)}</div>
+            <div class="v"><Money lang={lang} piastres={list.totals.purchases} /></div>
           </div>
           <div class="dk-kpi ink">
             <div class="k">{t('dk.exp.biggest')}</div>
-            <div class="v dk-kpi-text">{list.totals.biggest === null ? '—' : t(categoryLabel(list.totals.biggest))}</div>
+            <div class="v dk-kpi-text">{list.totals.biggest === null ? <span class="dk-quiet">{t('dk.none')}</span> : t(categoryLabel(list.totals.biggest))}</div>
           </div>
         </section>
 
@@ -123,10 +128,8 @@ export function ExpensesView({ period, list, now, form, purchase, products, read
                   <th scope="col">{t('dk.exp.col.type')}</th>
                   <th scope="col">{t('dk.exp.col.who')}</th>
                   <th scope="col">{t('dk.exp.col.drawer')}</th>
-                  <th scope="col" class="end">
-                    {t('dk.exp.col.amount')}
-                  </th>
-                  <th scope="col">
+                  <th scope="col">{t('dk.exp.col.amount')}</th>
+                  <th scope="col" class="act">
                     <span class="sr-only">{t('dk.exp.col.actions')}</span>
                   </th>
                 </tr>
@@ -146,8 +149,10 @@ export function ExpensesView({ period, list, now, form, purchase, products, read
                         <bdi>{row.staffName}</bdi> · {dayWhen(i18n, lang, now, row.at)}
                       </td>
                       <td>{t(row.fromDrawer ? 'dk.exp.yes' : 'dk.exp.no')}</td>
-                      <td class={`end num${row.voided ? ' struck' : ''}`}>{formatMoney(lang, row.amount)}</td>
-                      <td class="end">
+                      <td class={row.voided ? 'struck' : ''}>
+                        <Money lang={lang} piastres={row.amount} />
+                      </td>
+                      <td class="act">
                         {row.voided ? null : (
                           <button type="button" class="btn sm danger" disabled={readOnly} aria-label={`${t('dk.exp.void')}: ${item}`} onClick={() => { onVoid(row.id); }}>
                             {t('dk.exp.void')}
@@ -190,6 +195,11 @@ export function ExpensesView({ period, list, now, form, purchase, products, read
               <label for="dk-exp-amount">{t('dk.exp.f.amount')}</label>
               <input id="dk-exp-amount" class={`in dk-money-in${form.error?.field === 'amount' ? ' bad' : ''}`} dir="ltr" inputMode="decimal" autoComplete="off" value={form.amountText} aria-invalid={form.error?.field === 'amount'} aria-describedby={form.error?.field === 'amount' ? 'dk-exp-amount-err' : undefined} onInput={(e) => { onAmount(e.currentTarget.value); }} />
               {fieldError('amount', 'dk-exp-amount-err')}
+              {drawerShort === null ? null : (
+                <p class="errt dk-exp-short" role="status">
+                  {t('dk.exp.drawerShort', { have: formatMoney(lang, drawerShort.have), short: formatMoney(lang, drawerShort.short) })}
+                </p>
+              )}
             </div>
             <label class="dk-check" for="dk-exp-drawer">
               <input id="dk-exp-drawer" type="checkbox" checked={form.fromDrawer} onChange={(e) => { onDrawer(e.currentTarget.checked); }} />
@@ -258,7 +268,7 @@ export function ExpensesView({ period, list, now, form, purchase, products, read
               )}
               <div class="dk-pur-foot">
                 <span>
-                  {t('dk.pur.total')} <b class="num">{purchase.total === null ? '—' : formatMoney(lang, purchase.total)}</b>
+                  {t('dk.pur.total')} <b>{purchase.total === null ? '—' : <Money lang={lang} piastres={purchase.total} />}</b>
                 </span>
                 <button type="submit" class="btn pri" disabled={purchase.busy}>
                   {t('dk.pur.submit')}
