@@ -268,7 +268,9 @@ describe.skipIf(!configured)('desk against the real Supabase stack and desk_api'
   });
 
   it('step 6d: a revoked desk key is refused everywhere (desk_revoked)', async () => {
-    must(await shared.gymA.client.rpc('desk_revoke', { p_gym_id: shared.gymA.gymId, p_desk_id: shared.deskIds.two }), 'desk_revoke');
+    // desk_revoke returns void: only the error matters.
+    const revoked = await shared.gymA.client.rpc('desk_revoke', { p_gym_id: shared.gymA.gymId, p_desk_id: shared.deskIds.two });
+    expect(revoked.error).toBeNull();
     const { api } = shared.desk2;
     await expectApiError(api.status(shared.deskIds.two), 401, 'desk_revoked');
     await expectApiError(api.pull({ desk_id: shared.deskIds.two, after_server_seq: 0, include_own: true, limit: 10 }), 401, 'desk_revoked');
