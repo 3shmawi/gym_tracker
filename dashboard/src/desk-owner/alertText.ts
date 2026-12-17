@@ -69,6 +69,13 @@ export function alertParts(lang: Lang, alert: AlertLike, t?: T): DetailPart[] {
   if (alert.kind === 'app_checkin_pending' && alert.amount !== null && t) parts.push({ type: 'count', text: t('owa.pendingCount', { n: alert.amount }) });
   else if (alert.amount !== null) parts.push({ type: 'amount', text: egp(lang, alert.kind === 'cash_difference' ? Math.abs(alert.amount) : alert.amount) });
   if (alert.reason) parts.push({ type: 'reason', text: clip(alert.reason) });
+  if (alert.kind === 'member_request' && t) {
+    // Renewal or freeze, and "still waiting" once the server says the request sat for hours. Ids are never shown.
+    const refs = alert.refs ?? {};
+    const words = [t(refs.kind === 'freeze' ? 'dk.req.kind.freeze' : 'dk.req.kind.renew')];
+    if (refs.stuck === true) words.push(t('owa.reqStuck'));
+    parts.push({ type: 'summary', text: words.join(' · ') });
+  }
   return parts;
 }
 
@@ -97,6 +104,7 @@ const ICONS: Readonly<Record<AlertKind, IconName>> = {
   app_checkin_pending: 'clock',
   app_checkin_far: 'scan',
   weekly_summary: 'chart',
+  member_request: 'swap',
 };
 
 export const alertIcon = (kind: AlertKind): IconName => ICONS[kind];

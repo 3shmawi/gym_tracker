@@ -22,6 +22,7 @@ const KINDS = [
   "desk_paired",
   "app_checkin_pending",
   "app_checkin_far",
+  "member_request",
 ];
 
 Deno.test("every alert kind has a body in English and Arabic, with the gym as title", () => {
@@ -180,4 +181,51 @@ Deno.test("weekly_summary: hostile or missing numbers never print as text", () =
     "en",
   ).title;
   assert(long.length <= 60, long);
+});
+
+Deno.test("member_request: a renewal shows its price, a freeze does not, a stuck one says it is still waiting", () => {
+  const text = (
+    summary: Record<string, unknown> | null,
+    amount: number | null,
+    lang: "en" | "ar",
+  ) =>
+    pushText({ kind: "member_request", gymName: "G", amount, summary }, lang);
+  assertEquals(
+    text({ kind: "renew", stuck: false }, 50000, "en").body,
+    "A member asked to renew — 500 EGP",
+  );
+  assertEquals(
+    text({ kind: "renew", stuck: false }, 50000, "ar").body,
+    "عضو طلب تجديد — 500 ج.م",
+  );
+  assertEquals(
+    text({ kind: "freeze", stuck: false }, null, "en").body,
+    "A member asked to freeze",
+  );
+  assertEquals(
+    text({ kind: "freeze", stuck: false }, null, "ar").body,
+    "عضو طلب إيقاف الاشتراك",
+  );
+  assertEquals(
+    text({ kind: "renew", stuck: true }, 50000, "en").body,
+    "A member request is still waiting",
+  );
+  assertEquals(
+    text({ kind: "renew", stuck: true }, 50000, "ar").body,
+    "طلب عضو لسه مستني",
+  );
+  assertEquals(text(null, null, "en").body, "A member sent a request");
+  assertEquals(text(null, null, "ar").body, "عضو بعت طلب");
+  assertEquals(text(null, null, "en").title, "G");
+});
+
+Deno.test("member_request: hostile refs never print as text", () => {
+  const body = pushText({
+    kind: "member_request",
+    gymName: "G",
+    amount: 100,
+    summary: { kind: "<b>x</b>", stuck: "yes" },
+  }, "en").body;
+  assertEquals(body, "A member sent a request");
+  assert(!/<|payer|reference/i.test(body));
 });

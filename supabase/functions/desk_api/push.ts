@@ -13,6 +13,7 @@ import {
   vapidPublicKey,
 } from "../_shared/webpush.ts";
 import {
+  type MemberRequestRefs,
   type PushLang,
   pushText,
   summaryText,
@@ -41,8 +42,11 @@ export type ClaimRow = {
   p256dh: string;
   auth: string;
   lang: string;
-  /** The numbers of a `weekly_summary` alert; null for every other kind. */
-  summary?: WeeklySummaryRefs | null;
+  /**
+   * The numbers of a `weekly_summary` alert, the kind and stuck flag of a
+   * `member_request` alert; null for every other kind.
+   */
+  summary?: WeeklySummaryRefs | MemberRequestRefs | null;
 };
 
 export type PushDeps = {
@@ -102,7 +106,7 @@ function subjectOk(text: string | undefined): text is string {
     /^(https:\/\/[^\s]+|mailto:[^\s@]+@[^\s@]+)$/.test(text);
 }
 
-/** Where a tap goes: the owner's Today for the weekly summary, the alerts otherwise. */
+/** Where a tap goes: the owner's Today for the weekly summary, the requests page for a member request, the alerts otherwise. */
 function payloadOf(
   t: string,
   b: string,
@@ -110,7 +114,11 @@ function payloadOf(
   tag: string,
   kind?: string,
 ) {
-  const page = kind === "weekly_summary" ? "" : "/alerts";
+  const page = kind === "weekly_summary"
+    ? ""
+    : kind === "member_request"
+    ? "/requests"
+    : "/alerts";
   return new TextEncoder().encode(JSON.stringify({
     t,
     b,

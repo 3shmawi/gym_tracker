@@ -134,6 +134,42 @@ export interface FakeAlert {
   seen: boolean;
 }
 
+/** Migration 0048: one member request as member_requests_list returns it (owner only). */
+export interface FakeMemberRequest {
+  id: string;
+  gym_id: string;
+  kind: 'renew' | 'freeze';
+  status: string;
+  created_at: string;
+  updated_at?: string;
+  closed_at?: string | null;
+  customer_id?: string | null;
+  name: string | null;
+  phone: string | null;
+  package_name?: string | null;
+  price?: number | null;
+  method?: 'transfer' | 'wallet' | null;
+  payer?: string | null;
+  reference?: string | null;
+  reference_seen_on?: string | null;
+  reason?: string | null;
+  decided_by?: string | null;
+  decline_reason?: string | null;
+  checking_note?: string | null;
+  fail_code?: string | null;
+  close_note?: string | null;
+}
+
+/** Migration 0048: the gym's pay options as gym_pay_options_get answers. */
+export interface FakePayOptions {
+  instapay: string | null;
+  wallet: string | null;
+  note: string | null;
+  renew_enabled: boolean;
+  freeze_enabled: boolean;
+  updated_at: string | null;
+}
+
 /** Migration 0044: one announcement as gym_announcements_list returns it. */
 export interface FakeAnnouncement {
   id: string;
@@ -589,6 +625,12 @@ export interface MockOptions {
   /** Migration 0042: what followup_list answers (default: seedFollowup(list, owner)); `fails` answers 500, `missing` as before the migration. */
   followup?: { reply?: (list: 'expiring' | 'expired' | 'debt' | 'inactive', owner: boolean) => Record<string, unknown>; fails?: boolean; missing?: boolean };
   /**
+   * Migration 0048: the gym's member requests (default: none), its pay options, and failures: `fails` answers 500 to the
+   * lists, `missing` as before the migration, `decide` is the refusal member_request_decide and member_request_close answer
+   * (`already_decided`, `not_open`, `not_found`, `bad_text`), `payError` is the refusal gym_pay_options_set answers, `payFails` answers 500 to it.
+   */
+  memberRequests?: { items?: FakeMemberRequest[]; payOptions?: Partial<FakePayOptions>; fails?: boolean; missing?: boolean; decide?: string; payError?: string; payFails?: boolean };
+  /**
    * Migration 0044: the gym's announcements (default: none), what announce_reach counts, and failures:
    * `fails` answers 500, `missing` as before the migration, `sendError` makes gym_announce answer that refusal
    * (`too_many` with `retryAt`), `sendFails` answers 500 to the send only.
@@ -663,6 +705,9 @@ export interface Mock {
   readonly held: FakeHeldTx[];
   /** Migration 0044: the live announcements (newest first as the list gives them). */
   readonly announcements: FakeAnnouncement[];
+  /** Migration 0048: the member requests (newest first) and the gym's pay options. */
+  readonly memberRequests: FakeMemberRequest[];
+  payOptions: FakePayOptions;
   /** Migration 0035/0036: the decisions made, in order: tx id and accept. */
   readonly decisions: { txId: string; accept: boolean }[];
   /** Migration 0043: the push subscriptions the signed-in person saved (gym, language and the endpoint). */
@@ -770,6 +815,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     alerts: options.alerts ?? [],
     held: options.held ?? [],
     announcements: options.announcements?.items ?? [],
+    memberRequests: options.memberRequests?.items ?? [],
+    payOptions: { instapay: null, wallet: null, note: null, renew_enabled: false, freeze_enabled: false, updated_at: null, ...options.memberRequests?.payOptions },
     decisions: [],
     pushSubs: [],
     captainInvites: options.captainInvites ?? [],
@@ -1274,6 +1321,69 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         unseen: mock.alerts.filter((a) => a.gym_id === gymId && !a.seen).length,
         held: mine(gymId)?.role === 'owner' ? mock.held.filter((h) => h.gym_id === gymId).length : 0,
       });
+    }
+    // ---- Migration 0048: member requests and pay options (owner only) ----
+    if (
+      path === '/rest/v1/rpc/member_requests_open_count' ||
+      path === '/rest/v1/rpc/member_requests_list' ||
+      path === '/rest/v1/rpc/member_request_decide' ||
+      path === '/rest/v1/rpc/member_request_close' ||
+      path === '/rest/v1/rpc/gym_pay_options_get' ||
+      path === '/rest/v1/rpc/gym_pay_options_set'
+    ) {
+      const name = path.split('/').pop() ?? '';
+      mock.rpcs.push({ name, body: record });
+      const behaviourR = options.memberRequests ?? {};
+      if (behaviourR.missing) return error(route, 404, 'PGRST202', 'Could not find the function');
+      if (name === 'member_request_decide' || name === 'member_request_close') {
+        const row = mock.memberRequests.find((r) => r.id === record.p_id);
+        if (!row || mine(row.gym_id)?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
+        if (behaviourR.fails) return error(route, 500, 'XX000', 'boom');
+        if (behaviourR.decide) return json(route, 200, { ok: false, error: behaviourR.decide });
+        if (name === 'member_request_close') {
+          row.status = 'closed';
+          row.close_note = String(record.p_note);
+          row.closed_at = new Date().toISOString();
+        } else {
+          const decision = String(record.p_decision);
+          row.status = decision === 'accept' ? 'accepted' : decision === 'decline' ? 'declined' : 'checking';
+          row.decided_by = 'owner';
+          if (decision === 'decline') {
+            row.decline_reason = String(record.p_text);
+            row.closed_at = new Date().toISOString();
+          }
+          if (decision === 'checking') row.checking_note = String(record.p_text);
+        }
+        return json(route, 200, { ok: true });
+      }
+      const gymId = String(record.p_gym_id);
+      if (mine(gymId)?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
+      if (name === 'gym_pay_options_get') {
+        if (behaviourR.payFails) return error(route, 500, 'XX000', 'boom');
+        return json(route, 200, mock.payOptions);
+      }
+      if (name === 'gym_pay_options_set') {
+        if (behaviourR.payFails) return error(route, 500, 'XX000', 'boom');
+        if (behaviourR.payError) return json(route, 200, { ok: false, error: behaviourR.payError });
+        mock.payOptions = {
+          instapay: (record.p_instapay as string | null) ?? null,
+          wallet: (record.p_wallet as string | null) ?? null,
+          note: (record.p_note as string | null) ?? null,
+          renew_enabled: record.p_renew_enabled === true,
+          freeze_enabled: record.p_freeze_enabled === true,
+          updated_at: new Date().toISOString(),
+        };
+        return json(route, 200, { ok: true });
+      }
+      if (behaviourR.fails && name !== 'member_requests_open_count') return error(route, 500, 'XX000', 'boom');
+      const rows = mock.memberRequests.filter((r) => r.gym_id === gymId);
+      const isOpen = (r: FakeMemberRequest): boolean => !r.closed_at && r.status !== 'closed';
+      if (name === 'member_requests_open_count') return json(route, 200, rows.filter(isOpen).length);
+      const wantOpen = record.p_filter !== 'closed';
+      const before = typeof record.p_before === 'string' ? Date.parse(record.p_before) : Number.MAX_SAFE_INTEGER;
+      const older = rows.filter((r) => (wantOpen ? isOpen(r) : !isOpen(r)) && Date.parse(r.created_at) < before).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      const shown = older.slice(0, 20);
+      return json(route, 200, { items: shown.map((r) => withoutGym(r)), more: older.length > shown.length });
     }
     if (path === '/rest/v1/rpc/gym_alert_seen') {
       mock.rpcs.push({ name: 'gym_alert_seen', body: record });

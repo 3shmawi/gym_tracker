@@ -225,6 +225,13 @@ as prod. One-time setup for the Play upload:
 Without `PLAY_SERVICE_ACCOUNT_JSON` the Play step is skipped (APK only).
 `ENABLE_PLAY_STAGING=false` turns it off.
 
+## Member requests: the owner sets how members pay (D1)
+Migration `0048_member_requests.sql` deploys with the backend like any other. Each gym's owner then opens the dashboard ->
+**Desk** -> **Pay by transfer** and fills the InstaPay address (or an `https://ipn.eg/` link), a wallet number
+(`01xxxxxxxxx`) and a note, and turns on "Members can ask to renew" and/or "freeze". Both switches are off until then, so
+nothing shows to members. Staff who answer at the desk need the new `requests` permission (in the desk's staff settings).
+Ship the server and the desk release before any app build that sends requests (D1b).
+
 ## Backend deploys
 Changes under `supabase/` merged to `main` are deployed by the backend's
 workflow; PRs touching it run the access-rules tests first. What is

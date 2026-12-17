@@ -1,4 +1,4 @@
-import type { LinkCodeResult } from '../desksync/api';
+import type { LinkCodeResult, RequestDecideInput } from '../desksync/api';
 import type { BackupCommands, RestoreStep } from '../desksync/backup';
 import type { CompletePairingInput } from '../desksync/pairing';
 import type { OpenWhatsapp } from '../desksync/openWhatsapp';
@@ -34,6 +34,8 @@ export interface DeskDeps {
   print: () => void;
   /** Asks the server for a link code for a customer (`desk_api` `link_code`). */
   linkCode: (customerId: string) => Promise<LinkCodeResult>;
+  /** Decides a member request online (`desk_api` `request_decide`). */
+  requestDecide: (input: RequestDecideInput) => Promise<{ ok: true }>;
   /** The camera (`getUserMedia`), behind an interface so tests can fake it. */
   camera: CameraApi;
   /** Opens WhatsApp for a number and a message (the Rust command `open_whatsapp`). */

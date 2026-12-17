@@ -6,6 +6,7 @@
 import { createSupabaseContext, type SupabaseContext } from "@supabase/server";
 import { type Caller, type Deps, handleNotify } from "./handler.ts";
 import { type AnnouncementClaim, drainAnnouncements } from "./drain.ts";
+import { drainMemberRequests, type RequestClaim } from "./requests.ts";
 
 type Admin = SupabaseContext["supabaseAdmin"];
 type EdgeRuntimeLike = { waitUntil?: (work: Promise<unknown>) => void };
@@ -36,6 +37,25 @@ function makeDeps(admin: Admin, caller: Caller): Deps {
       if (membership.error) throw new Error("membership failed");
       return (membership.data ?? []).length > 0;
     },
+    async ownsRequest(userId, requestId) {
+      const request = await admin.from("member_requests")
+        .select("gym_id").eq("id", requestId).maybeSingle();
+      if (request.error) throw new Error("request failed");
+      if (request.data === null) return false;
+      const person = await admin.from("people")
+        .select("id").eq("auth_user_id", userId).maybeSingle();
+      if (person.error) throw new Error("person failed");
+      if (person.data === null) return false;
+      const membership = await admin.from("memberships")
+        .select("id")
+        .eq("gym_id", request.data.gym_id)
+        .eq("person_id", person.data.id)
+        .eq("role", "owner")
+        .eq("status", "active")
+        .limit(1);
+      if (membership.error) throw new Error("membership failed");
+      return (membership.data ?? []).length > 0;
+    },
     configured: () => (serviceAccount() ?? "").trim() !== "",
     drain: () => drainWith(admin),
   };
@@ -46,7 +66,36 @@ function makeDeps(admin: Admin, caller: Caller): Deps {
   return deps;
 }
 
-function drainWith(admin: Admin) {
+// The gym news first, then the member requests: a failure of one never stops
+// the other.
+async function drainWith(admin: Admin) {
+  try {
+    await drainNews(admin);
+  } catch {
+    console.error("notify_members: announcements failed");
+  }
+  return drainMemberRequests({
+    serviceAccount,
+    now: () => Date.now(),
+    fetch: (url, init) => fetch(url, init),
+    async claim(limit) {
+      const { data, error } = await admin.rpc("member_request_claim", {
+        p_limit: limit,
+      });
+      if (error || !Array.isArray(data)) throw new Error("claim failed");
+      return data as RequestClaim[];
+    },
+    async result(id, dead) {
+      const { error } = await admin.rpc("member_request_result", {
+        p_id: id,
+        p_dead_tokens: dead,
+      });
+      if (error) throw new Error("result failed");
+    },
+  });
+}
+
+function drainNews(admin: Admin) {
   return drainAnnouncements({
     serviceAccount,
     now: () => Date.now(),

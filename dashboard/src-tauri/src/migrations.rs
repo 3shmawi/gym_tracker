@@ -66,6 +66,11 @@ pub const MIGRATIONS: &[(i64, &str, &str)] = &[
         "reminders_inactive",
         include_str!("../migrations/0009_reminders_inactive.sql"),
     ),
+    (
+        10,
+        "member_requests",
+        include_str!("../migrations/0010_member_requests.sql"),
+    ),
 ];
 
 #[cfg(test)]

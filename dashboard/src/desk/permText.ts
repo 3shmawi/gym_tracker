@@ -13,4 +13,5 @@ export const PERM_TEXT: Record<Permission, { label: MessageKey; hint: MessageKey
   stock: { label: 'dk.perm.stock', hint: 'dk.perm.stock.hint' },
   reports: { label: 'dk.perm.reports', hint: 'dk.perm.reports.hint' },
   remind: { label: 'dk.perm.remind', hint: 'dk.perm.remind.hint' },
+  requests: { label: 'dk.perm.requests', hint: 'dk.perm.requests.hint' },
 };

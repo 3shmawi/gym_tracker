@@ -454,3 +454,37 @@ Deno.test("a weekly summary opens the owner's Today and carries the numbers; oth
   });
   assertEquals(refund?.u, `/g/${GYM}/alerts`);
 });
+
+Deno.test("a member request opens the requests page; the text has the kind and the price and nothing else", async () => {
+  const p = await phone("m1", `${FCM}a`);
+  const { deps, calls } = await setup([
+    alert(p, 1, {
+      kind: "member_request",
+      amount: 50000,
+      summary: { kind: "renew", stuck: false },
+    }),
+    alert(p, 2, {
+      kind: "member_request",
+      amount: null,
+      summary: { kind: "freeze", stuck: true },
+    }),
+  ], () => 201);
+  await drainPush(deps);
+  const bodies = await Promise.all(
+    calls.fetched.map(async (f) =>
+      JSON.parse(await decrypt(f.init.body as Uint8Array, p))
+    ),
+  );
+  assertEquals(bodies.find((b) => b.tag === "1"), {
+    t: "Iron Gym",
+    b: "A member asked to renew — 500 EGP",
+    u: `/g/${GYM}/requests`,
+    tag: "1",
+  });
+  assertEquals(bodies.find((b) => b.tag === "2"), {
+    t: "Iron Gym",
+    b: "A member request is still waiting",
+    u: `/g/${GYM}/requests`,
+    tag: "2",
+  });
+});

@@ -40,6 +40,14 @@ export interface TxResult {
 /** How the desk dealt with a check-in request: a check-in was written, the member was already in that day, or it cannot be recorded. */
 export type RequestOutcome = 'recorded' | 'already' | 'skipped';
 
+/** How the desk dealt with an accepted member request: applied, already there, or could not be applied (`applyFail` is the code sent to the server). */
+export type MemberRequestOutcome = 'applied' | 'already' | 'failed';
+
+/** The desk's own mark on a pulled request, written in the same transaction as the rows it records. */
+export type HandledMark =
+  | { table?: 'checkin_requests'; requestId: string; outcome: RequestOutcome }
+  | { table: 'member_requests'; requestId: string; outcome: MemberRequestOutcome; applyFail?: string };
+
 export interface PulledRow {
   table: string;
   row: Row;
@@ -67,6 +75,11 @@ const COMMON = ['id', 'created_at', 'staff_id', 'tx_id'] as const;
 export const SERVER_OWNED: Readonly<Record<string, ReadonlySet<string>>> = {
   desk_customer_links: new Set(['id', 'customer_id', 'linked_at', 'unlinked_at']),
   checkin_requests: new Set(['id', 'customer_id', 'at', 'business_date', 'hint', 'status', 'recorded_at']),
+  // Member requests (docs/designs/member_requests.md): `handled_at`, `outcome` and `apply_fail` are the desk's own.
+  member_requests: new Set([
+    'id', 'customer_id', 'kind', 'status', 'created_at', 'updated_at', 'closed_at', 'package_id', 'package_name', 'price', 'method', 'payer', 'reference',
+    'subscription_id', 'reason', 'decided_by', 'decided_at', 'decline_reason', 'checking_note', 'fail_code', 'close_note', 'done_at',
+  ]),
 };
 
 function columnsOf(table: string): ReadonlySet<string> {
@@ -165,7 +178,7 @@ export class DeskStore {
    * atomically. `meta` entries (for example a counter) go in the same
    * transaction. Throws DeskRuleError (nothing written) for a bad tx.
    */
-  write(ops: WriteOp[], extra: { meta?: Record<string, string>; handled?: { requestId: string; outcome: RequestOutcome } } = {}): Promise<{ tx_id: string; seqs: number[] }> {
+  write(ops: WriteOp[], extra: { meta?: Record<string, string>; handled?: HandledMark } = {}): Promise<{ tx_id: string; seqs: number[] }> {
     return this.exclusive(async () => {
       const txId = this.newId();
       const now = this.clock();
@@ -206,19 +219,38 @@ export class DeskStore {
       stmts.push(this.metaStmt('chain_seq', String(seq)), this.metaStmt('chain_hash', prev));
       for (const [key, value] of Object.entries(extra.meta ?? {})) stmts.push(this.metaStmt(key, value));
       // The request this tx records is marked in the same transaction: either both happen or neither.
-      if (extra.handled !== undefined) stmts.push(this.handledStmt(extra.handled.requestId, extra.handled.outcome, now));
+      if (extra.handled !== undefined) stmts.push(this.handledStmt(extra.handled, now));
       await this.db.tx(stmts);
       return { tx_id: txId, seqs };
     });
   }
 
-  private handledStmt(requestId: string, outcome: RequestOutcome, now: number): Stmt {
-    return { sql: 'UPDATE checkin_requests SET handled_at = ?, outcome = ? WHERE id = ? AND handled_at IS NULL', params: [now, outcome, requestId] };
+  private handledStmt(mark: HandledMark, now: number): Stmt {
+    if (mark.table === 'member_requests') {
+      return {
+        sql: 'UPDATE member_requests SET handled_at = ?, outcome = ?, apply_fail = ? WHERE id = ? AND handled_at IS NULL',
+        params: [now, mark.outcome, mark.applyFail ?? null, mark.requestId],
+      };
+    }
+    return { sql: 'UPDATE checkin_requests SET handled_at = ?, outcome = ? WHERE id = ? AND handled_at IS NULL', params: [now, mark.outcome, mark.requestId] };
   }
 
   /** The desk's own mark on a pulled check-in request (nothing is sent to the server). */
   async markRequestHandled(requestId: string, outcome: RequestOutcome): Promise<void> {
-    await this.exclusive(() => this.db.tx([this.handledStmt(requestId, outcome, this.clock())]));
+    await this.exclusive(() => this.db.tx([this.handledStmt({ requestId, outcome }, this.clock())]));
+  }
+
+  /** The desk's own mark on a pulled member request (nothing is sent to the server). */
+  async markMemberRequestHandled(requestId: string, outcome: MemberRequestOutcome, applyFail?: string): Promise<void> {
+    await this.exclusive(() => this.db.tx([this.handledStmt(applyFail === undefined ? { table: 'member_requests', requestId, outcome } : { table: 'member_requests', requestId, outcome, applyFail }, this.clock())]));
+  }
+
+  /** Deletes the local copies of member requests closed before [cutoff] (UTC ms). Returns how many. */
+  async purgeMemberRequests(cutoff: number): Promise<number> {
+    return this.exclusive(async () => {
+      const [changed] = await this.db.tx([{ sql: 'DELETE FROM member_requests WHERE closed_at IS NOT NULL AND closed_at < ?', params: [cutoff] }]);
+      return changed ?? 0;
+    });
   }
 
   /** Unsent ops (status null), whole txs only, in seq order. [limit] is a soft bound on ops scanned. */

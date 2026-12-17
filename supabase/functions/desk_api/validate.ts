@@ -232,6 +232,108 @@ export function parseLinkCodeBody(
   };
 }
 
+export const REQUEST_DECISIONS = ["accept", "decline", "checking"] as const;
+export type RequestDecision = (typeof REQUEST_DECISIONS)[number];
+export const REQUEST_FAIL_CODES = [
+  "price_changed",
+  "package_unavailable",
+  "renewed_meanwhile",
+  "not_active",
+  "freeze_limit",
+  "customer_gone",
+] as const;
+export type RequestFailCode = (typeof REQUEST_FAIL_CODES)[number];
+/** The note or reason is cleaned and cut to 200 characters by the database; this only bounds what is sent. */
+export const MAX_REQUEST_TEXT = 1000;
+
+export type RequestDecideBody = {
+  deskId: string | null;
+  requestId: string;
+  staffId: string;
+  decision: RequestDecision;
+  text: string | null;
+};
+
+/**
+ * `request_decide`: `{request_id, staff_id, decision, text?, desk_id?}` and
+ * nothing else. The ids are UUIDs, the decision one of accept / decline /
+ * checking, the text a string (or null / left out; the database says whether
+ * the decision needs one).
+ */
+export function parseRequestDecideBody(
+  body: unknown,
+): Parsed<RequestDecideBody> {
+  if (!isRecord(body)) return BAD;
+  const allowed = ["request_id", "staff_id", "decision", "text", "desk_id"];
+  if (Object.keys(body).some((k) => !allowed.includes(k))) return BAD;
+  if (typeof body.request_id !== "string" || !UUID.test(body.request_id)) {
+    return BAD;
+  }
+  if (typeof body.staff_id !== "string" || !UUID.test(body.staff_id)) {
+    return BAD;
+  }
+  if (
+    typeof body.decision !== "string" ||
+    !(REQUEST_DECISIONS as readonly string[]).includes(body.decision)
+  ) return BAD;
+  let text: string | null = null;
+  if (body.text !== undefined && body.text !== null) {
+    if (typeof body.text !== "string" || body.text.length > MAX_REQUEST_TEXT) {
+      return BAD;
+    }
+    text = body.text;
+  }
+  const deskId = parseOptionalDeskId(body.desk_id);
+  if (deskId === false) return BAD;
+  return {
+    ok: true,
+    value: {
+      deskId,
+      requestId: body.request_id.toLowerCase(),
+      staffId: body.staff_id.toLowerCase(),
+      decision: body.decision as RequestDecision,
+      text,
+    },
+  };
+}
+
+export type RequestFailedBody = {
+  deskId: string | null;
+  requestId: string;
+  code: RequestFailCode;
+};
+
+/** `request_failed`: `{request_id, code, desk_id?}` and nothing else; the code is one of the six. */
+export function parseRequestFailedBody(
+  body: unknown,
+): Parsed<RequestFailedBody> {
+  if (!isRecord(body)) return BAD;
+  if (
+    Object.keys(body).some((k) =>
+      !["request_id", "code", "desk_id"].includes(k)
+    )
+  ) {
+    return BAD;
+  }
+  if (typeof body.request_id !== "string" || !UUID.test(body.request_id)) {
+    return BAD;
+  }
+  if (
+    typeof body.code !== "string" ||
+    !(REQUEST_FAIL_CODES as readonly string[]).includes(body.code)
+  ) return BAD;
+  const deskId = parseOptionalDeskId(body.desk_id);
+  if (deskId === false) return BAD;
+  return {
+    ok: true,
+    value: {
+      deskId,
+      requestId: body.request_id.toLowerCase(),
+      code: body.code as RequestFailCode,
+    },
+  };
+}
+
 function parseOptionalDeskId(v: unknown): string | null | false {
   if (v === undefined || v === null) return null;
   return typeof v === "string" && UUID.test(v) ? v : false;

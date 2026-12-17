@@ -8,8 +8,8 @@ const ar = makeI18n('ar');
 const alert = (over: Partial<{ staffName: string | null; amount: number | null; reason: string | null }> = {}) => ({ kind: 'void' as const, staffName: null, amount: null, reason: null, ...over });
 
 describe('alert kind texts', () => {
-  it('has an English and an Arabic title for each of the 21 kinds, and an icon', () => {
-    expect(ALERT_KINDS).toHaveLength(21);
+  it('has an English and an Arabic title for each of the 22 kinds, and an icon', () => {
+    expect(ALERT_KINDS).toHaveLength(22);
     for (const kind of ALERT_KINDS) {
       expect(messageTables.en[`owa.k.${kind}`], kind).toBeTruthy();
       expect(messageTables.ar[`owa.k.${kind}`], kind).toBeTruthy();
@@ -17,6 +17,12 @@ describe('alert kind texts', () => {
       expect(alertTitle(ar.t, kind), kind).toBe(messageTables.ar[`owa.k.${kind}`]);
       expect(alertIcon(kind), kind).toBeTruthy();
     }
+  });
+  it('a member request alert says renewal or freeze, and still waiting once stuck', () => {
+    const base = { kind: 'member_request' as const, staffName: null, amount: 50_000, reason: null };
+    expect(alertDetail(en.t, 'en', { ...base, refs: { kind: 'renew', request_id: 'x' } })).toBe('500 EGP · Renewal');
+    expect(alertDetail(en.t, 'en', { ...base, amount: null, refs: { kind: 'freeze', stuck: true } })).toBe('Freeze · still waiting');
+    expect(alertDetail(ar.t, 'ar', { ...base, amount: null, refs: { kind: 'freeze', stuck: true } })).toContain('لسه مستني رد');
   });
   it('a cash difference is short for a negative amount and over for a positive one', () => {
     expect(alertTitle(en.t, 'cash_difference', -7_500)).toBe('Drawer is short');

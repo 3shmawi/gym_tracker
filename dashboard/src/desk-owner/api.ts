@@ -4,6 +4,7 @@ import { failed, guard, unwrap, type Result } from '../core/result';
 import type { FollowupList } from '../desksync/followup';
 import { isGymId } from '../gyms/gyms';
 import { BODY_MAX, TITLE_MAX, cleanAnnounce, codePoints } from './announceText';
+import { cleanRequestText } from './requestText';
 
 // The owner's side of Azm Desk (migrations 0035 and 0036, design
 // docs/designs/gym_desk.md §6.4): the front-desk PC (pairing, lock, status),
@@ -14,6 +15,7 @@ import { BODY_MAX, TITLE_MAX, cleanAnnounce, codePoints } from './announceText';
 // Money is integer piastres. No customer name or phone is ever in a reply.
 
 // ---------------------------------------------------------------- shapes ----
+// (Member requests and the pay options, migration 0048, are at the end of this block.)
 
 export type DeskState = 'active' | 'retired' | 'revoked';
 
@@ -64,7 +66,7 @@ export const METHODS: readonly Method[] = ['cash', 'card', 'wallet', 'transfer']
 export const ALERT_KINDS = [
   'void', 'refund', 'check_in_void', 'override', 'discount_over_limit', 'extended', 'owner_pin_used', 'pin_lockout', 'cash_difference',
   'ops_gap', 'ops_break', 'ops_rollback', 'restore_from_local', 'desk_conflict', 'late_ops', 'clock_wrong', 'desk_silent', 'desk_paired',
-  'app_checkin_pending', 'app_checkin_far', 'weekly_summary',
+  'app_checkin_pending', 'app_checkin_far', 'weekly_summary', 'member_request',
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
@@ -297,6 +299,62 @@ export interface AnnouncementsPage {
 /** The server's limits (migration 0038). */
 export const RANGE_MAX_DAYS = 366;
 export const RANGE_MIN_DATE = '2020-01-01';
+
+// ---- member requests (migration 0048, docs/designs/member_requests.md) ----
+
+export const REQUEST_KINDS = ['renew', 'freeze'] as const;
+export type RequestKind = (typeof REQUEST_KINDS)[number];
+export const REQUEST_STATUSES = ['pending', 'checking', 'accepted', 'declined', 'cancelled', 'expired', 'done', 'failed', 'closed'] as const;
+export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+export type RequestFilter = 'open' | 'closed';
+export const REQUESTS_PAGE_SIZE = 20;
+/** The longest decline reason, checking note or closing note. */
+export const REQUEST_TEXT_MAX = 200;
+
+/** One request of a member. The name and phone are the desk's; the payer and the reference are what the member typed: personal data, shown as text and never logged. */
+export interface MemberRequest {
+  readonly id: string;
+  readonly kind: RequestKind;
+  readonly status: RequestStatus;
+  readonly createdAt: Date;
+  /** The server's own timestamp string, used as the paging cursor. */
+  readonly cursor: string;
+  readonly closedAt: Date | null;
+  readonly name: string | null;
+  readonly phone: string | null;
+  readonly packageName: string | null;
+  readonly price: number | null;
+  readonly method: 'transfer' | 'wallet' | null;
+  readonly payer: string | null;
+  readonly reference: string | null;
+  /** The date (`YYYY-MM-DD`) of another request of the gym with the same reference in the last 12 months. */
+  readonly referenceSeenOn: string | null;
+  readonly reason: string | null;
+  readonly decidedBy: string | null;
+  readonly declineReason: string | null;
+  readonly checkingNote: string | null;
+  readonly failCode: string | null;
+  readonly closeNote: string | null;
+}
+
+export interface RequestsPage {
+  readonly items: readonly MemberRequest[];
+  readonly more: boolean;
+}
+
+/** What an answer to a request says: done, or one of the server's codes. */
+export type RequestAnswer = { readonly ok: true } | { readonly ok: false; readonly error: 'not_found' | 'already_decided' | 'not_open' | 'bad_text' };
+
+/** How members pay (migration 0048). Blank text is `null`. */
+export interface PayOptions {
+  readonly instapay: string | null;
+  readonly wallet: string | null;
+  readonly note: string | null;
+  readonly renewEnabled: boolean;
+  readonly freezeEnabled: boolean;
+}
+
+export type PayOptionsAnswer = { readonly ok: true } | { readonly ok: false; readonly error: 'bad_instapay' | 'bad_wallet' | 'bad_note' | 'bad_switch' };
 
 export const ALERTS_PAGE_SIZE = 50;
 export const MAX_SEEN_IDS = 200;
@@ -629,6 +687,76 @@ export function toAlertsPage(raw: unknown): AlertsPage {
   };
 }
 
+// ---- member requests (migration 0048) ----
+
+const KIND_OF: ReadonlySet<string> = new Set(REQUEST_KINDS);
+const STATUS_OF: ReadonlySet<string> = new Set(REQUEST_STATUSES);
+
+/** A text of a member or of staff: plain text only, capped; anything else is `null`. */
+const plain = (value: unknown, max: number): string | null => (typeof value === 'string' && value.length > 0 ? value.slice(0, max) : null);
+
+export function toMemberRequest(raw: unknown): MemberRequest {
+  const r = record(raw);
+  if (typeof r.id !== 'string' || !isGymId(r.id)) return bad();
+  if (typeof r.kind !== 'string' || !KIND_OF.has(r.kind) || typeof r.status !== 'string' || !STATUS_OF.has(r.status)) return bad();
+  if (typeof r.created_at !== 'string') return bad();
+  const seen = r.reference_seen_on;
+  if (seen !== null && seen !== undefined && (typeof seen !== 'string' || !DATE.test(seen))) return bad();
+  return {
+    id: r.id,
+    kind: r.kind as RequestKind,
+    status: r.status as RequestStatus,
+    createdAt: when(r.created_at),
+    cursor: r.created_at,
+    closedAt: whenOrNull(r.closed_at),
+    name: plain(r.name, 80),
+    phone: plain(r.phone, 30),
+    packageName: plain(r.package_name, 80),
+    price: r.price === null || r.price === undefined ? null : int(r.price, 0, 50_000_000),
+    method: r.method === 'transfer' || r.method === 'wallet' ? r.method : null,
+    payer: plain(r.payer, 60),
+    reference: plain(r.reference, 40),
+    referenceSeenOn: typeof seen === 'string' ? seen : null,
+    reason: plain(r.reason, 200),
+    decidedBy: plain(r.decided_by, 80),
+    declineReason: plain(r.decline_reason, REQUEST_TEXT_MAX),
+    checkingNote: plain(r.checking_note, REQUEST_TEXT_MAX),
+    failCode: plain(r.fail_code, 30),
+    closeNote: plain(r.close_note, REQUEST_TEXT_MAX),
+  };
+}
+
+export function toRequestsPage(raw: unknown): RequestsPage {
+  const r = record(raw);
+  const items = list(r.items);
+  if (items.length > REQUESTS_PAGE_SIZE || typeof r.more !== 'boolean') return bad();
+  return { items: items.map(toMemberRequest), more: r.more };
+}
+
+const ANSWER_ERRORS: ReadonlySet<string> = new Set(['not_found', 'already_decided', 'not_open', 'bad_text']);
+
+export function toRequestAnswer(raw: unknown): RequestAnswer {
+  const r = record(raw);
+  if (r.ok === true) return { ok: true };
+  if (r.ok === false && typeof r.error === 'string' && ANSWER_ERRORS.has(r.error)) return { ok: false, error: r.error as Extract<RequestAnswer, { ok: false }>['error'] };
+  return bad();
+}
+
+export function toPayOptions(raw: unknown): PayOptions {
+  const r = record(raw);
+  if (typeof r.renew_enabled !== 'boolean' || typeof r.freeze_enabled !== 'boolean') return bad();
+  return { instapay: plain(r.instapay, 80), wallet: plain(r.wallet, 11), note: plain(r.note, 200), renewEnabled: r.renew_enabled, freezeEnabled: r.freeze_enabled };
+}
+
+const PAY_ERRORS: ReadonlySet<string> = new Set(['bad_instapay', 'bad_wallet', 'bad_note', 'bad_switch']);
+
+export function toPayOptionsAnswer(raw: unknown): PayOptionsAnswer {
+  const r = record(raw);
+  if (r.ok === true) return { ok: true };
+  if (r.ok === false && typeof r.error === 'string' && PAY_ERRORS.has(r.error)) return { ok: false, error: r.error as Extract<PayOptionsAnswer, { ok: false }>['error'] };
+  return bad();
+}
+
 // ---- announcements (migration 0044) ----
 
 const AUDIENCE_SET: ReadonlySet<string> = new Set(AUDIENCES);
@@ -861,6 +989,63 @@ export class DeskOwnerRepository {
     if (before !== undefined && (!Number.isSafeInteger(before) || before < 1)) return failed({ kind: 'invalid' });
     return guard(async () =>
       toAlertsPage(this.data(await this.supabase.rpc('gym_alerts_list', { p_gym_id: gymId, p_before: before ?? null, p_limit: ALERTS_PAGE_SIZE }))),
+    );
+  }
+
+  /** A page of the gym's member requests, newest first; `before` is the `cursor` of the last one of the page before. Owner only (migration 0048). */
+  async requests(gymId: string, filter: RequestFilter, before?: string): Promise<Result<RequestsPage>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (!['open', 'closed'].includes(filter)) return failed({ kind: 'invalid' });
+    if (before !== undefined && (typeof before !== 'string' || !ISO.test(before))) return failed({ kind: 'invalid' });
+    return guard(async () => toRequestsPage(this.data(await this.supabase.rpc('member_requests_list', { p_gym_id: gymId, p_filter: filter, p_before: before ?? null }))));
+  }
+
+  /** How many requests are not closed yet: the badge of the menu. Owner only. */
+  async requestsOpenCount(gymId: string): Promise<Result<number>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => int(this.data(await this.supabase.rpc('member_requests_open_count', { p_gym_id: gymId })), 0, 1_000_000));
+  }
+
+  /**
+   * Accept, decline or put a request on "checking". Decline and checking need a text of 1 to 200 characters (the
+   * member sees it). A lost race is `{ ok: false, error: 'already_decided' }`, not a failure.
+   */
+  async decideRequest(id: string, decision: 'accept' | 'decline' | 'checking', text?: string): Promise<Result<RequestAnswer>> {
+    if (!isGymId(id) || !['accept', 'decline', 'checking'].includes(decision)) return failed({ kind: 'invalid' });
+    const body = decision === 'accept' ? null : cleanRequestText(text);
+    if (decision !== 'accept' && body === null) return failed({ kind: 'invalid' });
+    return guard(async () => toRequestAnswer(this.data(await this.supabase.rpc('member_request_decide', { p_id: id, p_decision: decision, p_text: body }))));
+  }
+
+  /** Resolves an accepted or failed request by hand, with a note of 1 to 200 characters (the member does not see it). */
+  async closeRequest(id: string, note: string): Promise<Result<RequestAnswer>> {
+    const body = cleanRequestText(note);
+    if (!isGymId(id) || body === null) return failed({ kind: 'invalid' });
+    return guard(async () => toRequestAnswer(this.data(await this.supabase.rpc('member_request_close', { p_id: id, p_note: body }))));
+  }
+
+  /** How members pay and which requests the gym takes. Owner only. */
+  async payOptions(gymId: string): Promise<Result<PayOptions>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => toPayOptions(this.data(await this.supabase.rpc('gym_pay_options_get', { p_gym_id: gymId }))));
+  }
+
+  /** Saves them. The server checks every field again; its answer names the field that is wrong. */
+  async setPayOptions(gymId: string, options: PayOptions): Promise<Result<PayOptionsAnswer>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () =>
+      toPayOptionsAnswer(
+        this.data(
+          await this.supabase.rpc('gym_pay_options_set', {
+            p_gym_id: gymId,
+            p_instapay: options.instapay,
+            p_wallet: options.wallet,
+            p_note: options.note,
+            p_renew_enabled: options.renewEnabled,
+            p_freeze_enabled: options.freezeEnabled,
+          }),
+        ),
+      ),
     );
   }
 

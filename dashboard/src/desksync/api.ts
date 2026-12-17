@@ -87,6 +87,17 @@ export interface SnapshotUrl {
   path: string;
 }
 
+export type RequestDecision = 'accept' | 'decline' | 'checking';
+export type RequestFailCode = 'price_changed' | 'package_unavailable' | 'renewed_meanwhile' | 'not_active' | 'freeze_limit' | 'customer_gone';
+
+export interface RequestDecideInput {
+  request_id: string;
+  staff_id: string;
+  decision: RequestDecision;
+  /** The decline reason or the checking note (1-200 characters); null for accept. */
+  text: string | null;
+}
+
 export interface DeskApiOptions {
   /** Project URL, e.g. https://xxxx.supabase.co */
   supabaseUrl: string;
@@ -142,6 +153,19 @@ export class DeskApi {
   /** 403 `not_active` (retired desk), 404 `unknown_customer` (not synced yet), 429 `throttled`. The code is a secret: never put it in a log. */
   linkCode(customerId: string): Promise<LinkCodeResult> {
     return this.call<LinkCodeResult>('link_code', { customer_id: customerId }, true);
+  }
+
+  /**
+   * Decides a member request (`request_decide`). 404 `not_found`, 409 `already_decided` | `not_open`, 400 `bad_text`
+   * (a decline or a checking note needs 1-200 characters). `staff_id` is the desk staff row of the person at the counter.
+   */
+  requestDecide(request: RequestDecideInput): Promise<{ ok: true }> {
+    return this.call<{ ok: true }>('request_decide', request, true);
+  }
+
+  /** Tells the server this desk could not apply an accepted request (`request_failed`); idempotent for the same code. */
+  requestFailed(request: { request_id: string; code: RequestFailCode }): Promise<{ ok: true }> {
+    return this.call<{ ok: true }>('request_failed', request, true);
   }
 
   private async call<T>(route: string, body: unknown, authed: boolean): Promise<T> {
