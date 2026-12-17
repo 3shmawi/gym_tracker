@@ -157,34 +157,38 @@ class _Content extends StatelessWidget {
           child: ListView(
             padding: EdgeInsetsDirectional.symmetric(horizontal: AppDimens.md),
             children: [
-              Row(
-                spacing: AppDimens.sm2,
-                children: [
-                  _Avatar(name: name ?? session.email),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (name != null)
-                          Text(
-                            name,
-                            style: AppTextStyles.title.copyWith(
-                              color: palette.textPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        Text(
-                          summary,
-                          style: AppTextStyles.caption.copyWith(
-                            color: palette.textSecondary,
-                          ),
+              // The person in the middle: a big avatar, the name under it,
+              // then the gyms in small text.
+              Padding(
+                key: const Key('profile_header'),
+                padding: EdgeInsetsDirectional.only(
+                  top: AppDimens.sm,
+                  bottom: AppDimens.md,
+                ),
+                child: Column(
+                  children: [
+                    _Avatar(name: name ?? session.email),
+                    SizedBox(height: AppDimens.sm2),
+                    if (name != null)
+                      Text(
+                        name,
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.title.copyWith(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w700,
                         ),
-                      ],
+                      ),
+                    SizedBox(height: AppDimens.xs),
+                    Text(
+                      summary,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.caption.copyWith(
+                        color: palette.textSecondary,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              SizedBox(height: AppDimens.sm2),
               AppCard(
                 child: Column(
                   children: [
@@ -360,7 +364,7 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final side = AppDimens.scaled(64);
+    final side = AppDimens.scaled(96);
     final palette = context.palette;
     final letter = name == null || name!.trim().isEmpty
         ? null
@@ -385,7 +389,7 @@ class _Avatar extends StatelessWidget {
                     style: AppTextStyles.headline.copyWith(
                       color: palette.onBrand,
                       fontWeight: FontWeight.w800,
-                      fontSize: side * 0.4,
+                      fontSize: side * 0.34,
                     ),
                   ),
           ),

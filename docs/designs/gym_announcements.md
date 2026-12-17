@@ -346,7 +346,7 @@ The definer functions follow 0039:
    - the CLAUDE.md stack line.
 10. Merging is safe before the owner's Firebase steps: push simply stays off.
 
-### 6.5 Push on iOS (W8c, outline)
+### 6.5 Push on iOS (W8c, built 2026-12-17)
 
 **Owner steps first** (`docs/release.md`):
 
@@ -363,6 +363,8 @@ The definer functions follow 0039:
 - auto-init off;
 - the APNs token is ready before the first FCM registration call;
 - the iOS adapter turned on.
+
+**Built as**: `aps-environment` entitlement and Info.plist keys (installation id on, auto-init off, `remote-notification` background mode only, no "fetch"); `PushMessagingAdapter.prepare()` turns auto-init on and polls `getAPNSToken()` (500 ms, 15 s) before `register()`, `stop()` turns it off; DI picks the iOS or Android `PushConfig` by platform; the server adds `apns.payload.aps.alert` (it overrides `notification` on iOS); no foreground presentation options (the app's local notification shows foreground news).
 
 The integration test checks the permission flow only.
 

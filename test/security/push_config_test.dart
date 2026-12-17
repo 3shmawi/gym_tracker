@@ -56,6 +56,28 @@ void main() {
     expect(manifest, isNot(contains('android:exported="true"\n')));
   });
 
+  test('iOS: push entitlement, Info.plist keys, no plist with keys', () {
+    final ent = read('ios/Runner/Runner.entitlements');
+    expect(ent, contains('<key>aps-environment</key>'));
+    final plist = read('ios/Runner/Info.plist');
+    expect(
+      RegExp(r'FirebaseMessagingInstallationIdEnabled</key>\s*<true/>')
+          .hasMatch(plist),
+      isTrue,
+    );
+    expect(
+      RegExp(r'FirebaseMessagingAutoInitEnabled</key>\s*<false/>')
+          .hasMatch(plist),
+      isTrue,
+    );
+    expect(
+      RegExp(r'UIBackgroundModes</key>\s*<array>[^]*?remote-notification')
+          .hasMatch(plist),
+      isTrue,
+    );
+    expect(File('ios/Runner/GoogleService-Info.plist').existsSync(), isFalse);
+  });
+
   test('env/example.json lists the Firebase keys, all empty', () {
     final example =
         jsonDecode(read('env/example.json')) as Map<String, dynamic>;

@@ -107,6 +107,8 @@ export class DeskFake {
   readonly whatsapp: { digits: string; text: string }[] = [];
   /** `open_whatsapp` answers this error code instead of opening. */
   whatsappError: string | null = null;
+  /** What `save_card_image` was asked to save (barcode and the PNG's base64 length). */
+  readonly savedCards: { barcode: string; length: number }[] = [];
   /** Photo ids the page PUT to the (fake) bucket. */
   readonly uploadedPhotos: string[] = [];
 
@@ -363,6 +365,9 @@ export class DeskFake {
         if (this.whatsappError !== null) throw new Error(this.whatsappError);
         this.whatsapp.push({ digits: text('digits'), text: text('text') });
         return undefined;
+      case 'save_card_image':
+        this.savedCards.push({ barcode: text('barcode'), length: text('pngBase64').length });
+        return `azm-card-${text('barcode')}.png`;
       case 'update_status':
         return this.updates.status();
       case 'update_check':

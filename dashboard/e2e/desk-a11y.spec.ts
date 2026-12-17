@@ -3,6 +3,9 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { ANA_PIN, CODE, dk, expect, openDesk, OWNER_PIN, signInAs, test, type DeskFake, type Lang, type Seed, type Theme } from './fixtures/desk';
 
+/** Set DESK_SHOTS=<folder> (npm run desk:shots) to also save every screen as a picture for a visual review. */
+const SHOTS = process.env.DESK_SHOTS;
+
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 interface Screen {
@@ -1141,6 +1144,10 @@ for (const lang of ['ar', 'en'] as const) {
           expect(await page.locator('html').getAttribute('data-theme')).toBe(theme);
           // Nothing is cut off at the smallest window (1366x768): no sideways scroll.
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+          if (SHOTS) {
+            const file = `${String(screens.indexOf(screen) + 1).padStart(3, '0')}-${screen.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()}.png`;
+            await page.screenshot({ path: join(SHOTS, `${lang}-${theme}`, file), fullPage: true, animations: 'disabled' });
+          }
           const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
           expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
         });

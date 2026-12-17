@@ -210,6 +210,31 @@ void main() {
       sub.close();
     });
 
+    test(
+      'success: the open card screen asks again and shows the card',
+      () async {
+        server.fetchResult = const Success(null);
+        final c = container();
+        await c.read(gymControllerProvider.future);
+        final card = c.listen(gymCardControllerProvider, (_, _) {});
+        expect(
+          (await c.read(gymCardControllerProvider.future)).isLinked,
+          isFalse,
+        );
+        server.fetchResult = Success(sampleCard());
+        final sub = c.listen(linkControllerProvider, (_, _) {});
+        await c
+            .read(linkControllerProvider.notifier)
+            .submit(testLinkCode, via: LinkVia.typed);
+        expect(
+          (await c.read(gymCardControllerProvider.future)).card,
+          sampleCard(),
+        );
+        sub.close();
+        card.close();
+      },
+    );
+
     test('a code for another gym switches the workspace to it', () async {
       server.linkResult = const Success(
         LinkedGym(gymId: 'g-m2', gymName: 'Peak'),

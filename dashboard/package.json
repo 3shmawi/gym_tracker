@@ -21,7 +21,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "desk:shots": "DESK_SHOTS=desk-shots playwright test e2e/desk-a11y.spec.ts --project=desk --trace off"
   },
   "dependencies": {
     "@sentry/browser": "11.28.0",

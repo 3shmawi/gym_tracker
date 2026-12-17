@@ -67,9 +67,12 @@ class FakePushService implements PushService {
 
 /// The Firebase side, scripted.
 class FakeMessagingAdapter implements PushMessagingAdapter {
-  new({this.supported = true});
+  new({this.supported = true, this.platform = 'android'});
 
   bool supported;
+  @override
+  String platform;
+  bool failPrepare = false;
   bool failRegister = false;
   bool failUnregister = false;
 
@@ -89,6 +92,15 @@ class FakeMessagingAdapter implements PushMessagingAdapter {
 
   @override
   Future<void> initialize() async => calls.add('initialize');
+
+  @override
+  Future<void> prepare() async {
+    calls.add('prepare');
+    if (failPrepare) throw StateError('no_apns_token');
+  }
+
+  @override
+  Future<void> stop() async => calls.add('stop');
 
   @override
   Future<void> register() async {
