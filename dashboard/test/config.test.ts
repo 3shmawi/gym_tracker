@@ -9,7 +9,7 @@ const SERVICE_JWT = 'eyJhbGciOiJIUzI1NiJ9.' + btoa('{"role":"service' + '_role"}
 
 describe('parseConfig', () => {
   it('accepts a valid config and trims a trailing slash', () => {
-    expect(parseConfig({ VITE_SUPABASE_URL: `${URL}/`, VITE_SUPABASE_PUBLISHABLE_KEY: KEY })).toEqual({ supabaseUrl: URL, supabaseKey: KEY, turnstileSiteKey: null, cloudinaryCloudName: null, vapidPublicKey: null });
+    expect(parseConfig({ VITE_SUPABASE_URL: `${URL}/`, VITE_SUPABASE_PUBLISHABLE_KEY: KEY })).toEqual({ supabaseUrl: URL, supabaseKey: KEY, turnstileSiteKey: null, cloudinaryCloudName: null, vapidPublicKey: null, sentryDsn: null });
   });
   it('rejects a secret key without echoing it', () => {
     expect(() => parseConfig({ VITE_SUPABASE_URL: URL, VITE_SUPABASE_PUBLISHABLE_KEY: SECRET_KEY })).toThrow(ConfigError);
@@ -71,7 +71,33 @@ describe('parseConfig', () => {
   describe('desk shell', () => {
     const base = { VITE_SUPABASE_URL: URL, VITE_SUPABASE_PUBLISHABLE_KEY: KEY };
     it('has no Turnstile and no Cloudinary', () => {
-      expect(parseConfig({ ...base, VITE_CLOUDINARY_CLOUD_NAME: 'demo' }, 'desk')).toEqual({ supabaseUrl: URL, supabaseKey: KEY, turnstileSiteKey: null, cloudinaryCloudName: null, vapidPublicKey: null });
+      expect(parseConfig({ ...base, VITE_CLOUDINARY_CLOUD_NAME: 'demo' }, 'desk')).toEqual({ supabaseUrl: URL, supabaseKey: KEY, turnstileSiteKey: null, cloudinaryCloudName: null, vapidPublicKey: null, sentryDsn: null });
+    });
+    const DSN = 'https://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io/42';
+    it('accepts a Sentry DSN (trimmed) and treats empty as none', () => {
+      expect(parseConfig({ ...base, VITE_SENTRY_DSN: ` ${DSN} ` }, 'desk').sentryDsn).toBe(DSN);
+      expect(parseConfig({ ...base, VITE_SENTRY_DSN: 'https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/42' }, 'desk').sentryDsn).not.toBeNull();
+      expect(parseConfig({ ...base, VITE_SENTRY_DSN: '  ' }, 'desk').sentryDsn).toBeNull();
+      expect(parseConfig(base, 'desk').sentryDsn).toBeNull();
+    });
+    it.each([
+      'http://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/42',
+      'https://short@o1.ingest.sentry.io/42',
+      'https://0123456789abcdef0123456789abcdef:abcdef@o1.ingest.sentry.io/42',
+      'https://0123456789abcdef0123456789abcdef@evil.example.com/42',
+      'https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io.evil.com/42',
+      'nonsense',
+    ])('refuses %s without echoing it', (value) => {
+      expect(() => parseConfig({ ...base, VITE_SENTRY_DSN: value }, 'desk')).toThrow(ConfigError);
+      try {
+        parseConfig({ ...base, VITE_SENTRY_DSN: value }, 'desk');
+      } catch (error) {
+        expect((error as Error).message).not.toContain(value);
+      }
+    });
+    it('is ignored by the web shell', () => {
+      expect(parseConfig({ ...base, VITE_SENTRY_DSN: DSN }).sentryDsn).toBeNull();
+      expect(parseConfig({ ...base, VITE_SENTRY_DSN: 'nonsense' }).sentryDsn).toBeNull();
     });
     it('refuses a Turnstile key', () => {
       expect(() => parseConfig({ ...base, VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA' }, 'desk')).toThrow(ConfigError);

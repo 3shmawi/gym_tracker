@@ -476,7 +476,11 @@ Docs read 2026-12-09: Tauri CSP (https://v2.tauri.app/security/csp/),
   (`check_dist.mjs --desk` walks it for secret shapes). W0's installer is built
   with placeholders and is unsigned (docs/release.md → "Desk releases"); a
   release build uses the repository variables `DESK_SUPABASE_URL` and
-  `DESK_SUPABASE_PUBLISHABLE_KEY` (publishable, in the binary anyway).
+  `DESK_SUPABASE_PUBLISHABLE_KEY` (publishable, in the binary anyway). The optional
+  `DESK_SENTRY_DSN` (repository variable, publishable: a DSN without a secret
+  part only lets a client send events) is built in as `VITE_SENTRY_DSN`; the
+  desk CSP then also allows `connect-src` to that project's one envelope URL
+  (`https://oN.ingest.sentry.io/api/<project>/envelope/`), nothing else of Sentry.
 - **Smoke test**: `azm-desk --smoke` (CI, on the built binary) applies the
   migrations to a throw-away SQLite file, writes one sale tx with its hash
   chain, verifies the chain from GENESIS and checks that a bad tx rolls back.

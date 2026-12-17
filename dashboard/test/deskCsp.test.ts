@@ -21,6 +21,18 @@ describe('deskCsp', () => {
       ].join('; '),
     );
   });
+  it('adds exactly the Sentry envelope endpoint of the DSN', () => {
+    const dsn = 'https://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io/42';
+    const csp = deskCsp(url, dsn);
+    expect(csp).toContain(`connect-src ipc: http://ipc.localhost ${url}/functions/v1/ ${url}/storage/v1/object/ https://o1.ingest.de.sentry.io/api/42/envelope/;`);
+    expect(csp).not.toContain('0123456789abcdef');
+    expect(deskCsp(url, null)).toBe(deskCsp(url));
+  });
+  it('rejects a bad DSN', () => {
+    for (const dsn of ['', 'https://example.com/1', 'https://0123456789abcdef0123456789abcdef:secret@o1.ingest.sentry.io/42', 'https://0123456789abcdef0123456789abcdef@evil.com/42']) {
+      expect(() => deskCsp(url, dsn), dsn).toThrow();
+    }
+  });
   it('the base CSP only allows the Tauri bridge to connect', () => {
     expect(DESK_BASE_CSP).toContain('connect-src ipc: http://ipc.localhost;');
     expect(DESK_BASE_CSP).not.toContain('supabase');

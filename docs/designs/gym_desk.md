@@ -938,8 +938,10 @@ SmartScreen warning explained. Updates are done by hand.
   | Service role | Supabase only |
   | Retention / health workflow secret | a GitHub secret, through `env:` only |
 
-- **Sentry (desk only)**: `sendDefaultPii: false`, and a `beforeSend` that
-  drops request bodies, breadcrumb text and input values. A test checks it.
+- **Sentry (desk only)**: `@sentry/browser` 11 has no `sendDefaultPii`: every
+  `dataCollection` category is off, breadcrumbs are dropped, and `beforeSend`
+  (`scrubEvent`) removes request, user and extra data and scrubs messages. A test
+  checks it (checked 2026-12-17).
 - **PostHog (desk only)**, events:
   - `desk_paired`
   - `desk_restore_finished`
