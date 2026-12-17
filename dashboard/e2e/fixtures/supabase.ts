@@ -271,6 +271,14 @@ export function seedAlerts(now = Date.now()): FakeAlert[] {
   ];
 }
 
+/** Migration 0047: the owner's weekly summary as weekly_summary_latest returns it (week 2026-11-07 ... 2026-11-13). */
+export function seedWeeklySummary(over: Record<string, unknown> = {}, now = Date.now()): Record<string, unknown> {
+  return {
+    v: 1, week_start: '2026-11-07', week_end: '2026-11-13', as_of: ago(90, now), money_in: 4_000_000, prev_money_in: 3_200_000, change_pct: 25,
+    net: 3_300_000, new: 6, renewals: 9, inactive: 11, flagged: 2, ...over,
+  };
+}
+
 /** Two batches from the old laptop (4 + 3 records, 500 + 250 EGP). */
 export function seedHeld(now = Date.now()): FakeHeldTx[] {
   return [
@@ -570,7 +578,10 @@ export interface MockOptions {
   /** Migration 0036: make gym_alert_seen fail, or desk_held_decide fail after this many decisions. */
   reports?: { markSeenFails?: boolean; decideFailsAt?: number };
   /** Migration 0043 (Web Push): make push_subscribe / push_unsubscribe answer 500. */
-  push?: { subscribeFails?: boolean; unsubscribeFails?: boolean };
+  push?: { subscribeFails?: boolean; unsubscribeFails?: boolean; /** Migration 0047: this browser's `weekly` switch when the server already has its row (default: none). */ weekly?: boolean; setWeeklyFails?: boolean };
+  /** Migration 0047: what weekly_summary_latest answers (default: null, no summary); `fails` answers 500, `missing` as before the migration. */
+  weeklySummary?: Record<string, unknown> | null;
+  weeklySummaryBehaviour?: { fails?: boolean; missing?: boolean };
   /** Migration 0036: what report_today answers (default: seedReport()). */
   report?: Record<string, unknown>;
   /** Migration 0038: what report_range answers for a range (default: seedRange(from, to)); `fails` answers 500, `missing` as before the migration. */
@@ -655,12 +666,12 @@ export interface Mock {
   /** Migration 0035/0036: the decisions made, in order: tx id and accept. */
   readonly decisions: { txId: string; accept: boolean }[];
   /** Migration 0043: the push subscriptions the signed-in person saved (gym, language and the endpoint). */
-  pushSubs: { gym_id: string; endpoint: string; lang: string }[];
+  pushSubs: { gym_id: string; endpoint: string; lang: string; weekly?: boolean }[];
   /** Migration 0030: the live email invites (owner side) and the ones waiting for the signed-in person. */
   readonly captainInvites: FakeCaptainInvite[];
   readonly myInvites: FakeMyInvite[];
   /** Changes failure options in the middle of a test. */
-  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
+  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pushSetWeeklyFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
 }
 
@@ -721,7 +732,10 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     decideFailsAt: options.reports?.decideFailsAt,
     pushSubscribeFails: options.push?.subscribeFails ?? false,
     pushUnsubscribeFails: options.push?.unsubscribeFails ?? false,
+    pushSetWeeklyFails: options.push?.setWeeklyFails ?? false,
   };
+  // Migration 0047: the `weekly` switch of a browser the server already knows (seeded by `push.weekly`).
+  const seededWeekly = options.push?.weekly;
   let pairingCount = 0;
   let checkinCount = 0;
   const checkin = { exists: options.checkinQr?.exists ?? false, rotatedAt: options.checkinQr?.rotatedAt ?? null, farAlert: options.checkinQr?.farAlert ?? true };
@@ -1282,8 +1296,30 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (!can(gymId, 'desk_reports')) return error(route, 403, '42501', 'forbidden');
       if (behaviour.pushSubscribeFails) return error(route, 500, 'XX000', 'boom');
       mock.pushSubs = mock.pushSubs.filter((x) => !(x.gym_id === gymId && x.endpoint === record.p_endpoint));
-      mock.pushSubs.push({ gym_id: gymId, endpoint: String(record.p_endpoint), lang: String(record.p_lang) });
+      // Re-subscribing keeps the switch; a new row starts with it on.
+      const kept = mock.pushSubs.find((x) => x.endpoint === record.p_endpoint)?.weekly;
+      mock.pushSubs.push({ gym_id: gymId, endpoint: String(record.p_endpoint), lang: String(record.p_lang), weekly: kept ?? true });
       return json(route, 200, null);
+    }
+    // Migration 0047: the weekly summary and its per-phone switch.
+    if (path === '/rest/v1/rpc/weekly_summary_latest') {
+      mock.rpcs.push({ name: 'weekly_summary_latest', body: record });
+      if (options.weeklySummaryBehaviour?.missing) return error(route, 404, 'PGRST202', 'Could not find the function');
+      if (!can(String(record.p_gym), 'desk_reports')) return error(route, 403, '42501', 'forbidden');
+      if (options.weeklySummaryBehaviour?.fails) return error(route, 500, 'XX000', 'boom');
+      return json(route, 200, options.weeklySummary ?? null);
+    }
+    if (path === '/rest/v1/rpc/push_set_weekly') {
+      mock.rpcs.push({ name: 'push_set_weekly', body: record });
+      if (behaviour.pushSetWeeklyFails) return error(route, 500, 'XX000', 'boom');
+      for (const x of mock.pushSubs) if (x.endpoint === record.p_endpoint) x.weekly = record.p_on === true;
+      return json(route, 200, null);
+    }
+    if (path === '/rest/v1/push_subscriptions' && method === 'GET') {
+      const endpoint = /^eq\.(.*)$/.exec(url.searchParams.get('endpoint') ?? '')?.[1];
+      const known = mock.pushSubs.find((x) => x.endpoint === endpoint);
+      if (known) return json(route, 200, [{ weekly: known.weekly ?? true }]);
+      return json(route, 200, endpoint !== undefined && seededWeekly !== undefined ? [{ weekly: seededWeekly }] : []);
     }
     if (path === '/rest/v1/rpc/push_unsubscribe') {
       mock.rpcs.push({ name: 'push_unsubscribe', body: record });

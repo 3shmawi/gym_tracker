@@ -422,3 +422,35 @@ Deno.test("the log has counts only", async () => {
   assertEquals(lines, ["push sent=1 gone=0 failed=0 skipped=0"]);
   assert(base64UrlDecode("AAAA").length === 3);
 });
+
+Deno.test("a weekly summary opens the owner's Today and carries the numbers; other kinds still open the alerts", async () => {
+  const p = await phone("s1", `${FCM}a`);
+  const { deps, calls } = await setup([
+    alert(p, 1, {
+      kind: "weekly_summary",
+      amount: 4000000,
+      summary: {
+        week_start: "2026-11-07",
+        change_pct: -5,
+        new: 0,
+        inactive: 3,
+      },
+    }),
+    alert(p, 2, { kind: "refund", amount: 5000, summary: null }),
+  ], () => 201);
+  await drainPush(deps);
+  const bodies = await Promise.all(
+    calls.fetched.map(async (f) =>
+      JSON.parse(await decrypt(f.init.body as Uint8Array, p))
+    ),
+  );
+  const weekly = bodies.find((b) => b.tag === "1");
+  const refund = bodies.find((b) => b.tag === "2");
+  assertEquals(weekly, {
+    t: "Last week at Iron Gym",
+    b: "40,000 EGP in (-5%) · 0 new · 3 stopped coming",
+    u: `/g/${GYM}`,
+    tag: "1",
+  });
+  assertEquals(refund?.u, `/g/${GYM}/alerts`);
+});

@@ -684,6 +684,9 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .push-panel{gap:12px;padding:16px}
 .push-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .push-row .btn{min-height:48px}
+.push-weekly{flex-basis:100%}
+.push-weekly-row{display:flex;align-items:center;gap:10px;min-height:48px}
+.push-weekly-row input{width:22px;height:22px;margin:0}
 .push-steps{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:6px}
 /* owner Money page (N3a): presets, bars, tables; logical properties only */
 .rep-presets .chip{min-height:48px}

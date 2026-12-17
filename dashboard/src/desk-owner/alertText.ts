@@ -22,6 +22,8 @@ export interface AlertLike {
   readonly staffName: string | null;
   readonly amount: number | null;
   readonly reason: string | null;
+  /** Ids and counters only; used by the weekly summary, whose numbers are in them. */
+  readonly refs?: Readonly<Record<string, string | number | boolean>> | undefined;
 }
 
 const titleKey = (kind: AlertKind): MessageKey => `owa.k.${kind}`;
@@ -33,14 +35,35 @@ export function alertTitle(t: T, kind: AlertKind, amount?: number | null): strin
 }
 
 export interface DetailPart {
-  readonly type: 'staff' | 'amount' | 'count' | 'reason';
+  readonly type: 'staff' | 'amount' | 'count' | 'reason' | 'summary';
   /** Plain text. Staff and reason are server text: show them inside <bdi>. */
   readonly text: string;
 }
 
+/** "+12%" / "-8%" / "0%"; ASCII sign and digits, so the line reads the same in both languages. */
+export const pctText = (pct: number): string => `${pct > 0 ? '+' : ''}${Math.round(pct)}%`;
+
 /** Who, how much and why, in that order; what is missing is left out. */
 export function alertParts(lang: Lang, alert: AlertLike, t?: T): DetailPart[] {
   const parts: DetailPart[] = [];
+  if (alert.kind === 'weekly_summary') {
+    // Money in, the change against the week before, new subscriptions, members who stopped coming.
+    if (alert.amount !== null) parts.push({ type: 'amount', text: egp(lang, alert.amount) });
+    const refs = alert.refs ?? {};
+    const num = (key: string): number | null => {
+      const value = refs[key];
+      return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    };
+    const pct = num('change_pct');
+    const fresh = num('new');
+    const gone = num('inactive');
+    const words: string[] = [];
+    if (pct !== null) words.push(pctText(pct));
+    if (t && fresh !== null) words.push(t('owa.weeklyNew', { n: fresh }));
+    if (t && gone !== null) words.push(t('owa.weeklyInactive', { n: gone }));
+    if (words.length > 0) parts.push({ type: 'summary', text: words.join(' · ') });
+    return parts;
+  }
   if (alert.staffName) parts.push({ type: 'staff', text: clip(alert.staffName) });
   // The pending app check-ins keep their number in `amount`: a count, not money.
   if (alert.kind === 'app_checkin_pending' && alert.amount !== null && t) parts.push({ type: 'count', text: t('owa.pendingCount', { n: alert.amount }) });
@@ -73,6 +96,7 @@ const ICONS: Readonly<Record<AlertKind, IconName>> = {
   desk_paired: 'monitor',
   app_checkin_pending: 'clock',
   app_checkin_far: 'scan',
+  weekly_summary: 'chart',
 };
 
 export const alertIcon = (kind: AlertKind): IconName => ICONS[kind];

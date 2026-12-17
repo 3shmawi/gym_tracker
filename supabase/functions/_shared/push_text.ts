@@ -15,6 +15,16 @@ export type PushTextInput = {
   count?: number | null;
   /** The gym's currency label when known; the product's default (EGP) otherwise. */
   currency?: string | null;
+  /** The numbers of a `weekly_summary` alert (the claim's `summary`): numbers only. */
+  summary?: WeeklySummaryRefs | null;
+};
+
+/** `refs` of a `weekly_summary` alert; `change_pct` is absent when the week before had no money in. */
+export type WeeklySummaryRefs = {
+  week_start?: unknown;
+  change_pct?: unknown;
+  new?: unknown;
+  inactive?: unknown;
 };
 
 export type PushText = { title: string; body: string };
@@ -99,6 +109,53 @@ const AR: Record<string, string> = {
   app_checkin_far: "حضور من بعيد",
 };
 
+const WEEKLY_TITLE = { en: "Last week", ar: "الأسبوع اللي فات" } as const;
+
+function whole(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.round(value))
+    : 0;
+}
+
+/** "(+12%)" / "(-8%)" / "(0%)"; empty when there is no change to show. */
+function change(value: unknown): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "";
+  const n = Math.round(value);
+  return ` (${n > 0 ? "+" : ""}${number(n)}%)`;
+}
+
+/**
+ * "Last week at {gym}": "{in} EGP in (+12%) · 3 new · 2 stopped coming".
+ * The money is whole pounds with a thousands separator; the change is left
+ * out when it is null.
+ */
+function weeklyText(input: PushTextInput, lang: PushLang): PushText {
+  const gym = clipTitle(input.gymName);
+  const head = WEEKLY_TITLE[lang];
+  const title = gym === ""
+    ? head
+    : clipTitle(lang === "ar" ? `${head} في ${gym}` : `${head} at ${gym}`);
+  const summary = input.summary ?? {};
+  const piastres = Number.isFinite(input.amount) ? input.amount ?? 0 : 0;
+  const wholeMoney = money(
+    Math.round(piastres / 100) * 100,
+    lang,
+    input.currency,
+  );
+  const pct = change(summary.change_pct);
+  const fresh = number(whole(summary.new));
+  const gone = number(whole(summary.inactive));
+  return lang === "ar"
+    ? {
+      title,
+      body: `${wholeMoney} دخل${pct} · ${fresh} جديد · ${gone} بطّلوا ييجوا`,
+    }
+    : {
+      title,
+      body: `${wholeMoney} in${pct} · ${fresh} new · ${gone} stopped coming`,
+    };
+}
+
 const GENERIC = { en: "New alert", ar: "تنبيه جديد" } as const;
 
 function days(n: number, lang: PushLang): string {
@@ -113,6 +170,7 @@ function counted(n: number, lang: PushLang): string {
 }
 
 export function pushText(input: PushTextInput, lang: PushLang): PushText {
+  if (input.kind === "weekly_summary") return weeklyText(input, lang);
   const words = lang === "ar" ? AR : EN;
   const title = clipTitle(input.gymName) || FALLBACK_TITLE[lang];
   const amount = Number.isFinite(input.amount) ? input.amount : null;

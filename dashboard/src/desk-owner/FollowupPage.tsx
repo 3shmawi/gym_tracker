@@ -33,10 +33,10 @@ const LIST_KEY: Readonly<Record<FollowupList, MessageKey>> = { expiring: 'dk.fu.
 const EMPTY_TITLE: Readonly<Record<FollowupList, MessageKey>> = { expiring: 'dk.fu.empty.expiring.title', expired: 'dk.fu.empty.expired.title', debt: 'dk.fu.empty.debt.title', inactive: 'dk.fu.empty.inactive.title' };
 const EMPTY_BODY: Readonly<Record<FollowupList, MessageKey>> = { expiring: 'dk.fu.empty.expiring.body', expired: 'dk.fu.empty.expired.body', debt: 'dk.fu.empty.debt.body', inactive: 'dk.fu.empty.inactive.body' };
 
-export function FollowupPage({ gym, desk, online }: { readonly gym: ManagedGym; readonly desk: DeskOwnerRepository; readonly online: boolean }) {
+export function FollowupPage({ gym, desk, online, initialList }: { readonly gym: ManagedGym; readonly desk: DeskOwnerRepository; readonly online: boolean; readonly initialList?: FollowupList | undefined }) {
   const { t, lang } = useI18n();
   const owner = gym.role === 'owner';
-  const [list, setList] = useState<FollowupList>('expiring');
+  const [list, setList] = useState<FollowupList>(initialList ?? 'expiring');
   const [show, setShow] = useState<Show>('all');
   const [data, setData] = useState<Data>({ state: 'loading' });
   const [refreshing, setRefreshing] = useState(false);

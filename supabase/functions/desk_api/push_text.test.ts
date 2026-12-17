@@ -109,3 +109,75 @@ Deno.test("title: empty gym name falls back, a long one is clipped; summary text
   });
   assertEquals(summaryText("G", 3, "ar").body, "3 تنبيهات تانية");
 });
+
+Deno.test("weekly_summary: title, money in whole pounds, change, new and stopped coming (EN)", () => {
+  const t = pushText({
+    kind: "weekly_summary",
+    gymName: "Iron Gym",
+    amount: 1250099,
+    summary: { week_start: "2026-11-07", change_pct: 12, new: 4, inactive: 7 },
+  }, "en");
+  assertEquals(t.title, "Last week at Iron Gym");
+  assertEquals(t.body, "12,501 EGP in (+12%) · 4 new · 7 stopped coming");
+});
+
+Deno.test("weekly_summary: Egyptian Arabic with Western digits", () => {
+  const t = pushText({
+    kind: "weekly_summary",
+    gymName: "جيم الحديد",
+    amount: 5000000,
+    summary: { change_pct: 3, new: 2, inactive: 1 },
+  }, "ar");
+  assertEquals(t.title, "الأسبوع اللي فات في جيم الحديد");
+  assertEquals(t.body, "50,000 ج.م دخل (+3%) · 2 جديد · 1 بطّلوا ييجوا");
+});
+
+Deno.test("weekly_summary: a null change is left out, a negative one keeps its sign, zero new shows 0", () => {
+  const en = (summary: Record<string, unknown>) =>
+    pushText(
+      { kind: "weekly_summary", gymName: "G", amount: 100000, summary },
+      "en",
+    ).body;
+  assertEquals(
+    en({ change_pct: null, new: 0, inactive: 0 }),
+    "1,000 EGP in · 0 new · 0 stopped coming",
+  );
+  assertEquals(
+    en({ new: 3, inactive: 2 }),
+    "1,000 EGP in · 3 new · 2 stopped coming",
+  );
+  assertEquals(
+    en({ change_pct: -8, new: 0, inactive: 5 }),
+    "1,000 EGP in (-8%) · 0 new · 5 stopped coming",
+  );
+  assertEquals(
+    en({ change_pct: 0, new: 1, inactive: 0 }),
+    "1,000 EGP in (0%) · 1 new · 0 stopped coming",
+  );
+  const ar = pushText({
+    kind: "weekly_summary",
+    gymName: "G",
+    amount: 100000,
+    summary: { change_pct: -8, new: 0, inactive: 5 },
+  }, "ar").body;
+  assertEquals(ar, "1,000 ج.م دخل (-8%) · 0 جديد · 5 بطّلوا ييجوا");
+});
+
+Deno.test("weekly_summary: hostile or missing numbers never print as text", () => {
+  const body = pushText({
+    kind: "weekly_summary",
+    gymName: "G",
+    amount: null,
+    summary: { change_pct: "<b>x</b>", new: "9", inactive: { a: 1 } },
+  }, "en").body;
+  assertEquals(body, "0 EGP in · 0 new · 0 stopped coming");
+  assertEquals(
+    pushText({ kind: "weekly_summary", gymName: "", amount: 100 }, "en").title,
+    "Last week",
+  );
+  const long = pushText(
+    { kind: "weekly_summary", gymName: "x".repeat(200), amount: 100 },
+    "en",
+  ).title;
+  assert(long.length <= 60, long);
+});

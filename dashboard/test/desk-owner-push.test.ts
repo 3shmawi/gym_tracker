@@ -53,6 +53,8 @@ function fakeRepo(over: Partial<PushRepo> = {}) {
   const repo = {
     pushSubscribe: vi.fn(() => Promise.resolve(ok(undefined))),
     pushUnsubscribe: vi.fn(() => Promise.resolve(ok(undefined))),
+    pushWeekly: vi.fn(() => Promise.resolve(ok<boolean | null>(true))),
+    pushSetWeekly: vi.fn(() => Promise.resolve(ok(undefined))),
     ...over,
   };
   return repo as typeof repo & PushRepo;
@@ -169,6 +171,34 @@ describe('PushService.disable', () => {
     const repo = fakeRepo();
     expect(await new PushService(repo, fakeEnv().env, KEY).disable()).toEqual(ok('off'));
     expect(repo.pushUnsubscribe).not.toHaveBeenCalled();
+  });
+});
+
+describe('PushService.weekly and setWeekly', () => {
+  it('reads the switch of this phone and changes it, with this phone\'s endpoint', async () => {
+    const { env } = fakeEnv({ permission: 'granted', sub: SUB });
+    const repo = fakeRepo({ pushWeekly: vi.fn(() => Promise.resolve(ok<boolean | null>(false))) });
+    const service = new PushService(repo, env, KEY);
+    expect(await service.weekly()).toEqual(ok(false));
+    expect(repo.pushWeekly).toHaveBeenCalledWith(SECRET_ENDPOINT);
+    expect(await service.setWeekly(true)).toEqual(ok(undefined));
+    expect(repo.pushSetWeekly).toHaveBeenCalledWith(SECRET_ENDPOINT, true);
+  });
+  it('without a subscription there is no switch, and nothing is sent', async () => {
+    const repo = fakeRepo();
+    const service = new PushService(repo, fakeEnv().env, KEY);
+    expect(await service.weekly()).toEqual(ok(null));
+    expect(await service.setWeekly(false)).toEqual(failed({ kind: 'not_found' }));
+    expect(repo.pushWeekly).not.toHaveBeenCalled();
+    expect(repo.pushSetWeekly).not.toHaveBeenCalled();
+  });
+  it('a server failure comes back as a failure; a browser error is a server failure, never a throw', async () => {
+    const { env } = fakeEnv({ permission: 'granted', sub: SUB });
+    const repo = fakeRepo({ pushSetWeekly: vi.fn(() => Promise.resolve(failed({ kind: 'offline' }))) });
+    expect(await new PushService(repo, env, KEY).setWeekly(false)).toEqual(failed({ kind: 'offline' }));
+    const broken: PushEnv = { ...env, currentSubscription: () => Promise.reject(new Error('boom')) };
+    expect(await new PushService(fakeRepo(), broken, KEY).weekly()).toEqual(failed({ kind: 'server' }));
+    expect(await new PushService(fakeRepo(), broken, KEY).setWeekly(true)).toEqual(failed({ kind: 'server' }));
   });
 });
 

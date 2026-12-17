@@ -30,10 +30,13 @@ export interface PushEnv {
   unsubscribe(): Promise<void>;
 }
 
-/** The two RPCs (DeskOwnerRepository). */
+/** The RPCs and the one select of this browser's subscription (DeskOwnerRepository). */
 export interface PushRepo {
   pushSubscribe: (gymId: string, subscription: PushSubscriptionData, lang: Lang) => Promise<Result<void>>;
   pushUnsubscribe: (endpoint: string) => Promise<Result<void>>;
+  /** Whether this browser's subscription gets the weekly summary; null when it has none. */
+  pushWeekly: (endpoint: string) => Promise<Result<boolean | null>>;
+  pushSetWeekly: (endpoint: string, on: boolean) => Promise<Result<void>>;
 }
 
 const b64url = (buffer: ArrayBuffer | null): string => {
@@ -163,6 +166,26 @@ export class PushService {
         await this.env.unsubscribe();
       }
       return ok('off');
+    } catch {
+      return failed({ kind: 'server' });
+    }
+  }
+
+  /** The weekly-summary switch of this browser: ok(null) when it has no subscription. Never throws. */
+  async weekly(): Promise<Result<boolean | null>> {
+    try {
+      const sub = await this.env.currentSubscription();
+      return sub ? await this.repo.pushWeekly(sub.endpoint) : ok(null);
+    } catch {
+      return failed({ kind: 'server' });
+    }
+  }
+
+  /** Turns the weekly summary on or off for this browser. Never throws. */
+  async setWeekly(on: boolean): Promise<Result<void>> {
+    try {
+      const sub = await this.env.currentSubscription();
+      return sub ? await this.repo.pushSetWeekly(sub.endpoint, on) : failed({ kind: 'not_found' });
     } catch {
       return failed({ kind: 'server' });
     }

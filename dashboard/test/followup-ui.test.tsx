@@ -115,6 +115,14 @@ describe('Follow-up page', () => {
     expect(repo.followupList).toHaveBeenCalledTimes(2);
   });
 
+  it('opens on the list the address names (the Last week card links to Stopped coming)', async () => {
+    const repo = fake();
+    await mount(<FollowupPage gym={owner} desk={repo} online initialList="inactive" />);
+    expect(repo.followupList).toHaveBeenCalledWith(GYM_ID, 'inactive');
+    expect(repo.followupList).not.toHaveBeenCalledWith(GYM_ID, 'expiring');
+    expect(q('[data-testid=list-inactive]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('the Stopped coming list shows the days since the last visit and keeps the same actions', async () => {
     const repo = fake({ followupList: (_gym: never, which: never) => Promise.resolve(ok(which === 'inactive' ? reply([item('z', { days: 12, endDate: '2026-12-30', lastVisit: '2026-12-02' })], { list: 'inactive' }) : reply([item('a')]))) });
     await mount(page(repo));

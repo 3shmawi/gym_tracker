@@ -317,7 +317,7 @@ export function App({ services }: { readonly services: AppServices }) {
           case 'followup':
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="followup">
-                <FollowupPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} />
+                <FollowupPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} initialList={route.list} />
               </Shell>
             );
           case 'money':

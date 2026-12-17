@@ -64,7 +64,7 @@ export const METHODS: readonly Method[] = ['cash', 'card', 'wallet', 'transfer']
 export const ALERT_KINDS = [
   'void', 'refund', 'check_in_void', 'override', 'discount_over_limit', 'extended', 'owner_pin_used', 'pin_lockout', 'cash_difference',
   'ops_gap', 'ops_break', 'ops_rollback', 'restore_from_local', 'desk_conflict', 'late_ops', 'clock_wrong', 'desk_silent', 'desk_paired',
-  'app_checkin_pending', 'app_checkin_far',
+  'app_checkin_pending', 'app_checkin_far', 'weekly_summary',
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
@@ -93,6 +93,30 @@ export interface ReportToday {
   readonly debts: { readonly total: number; readonly customers: number };
   /** Up to 3 of today's unseen alerts. */
   readonly attention: readonly AttentionAlert[];
+}
+
+/**
+ * The owner's weekly summary (migration 0047): the week that ended, Saturday to Friday.
+ * Money in piastres, counts as whole numbers; no name, phone or id of a person.
+ */
+export interface WeeklySummary {
+  /** YYYY-MM-DD, the Saturday the week started. */
+  readonly weekStart: string;
+  /** YYYY-MM-DD, the Friday it ended. */
+  readonly weekEnd: string;
+  /** The desk's last sync when the summary was made, or null. */
+  readonly asOf: Date | null;
+  readonly moneyIn: number;
+  readonly prevMoneyIn: number;
+  /** Whole percent against the week before; null when that week had no money in. */
+  readonly changePct: number | null;
+  readonly net: number;
+  readonly newSubs: number;
+  readonly renewals: number;
+  /** Members with a running subscription who stopped coming. */
+  readonly inactive: number;
+  /** Closed cash sessions with a difference over the alert setting. */
+  readonly flagged: number;
 }
 
 export interface GymAlert {
@@ -416,6 +440,26 @@ export function toReportToday(raw: unknown): ReportToday {
     expiringWeek: int(r.expiring_week, 0, 1_000_000),
     debts: { total: int(debts.total), customers: int(debts.customers, 0, 1_000_000) },
     attention: list(r.attention).slice(0, 3).map(toAttention),
+  };
+}
+
+/** The answer of weekly_summary_latest: null when there is no recent summary (the card stays hidden). */
+export function toWeeklySummary(raw: unknown): WeeklySummary | null {
+  if (raw === null || raw === undefined) return null;
+  const r = record(raw);
+  if (r.v !== 1 || typeof r.week_start !== 'string' || !DATE.test(r.week_start) || typeof r.week_end !== 'string' || !DATE.test(r.week_end)) return bad();
+  return {
+    weekStart: r.week_start,
+    weekEnd: r.week_end,
+    asOf: whenOrNull(r.as_of),
+    moneyIn: int(r.money_in),
+    prevMoneyIn: int(r.prev_money_in),
+    changePct: r.change_pct === null || r.change_pct === undefined ? null : int(r.change_pct, -100_000, 1_000_000),
+    net: int(r.net, -MAX_MONEY),
+    newSubs: int(r.new, 0, 1_000_000),
+    renewals: int(r.renewals, 0, 1_000_000),
+    inactive: int(r.inactive, 0, 1_000_000),
+    flagged: int(r.flagged, 0, 1_000_000),
   };
 }
 
@@ -839,6 +883,32 @@ export class DeskOwnerRepository {
     }
     return guard(async () => {
       this.data(await this.supabase.rpc('push_subscribe', { p_gym_id: gymId, p_endpoint: subscription.endpoint, p_p256dh: subscription.p256dh, p_auth: subscription.auth, p_lang: lang }));
+    });
+  }
+
+  /** The newest weekly summary, or null when there is none from the last 14 days (owner, or captain with desk_reports; migration 0047). */
+  async weeklySummary(gymId: string): Promise<Result<WeeklySummary | null>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => toWeeklySummary(this.data(await this.supabase.rpc('weekly_summary_latest', { p_gym: gymId }))));
+  }
+
+  /** Whether this browser's subscription gets the weekly summary; null when it has none (the caller's own rows only: RLS). */
+  async pushWeekly(endpoint: string): Promise<Result<boolean | null>> {
+    if (typeof endpoint !== 'string' || endpoint.length < 1 || endpoint.length > 1000) return failed({ kind: 'invalid' });
+    return guard(async () => {
+      const response = await this.supabase.from('push_subscriptions').select('weekly').eq('endpoint', endpoint).limit(1);
+      const rows = list(unwrap(response));
+      if (rows.length === 0) return null;
+      const weekly = record(rows[0]).weekly;
+      return typeof weekly === 'boolean' ? weekly : bad();
+    });
+  }
+
+  /** Turns the weekly summary on or off for this browser's subscription (migration 0047). */
+  async pushSetWeekly(endpoint: string, on: boolean): Promise<Result<void>> {
+    if (typeof endpoint !== 'string' || endpoint.length < 1 || endpoint.length > 1000 || typeof on !== 'boolean') return failed({ kind: 'invalid' });
+    return guard(async () => {
+      this.data(await this.supabase.rpc('push_set_weekly', { p_endpoint: endpoint, p_on: on }));
     });
   }
 

@@ -124,6 +124,42 @@ test.describe('owner: alerts on this phone (Web Push)', () => {
     expect(mock.pushSubs).toEqual([]);
   });
 
+  test('the weekly summary switch: reads this phone\'s row, changes it with push_set_weekly, keeps the endpoint off the page', async ({ page }) => {
+    await fakeBrowser(page, { permission: 'granted', subscribed: true });
+    const mock = await open(page, { path: ALERTS, push: { weekly: true } });
+    const box = page.getByTestId('push-weekly');
+    await expect(box).toBeChecked();
+    await expect(page.getByText(msg('en', 'owp.weeklyHint'))).toBeVisible();
+    await box.click();
+    await expect(box).not.toBeChecked();
+    expect(mock.rpcs.filter((r) => r.name === 'push_set_weekly')).toEqual([{ name: 'push_set_weekly', body: { p_endpoint: ENDPOINT, p_on: false } }]);
+    await box.click();
+    await expect(box).toBeChecked();
+    expect(mock.rpcs.filter((r) => r.name === 'push_set_weekly').at(-1)?.body).toEqual({ p_endpoint: ENDPOINT, p_on: true });
+    expect(await page.content()).not.toContain('e2e-endpoint-token');
+  });
+
+  test('the switch shows off when the server has it off, and a refused change keeps it as it was', async ({ page }) => {
+    await fakeBrowser(page, { permission: 'granted', subscribed: true });
+    await open(page, { path: ALERTS, push: { weekly: false, setWeeklyFails: true } });
+    const box = page.getByTestId('push-weekly');
+    await expect(box).not.toBeChecked();
+    await box.click();
+    await expect(page.getByTestId('push-weekly-error')).toHaveText(msg('en', 'owp.weeklyErr'));
+    await expect(box).not.toBeChecked();
+  });
+
+  test('turning alerts on shows the weekly switch on; Arabic and a phone: right to left, no sideways scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await fakeBrowser(page);
+    await open(page, { path: ALERTS, lang: 'ar' });
+    await expect(page.getByTestId('push-weekly')).toHaveCount(0);
+    await page.getByTestId('push-enable').click();
+    await expect(page.getByTestId('push-weekly')).toBeChecked();
+    await expect(panel(page)).toContainText(msg('ar', 'owp.weekly'));
+    expect(await noSideScroll(page)).toBe(true);
+  });
+
   test('already on: shows "On for this phone" without asking anything', async ({ page }) => {
     await fakeBrowser(page, { permission: 'granted', subscribed: true });
     await open(page, { path: ALERTS });
@@ -278,8 +314,10 @@ for (const { lang, theme } of looks) {
   for (const state of states) {
     test(`axe: the panel, ${state.name} (${lang} ${theme})`, async ({ page }) => {
       await fakeBrowser(page, state.browser);
-      await open(page, { path: ALERTS, lang, theme, alerts: seedAlerts() });
+      await open(page, { path: ALERTS, lang, theme, alerts: seedAlerts(), push: { weekly: true } });
       await expect(panel(page)).toBeVisible();
+      // "on" also shows the weekly summary switch: it is part of what is checked.
+      if (state.name === 'on') await expect(page.getByTestId('push-weekly')).toBeVisible();
       const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
       expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
     });

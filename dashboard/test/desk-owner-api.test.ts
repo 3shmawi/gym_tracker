@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import { ALERTS_PAGE_SIZE, DeskOwnerRepository, MAX_SEEN_IDS, activeDesk, formatCode, toAlertsPage, toDeskEntries, toHeldTx, toPairingCode, toReportToday } from '../src/desk-owner/api';
+import { ALERTS_PAGE_SIZE, DeskOwnerRepository, MAX_SEEN_IDS, activeDesk, formatCode, toAlertsPage, toDeskEntries, toHeldTx, toPairingCode, toReportToday, toWeeklySummary } from '../src/desk-owner/api';
 
 const GYM = 'b0000000-0000-4000-8000-000000000001';
 const DESK = 'f0000000-0000-4000-8000-000000000001';
@@ -260,5 +260,85 @@ describe('Web Push RPCs', () => {
     expect((await repo.pushUnsubscribe('')).ok).toBe(false);
     expect((await repo.pushUnsubscribe('x'.repeat(1001))).ok).toBe(false);
     expect(rpc).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the weekly summary', () => {
+  const raw = (over: Record<string, unknown> = {}) => ({
+    v: 1, week_start: '2026-11-07', week_end: '2026-11-13', as_of: AT, money_in: 4_000_000, prev_money_in: 2_000_000, change_pct: 100, net: 3_300_000, new: 1, renewals: 2, inactive: 1, flagged: 2, ...over,
+  });
+
+  it('parses a summary, a null change and a null desk time', () => {
+    expect(toWeeklySummary(raw())).toMatchObject({ weekStart: '2026-11-07', weekEnd: '2026-11-13', moneyIn: 4_000_000, prevMoneyIn: 2_000_000, changePct: 100, net: 3_300_000, newSubs: 1, renewals: 2, inactive: 1, flagged: 2 });
+    expect(toWeeklySummary(raw({ change_pct: null, prev_money_in: 0 }))?.changePct).toBeNull();
+    expect(toWeeklySummary(raw({ as_of: null }))?.asOf).toBeNull();
+    expect(toWeeklySummary(raw({ net: -5_000 }))?.net).toBe(-5_000);
+  });
+
+  it('null means there is no recent summary', () => {
+    expect(toWeeklySummary(null)).toBeNull();
+    expect(toWeeklySummary(undefined)).toBeNull();
+  });
+
+  it('refuses a reply of the wrong shape', () => {
+    for (const bad of [raw({ v: 2 }), raw({ week_start: 'soon' }), raw({ money_in: -1 }), raw({ money_in: '5' }), raw({ new: 1.5 }), raw({ inactive: null }), raw({ change_pct: 'x' }), 'x', []]) {
+      expect(() => toWeeklySummary(bad)).toThrow();
+    }
+  });
+
+  it('weekly_summary_latest sends the gym and refuses a bad id before any call', async () => {
+    const { repo, rpc } = fake({ data: raw() });
+    const result = await repo.weeklySummary(GYM);
+    expect(result).toMatchObject({ ok: true, value: { moneyIn: 4_000_000 } });
+    expect(rpc).toHaveBeenCalledWith('weekly_summary_latest', { p_gym: GYM });
+    expect((await repo.weeklySummary('not-a-uuid')).ok).toBe(false);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('a null answer is ok(null); a refusal is a typed failure', async () => {
+    expect(await fake({ data: null }).repo.weeklySummary(GYM)).toEqual({ ok: true, value: null });
+    expect(await fake({ error: { code: '42501', message: 'forbidden' } }).repo.weeklySummary(GYM)).toMatchObject({ ok: false, failure: { kind: 'forbidden' } });
+    expect(await fake({ data: { v: 1 } }).repo.weeklySummary(GYM)).toMatchObject({ ok: false });
+  });
+
+  describe('the switch of this phone', () => {
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
+
+    function fakeTable(rows: unknown, error: unknown = null) {
+      const limit = vi.fn(() => Promise.resolve({ data: rows, error }));
+      const eq = vi.fn(() => ({ limit }));
+      const select = vi.fn(() => ({ eq }));
+      const from = vi.fn(() => ({ select }));
+      const rpc = vi.fn(() => Promise.resolve({ data: null, error: null }));
+      return { from, select, eq, limit, rpc, repo: new DeskOwnerRepository({ from, rpc } as unknown as SupabaseClient) };
+    }
+
+    it('reads weekly of this endpoint only', async () => {
+      const t = fakeTable([{ weekly: false }]);
+      expect(await t.repo.pushWeekly(endpoint)).toEqual({ ok: true, value: false });
+      expect(t.from).toHaveBeenCalledWith('push_subscriptions');
+      expect(t.select).toHaveBeenCalledWith('weekly');
+      expect(t.eq).toHaveBeenCalledWith('endpoint', endpoint);
+    });
+
+    it('no row is null; a wrong shape or an error is a failure; a bad endpoint is not sent', async () => {
+      expect(await fakeTable([]).repo.pushWeekly(endpoint)).toEqual({ ok: true, value: null });
+      expect((await fakeTable([{ weekly: 'yes' }]).repo.pushWeekly(endpoint)).ok).toBe(false);
+      expect((await fakeTable(null, { code: '42501', message: 'denied' }).repo.pushWeekly(endpoint)).ok).toBe(false);
+      const t = fakeTable([]);
+      expect((await t.repo.pushWeekly('')).ok).toBe(false);
+      expect((await t.repo.pushWeekly('x'.repeat(1001))).ok).toBe(false);
+      expect(t.from).not.toHaveBeenCalled();
+    });
+
+    it('push_set_weekly sends the endpoint and the switch; hostile input is refused first', async () => {
+      const { repo, rpc } = fake();
+      expect((await repo.pushSetWeekly(endpoint, false)).ok).toBe(true);
+      expect(rpc).toHaveBeenCalledWith('push_set_weekly', { p_endpoint: endpoint, p_on: false });
+      expect((await repo.pushSetWeekly('', true)).ok).toBe(false);
+      expect((await repo.pushSetWeekly('x'.repeat(1001), true)).ok).toBe(false);
+      expect((await repo.pushSetWeekly(endpoint, 'yes' as unknown as boolean)).ok).toBe(false);
+      expect(rpc).toHaveBeenCalledTimes(1);
+    });
   });
 });
