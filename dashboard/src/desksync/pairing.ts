@@ -1,5 +1,6 @@
-import { DeskApiError, type DeskApi } from './api';
+import { DeskApiError, type DeskApi, type PairResult } from './api';
 import { restoreFromCloud, type RestoreDeps, type RestoreStep } from './backup';
+import { newDeskKey, sha256Hex } from './deskKey';
 import type { PairingStep } from './deskState';
 import { uuidv7 } from './ids';
 import { normalizePin, type PinApi } from './pin';
@@ -22,18 +23,33 @@ export async function isPaired(store: DeskStore): Promise<boolean> {
 }
 
 /**
- * Pairs this PC with a gym: trades the 8-character code for the desk key and
- * the backup keyring (kept in Credential Manager) and records the desk in
- * `desk_meta`. Refuses when already paired. The code and the keys are never
- * logged.
+ * Pairs this PC with a gym: the desk makes its own key and saves it FIRST, then
+ * trades the 8-character code and the key's SHA-256 for the backup keyring
+ * (kept in Credential Manager) and records the desk in `desk_meta`. The key
+ * never crosses the network, and a retry after a lost answer finishes the same
+ * pairing (docs/designs/desk_safe_pairing.md). Refuses when already paired.
+ * The code and the keys are never logged.
  */
 export async function pair(deps: { api: DeskApi; secrets: Secrets; store: DeskStore; clock?: () => number }, code: string, deviceName: string): Promise<void> {
   if (await isPaired(deps.store)) throw new PairingError('already_paired');
-  // The code is single-use: make sure the keys can be stored before spending it,
-  // or a missing credential store would burn every code the owner types.
-  await deps.secrets.get('desk_key');
-  const result = await deps.api.pair(code, deviceName);
-  await deps.secrets.set('desk_key', result.desk_key);
+  // Reading first proves the credential store works before the one-time code is
+  // spent; a key left by an unfinished attempt is reused.
+  let key = await deps.secrets.get('desk_key');
+  if (key === null) {
+    key = newDeskKey();
+    await deps.secrets.set('desk_key', key);
+  }
+  let result: PairResult;
+  try {
+    result = await deps.api.pair(code, deviceName, await sha256Hex(key));
+  } catch (error: unknown) {
+    if (!(error instanceof DeskApiError) || error.code !== 'key_in_use') throw error;
+    // The key belongs to an old desk (a wiped install): make a new one, once.
+    await deps.secrets.delete('desk_key');
+    key = newDeskKey();
+    await deps.secrets.set('desk_key', key);
+    result = await deps.api.pair(code, deviceName, await sha256Hex(key));
+  }
   await deps.secrets.set('backup_keys', JSON.stringify(result.keys));
   const { store } = deps;
   await store.setMeta('gym_id', result.gym.id);

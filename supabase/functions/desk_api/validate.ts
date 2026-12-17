@@ -53,9 +53,15 @@ export function clientIp(headers: Headers): string {
   return "unknown";
 }
 
-export type PairBody = { code: string; deviceName: string };
+export type PairBody = {
+  code: string;
+  deviceName: string;
+  /** SHA-256 hex of the key the desk made itself; null for older desks. */
+  keyHash: string | null;
+};
 
-/** `{code, device_name}`: the code 8 characters, the name 1-80 once trimmed. */
+/** `{code, device_name, key_hash?}`: the code 8 characters, the name 1-80 once
+ * trimmed, the hash (when sent) 64 lower-case hex characters. */
 export function parsePairBody(body: unknown): Parsed<PairBody> {
   if (!isRecord(body)) return BAD;
   const code = normalizeCode(body.code);
@@ -63,7 +69,16 @@ export function parsePairBody(body: unknown): Parsed<PairBody> {
   if (typeof body.device_name !== "string") return BAD;
   const deviceName = body.device_name.trim();
   if (deviceName === "" || [...deviceName].length > MAX_DEVICE_NAME) return BAD;
-  return { ok: true, value: { code, deviceName } };
+  let keyHash: string | null = null;
+  if (body.key_hash !== undefined) {
+    if (
+      typeof body.key_hash !== "string" || !/^[0-9a-f]{64}$/.test(body.key_hash)
+    ) {
+      return BAD;
+    }
+    keyHash = body.key_hash;
+  }
+  return { ok: true, value: { code, deviceName, keyHash } };
 }
 
 export type PushOp = {

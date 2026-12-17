@@ -228,6 +228,10 @@ buttons, and nothing records who pressed them.
    
    It returns `desk_id`, the desk key, **every backup key the gym has**
    (`key_id` → key), the gym's name, and whether a snapshot exists.
+
+   Since 2026-12-17 the desk makes the key and sends its hash
+   (docs/designs/desk_safe_pairing.md); the reply has no desk key, and a retry
+   with the same hash finishes the same pairing.
 3. **Where the keys live**: the desk key and the backup keyring are in
    **Windows Credential Manager** (keyring plugin). There is no Supabase
    Auth session on the desk, so there is no owner power, no `localStorage`
@@ -1477,7 +1481,7 @@ The common columns, on every synced row, are `id text(uuid) pk`,
 
 | Route | Body → success | Errors (HTTP, code) → what the desk does |
 |---|---|---|
-| `pair` | `{code, device_name}` → `{desk_id, desk_key, keys:[{key_id,key}], gym:{id,name}, has_snapshot}` | 400 `bad_request`; 404 `code_unknown`; 410 `code_expired` / `code_used`; 429 `throttled` → show the message, let them retry |
+| `pair` | `{code, device_name, key_hash?}` → `{desk_id, desk_key?, keys:[{key_id,key}], gym:{id,name}, has_snapshot}` | 400 `bad_request`; 404 `code_unknown`; 410 `code_expired` / `code_used`; 429 `throttled` → show the message, let them retry; 409 `key_in_use` → make a new key, retry once (the reply has no `desk_key` when `key_hash` is sent) |
 | `push` | §6.5 | 401 `desk_key_invalid` / `desk_revoked` → a "This PC is no longer the desk" screen; 402 `cloud_expired` → banner, keep the outbox; 413 `too_large` → split the batch; 429 `rate_limited` → back off per `Retry-After`; 5xx → back off |
 | `pull` | §6.5 → `{rows:[{table,row}], through}` | 401; 403 `not_active` (retired) |
 | `snapshot_put_url` | `{bytes}` → `{url, path}` | 401; 402; 403 |

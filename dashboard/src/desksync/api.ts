@@ -23,7 +23,8 @@ export interface BackupKey {
 
 export interface PairResult {
   desk_id: string;
-  desk_key: string;
+  /** Only from a server that makes the key (an older one); a desk that sends `key_hash` gets none. */
+  desk_key?: string;
   keys: BackupKey[];
   gym: { id: string; name: string };
   has_snapshot: boolean;
@@ -115,8 +116,8 @@ export class DeskApi {
     this.fetchFn = opts.fetch ?? ((...args) => fetch(...args));
   }
 
-  pair(code: string, deviceName: string): Promise<PairResult> {
-    return this.call<PairResult>('pair', { code, device_name: deviceName }, false);
+  pair(code: string, deviceName: string, keyHash: string): Promise<PairResult> {
+    return this.call<PairResult>('pair', { code, device_name: deviceName, key_hash: keyHash }, false);
   }
 
   push(request: PushRequest): Promise<PushResult> {

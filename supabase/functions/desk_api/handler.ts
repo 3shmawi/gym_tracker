@@ -575,12 +575,17 @@ async function pair(req: Request, deps: Deps, env: Env): Promise<Response> {
   const parsed = parsePairBody(body.value);
   if (!parsed.ok) return failure(env, "bad_request", 400);
 
-  const deskKey = base64Url(deps.randomBytes(32));
+  // A desk that sends `key_hash` made its own key; the server never sees it.
+  // Older desks send none: the key is made here and returned once.
+  const deskKey = parsed.value.keyHash === null
+    ? base64Url(deps.randomBytes(32))
+    : null;
   const result = await deps.pair({
     code: parsed.value.code,
     deviceName: parsed.value.deviceName,
     ip: clientIp(req.headers),
-    keyHash: await sha256Hex(deskKey),
+    keyHash: parsed.value.keyHash ??
+      await sha256Hex(deskKey as string),
   });
 
   switch (result.result) {
@@ -594,6 +599,8 @@ async function pair(req: Request, deps: Deps, env: Env): Promise<Response> {
       return failure(env, "code_expired", 410);
     case "code_used":
       return failure(env, "code_used", 410);
+    case "key_in_use":
+      return failure(env, "key_in_use", 409);
     case "throttled":
       return failure(env, "throttled", 429, { "retry-after": "600" });
     default:
@@ -609,7 +616,7 @@ async function pair(req: Request, deps: Deps, env: Env): Promise<Response> {
   return reply(env, {
     ok: true,
     desk_id: result.desk_id,
-    desk_key: deskKey,
+    ...(deskKey === null ? {} : { desk_key: deskKey }),
     keys: result.keys,
     gym: { id: result.gym_id, name: result.gym_name ?? "" },
     has_snapshot: result.has_snapshot === true,
