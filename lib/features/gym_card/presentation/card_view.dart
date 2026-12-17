@@ -14,6 +14,19 @@ import 'package:gym_tracker/features/gym_card/domain/entities/gym_card.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:intl/intl.dart' show Bidi, DateFormat;
 
+/// The requests a member can make from the card (docs/features/
+/// member_requests.md): each button shows only when its callback is set.
+class CardRequestActions {
+  const new({required this.onMyRequests, this.onRenew, this.onFreeze});
+
+  /// "Renew by transfer": null when the gym does not take it.
+  final VoidCallback? onRenew;
+
+  /// "Ask to freeze": null when the gym does not take it.
+  final VoidCallback? onFreeze;
+  final VoidCallback onMyRequests;
+}
+
 /// The member's gym card (design board "AzmCard"): the name, the status, the
 /// barcode as Code 128 and as a QR (both on white, for the desk's scanner),
 /// the subscription and two buttons. Pure UI: the data and what to do with
@@ -32,6 +45,7 @@ class GymCardView extends StatelessWidget {
     required this.onLink,
     this.needsEmail = false,
     this.onOpenAccount,
+    this.requests,
     super.key,
   });
 
@@ -48,6 +62,10 @@ class GymCardView extends StatelessWidget {
   /// The account has no email: a card cannot be linked yet.
   final bool needsEmail;
   final VoidCallback? onOpenAccount;
+
+  /// Renew, freeze and My requests (the `gym_requests` flag and the gym's
+  /// switches). Null: none of them shows.
+  final CardRequestActions? requests;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +86,7 @@ class GymCardView extends StatelessWidget {
           now: now,
           onCheckIn: onCheckIn,
           onUnlink: onUnlink,
+          requests: requests,
         ),
         AsyncData() =>
           needsEmail
@@ -120,6 +139,7 @@ class _Linked extends StatelessWidget {
     required this.now,
     required this.onCheckIn,
     required this.onUnlink,
+    required this.requests,
   });
 
   final GymCard card;
@@ -128,6 +148,7 @@ class _Linked extends StatelessWidget {
   final DateTime now;
   final VoidCallback onCheckIn;
   final VoidCallback onUnlink;
+  final CardRequestActions? requests;
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +218,10 @@ class _Linked extends StatelessWidget {
               ),
               SizedBox(height: AppDimens.sm2),
               _Subscription(card: card, now: now, stampText: stampText),
+              if (requests != null) ...[
+                SizedBox(height: AppDimens.sm2),
+                _Requests(actions: requests!),
+              ],
               SizedBox(height: AppDimens.md),
             ],
           ),
@@ -232,6 +257,48 @@ class _Linked extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Renew by transfer, Ask to freeze and My requests.
+class _Requests extends StatelessWidget {
+  const new({required this.actions});
+
+  final CardRequestActions actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AppCard(
+      key: const Key('card_requests'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDimens.sm,
+        children: [
+          AppSectionLabel(l10n.reqSectionTitle),
+          if (actions.onRenew != null)
+            AppSecondaryButton(
+              key: const Key('card_renew'),
+              icon: AdaptiveIcons.renew(context),
+              label: l10n.reqRenewButton,
+              onPressed: actions.onRenew,
+            ),
+          if (actions.onFreeze != null)
+            AppSecondaryButton(
+              key: const Key('card_freeze'),
+              icon: AdaptiveIcons.freeze(context),
+              label: l10n.reqFreezeButton,
+              onPressed: actions.onFreeze,
+            ),
+          AppSecondaryButton(
+            key: const Key('card_my_requests'),
+            icon: AdaptiveIcons.requests(context),
+            label: l10n.reqMyRequests,
+            onPressed: actions.onMyRequests,
+          ),
+        ],
+      ),
     );
   }
 }

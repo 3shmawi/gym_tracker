@@ -20,6 +20,7 @@ import 'package:gym_tracker/features/gym/presentation/welcome_page.dart';
 import 'package:gym_tracker/features/gym_card/presentation/card_page.dart';
 import 'package:gym_tracker/features/gym_card/presentation/checkin_page.dart';
 import 'package:gym_tracker/features/gym_card/presentation/link_page.dart';
+import 'package:gym_tracker/features/gym_requests/presentation/requests_page.dart';
 import 'package:gym_tracker/features/library/presentation/exercise_guide_page.dart';
 import 'package:gym_tracker/features/library/presentation/library_page.dart';
 import 'package:gym_tracker/features/move/domain/entities/move_exercise.dart';
@@ -61,6 +62,13 @@ Future<String?> _accountGate(BuildContext context, GoRouterState state) async {
       ? null
       : AppRoutes.welcome;
 }
+
+/// `/profile/card/requests` needs the `gym_requests` flag. Off: the gym card.
+Future<String?> _gymRequestsGate(
+  BuildContext context,
+  GoRouterState state,
+) async =>
+    await FeatureFlags.isEnabled(Flags.gymRequests) ? null : AppRoutes.gymCard;
 
 /// The gym card screens: behind the `gym_card` flag (off, and off when the
 /// flag service has no value: they open the home screen). They hang from
@@ -180,6 +188,12 @@ final appRouter = GoRouter(
               path: 'checkin',
               name: 'gym_card_checkin',
               builder: (context, state) => const GymCheckinPage(),
+            ),
+            GoRoute(
+              path: 'requests',
+              name: 'gym_card_requests',
+              redirect: _gymRequestsGate,
+              builder: (context, state) => const RequestsPage(),
             ),
           ],
         ),

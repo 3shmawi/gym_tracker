@@ -53,6 +53,7 @@ import 'flows/announcements_flow.dart';
 import 'flows/build_plan_flow.dart';
 import 'flows/gym_card_flow.dart';
 import 'flows/gym_pictures_flow.dart';
+import 'flows/gym_requests_flow.dart';
 import 'flows/move_flow.dart';
 import 'flows/notes_flow.dart';
 import 'flows/plank_flow.dart';
@@ -955,6 +956,16 @@ void main() {
     tester,
   ) async {
     await gymCardFlow(
+      tester,
+      freshInstall: freshInstall,
+      openHomeMenu: openHomeMenu,
+    );
+  });
+
+  testWidgets('member requests: renew by transfer, then see it', (
+    tester,
+  ) async {
+    await gymRequestsFlow(
       tester,
       freshInstall: freshInstall,
       openHomeMenu: openHomeMenu,

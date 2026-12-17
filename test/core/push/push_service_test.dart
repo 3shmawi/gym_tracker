@@ -18,6 +18,34 @@ void main() {
       );
     });
 
+    test('accepts a member request message, with the same id checks', () {
+      final tap = PushNewsTap.tryParse({
+        'type': 'member_request',
+        'gym_id': gymA,
+        'id': annA,
+      });
+      expect(
+        tap,
+        const PushNewsTap(
+          gymId: gymA,
+          announcementId: annA,
+          kind: PushTapKind.memberRequest,
+        ),
+      );
+      expect(tap, isNot(const PushNewsTap(gymId: gymA, announcementId: annA)));
+      for (final id in ['x', '../../etc', '$annA\n', '']) {
+        expect(
+          PushNewsTap.tryParse({
+            'type': 'member_request',
+            'gym_id': gymA,
+            'id': id,
+          }),
+          isNull,
+          reason: id,
+        );
+      }
+    });
+
     test('refuses everything else', () {
       for (final data in <Map<String, Object?>>[
         {},

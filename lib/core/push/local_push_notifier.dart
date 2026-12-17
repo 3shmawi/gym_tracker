@@ -36,13 +36,14 @@ class LocalPushNotifier implements PushNotifier {
     color: AppColors.notificationAccent,
   );
 
-  /// One notification per announcement: showing it again replaces it. Kept in
+  /// One notification per announcement or request: showing it again replaces
+  /// it. Kept in
   /// the 91000 range, away from the rest (1) and the card reminders (71xxx).
   static int notificationId(PushNewsTap tap) =>
       91000 + (tap.announcementId.hashCode & 0xffff);
 
   static String payloadOf(PushNewsTap tap) => jsonEncode({
-    'type': 'announcement',
+    'type': tap.wireType,
     'gym_id': tap.gymId,
     'id': tap.announcementId,
   });

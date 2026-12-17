@@ -171,6 +171,69 @@ final class GymCardFailure extends AppFailure {
   final GymCardProblem problem;
 }
 
+/// Why the server refused a member request (a renewal by transfer, or a
+/// freeze) or its cancel: the `error` word of `member_request_create` and
+/// `member_request_cancel` (docs/designs/member_requests.md R9). None of them
+/// carries what the member typed.
+enum MemberRequestProblem {
+  /// The member has no linked card at this gym.
+  noCard,
+
+  /// The gym does not take this kind of request in the app.
+  notEnabled,
+
+  /// One request of this kind is already open.
+  limitOpen,
+
+  /// Five requests in the last 24 hours.
+  limitDaily,
+
+  /// The package was removed or made private since the list was shown.
+  packageUnavailable,
+
+  /// The way of paying is not one the gym set.
+  badMethod,
+  badPayer,
+  badReference,
+  badReason,
+
+  /// A freeze needs a running subscription.
+  notActive,
+
+  /// Cancel: not the member's request, or it does not exist.
+  notFound,
+
+  /// Cancel: the gym already decided it.
+  notOpen,
+  alreadyDecided,
+  badText;
+
+  /// The server's word for each, `null` for one this app does not know.
+  static MemberRequestProblem? fromWire(Object? word) => switch (word) {
+    'no_card' => MemberRequestProblem.noCard,
+    'not_enabled' => MemberRequestProblem.notEnabled,
+    'limit_open' => MemberRequestProblem.limitOpen,
+    'limit_daily' => MemberRequestProblem.limitDaily,
+    'package_unavailable' => MemberRequestProblem.packageUnavailable,
+    'bad_method' => MemberRequestProblem.badMethod,
+    'bad_payer' => MemberRequestProblem.badPayer,
+    'bad_reference' => MemberRequestProblem.badReference,
+    'bad_reason' => MemberRequestProblem.badReason,
+    'not_active' => MemberRequestProblem.notActive,
+    'not_found' => MemberRequestProblem.notFound,
+    'not_open' => MemberRequestProblem.notOpen,
+    'already_decided' => MemberRequestProblem.alreadyDecided,
+    'bad_text' => MemberRequestProblem.badText,
+    _ => null,
+  };
+}
+
+final class MemberRequestFailure extends AppFailure {
+  const new(this.problem, [super.cause]);
+
+  final MemberRequestProblem problem;
+}
+
 /// Account deletion refused: the person is the only owner of these gyms,
 /// which still have members. They hand the gym over or delete it first.
 final class LastOwnerFailure extends AppFailure {

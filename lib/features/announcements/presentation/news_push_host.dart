@@ -106,15 +106,20 @@ class _NewsPushHostState extends ConsumerState<NewsPushHost> {
       currentGymId: ref.read(cardGymProvider)?.id,
       memberships: snapshot.memberships,
     );
+    // A news push opens the news; the gym's answer to a request opens My
+    // requests (the same gym switch for both).
+    final destination = tap.kind == PushTapKind.memberRequest
+        ? AppRoutes.gymCardRequests
+        : AppRoutes.gymNews;
     switch (target.open) {
       case NewsOpen.news:
-        appRouter.go(AppRoutes.gymNews);
+        appRouter.go(destination);
       case NewsOpen.switchThenNews:
         final switched = await gyms.switchTo(
           GymWorkspace(target.membershipId!),
         );
         if (!mounted) return;
-        appRouter.go(switched ? AppRoutes.gymNews : AppRoutes.profile);
+        appRouter.go(switched ? destination : AppRoutes.profile);
       case NewsOpen.profile:
         appRouter.go(AppRoutes.profile);
     }

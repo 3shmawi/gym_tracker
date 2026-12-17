@@ -98,6 +98,10 @@ void main() {
       'gym_card_unlinked',
       'gym_card_viewed',
       'gym_checkin_requested',
+      // Member requests (docs/features/member_requests.md): only the kind.
+      'member_request_created',
+      'member_request_cancelled',
+      'member_requests_viewed',
     });
     // `via`: scan | link | code. `reason`: a word. `to`: solo | gym. Never a
     // code, a name, an id or an email. Sync: booleans and counts only.
@@ -123,6 +127,9 @@ void main() {
       // Gym card: `via`: typed | scan. `offline`: a bool. `result`: a word
       // (inside, ended, already_in, wrong_code, ...).
       'offline',
+      // Member requests: `kind`: renew | freeze. Never the payer, the
+      // reference, the reason or an id.
+      'kind',
     });
   });
 

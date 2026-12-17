@@ -181,4 +181,27 @@ abstract final class AdaptiveIcons {
   /// A check-in that did not happen because of the code scanned.
   static IconData wrongCode(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.qrcode : Icons.qr_code_2;
+
+  /// Renew a subscription by transfer.
+  static IconData renew(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.arrow_2_circlepath : Icons.autorenew;
+
+  /// Freeze a subscription.
+  static IconData freeze(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.snow : Icons.ac_unit;
+
+  /// The member's list of requests to the gym.
+  static IconData requests(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.list_bullet
+      : Icons.receipt_long_outlined;
+
+  /// Open a link in the browser.
+  static IconData openLink(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.arrow_up_right_square
+      : Icons.open_in_new;
+
+  /// A request that went through.
+  static IconData sent(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.checkmark_circle
+      : Icons.check_circle_outline;
 }

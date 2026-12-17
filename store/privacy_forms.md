@@ -142,12 +142,17 @@ Notes for the form:
   push registration ID for gym news (only when a member turns notifications
   on, W8b; App functionality; not shared, Google only delivers the message).
   All are random ids, not hardware ids.
+- "Other financial info" (member requests, D1b): the payer name and transfer
+  reference a member types when asking to renew. Optional, not shared (the
+  gym's owner and allowed staff see them), App functionality; erased 90 days
+  after the request closes. Azm takes no payment, so "Payment info" and
+  "Financial features" stay as they are.
 - "Diagnostics" covers Sentry's performance traces and ML Kit's usage
   metrics (Move games, the QR scanner on Android).
 - Not declared, because the app doesn't collect them: location, contacts,
   photos/videos (the camera image never leaves the phone: QR scanner and
   Move games), audio (the microphone is never used), files,
-  messages, financial info, web history, installed apps.
+  messages, web history, installed apps.
 - **Owner's decision (recorded 2026-11-03, unchanged):** IP addresses seen by
   Cloudinary and YouTube while serving a download are not declared. We don't
   receive or keep them, and Google Play has no "IP address" data type.

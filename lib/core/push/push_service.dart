@@ -73,15 +73,33 @@ class PushTexts {
   int get hashCode => channelName.hashCode;
 }
 
-/// What a news notification opens: the gym and the announcement it came from.
-/// Built only by [tryParse], which accepts nothing but the two UUIDs and the
-/// word `announcement`.
+/// What a push opens.
+enum PushTapKind {
+  /// A gym news item (`type: announcement`): the news list.
+  announcement,
+
+  /// The gym answered a request of the member (`type: member_request`): My
+  /// requests (docs/designs/member_requests.md R10).
+  memberRequest,
+}
+
+/// What a notification opens: the gym and the announcement or request it
+/// came from. Built only by [tryParse], which accepts nothing but the two
+/// UUIDs and one of the two known words for `type`.
 @immutable
 class PushNewsTap {
-  const new({required this.gymId, required this.announcementId});
+  const new({
+    required this.gymId,
+    required this.announcementId,
+    this.kind = PushTapKind.announcement,
+  });
 
   final String gymId;
+
+  /// The announcement's id, or the request's id for
+  /// [PushTapKind.memberRequest].
   final String announcementId;
+  final PushTapKind kind;
 
   static final _uuid = RegExp(
     '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}'
@@ -89,7 +107,12 @@ class PushNewsTap {
   );
 
   static PushNewsTap? tryParse(Map<String, Object?> data) {
-    if (data['type'] != 'announcement') return null;
+    final kind = switch (data['type']) {
+      'announcement' => PushTapKind.announcement,
+      'member_request' => PushTapKind.memberRequest,
+      _ => null,
+    };
+    if (kind == null) return null;
     final gym = data['gym_id'];
     final id = data['id'];
     if (gym is! String || id is! String) return null;
@@ -97,17 +120,25 @@ class PushNewsTap {
     return PushNewsTap(
       gymId: gym.toLowerCase(),
       announcementId: id.toLowerCase(),
+      kind: kind,
     );
   }
+
+  /// The `type` word the server sends for this kind.
+  String get wireType => switch (kind) {
+    PushTapKind.announcement => 'announcement',
+    PushTapKind.memberRequest => 'member_request',
+  };
 
   @override
   bool operator ==(Object other) =>
       other is PushNewsTap &&
       other.gymId == gymId &&
-      other.announcementId == announcementId;
+      other.announcementId == announcementId &&
+      other.kind == kind;
 
   @override
-  int get hashCode => Object.hash(gymId, announcementId);
+  int get hashCode => Object.hash(gymId, announcementId, kind);
 }
 
 /// A message that arrived while the app was open.

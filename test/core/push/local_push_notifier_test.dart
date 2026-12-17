@@ -13,6 +13,17 @@ void main() {
     expect(payload, isNot(contains('title')));
   });
 
+  test('a member request payload keeps its kind', () {
+    const request = PushNewsTap(
+      gymId: gymA,
+      announcementId: annA,
+      kind: PushTapKind.memberRequest,
+    );
+    final payload = LocalPushNotifier.payloadOf(request);
+    expect(payload, contains('member_request'));
+    expect(LocalPushNotifier.tapOf(payload), request);
+  });
+
   test('anything but a news payload is ignored', () {
     for (final payload in [
       '',
