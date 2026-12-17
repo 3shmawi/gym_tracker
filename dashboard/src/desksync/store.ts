@@ -221,8 +221,28 @@ export class DeskStore {
       // The request this tx records is marked in the same transaction: either both happen or neither.
       if (extra.handled !== undefined) stmts.push(this.handledStmt(extra.handled, now));
       await this.db.tx(stmts);
+      this.notifyWrite();
       return { tx_id: txId, seqs };
     });
+  }
+
+  private readonly writeListeners = new Set<() => void>();
+
+  /** Calls [listener] after every committed `write()` (not applyPulled, markResults or meta calls). Returns the unsubscribe. */
+  onWrite(listener: () => void): () => void {
+    this.writeListeners.add(listener);
+    return () => this.writeListeners.delete(listener);
+  }
+
+  /** A throwing listener never breaks the write that already committed. */
+  private notifyWrite(): void {
+    for (const listener of [...this.writeListeners]) {
+      try {
+        listener();
+      } catch {
+        // ignored on purpose
+      }
+    }
   }
 
   private handledStmt(mark: HandledMark, now: number): Stmt {

@@ -11,3 +11,4 @@ dist-desk/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/desk.gen.conf.json
+desk-shots/

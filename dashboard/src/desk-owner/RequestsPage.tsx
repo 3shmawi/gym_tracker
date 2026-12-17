@@ -6,6 +6,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import type { Notice } from './AnnouncementsView';
 import type { DeskOwnerRepository, MemberRequest, RequestAnswer, RequestFilter } from './api';
 import { openLink } from './followupLink';
+import { useAutoRefresh } from './useAutoRefresh';
 import { RequestsView, type AskState, type DialogKind, type ListState } from './RequestsView';
 
 // The owner's Requests page (docs/designs/member_requests.md 6.3): the members' renewal and
@@ -59,17 +60,34 @@ export function RequestsPage({ gym, desk, online, onCount }: { readonly gym: Man
   const countRef = useRef(onCount);
   countRef.current = onCount;
 
+  const pagedMore = useRef(false);
+  const idleRef = useRef(true);
+  const listRef = useRef(list);
+  listRef.current = list;
+  idleRef.current = !busy && ask === null;
+
   const refreshCount = useCallback(async () => {
     const result = await desk.requestsOpenCount(gym.id);
     if (result.ok) countRef.current?.(result.value);
   }, [desk, gym.id]);
 
   const load = useCallback(
-    async (which: RequestFilter) => {
+    async (which: RequestFilter, silent = false) => {
       const mine = ++token.current;
-      setList({ state: 'loading' });
+      if (!silent) {
+        setList({ state: 'loading' });
+        pagedMore.current = false;
+      }
       const result = await desk.requests(gym.id, which);
       if (mine !== token.current) return;
+      if (silent) {
+        // A background refresh keeps the old list when it fails.
+        if (result.ok) {
+          pagedMore.current = false;
+          setList({ state: 'ready', items: result.value.items, more: result.value.more, moreState: 'idle' });
+        }
+        return;
+      }
       setList(result.ok ? { state: 'ready', items: result.value.items, more: result.value.more, moreState: 'idle' } : { state: 'failed', failure: result.failure });
     },
     [desk, gym.id],
@@ -89,6 +107,7 @@ export function RequestsPage({ gym, desk, online, onCount }: { readonly gym: Man
     const last = list.items[list.items.length - 1];
     if (!last) return;
     const mine = token.current;
+    pagedMore.current = true;
     setList({ ...list, moreState: 'loading' });
     const result = await desk.requests(gym.id, filter, last.cursor);
     if (mine !== token.current) return;
@@ -99,6 +118,11 @@ export function RequestsPage({ gym, desk, online, onCount }: { readonly gym: Man
       return { state: 'ready', items: [...now.items, ...result.value.items.filter((i) => !seen.has(i.id))], more: result.value.more, moreState: 'idle' };
     });
   };
+
+  useAutoRefresh(() => {
+    if (listRef.current.state !== 'ready' || listRef.current.moreState === 'loading' || pagedMore.current || !idleRef.current) return undefined;
+    return Promise.all([load(filter, true), refreshCount()]).then(() => undefined);
+  });
 
   const close = () => {
     if (busy) return;

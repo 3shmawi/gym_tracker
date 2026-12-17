@@ -317,13 +317,20 @@ abstract final class Dependencies {
       announcementsRepository = SupabaseAnnouncementsRepository(Backend.client);
       gymRequestsRepository = SupabaseGymRequestsRepository(Backend.client);
       pushService = FirebasePushService(
-        adapter: const FirebaseMessagingAdapter(
-          PushConfig(
-            projectId: Env.firebaseProjectId,
-            messagingSenderId: Env.firebaseMessagingSenderId,
-            apiKey: Env.firebaseAndroidApiKey,
-            appId: Env.firebaseAndroidAppId,
-          ),
+        adapter: FirebaseMessagingAdapter(
+          defaultTargetPlatform == TargetPlatform.iOS
+              ? const PushConfig(
+                  projectId: Env.firebaseProjectId,
+                  messagingSenderId: Env.firebaseMessagingSenderId,
+                  apiKey: Env.firebaseIosApiKey,
+                  appId: Env.firebaseIosAppId,
+                )
+              : const PushConfig(
+                  projectId: Env.firebaseProjectId,
+                  messagingSenderId: Env.firebaseMessagingSenderId,
+                  apiKey: Env.firebaseAndroidApiKey,
+                  appId: Env.firebaseAndroidAppId,
+                ),
         ),
         remote: SupabasePushTokenRemote(Backend.client),
         notifier: LocalPushNotifier(LocalNotifications()),

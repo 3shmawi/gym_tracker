@@ -44,7 +44,7 @@ void main() {
       final result = await service.enable(lang: 'ar');
       expect(result, PushEnableResult.enabled);
       expect(notifier.calls, ['requestPermission', 'channel:أخبار الجيم']);
-      expect(adapter.calls, ['initialize', 'register']);
+      expect(adapter.calls, ['initialize', 'prepare', 'register']);
       expect(remote.saved, ['android:fid-token-0123456789']);
       expect(remote.langs, ['ar']);
       expect(prefs.getBool(FirebasePushService.enabledKey), isTrue);
@@ -83,6 +83,27 @@ void main() {
       expect(adapter.calls, contains('unregister'));
     });
 
+    test("the platform sent to the server is the adapter's", () async {
+      adapter.platform = 'ios';
+      final service = await make();
+      expect(await service.enable(lang: 'en'), PushEnableResult.enabled);
+      expect(remote.saved, ['ios:fid-token-0123456789']);
+    });
+
+    test(
+      'a failing prepare (no APNs token) is a failure, nothing saved',
+      () async {
+        adapter.failPrepare = true;
+        final service = await make();
+        expect(await service.enable(lang: 'en'), PushEnableResult.failed);
+        expect(adapter.calls, isNot(contains('register')));
+        expect(adapter.calls, contains('stop'));
+        expect(remote.saved, isEmpty);
+        expect(prefs.getBool(FirebasePushService.enabledKey), isNull);
+        expect(prefs.getString(FirebasePushService.tokenKey), isNull);
+      },
+    );
+
     test('the server refusing the id leaves nothing on', () async {
       remote.saveOk = false;
       final service = await make();
@@ -104,9 +125,19 @@ void main() {
       final service = await make(initial: on);
       await service.refreshIfEnabled(lang: 'ar');
       await pumpEventQueue();
-      expect(adapter.calls, ['initialize', 'register']);
+      expect(adapter.calls, ['initialize', 'prepare', 'register']);
       expect(remote.saved, ['android:fid-token-0123456789']);
       expect(remote.langs, ['ar']);
+    });
+
+    test('a failing prepare at start does not register', () async {
+      adapter.failPrepare = true;
+      final service = await make(initial: on);
+      await service.refreshIfEnabled(lang: 'en');
+      await pumpEventQueue();
+      expect(adapter.calls, ['initialize', 'prepare']);
+      expect(remote.saved, isEmpty);
+      expect(prefs.getBool(FirebasePushService.enabledKey), isTrue);
     });
 
     test(
@@ -149,7 +180,7 @@ void main() {
       final service = await make(initial: on);
       await service.disable();
       expect(remote.deleted, ['fid-token-0123456789']);
-      expect(adapter.calls, ['initialize', 'unregister']);
+      expect(adapter.calls, ['initialize', 'unregister', 'stop']);
       expect(prefs.getBool(FirebasePushService.enabledKey), isNull);
       expect(prefs.getString(FirebasePushService.tokenKey), isNull);
     });

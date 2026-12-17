@@ -97,11 +97,21 @@ export function requestMessage(
 ) {
   const body = requestText(row.kind, row.status, lang);
   if (body === null) return null;
+  const title = cut(row.gym_name, NAME_POINTS);
   return {
     message: {
       token,
-      notification: { title: cut(row.gym_name, NAME_POINTS), body },
+      notification: { title, body },
       data: { type: "member_request", id: row.id, gym_id: row.gym_id },
+      apns: {
+        payload: {
+          aps: {
+            alert: { title, body },
+            sound: "default",
+            "thread-id": "gym_news",
+          },
+        },
+      },
       android: {
         priority: "NORMAL",
         notification: { channel_id: "gym_news", visibility: "PRIVATE" },

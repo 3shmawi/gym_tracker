@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/gym_card/presentation/card_scanner.dart';
 import 'package:gym_tracker/features/gym_card/presentation/checkin_controller.dart';
 import 'package:gym_tracker/features/gym_card/presentation/checkin_view.dart';
+import 'package:gym_tracker/features/gym_card/presentation/link_page.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// `/profile/card/checkin`: scan the QR next to the gym's door. Only
@@ -34,7 +35,17 @@ class GymCheckinPage extends ConsumerWidget {
         onDone: leave,
         onScanAgain: controller.again,
         onShowCard: leave,
-        onLink: () => context.go(AppRoutes.gymCardLink),
+        // In place of this page, so back still leads where it did.
+        onLink: () {
+          if (context.canPop()) {
+            context.pushReplacement(
+              AppRoutes.gymCardLink,
+              extra: GymCardLinkPage.fromCard,
+            );
+          } else {
+            context.go(AppRoutes.gymCardLink);
+          }
+        },
       ),
       CheckinScanning() || CheckinSending() => CardScanner(
         title: l10n.checkinScanTitle,

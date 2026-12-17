@@ -7,13 +7,14 @@ import { MoneyView, type MoneyData } from './MoneyView';
 import { ReportCache } from './reportCache';
 import { presetOf, presetRange, previousRange, rangeProblem, resolveRange, todayIn, type DateRange, type Preset, type RangeProblem } from './ranges';
 import { reportErrorKey } from './TodayPage';
+import { useAutoRefresh } from './useAutoRefresh';
 
 // The owner's Money page (docs/designs/money_reports.md §6.2, §6.3): the money of a
 // day, week, month or custom range (at most 366 days) with the previous period beside
 // it. Owner, or a captain with desk_reports (report_range checks it too); the CSV is
 // the owner's only, and a captain gets no expense categories and no cash-session notes.
 
-type Mode = 'switch' | 'refresh';
+type Mode = 'switch' | 'refresh' | 'background';
 
 export function MoneyPage({
   gym,
@@ -75,7 +76,7 @@ export function MoneyPage({
   const load = useCallback(
     async (mode: Mode) => {
       const key = ReportCache.key(gym.id, range, previous);
-      if (mode === 'refresh') cache.current.clear();
+      if (mode === 'refresh' || mode === 'background') cache.current.clear();
       else {
         const hit = cache.current.get(key);
         if (hit) {
@@ -88,9 +89,11 @@ export function MoneyPage({
         }
       }
       const mine = ++token.current;
-      setNotice(null);
-      if (hasData.current) setRefreshing(true);
-      else setData({ state: 'loading' });
+      if (mode !== 'background') {
+        setNotice(null);
+        if (hasData.current) setRefreshing(true);
+        else setData({ state: 'loading' });
+      }
       const result = await desk.reportRange(gym.id, range.from, range.to, previous);
       if (mine !== token.current) return;
       setRefreshing(false);
@@ -102,6 +105,7 @@ export function MoneyPage({
         setData({ state: 'ready', report: result.value });
         return;
       }
+      if (mode === 'background' && hasData.current && result.failure.kind !== 'forbidden') return; // keep the numbers, say nothing
       if (result.failure.kind === 'forbidden') cache.current.clear();
       if (mode === 'refresh' && hasData.current) setNotice(tRef.current(reportErrorKey(result.failure)));
       else {
@@ -127,6 +131,8 @@ export function MoneyPage({
       clearInterval(timer);
     };
   }, []);
+
+  useAutoRefresh(() => (hasData.current ? load('background') : undefined));
 
   const choose = (next: DateRange) => {
     setCustomOpen(false);

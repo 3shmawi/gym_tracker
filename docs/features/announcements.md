@@ -7,7 +7,9 @@
 A gym owner writes a short piece of news ("Closed on Friday") on the owner web
 dashboard and sends it to all members, to running subscriptions or to ended ones.
 Members read it in the app under Profile → **Gym news**; a dot on that row shows
-news they have not opened yet. On Android, with the flag `gym_push` on and Firebase set up, a member can also turn on **notifications** there, so news arrives as a push (W8b; decision: [push_notifications.md](../decisions/push_notifications.md)). iOS has no push yet (W8c).
+news they have not opened yet. On Android and iPhone, with the flag `gym_push` on and Firebase set up, a member can also turn on **notifications** there, so news arrives as a push (W8b; decision: [push_notifications.md](../decisions/push_notifications.md)). iOS push is on too (W8c, below).
+
+**iPhone push (W8c).** Sources checked 2026-12-17: `firebase_messaging` 17.2.0 iOS source and the FCM v1 discovery doc (revision 20261211). `Info.plist` has `FirebaseMessagingInstallationIdEnabled` true (else `register()` fails), `FirebaseMessagingAutoInitEnabled` false, `FirebaseAnalyticsCollectionEnabled` false and `UIBackgroundModes` = `remote-notification`; `Runner.entitlements` has `aps-environment` (the distribution profile sets the real value). Flow at opt-in: permission, then `setAutoInitEnabled(true)` (this registers for APNs), wait for the APNs token (polled every 500 ms, 15 s limit; failure = `failed`, nothing saved), then `register()` and save the id with platform `ios`. Turning off also sets auto-init back to false. The server adds an `apns.payload.aps` alert (title, body, sound, `thread-id: gym_news`) because that payload overrides `notification` on iOS. While the app is open the app shows its own local notification (no foreground presentation options, so no double banner). iOS uses `FIREBASE_IOS_API_KEY` and `FIREBASE_IOS_APP_ID`.
 
 ## User flows
 1. Owner: dashboard → Announcements → write title and text → pick the audience → preview → confirm.

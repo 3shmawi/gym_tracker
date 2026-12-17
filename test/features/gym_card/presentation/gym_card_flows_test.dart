@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/core/router/app_router.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/presentation/profile_view.dart';
@@ -97,7 +100,10 @@ void main() {
 
   group('linking', () {
     testWidgets('type the code, then the card shows', (tester) async {
-      await open(tester);
+      await open(tester, at: '/');
+      // Home, then the profile on top of it, as the member gets there.
+      unawaited(appRouter.push<void>('/profile'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('profile_gym_card')));
       await tester.pumpAndSettle();
       expect(find.byType(LinkView), findsOneWidget);
@@ -111,6 +117,15 @@ void main() {
       expect(find.byType(GymCardView), findsOneWidget);
       expect(find.text('Ahmed Samir'), findsOneWidget);
       expect(server.fetched, ['g-m1']);
+
+      // Back leads to the profile it came from (the link page was replaced,
+      // not the whole stack).
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(GymCardView), findsNothing);
+      expect(find.byType(ProfileView), findsOneWidget);
+      // ...and the profile still has the page under it.
+      expect(appRouter.canPop(), isTrue);
     });
 
     testWidgets('a refused code is told in words and can be retyped', (

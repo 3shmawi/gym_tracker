@@ -19,6 +19,10 @@ import 'package:gym_tracker/l10n/l10n.dart';
 class GymCardLinkPage extends ConsumerStatefulWidget {
   const new({super.key});
 
+  /// The `extra` the card screen opens this page with, so a successful link
+  /// goes back to it instead of opening a second card screen.
+  static const fromCard = 'from_card';
+
   @override
   ConsumerState<GymCardLinkPage> createState() => _GymCardLinkPageState();
 }
@@ -37,7 +41,17 @@ class _GymCardLinkPageState extends ConsumerState<GymCardLinkPage> {
     ref.listen(linkControllerProvider, (_, next) {
       switch (next) {
         case LinkDone():
-          context.go(AppRoutes.gymCard);
+          // Never replace the whole stack: the pages under this one keep
+          // their back buttons. Opened from the card screen: back to it.
+          // From the profile: the card takes this page's place.
+          if (GoRouterState.of(context).extra == GymCardLinkPage.fromCard &&
+              context.canPop()) {
+            context.pop();
+          } else if (context.canPop()) {
+            context.pushReplacement(AppRoutes.gymCard);
+          } else {
+            context.go(AppRoutes.gymCard);
+          }
         case LinkRefused():
           // A scan that was refused goes back to the boxes with the reason.
           if (_scanning) setState(() => _scanning = false);
