@@ -16,6 +16,7 @@ import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym_card/presentation/card_controller.dart';
 import 'package:gym_tracker/features/gym_card/presentation/card_view.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
+import 'package:gym_tracker/features/gym_card/presentation/link_page.dart';
 import 'package:gym_tracker/features/gym_card/presentation/reminders_sync.dart';
 import 'package:gym_tracker/features/gym_requests/presentation/freeze_page.dart';
 import 'package:gym_tracker/features/gym_requests/presentation/gym_requests_providers.dart';
@@ -118,7 +119,12 @@ class _GymCardPageState extends ConsumerState<GymCardPage>
       needsEmail: session.isAnonymous,
       onOpenAccount: () => context.go(AppRoutes.profile),
       onRetry: () => unawaited(controller.refresh()),
-      onLink: () => unawaited(context.push<void>(AppRoutes.gymCardLink)),
+      onLink: () => unawaited(
+        context.push<void>(
+          AppRoutes.gymCardLink,
+          extra: GymCardLinkPage.fromCard,
+        ),
+      ),
       onCheckIn: () => unawaited(_checkIn(context)),
       onUnlink: () => unawaited(_unlink(context)),
       requests: canRenew || canFreeze
