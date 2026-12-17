@@ -1042,6 +1042,424 @@
      }
     ]
    }
+  },
+  {
+   "name": "inactive_never_visited_9_days",
+   "why": "never visited, started 9 days ago: not yet",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-05",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": []
+   }
+  },
+  {
+   "name": "inactive_never_visited_10_days",
+   "why": "never visited, started 10 days ago: in, days counted from the start",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-04",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": [
+     {
+      "customer_id": "c1",
+      "days": 10
+     }
+    ]
+   }
+  },
+  {
+   "name": "inactive_last_visit_9_days_ago",
+   "why": "last visit 9 days ago: out",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-05",
+     "result": "ok",
+     "voided": false
+    }
+   ],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": []
+   }
+  },
+  {
+   "name": "inactive_last_visit_10_days_ago",
+   "why": "last visit 10 days ago: in, 10",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-04",
+     "result": "ok",
+     "voided": false
+    }
+   ],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": [
+     {
+      "customer_id": "c1",
+      "days": 10
+     }
+    ]
+   }
+  },
+  {
+   "name": "inactive_last_visit_11_days_ago",
+   "why": "last visit 11 days ago: in, 11",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-03",
+     "result": "ok",
+     "voided": false
+    }
+   ],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": [
+     {
+      "customer_id": "c1",
+      "days": 11
+     }
+    ]
+   }
+  },
+  {
+   "name": "inactive_visit_before_renewal",
+   "why": "a visit before the renewal (which started 12 days ago) does not count: days from the start of the running subscription",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-10-01",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-12-02",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-11-20",
+     "result": "ok",
+     "voided": false
+    }
+   ],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": [
+     {
+      "customer_id": "c1",
+      "days": 12
+     }
+    ]
+   }
+  },
+  {
+   "name": "inactive_frozen",
+   "why": "a frozen subscription is not running: out",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000,
+     "events": [
+      {
+       "kind": "frozen",
+       "on_date": "2026-11-20"
+      }
+     ]
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": []
+   }
+  },
+  {
+   "name": "inactive_ending_soon_is_in_expiring_only",
+   "why": "a member in the ending list is left out of this one",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-21",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [
+     "c1"
+    ],
+    "expired": [],
+    "inactive": []
+   }
+  },
+  {
+   "name": "inactive_voided_and_refused_check_ins",
+   "why": "a voided check-in and a refused one do not count: the real visit was 15 days ago",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [
+    {
+     "id": "k1",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-11-29",
+     "result": "ok",
+     "voided": false
+    },
+    {
+     "id": "k2",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-12",
+     "result": "ok",
+     "voided": true
+    },
+    {
+     "id": "k3",
+     "customer_id": "c1",
+     "subscription_id": "s1",
+     "business_date": "2026-12-12",
+     "result": "expired",
+     "voided": false
+    }
+   ],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": [
+     {
+      "customer_id": "c1",
+      "days": 15
+     }
+    ]
+   }
+  },
+  {
+   "name": "inactive_archived_customer",
+   "why": "an archived member is out",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": true,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": []
+   }
+  },
+  {
+   "name": "inactive_two_active_the_one_ending_first",
+   "why": "two active subscriptions: the one ending first is the running one (it started 4 days ago: out)",
+   "customers": [
+    {
+     "id": "c1",
+     "name": "C1",
+     "archived": false,
+     "anonymized": false
+    }
+   ],
+   "subscriptions": [
+    {
+     "id": "s1",
+     "customer_id": "c1",
+     "start_date": "2026-12-10",
+     "pkg_days": 30,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    },
+    {
+     "id": "s2",
+     "customer_id": "c1",
+     "start_date": "2026-11-01",
+     "pkg_days": 90,
+     "pkg_sessions": null,
+     "agreed_price": 50000
+    }
+   ],
+   "check_ins": [],
+   "expect": {
+    "expiring": [],
+    "expired": [],
+    "inactive": []
+   }
   }
  ]
 }

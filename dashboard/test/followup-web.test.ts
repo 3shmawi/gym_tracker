@@ -16,10 +16,10 @@ const rowOf = (over: Record<string, unknown> = {}) => ({
   archived: false, deleted: false, contacted: null, ...over,
 });
 const reply = (over: Record<string, unknown> = {}) => ({
-  date: '2026-12-14', as_of: AT, list: 'expiring', counts: { expiring: 1, expired: 2, debt: 3 }, contacted: { expiring: 0, expired: 1, debt: 0 },
+  date: '2026-12-14', as_of: AT, list: 'expiring', counts: { expiring: 1, expired: 2, debt: 3, inactive: 4 }, contacted: { expiring: 0, expired: 1, debt: 0, inactive: 2 },
   rows: [rowOf()], total: 1, truncated: false, templates: { expiring: 'Hi {name}' }, ...over,
 });
-const captainReply = () => ({ date: '2026-12-14', as_of: AT, list: 'debt', counts: { expiring: 1, expired: 2, debt: 3 }, contacted: { expiring: 0, expired: 1, debt: 0 } });
+const captainReply = () => ({ date: '2026-12-14', as_of: AT, list: 'debt', counts: { expiring: 1, expired: 2, debt: 3, inactive: 4 }, contacted: { expiring: 0, expired: 1, debt: 0, inactive: 2 } });
 
 function fake(answer: { data?: unknown; error?: unknown } = {}) {
   const rpc = vi.fn((...[,]: [string, Record<string, unknown>]) => Promise.resolve({ data: answer.data ?? null, error: answer.error ?? null }));
@@ -29,7 +29,7 @@ function fake(answer: { data?: unknown; error?: unknown } = {}) {
 describe('parsing followup_list', () => {
   it('parses an owner reply with rows and templates', () => {
     const r = toFollowupReply(reply({ rows: [rowOf({ contacted: { at: AT, staff_name: 'Sara', channel: 'whatsapp' } })] }));
-    expect(r.counts).toEqual({ expiring: 1, expired: 2, debt: 3 });
+    expect(r.counts).toEqual({ expiring: 1, expired: 2, debt: 3, inactive: 4 });
     expect(r.detail?.rows[0]).toMatchObject({ customerId: 'c1', name: 'Mona', packageName: 'Monthly', endDate: '2026-12-16', days: 2, contacted: { staffName: 'Sara', channel: 'whatsapp', at: new Date(AT) } });
     expect(r.detail?.templates).toEqual({ expiring: 'Hi {name}' });
     expect(r.detail?.truncated).toBe(false);
@@ -49,17 +49,27 @@ describe('parsing followup_list', () => {
     expect(r.detail?.rows[1]?.name).toHaveLength(80);
     expect(r.detail?.rows[1]?.packageName).toHaveLength(80);
   });
-  it('keeps only the three template keys that are strings', () => {
-    const r = toFollowupReply(reply({ templates: { expiring: 'a', expired: 5, debt: 'd', other: 'x' } }));
-    expect(r.detail?.templates).toEqual({ expiring: 'a', debt: 'd' });
+  it('keeps only the four template keys that are strings', () => {
+    const r = toFollowupReply(reply({ templates: { expiring: 'a', expired: 5, debt: 'd', inactive: 'i', other: 'x' } }));
+    expect(r.detail?.templates).toEqual({ expiring: 'a', debt: 'd', inactive: 'i' });
+  });
+  it('parses the inactive list: days since the last visit, counts and contacted', () => {
+    const r = toFollowupReply(reply({ list: 'inactive', rows: [rowOf({ days: 12, end_date: '2026-12-30', last_visit: '2026-12-02' })] }));
+    expect(r.list).toBe('inactive');
+    expect(r.counts.inactive).toBe(4);
+    expect(r.contacted.inactive).toBe(2);
+    expect(r.detail?.rows[0]).toMatchObject({ days: 12, endDate: '2026-12-30', lastVisit: '2026-12-02' });
+  });
+  it('refuses a reply without the inactive count', () => {
+    expect(() => toFollowupReply(reply({ counts: { expiring: 1, expired: 2, debt: 3 } }))).toThrow();
   });
   it.each([
     ['not an object', 'x'],
     ['no date', reply({ date: undefined })],
     ['a bad date', reply({ date: 'today' })],
     ['an unknown list', reply({ list: 'all' })],
-    ['counts as text', reply({ counts: { expiring: '1', expired: 2, debt: 3 } })],
-    ['a negative count', reply({ counts: { expiring: -1, expired: 2, debt: 3 } })],
+    ['counts as text', reply({ counts: { expiring: '1', expired: 2, debt: 3, inactive: 4 } })],
+    ['a negative count', reply({ counts: { expiring: -1, expired: 2, debt: 3, inactive: 4 } })],
     ['rows that are not a list', reply({ rows: {} })],
     ['rows without truncated', reply({ truncated: undefined })],
     ['more than 500 rows', reply({ rows: Array.from({ length: FOLLOWUP_CAP + 1 }, (_, i) => rowOf({ customer_id: `c${i}` })) })],
@@ -114,6 +124,11 @@ describe('the WhatsApp link', () => {
   it('is https://wa.me/<digits>?text=<encoded> from the gym template', () => {
     const url = waLink(item(), 'expiring', { expiring: 'Hi {name} & {package}' }, 'en');
     expect(url).toBe('https://wa.me/201012345678?text=Hi%20Mona%20%26%20Monthly');
+  });
+  it('uses the inactive template of the gym, and falls back to the default of the language', () => {
+    expect(waLink(item(), 'inactive', { inactive: 'Miss you {name}' }, 'en')).toBe('https://wa.me/201012345678?text=Miss%20you%20Mona');
+    expect(waLink(item(), 'inactive', {}, 'en')).toMatch(/^https:\/\/wa\.me\/201012345678\?text=Hi%20Mona%2C%20we%20miss%20you/);
+    expect(waLink(item(), 'inactive', {}, 'ar')).toMatch(/^https:\/\/wa\.me\/201012345678\?text=/);
   });
   it('falls back to the default template of the language', () => {
     expect(waLink(item(), 'expiring', {}, 'en')).toMatch(/^https:\/\/wa\.me\/201012345678\?text=Hi%20Mona/);
@@ -171,6 +186,13 @@ describe('the CSV', () => {
     const rows = lines(followupCsv([item({ phone: '022' }), item({ customerId: 'c2', deleted: true, name: '', phone: null })], null, t));
     expect(rows[1]?.split(',')[1]).toBe('');
     expect(rows[2]?.startsWith('Deleted member,,')).toBe(true);
+  });
+  it('exports the inactive list with the days since the last visit', () => {
+    const rows = lines(followupCsv([item({ days: 12, endDate: '2026-12-30', lastVisit: '2026-12-02' })], null, makeI18n('en').t));
+    expect(rows[1]).toContain('12');
+    expect(rows[1]).toContain('2026-12-02');
+    expect(rows[1]).toContain('2026-12-30');
+    expect(followupCsvName('inactive', '2026-12-14')).toBe('azm-followup-inactive-2026-12-14.csv');
   });
   it('names the file by list and date', () => {
     expect(followupCsvName('expired', '2026-12-14')).toBe('azm-followup-expired-2026-12-14.csv');

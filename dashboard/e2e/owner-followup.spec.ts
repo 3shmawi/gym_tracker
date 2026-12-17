@@ -6,7 +6,7 @@ import { msg, tools, type Lang, type Theme } from './fixtures/helpers';
 import { isPhone, open } from './fixtures/members';
 
 // The owner's Follow-up page (migration 0042, docs/designs/renewals_followup.md 6.5): the
-// three lists read only with a WhatsApp button, the CSV, and the counts a captain sees.
+// four lists read only with a WhatsApp button, the CSV, and the counts a captain sees.
 
 const en = (key: Parameters<typeof msg>[1], values?: Record<string, string | number>) => msg('en', key, values);
 const PATH = `/g/${GYM_A.id}/followup`;
@@ -74,6 +74,24 @@ test.describe('owner: Follow-up lists', () => {
     await expect(see(page, 'Omar Hassan')).toBeVisible();
   });
 
+  test('the Stopped coming list shows the days since the last visit, a WhatsApp button and the CSV', async ({ page }) => {
+    await trapOpen(page);
+    const mock = await open(page, { path: PATH });
+    await page.getByTestId('list-inactive').click();
+    await expect(page.getByTestId('list-inactive')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => calls(mock).length).toBe(2);
+    expect(calls(mock)[1]?.body).toEqual({ p_gym_id: GYM_A.id, p_list: 'inactive' });
+    await expect(see(page, 'Nour Samir')).toBeVisible();
+    await expect(see(page, en('dk.fu.away.since', { n: 21 }))).toBeVisible();
+    await wa(page, 'c6').click();
+    expect(new URL(String((await opened(page))[0]?.[0])).pathname).toBe('/201234567890');
+    await page.getByTestId('followup-csv').click();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('followup-download').click()]);
+    expect(download.suggestedFilename()).toBe('azm-followup-inactive-2026-12-14.csv');
+    const lines = (await readFile(await download.path(), 'utf8')).slice(1).split('\r\n');
+    expect(lines[1]).toMatch(/^Nour Samir,https:\/\/wa\.me\/201234567890,Quarterly,2027-01-20,21,0\.00,2026-11-23,,$/);
+  });
+
   test('WhatsApp opens the link in a new tab, no opener, built from the gym template; no write is sent', async ({ page }) => {
     await trapOpen(page);
     const mock = await open(page, { path: PATH });
@@ -114,7 +132,7 @@ test.describe('owner: Follow-up lists', () => {
     const rows = Array.from({ length: 500 }, (_, i) => ({ customer_id: `m${i}`, name: `Member ${i}`, phone: '01012345678', package: 'Monthly', end_date: null, days: null, debt: 100 + i, last_visit: null, archived: false, deleted: false, contacted: null }));
     await open(page, {
       path: PATH,
-      followup: { reply: (list) => ({ date: '2026-12-14', as_of: null, list, counts: { expiring: 0, expired: 0, debt: 742 }, contacted: { expiring: 0, expired: 0, debt: 0 }, rows, total: 742, truncated: true, templates: {} }) },
+      followup: { reply: (list) => ({ date: '2026-12-14', as_of: null, list, counts: { expiring: 0, expired: 0, debt: 742, inactive: 0 }, contacted: { expiring: 0, expired: 0, debt: 0, inactive: 0 }, rows, total: 742, truncated: true, templates: {} }) },
     });
     await expect(page.getByTestId('followup-truncated')).toHaveText('Showing the first 500 of 742');
     await expect(page.getByTestId('followup-csv')).toHaveText('Export the first 500');
@@ -126,7 +144,7 @@ test.describe('owner: Follow-up lists', () => {
   });
 
   test('empty, error with retry, and not set up', async ({ page }) => {
-    await open(page, { path: PATH, followup: { reply: (list) => ({ date: '2026-12-14', as_of: null, list, counts: { expiring: 0, expired: 0, debt: 0 }, contacted: { expiring: 0, expired: 0, debt: 0 }, rows: [], total: 0, truncated: false, templates: {} }) } });
+    await open(page, { path: PATH, followup: { reply: (list) => ({ date: '2026-12-14', as_of: null, list, counts: { expiring: 0, expired: 0, debt: 0, inactive: 0 }, contacted: { expiring: 0, expired: 0, debt: 0, inactive: 0 }, rows: [], total: 0, truncated: false, templates: {} }) } });
     await expect(page.getByTestId('followup-empty')).toContainText(en('dk.fu.empty.expiring.title'));
     await expect(page.getByTestId('followup-nodesk')).toHaveText(en('fw.noDesk'));
     await expect(page.getByTestId('followup-csv')).toHaveCount(0);
@@ -142,11 +160,12 @@ test.describe('owner: Follow-up lists', () => {
 });
 
 test.describe('captain with desk_reports: counts only', () => {
-  test('three cards, the owner-only line, no rows and no names on the wire', async ({ page }) => {
+  test('four cards, the owner-only line, no rows and no names on the wire', async ({ page }) => {
     const mock = await open(page, { path: PATH, gyms: [reportsCaptain] });
     await expect(page.getByTestId('followup-cards')).toBeVisible();
     await expect(page.getByTestId('card-expiring')).toContainText('3');
     await expect(page.getByTestId('card-expiring')).toContainText(en('fw.captainCard', { n: 1 }));
+    await expect(page.getByTestId('card-inactive')).toContainText('2');
     await expect(page.getByTestId('followup-owner-only')).toHaveText(en('fw.captainOnly'));
     await expect(page.locator('table')).toHaveCount(0);
     await expect(page.getByTestId('followup-csv')).toHaveCount(0);
@@ -178,6 +197,10 @@ for (const { lang, theme } of looks) {
     await check();
     await page.getByTestId('list-debt').click();
     await expect(see(page, msg(lang, 'fw.deleted'))).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    await check();
+    await page.getByTestId('list-inactive').click();
+    await expect(see(page, 'Nour Samir')).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
     await check();
     const other = await page.context().newPage();

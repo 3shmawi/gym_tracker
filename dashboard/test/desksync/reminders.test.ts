@@ -40,6 +40,16 @@ describe('markContacted', () => {
     expect(await desk.store.read('SELECT 1 FROM reminders')).toHaveLength(1);
   });
 
+  it('an inactive mark names the running subscription, like an expiring one', async () => {
+    const desk = await makeDesk();
+    const { customerId, subscriptionId } = await customerWithSub(desk);
+    await markContacted(desk.ctx, desk.owner, { customerId, list: 'inactive', subscriptionId, channel: 'whatsapp' });
+    expect(await codeOf(markContacted(desk.ctx, desk.owner, { customerId, list: 'inactive', subscriptionId: null, channel: 'other' }))).toBe('invalid:subscriptionId');
+    const rows = await desk.store.read<Record<string, unknown>>("SELECT list, subscription_id FROM reminders WHERE list = 'inactive'");
+    expect(rows).toEqual([{ list: 'inactive', subscription_id: subscriptionId }]);
+    await expectValidChain(desk);
+  });
+
   it('needs the remind permission', async () => {
     const desk = await makeDesk();
     const { customerId, subscriptionId } = await customerWithSub(desk);

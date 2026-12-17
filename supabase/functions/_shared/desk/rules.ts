@@ -279,7 +279,7 @@ export const TABLES: Readonly<Record<string, TableDef>> = {
     mutable: false,
     cols: {
       customer_id: id(),
-      list: oneOf(["expiring", "expired", "debt"]),
+      list: oneOf(["expiring", "expired", "debt", "inactive"]),
       subscription_id: id(NULL),
       channel: oneOf(["whatsapp", "other"]),
       business_date: date(),

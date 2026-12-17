@@ -35,6 +35,30 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.getByTestId('dk-expiring-contacted')).toContainText('1');
     });
 
+    test('the Stopped coming tab lists a member who has not come for 10 days, and WhatsApp marks it', async ({ page, desk }) => {
+      await desk.seed();
+      await desk.member('Laila Samy', { phone: '01012345678', start: -20, days: 90, pay: 50_000 });
+      await desk.member('Sara Ali', { phone: '01112345678', start: -27, days: 30, pay: 50_000 });
+      await openDesk(page, desk, lang);
+      await signInReady(page, 'Owner', OWNER_PIN);
+      await expect(page.getByTestId('dk-inactive-count')).toContainText('1');
+      await page.getByRole('button', { name: dk(lang, 'dk.nav.followup'), exact: true }).click();
+      const tab = page.getByRole('button', { name: new RegExp(dk(lang, 'dk.fu.list.inactive')) });
+      await expect(tab).toContainText('1');
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.dk-table tbody tr')).toHaveCount(1);
+      await expect(page.locator('.dk-table tbody tr')).toContainText('Laila Samy');
+      await expect(page.locator('.dk-table tbody tr')).toContainText(dk(lang, 'dk.fu.away.since', { n: 20 }));
+      await page.getByRole('button', { name: dk(lang, 'dk.fu.wa.to', { name: 'Laila Samy' }) }).click();
+      await expect.poll(() => desk.whatsapp.length).toBe(1);
+      expect(desk.whatsapp[0]?.text).toContain('Laila Samy');
+      expect(desk.whatsapp[0]?.text).not.toMatch(/[{}]/);
+      await expect.poll(async () => (await desk.db.query('SELECT list FROM reminders')).map((r) => (r as { list: string }).list)).toEqual(['inactive']);
+      await page.getByRole('button', { name: new RegExp(dk(lang, 'dk.fu.state.done')) }).click();
+      await expect(page.locator('.dk-table tbody tr')).toContainText('Laila Samy');
+    });
+
     test('a failed open writes no mark', async ({ page, desk }) => {
       await desk.seed();
       await desk.member('Sara Ali', { phone: '01012345678', start: -27, days: 30, pay: 50_000 });
@@ -88,12 +112,18 @@ for (const lang of ['ar', 'en'] as const) {
     test('has no accessibility violations', async ({ page, desk }) => {
       await desk.seed();
       await desk.member('Sara Ali', { phone: '01012345678', start: -27, days: 30, pay: 50_000 });
+      await desk.member('Laila Samy', { phone: '01112345678', start: -20, days: 90, pay: 50_000 });
       await openDesk(page, desk, lang);
       await signInReady(page, 'Owner', OWNER_PIN);
       await page.getByRole('button', { name: dk(lang, 'dk.nav.followup') }).click();
       await expect(page.locator('.dk-table tbody tr')).toHaveCount(1);
       const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
       expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+      // The fourth tab, with a row of its own.
+      await page.getByRole('button', { name: new RegExp(dk(lang, 'dk.fu.list.inactive')) }).click();
+      await expect(page.locator('.dk-table tbody tr')).toHaveCount(1);
+      const inactive = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+      expect(inactive.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
     });
   });
 }

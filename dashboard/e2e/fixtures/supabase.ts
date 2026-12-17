@@ -224,14 +224,20 @@ export function seedRange(from: string, to: string, owner = true, over: Record<s
   };
 }
 
-/** The rows of the three follow-up lists (migration 0042): Arabic and English names, one contacted, one without a mobile number, one deleted. */
-export function seedFollowupRows(list: 'expiring' | 'expired' | 'debt', now = Date.now()): Record<string, unknown>[] {
+/** The rows of the four follow-up lists (migrations 0042 and 0046): Arabic and English names, one contacted, one without a mobile number, one deleted. */
+export function seedFollowupRows(list: 'expiring' | 'expired' | 'debt' | 'inactive', now = Date.now()): Record<string, unknown>[] {
   const base = { archived: false, deleted: false, contacted: null, last_visit: '2026-12-10' };
   if (list === 'expiring') {
     return [
       { ...base, customer_id: 'c1', name: 'Mona Adel', phone: '01012345678', package: 'Monthly', end_date: '2026-12-15', days: 1, debt: 0, contacted: { at: ago(60, now), staff_name: 'Sara', channel: 'whatsapp' } },
       { ...base, customer_id: 'c2', name: 'سارة أحمد', phone: '+20 100 333 4444', package: 'Quarterly', end_date: '2026-12-18', days: 4, debt: 5_000 },
       { ...base, customer_id: 'c3', name: '=Landline Lee', phone: '0223456789', package: 'Monthly', end_date: '2026-12-19', days: 5, debt: 0, last_visit: null },
+    ];
+  }
+  if (list === 'inactive') {
+    return [
+      { ...base, customer_id: 'c6', name: 'Nour Samir', phone: '01234567890', package: 'Quarterly', end_date: '2027-01-20', days: 21, debt: 0, last_visit: '2026-11-23' },
+      { ...base, customer_id: 'c7', name: 'ياسمين علي', phone: '01099887766', package: 'Monthly', end_date: '2026-12-28', days: 12, debt: 0, last_visit: null, contacted: { at: ago(30, now), staff_name: 'Sara', channel: 'whatsapp' } },
     ];
   }
   if (list === 'expired') return [{ ...base, customer_id: 'c4', name: 'Omar Hassan', phone: '01112223333', package: 'Monthly', end_date: '2026-12-01', days: 13, debt: 0 }];
@@ -242,14 +248,14 @@ export function seedFollowupRows(list: 'expiring' | 'expired' | 'debt', now = Da
 }
 
 /** followup_list (migration 0042) as the server answers it: the owner gets rows and templates, a captain only counts. */
-export function seedFollowup(list: 'expiring' | 'expired' | 'debt', owner = true, over: Record<string, unknown> = {}, now = Date.now()): Record<string, unknown> {
+export function seedFollowup(list: 'expiring' | 'expired' | 'debt' | 'inactive', owner = true, over: Record<string, unknown> = {}, now = Date.now()): Record<string, unknown> {
   const rows = seedFollowupRows(list, now);
   const head = {
     date: '2026-12-14',
     as_of: ago(2, now),
     list,
-    counts: { expiring: 3, expired: 1, debt: 2 },
-    contacted: { expiring: 1, expired: 0, debt: 0 },
+    counts: { expiring: 3, expired: 1, debt: 2, inactive: 2 },
+    contacted: { expiring: 1, expired: 0, debt: 0, inactive: 1 },
   };
   return owner ? { ...head, rows, total: rows.length, truncated: false, templates: { expiring: 'Hello {name}, your {package} ends {end_date}.' }, ...over } : { ...head, ...over };
 }
@@ -570,7 +576,7 @@ export interface MockOptions {
   /** Migration 0038: what report_range answers for a range (default: seedRange(from, to)); `fails` answers 500, `missing` as before the migration. */
   range?: { reply?: (from: string, to: string, owner: boolean) => Record<string, unknown>; fails?: boolean; missing?: boolean };
   /** Migration 0042: what followup_list answers (default: seedFollowup(list, owner)); `fails` answers 500, `missing` as before the migration. */
-  followup?: { reply?: (list: 'expiring' | 'expired' | 'debt', owner: boolean) => Record<string, unknown>; fails?: boolean; missing?: boolean };
+  followup?: { reply?: (list: 'expiring' | 'expired' | 'debt' | 'inactive', owner: boolean) => Record<string, unknown>; fails?: boolean; missing?: boolean };
   /**
    * Migration 0044: the gym's announcements (default: none), what announce_reach counts, and failures:
    * `fails` answers 500, `missing` as before the migration, `sendError` makes gym_announce answer that refusal
@@ -1196,7 +1202,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (!can(gymId, 'desk_reports')) return error(route, 403, '42501', 'forbidden');
       if (options.followup?.fails) return error(route, 500, 'XX000', 'boom');
       const list = record.p_list;
-      if (list !== 'expiring' && list !== 'expired' && list !== 'debt') return error(route, 400, '22023', 'invalid_list');
+      if (list !== 'expiring' && list !== 'expired' && list !== 'debt' && list !== 'inactive') return error(route, 400, '22023', 'invalid_list');
       const asOwner = mine(gymId)?.role === 'owner';
       return json(route, 200, options.followup?.reply ? options.followup.reply(list, asOwner) : seedFollowup(list, asOwner));
     }

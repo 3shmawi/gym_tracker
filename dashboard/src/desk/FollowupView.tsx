@@ -8,7 +8,7 @@ import { LoadingBlock, PageError } from './StateViews';
 
 export type ShowState = 'todo' | 'done' | 'all';
 
-const LIST_LABEL: Record<FollowupList, MessageKey> = { expiring: 'dk.fu.list.expiring', expired: 'dk.fu.list.expired', debt: 'dk.fu.list.debt' };
+const LIST_LABEL: Record<FollowupList, MessageKey> = { expiring: 'dk.fu.list.expiring', expired: 'dk.fu.list.expired', debt: 'dk.fu.list.debt', inactive: 'dk.fu.list.inactive' };
 const SHOWS: { show: ShowState; label: MessageKey }[] = [
   { show: 'todo', label: 'dk.fu.state.todo' },
   { show: 'done', label: 'dk.fu.state.done' },
@@ -108,7 +108,7 @@ export function FollowupView(props: FollowupViewProps) {
             <tr>
               <th scope="col">{t('dk.fu.col.member')}</th>
               <th scope="col">{t('dk.fu.col.package')}</th>
-              {withDate ? <th scope="col">{t(list === 'expiring' ? 'dk.fu.col.ends' : 'dk.fu.col.ended')}</th> : null}
+              {withDate ? <th scope="col">{t(list === 'expiring' ? 'dk.fu.col.ends' : list === 'inactive' ? 'dk.fu.col.away' : 'dk.fu.col.ended')}</th> : null}
               <th scope="col" class="end">
                 {t('dk.fu.col.debt')}
               </th>
@@ -144,7 +144,16 @@ export function FollowupView(props: FollowupViewProps) {
                   </td>
                   {withDate ? (
                     <td>
-                      {row.endDate === null ? (
+                      {list === 'inactive' ? (
+                        row.days === null ? (
+                          '—'
+                        ) : (
+                          <span class="dk-fu-date">
+                            <b class="num">{t('dk.fu.away.since', { n: row.days })}</b>
+                            {row.endDate === null ? null : <span class="cap">{t('dk.fu.away.ends', { date: shortDay(lang, row.endDate) })}</span>}
+                          </span>
+                        )
+                      ) : row.endDate === null ? (
                         '—'
                       ) : (
                         <span class="dk-fu-date">

@@ -65,7 +65,7 @@ export function waNumber(phone: string | null | undefined): string | null {
 // ---------------------------------------------------------------------------
 // Templates
 
-export const TEMPLATE_KEYS: readonly FollowupList[] = ['expiring', 'expired', 'debt'];
+export const TEMPLATE_KEYS: readonly FollowupList[] = ['expiring', 'expired', 'debt', 'inactive'];
 
 /** Defaults, used for a missing or empty key (design 6.6, Q7). */
 export const DEFAULT_TEMPLATES: Record<Lang, Record<FollowupList, string>> = {
@@ -73,11 +73,13 @@ export const DEFAULT_TEMPLATES: Record<Lang, Record<FollowupList, string>> = {
     expiring: 'أهلاً {name} 👋 اشتراك {package} بيخلص يوم {end_date}. تحب نجدد لك؟',
     expired: 'وحشتنا يا {name}! اشتراك {package} خلص يوم {end_date}. مستنيينك ترجع.',
     debt: 'أهلاً {name}، فاضل عليك {amount}. ممكن تعدّي على الريسبشن؟',
+    inactive: 'أهلاً {name}، وحشتنا! اشتراكك {package} لسه شغال لحد {end_date}. مستنيينك؟',
   },
   en: {
     expiring: 'Hi {name} 👋 your {package} membership ends on {end_date}. Would you like to renew?',
     expired: 'We miss you, {name}! Your {package} membership ended on {end_date}. We would love to see you back.',
     debt: 'Hi {name}, you have {amount} outstanding. Could you stop by the reception?',
+    inactive: 'Hi {name}, we miss you! Your {package} is still running until {end_date}. See you soon?',
   },
 };
 

@@ -29,9 +29,9 @@ type Data =
 type Show = 'all' | 'todo' | 'done';
 const SHOWS: readonly Show[] = ['all', 'todo', 'done'];
 const SHOW_KEY: Readonly<Record<Show, MessageKey>> = { all: 'dk.fu.state.all', todo: 'dk.fu.state.todo', done: 'dk.fu.state.done' };
-const LIST_KEY: Readonly<Record<FollowupList, MessageKey>> = { expiring: 'dk.fu.list.expiring', expired: 'dk.fu.list.expired', debt: 'dk.fu.list.debt' };
-const EMPTY_TITLE: Readonly<Record<FollowupList, MessageKey>> = { expiring: 'dk.fu.empty.expiring.title', expired: 'dk.fu.empty.expired.title', debt: 'dk.fu.empty.debt.title' };
-const EMPTY_BODY: Readonly<Record<FollowupList, MessageKey>> = { expiring: 'dk.fu.empty.expiring.body', expired: 'dk.fu.empty.expired.body', debt: 'dk.fu.empty.debt.body' };
+const LIST_KEY: Readonly<Record<FollowupList, MessageKey>> = { expiring: 'dk.fu.list.expiring', expired: 'dk.fu.list.expired', debt: 'dk.fu.list.debt', inactive: 'dk.fu.list.inactive' };
+const EMPTY_TITLE: Readonly<Record<FollowupList, MessageKey>> = { expiring: 'dk.fu.empty.expiring.title', expired: 'dk.fu.empty.expired.title', debt: 'dk.fu.empty.debt.title', inactive: 'dk.fu.empty.inactive.title' };
+const EMPTY_BODY: Readonly<Record<FollowupList, MessageKey>> = { expiring: 'dk.fu.empty.expiring.body', expired: 'dk.fu.empty.expired.body', debt: 'dk.fu.empty.debt.body', inactive: 'dk.fu.empty.inactive.body' };
 
 export function FollowupPage({ gym, desk, online }: { readonly gym: ManagedGym; readonly desk: DeskOwnerRepository; readonly online: boolean }) {
   const { t, lang } = useI18n();
@@ -184,6 +184,7 @@ export function FollowupPage({ gym, desk, online }: { readonly gym: ManagedGym; 
     );
   }
 
+  const endLabel: MessageKey = list === 'expiring' ? 'dk.fu.col.ends' : list === 'inactive' ? 'dk.fu.col.away' : 'dk.fu.col.ended';
   const when = (item: FollowupItem): string | null => {
     if (item.days === null) return null;
     if (list === 'expiring') return item.days === 0 ? t('dk.fu.when.today') : item.days === 1 ? t('dk.fu.when.tomorrow') : t('dk.fu.when.in', { n: item.days });
@@ -193,7 +194,16 @@ export function FollowupPage({ gym, desk, online }: { readonly gym: ManagedGym; 
   const name = (item: FollowupItem) => (item.deleted ? t('fw.deleted') : <bdi>{item.name}</bdi>);
   const badge = (item: FollowupItem) => (item.archived ? <span class="cap"> · {t('fw.archived')}</span> : null);
   const endCell = (item: FollowupItem) =>
-    item.endDate === null ? (
+    list === 'inactive' ? (
+      item.days === null ? (
+        '—'
+      ) : (
+        <>
+          <span class="num">{t('dk.fu.away.since', { n: item.days })}</span>
+          {item.endDate === null ? null : <span class="cap"> · {t('dk.fu.away.ends', { date: shortDay(lang, item.endDate) })}</span>}
+        </>
+      )
+    ) : item.endDate === null ? (
       '—'
     ) : (
       <>
@@ -239,7 +249,7 @@ export function FollowupPage({ gym, desk, online }: { readonly gym: ManagedGym; 
           <tr>
             <th scope="col">{t('dk.fu.col.member')}</th>
             <th scope="col">{t('dk.fu.col.package')}</th>
-            {list === 'debt' ? null : <th scope="col">{t(list === 'expiring' ? 'dk.fu.col.ends' : 'dk.fu.col.ended')}</th>}
+            {list === 'debt' ? null : <th scope="col">{t(endLabel)}</th>}
             <th scope="col" class="num">{t('dk.fu.col.debt')}</th>
             <th scope="col">{t('dk.fu.col.visit')}</th>
             <th scope="col">{t('dk.fu.col.contacted')}</th>
@@ -274,7 +284,7 @@ export function FollowupPage({ gym, desk, online }: { readonly gym: ManagedGym; 
             {badge(item)}
           </b>
           <span class="cap">{item.packageName ? <bdi>{item.packageName}</bdi> : '—'}</span>
-          {list === 'debt' ? null : <span class="cap">{t(list === 'expiring' ? 'dk.fu.col.ends' : 'dk.fu.col.ended')}: {endCell(item)}</span>}
+          {list === 'debt' ? null : <span class="cap">{t(endLabel)}: {endCell(item)}</span>}
           {item.debt > 0 ? <span class="cap">{t('dk.fu.col.debt')}: {money(item)}</span> : null}
           <span class="cap">{t('dk.fu.col.visit')}: {visit(item)}</span>
           <span class="cap">{contacted(item)}</span>
