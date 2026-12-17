@@ -70,14 +70,24 @@ export function cut(text: string, max: number): string {
 
 /** The FCM HTTP v1 request body for one token. */
 export function messageFor(row: AnnouncementClaim, token: string) {
+  const title = `${cut(row.gym_name, NAME_POINTS)}: ${row.title}`;
+  const body = cut(row.body, BODY_POINTS);
   return {
     message: {
       token,
-      notification: {
-        title: `${cut(row.gym_name, NAME_POINTS)}: ${row.title}`,
-        body: cut(row.body, BODY_POINTS),
-      },
+      notification: { title, body },
       data: { type: "announcement", gym_id: row.gym_id, id: row.id },
+      // apns.payload replaces notification.title/body on iOS, so it carries
+      // the alert itself.
+      apns: {
+        payload: {
+          aps: {
+            alert: { title, body },
+            sound: "default",
+            "thread-id": "gym_news",
+          },
+        },
+      },
       android: {
         priority: "NORMAL",
         notification: { channel_id: "gym_news", visibility: "PRIVATE" },

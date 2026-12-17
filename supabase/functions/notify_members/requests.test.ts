@@ -148,12 +148,22 @@ Deno.test("requestMessage: the exact FCM HTTP v1 shape, no payer, no amount, no 
     id: ID1,
     gym_id: GYM,
   });
+  assertEquals(msg.message.apns, {
+    payload: {
+      aps: {
+        alert: { title: "G".repeat(60), body: "اتقبل طلب التجديد" },
+        sound: "default",
+        "thread-id": "gym_news",
+      },
+    },
+  });
   assertEquals(msg.message.android, {
     priority: "NORMAL",
     notification: { channel_id: "gym_news", visibility: "PRIVATE" },
   });
   assertEquals(Object.keys(msg.message).sort(), [
     "android",
+    "apns",
     "data",
     "notification",
     "token",

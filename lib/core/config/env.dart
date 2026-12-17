@@ -42,4 +42,11 @@ abstract final class Env {
   static const firebaseAndroidAppId = String.fromEnvironment(
     'FIREBASE_ANDROID_APP_ID',
   );
+
+  /// The same project's iOS app (the iPhone build uses these two with
+  /// [firebaseProjectId] and [firebaseMessagingSenderId]).
+  static const firebaseIosApiKey = String.fromEnvironment(
+    'FIREBASE_IOS_API_KEY',
+  );
+  static const firebaseIosAppId = String.fromEnvironment('FIREBASE_IOS_APP_ID');
 }

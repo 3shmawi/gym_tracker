@@ -5,8 +5,8 @@ import 'package:meta/meta.dart';
 /// Firebase code is behind [PushMessagingAdapter] (`firebase_push_service.dart`
 /// and `firebase_messaging_adapter.dart`).
 abstract interface class PushService {
-  /// Whether push can work in this build on this phone: Android, and the four
-  /// Firebase values were compiled in. False: the app offers nothing.
+  /// Whether push can work in this build on this phone: Android or iPhone, and
+  /// the four Firebase values were compiled in. False: the app offers nothing.
   bool get isAvailable;
 
   /// True when the person turned notifications on here and the phone still
@@ -177,12 +177,22 @@ class PushConfig {
 /// The thin layer over `firebase_core` and `firebase_messaging`, so nothing
 /// else (and no test) touches Firebase.
 abstract interface class PushMessagingAdapter {
-  /// Android, and the four values are set.
+  /// Android or iPhone, and the four values are set.
   bool get isSupported;
+
+  /// `'android'` or `'ios'`: what the server stores with the id.
+  String get platform;
 
   /// `Firebase.initializeApp(options:)`; once, when push is turned on or
   /// refreshed, never at start for a person who never turned it on.
   Future<void> initialize();
+
+  /// Makes the phone ready to register: on iOS, turns auto-init on and waits
+  /// for the APNs token; nothing on Android. Throws when it never comes.
+  Future<void> prepare();
+
+  /// Undoes [prepare]: on iOS turns auto-init off again; nothing on Android.
+  Future<void> stop();
 
   /// `FirebaseMessaging.register()`: the id arrives on [onRegistered].
   Future<void> register();
@@ -237,7 +247,7 @@ abstract interface class PushTokenRemote {
   Future<void> delete(String token);
 }
 
-/// No push (iOS until W8c, other platforms, no Firebase values, tests).
+/// No push (other platforms, no Firebase values, tests).
 class UnavailablePushService implements PushService {
   const new();
 
