@@ -1332,7 +1332,9 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       path === '/rest/v1/rpc/gym_pay_options_set'
     ) {
       const name = path.split('/').pop() ?? '';
-      mock.rpcs.push({ name, body: record });
+      // The nav badge reads the open count on every owner page: like
+      // my_captain_invites, it is not logged, so other pages' exact call lists hold.
+      if (name !== 'member_requests_open_count') mock.rpcs.push({ name, body: record });
       const behaviourR = options.memberRequests ?? {};
       if (behaviourR.missing) return error(route, 404, 'PGRST202', 'Could not find the function');
       if (name === 'member_request_decide' || name === 'member_request_close') {
