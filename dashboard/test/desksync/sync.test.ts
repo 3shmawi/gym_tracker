@@ -46,6 +46,36 @@ async function setup(paired = true) {
 
 const statusOf = (db: ReturnType<typeof nodeSqliteDb>) => db.query<{ tx_id: string; status: string | null; code: string | null }>('SELECT tx_id, status, code FROM outbox ORDER BY seq');
 
+describe('Syncer.onUnexpected', () => {
+  it('is called for an unexpected error, not for a known API status or a server error', async () => {
+    const { store, api } = await setup();
+    const seen: [unknown, string][] = [];
+    const syncer = new Syncer({ store, api, onUnexpected: (error, where) => seen.push([error, where]) });
+    api.onPull = () => {
+      throw new TypeError('boom');
+    };
+    await syncer.runOnce();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.[1]).toBe('sync_run');
+    for (const status of [0, 401, 402, 403, 409, 413, 429, 500, 503]) {
+      api.onPull = () => {
+        throw new DeskApiError(status, 'x');
+      };
+      await syncer.runOnce();
+    }
+    expect(seen).toHaveLength(1);
+  });
+
+  it('keeps syncing when the reporter itself throws', async () => {
+    const { store, api } = await setup();
+    const syncer = new Syncer({ store, api, onUnexpected: () => { throw new Error('reporter'); } });
+    api.onPull = () => {
+      throw new TypeError('boom');
+    };
+    await expect(syncer.runOnce()).resolves.toBeUndefined();
+  });
+});
+
 describe('Syncer.runOnce', () => {
   it('stays unpaired without a desk id', async () => {
     const { syncer, api } = await setup(false);

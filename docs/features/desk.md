@@ -124,6 +124,19 @@ another: upgrade and downgrade). `AZM_DESK_VERSION` sets the app version in
 (`plugins.updater`). The in-app update is R2 (next section).
 No new analytics events in R1.
 
+## Monitoring (Sentry)
+Errors only, from `src/desk/monitoring.ts` (`@sentry/browser` 11.28.0, checked
+2026-12-17). Sent: unhandled errors and promise rejections, plus the unexpected
+failures of pairing (`where=pairing`) and sync (`sync_run`, `sync_local_copy`,
+`sync_snapshot`); never the expected ones (offline, code used, known API
+statuses). Never sent: breadcrumbs, request data, user, cookies, input values,
+local variables, source lines. `scrubEvent` also replaces phones and other runs
+of 5+ digits, emails and key-like strings in messages, and strips query strings
+from file names. Release name `azm-desk@<version>`. Off in dev and when
+`DESK_SENTRY_DSN` is unset (the repository variable becomes `VITE_SENTRY_DSN`;
+the desk CSP then allows only that project's envelope URL). Tests:
+`test/desk-monitoring.test.ts`.
+
 ## Updates (R2, feed + in-app update)
 Spec: [designs/desk_releases.md](../designs/desk_releases.md) §6.5-6.11 and its
 "R2 decisions". Runbook: [release.md](../release.md) → "Desk updates".

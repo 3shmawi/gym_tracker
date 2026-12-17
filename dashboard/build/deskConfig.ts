@@ -19,8 +19,8 @@ export function deskFeedUrl(supabaseUrl: string): string {
   return `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/desk_api/update`;
 }
 
-export function deskGenConfig(supabaseUrl: string, version: string | undefined): DeskGenConfig {
-  const app = { security: { csp: deskCsp(supabaseUrl) } };
+export function deskGenConfig(supabaseUrl: string, version: string | undefined, sentryDsn: string | null = null): DeskGenConfig {
+  const app = { security: { csp: deskCsp(supabaseUrl, sentryDsn) } };
   // The feed address is per build (the real Supabase project), merged over the
   // committed public key and flags in tauri.conf.json.
   const plugins = { updater: { endpoints: [deskFeedUrl(supabaseUrl)] } };

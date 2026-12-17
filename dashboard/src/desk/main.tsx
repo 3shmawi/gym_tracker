@@ -23,6 +23,7 @@ import '../styles/desk.css';
 import { DeskApp } from './DeskApp';
 import type { DeskDeps } from './deps';
 import { browserCamera } from './photoCapture';
+import { captureException, initMonitoring } from './monitoring';
 
 /** Starts Azm Desk (the Tauri window). Arabic, right-to-left. */
 export function start(): void {
@@ -32,7 +33,16 @@ export function start(): void {
   html.dataset.build = 'AZM_DESK_BUILD';
   let supabaseUrl: string;
   try {
-    supabaseUrl = parseConfig(import.meta.env, 'desk').supabaseUrl;
+    const config = parseConfig(import.meta.env, 'desk');
+    supabaseUrl = config.supabaseUrl;
+    // The release is the app version, read from Tauri; errors before it answers are reported as "unknown".
+    void getVersion()
+      .then((version) => {
+        initMonitoring({ dsn: config.sentryDsn, release: `azm-desk@${version}` });
+      })
+      .catch(() => {
+        initMonitoring({ dsn: config.sentryDsn, release: 'azm-desk@unknown' });
+      });
   } catch (error: unknown) {
     if (!(error instanceof ConfigError)) throw error;
     render(<ConfigErrorPage />, root);
@@ -55,7 +65,7 @@ export function start(): void {
   const appVersion = () => getVersion().catch(() => 'unknown');
   const photos = tauriPhotos();
   const ctx = ctxOf({ store });
-  const syncer = new Syncer({ store, api, backup, secrets, photos, afterPull: async () => (await recordPendingRequests(ctx)) + (await recordAcceptedRequests(ctx, { api })) });
+  const syncer = new Syncer({ store, api, onUnexpected: captureException, backup, secrets, photos, afterPull: async () => (await recordPendingRequests(ctx)) + (await recordAcceptedRequests(ctx, { api })) });
   syncer.start();
   const refreshKeys = async (): Promise<void> => {
     const deskId = await store.getMeta('desk_id');

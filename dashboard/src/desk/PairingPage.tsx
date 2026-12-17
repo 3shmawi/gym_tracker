@@ -8,6 +8,7 @@ import type { DeskDeps } from './deps';
 import { usePinKeys } from './hooks';
 import { CODE_LENGTH, CodeStep, PinStep, RestoreStep } from './PairingView';
 import { PIN_LENGTH } from './PinPad';
+import { captureException } from './monitoring';
 
 const CODE_ERRORS: ReadonlySet<string> = new Set(['code_unknown', 'code_expired', 'code_used']);
 const KNOWN: ReadonlySet<string> = new Set(['code_unknown', 'code_expired', 'code_used', 'throttled', 'offline', 'bad_pin', 'error']);
@@ -87,6 +88,7 @@ export function PairingPage({ deps, initial, onDone }: { readonly deps: DeskDeps
           setPhase('first');
           setPinMessage('bad_pin');
         } else {
+          if (failure === 'error') captureException(error, 'pairing');
           setRunError(failure);
         }
       } finally {

@@ -181,6 +181,7 @@ jobs:
           READY: ${{ needs.version.outputs.ready }}
           DESK_URL: ${{ vars.DESK_SUPABASE_URL }}
           DESK_KEY: ${{ vars.DESK_SUPABASE_PUBLISHABLE_KEY }}
+          DESK_SENTRY_DSN: ${{ vars.DESK_SENTRY_DSN }}
         run: |
           if [ "$READY" = true ]; then
             if ! [[ "$DESK_URL" =~ ^https://[a-z]{20}\.supabase\.co$ ]]; then
@@ -195,6 +196,15 @@ jobs:
               echo "VITE_SUPABASE_URL=$DESK_URL"
               echo "VITE_SUPABASE_PUBLISHABLE_KEY=$DESK_KEY"
             } >> "$GITHUB_ENV"
+            if [ -n "$DESK_SENTRY_DSN" ]; then
+              if ! [[ "$DESK_SENTRY_DSN" =~ ^https://[0-9a-f]{32}@o[0-9]+\.ingest(\.[a-z]{2})?\.sentry\.io/[0-9]+$ ]]; then
+                echo "::error::DESK_SENTRY_DSN must be a Sentry DSN (https://<public key>@oN.ingest.sentry.io/<project>)"
+                exit 1
+              fi
+              echo "VITE_SENTRY_DSN=$DESK_SENTRY_DSN" >> "$GITHUB_ENV"
+            else
+              echo "::notice::DESK_SENTRY_DSN is not set: this desk build reports no errors to Sentry."
+            fi
           else
             echo "::notice::Dry run or owner setup missing: building with CI placeholder config; nothing will be signed or published."
             {

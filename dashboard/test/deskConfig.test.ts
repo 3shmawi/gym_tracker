@@ -11,6 +11,13 @@ describe('deskGenConfig', () => {
     expect(deskGenConfig(url, '')).toEqual({ app: { security: { csp: deskCsp(url) } }, plugins });
   });
 
+  it('puts the Sentry envelope into the CSP when a DSN is given, and refuses a bad one', () => {
+    const dsn = 'https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/42';
+    expect(deskGenConfig(url, undefined, dsn).app.security.csp).toBe(deskCsp(url, dsn));
+    expect(deskGenConfig(url, '1.2.3', null).app.security.csp).toBe(deskCsp(url));
+    expect(() => deskGenConfig(url, undefined, 'https://evil.com/1')).toThrow();
+  });
+
   it('injects a plain X.Y.Z version', () => {
     expect(deskGenConfig(url, '1.20.3')).toEqual({ version: '1.20.3', app: { security: { csp: deskCsp(url) } }, plugins });
   });

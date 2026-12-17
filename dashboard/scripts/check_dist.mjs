@@ -47,6 +47,11 @@ if (desk) {
   } else {
     const deskCsp = JSON.parse(readFileSync(confPath, 'utf8'))?.app?.security?.csp ?? '';
     const base = (process.env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '');
+    // With a Sentry DSN the desk may also reach that project's envelope endpoint, and nothing else of Sentry.
+    const dsn = (process.env.VITE_SENTRY_DSN ?? '').trim();
+    const dsnMatch = /^https:\/\/[0-9a-f]{32}@(o\d+\.ingest(?:\.[a-z]{2})?\.sentry\.io)\/(\d+)$/.exec(dsn);
+    if (dsn && !dsnMatch) fail('VITE_SENTRY_DSN is not a Sentry DSN');
+    const sentry = dsnMatch ? ` https://${dsnMatch[1]}/api/${dsnMatch[2]}/envelope/` : '';
     const expected = [
       "default-src 'self'",
       "script-src 'self'",
@@ -54,7 +59,7 @@ if (desk) {
       "img-src 'self' data: blob:",
       "media-src 'self' blob:",
       "font-src 'self'",
-      `connect-src ipc: http://ipc.localhost ${base}/functions/v1/ ${base}/storage/v1/object/`,
+      `connect-src ipc: http://ipc.localhost ${base}/functions/v1/ ${base}/storage/v1/object/${sentry}`,
       "object-src 'none'",
       "base-uri 'none'",
       "frame-src 'none'",

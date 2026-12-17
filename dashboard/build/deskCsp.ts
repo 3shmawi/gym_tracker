@@ -5,6 +5,8 @@
 // (v2.tauri.app/security/csp/, read 2026-12-09).
 // docs/security.md → "Azm Desk (Windows)".
 
+import { SENTRY_DSN } from '../src/core/config';
+
 const SUPABASE_URL = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
 
 const IPC = 'ipc: http://ipc.localhost';
@@ -28,9 +30,17 @@ function policy(connect: string): string {
 /** The base CSP (also in tauri.conf.json, used by `tauri dev`): no network. */
 export const DESK_BASE_CSP = policy(IPC);
 
-export function deskCsp(supabaseUrl: string): string {
+/** The Sentry envelope endpoint of a DSN: the only Sentry URL the desk may connect to. */
+function sentryEnvelope(dsn: string): string {
+  if (!SENTRY_DSN.test(dsn)) throw new Error('deskCsp: sentryDsn must be a Sentry DSN without a secret part');
+  const url = new URL(dsn);
+  return `https://${url.host}/api/${url.pathname.slice(1)}/envelope/`;
+}
+
+export function deskCsp(supabaseUrl: string, sentryDsn: string | null = null): string {
   if (!SUPABASE_URL.test(supabaseUrl)) {
     throw new Error('deskCsp: supabaseUrl must be https://<20-character project ref>.supabase.co');
   }
-  return policy(`${IPC} ${supabaseUrl}/functions/v1/ ${supabaseUrl}/storage/v1/object/`);
+  const sentry = sentryDsn === null ? '' : ` ${sentryEnvelope(sentryDsn)}`;
+  return policy(`${IPC} ${supabaseUrl}/functions/v1/ ${supabaseUrl}/storage/v1/object/${sentry}`);
 }

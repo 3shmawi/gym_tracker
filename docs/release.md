@@ -908,6 +908,13 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env desk-release \
 gh variable set DESK_SUPABASE_URL --body "$(jq -r .SUPABASE_URL env/prod.json)"
 gh variable set DESK_SUPABASE_PUBLISHABLE_KEY --body "$(jq -r .SUPABASE_PUBLISHABLE_KEY env/prod.json)"
 
+# 6b. Error reports (optional, recommended). In Sentry create a project for the
+#     desk (platform: Browser JavaScript, name: azm-desk), copy its DSN
+#     (publishable: it only lets a client send events) and set it as a
+#     repository VARIABLE (Settings -> Secrets and variables -> Actions ->
+#     Variables). Without it the desk builds without error reports.
+gh variable set DESK_SENTRY_DSN --body "https://<public key>@oN.ingest.sentry.io/<project id>"
+
 # 7. The PUBLIC key goes into tauri.conf.json (it is public), then open a PR.
 git switch -c chore/desk-updater-pubkey
 KEY="$(tr -d '\n' < ~/.app-secrets/apps/gym_tracker/azm-desk-updater.key.pub)" node -e "

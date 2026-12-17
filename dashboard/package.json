@@ -24,6 +24,7 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
+    "@sentry/browser": "11.28.0",
     "@supabase/supabase-js": "2.120.0",
     "@tauri-apps/api": "2.13.0",
     "buffer": "6.0.3",

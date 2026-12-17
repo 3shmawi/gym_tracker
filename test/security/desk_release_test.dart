@@ -296,6 +296,10 @@ void main() {
     expect(build, contains('vars.DESK_SUPABASE_PUBLISHABLE_KEY'));
     expect(build, contains(r'^https://[a-z]{20}\.supabase\.co$'));
     expect(build, contains('sb_publishable_*'));
+    // Sentry: a publishable DSN from a variable, checked before use (optional).
+    expect(build, contains('vars.DESK_SENTRY_DSN'));
+    expect(build, isNot(contains('secrets.DESK_SENTRY_DSN')));
+    expect(build, contains(r'\.sentry\.io/[0-9]+$'));
     expect(build, contains('AZM_DESK_VERSION'));
     expect(build, contains('--locked'));
     // Signing is the next job: the build never makes updater artifacts.
