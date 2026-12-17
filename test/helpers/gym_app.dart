@@ -81,6 +81,7 @@ class GymApp {
     WidgetTester tester, {
     List<Override> overrides = const [],
     String? at,
+    TransitionBuilder? appBuilder,
   }) async {
     tester.view
       ..physicalSize = const Size(1125, 2436)
@@ -118,6 +119,7 @@ class GymApp {
           AppScreenScale(
             builder: (context) => MaterialApp.router(
               routerConfig: appRouter,
+              builder: appBuilder,
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
             ),

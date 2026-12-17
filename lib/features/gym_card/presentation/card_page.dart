@@ -17,6 +17,9 @@ import 'package:gym_tracker/features/gym_card/presentation/card_controller.dart'
 import 'package:gym_tracker/features/gym_card/presentation/card_view.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
 import 'package:gym_tracker/features/gym_card/presentation/reminders_sync.dart';
+import 'package:gym_tracker/features/gym_requests/presentation/freeze_page.dart';
+import 'package:gym_tracker/features/gym_requests/presentation/gym_requests_providers.dart';
+import 'package:gym_tracker/features/gym_requests/presentation/renew_page.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
@@ -103,6 +106,11 @@ class _GymCardPageState extends ConsumerState<GymCardPage>
       }
     });
     final controller = ref.read(gymCardControllerProvider.notifier);
+    // The two requests: the flag, and what the gym allows (the server's
+    // answer; nothing shows while it is unknown or unreachable).
+    final options = ref.watch(payOptionsProvider).value;
+    final canRenew = options?.canRenew ?? false;
+    final canFreeze = options?.freezeEnabled ?? false;
     return GymCardView(
       state: state,
       gymName: gym?.name ?? '',
@@ -113,7 +121,29 @@ class _GymCardPageState extends ConsumerState<GymCardPage>
       onLink: () => unawaited(context.push<void>(AppRoutes.gymCardLink)),
       onCheckIn: () => unawaited(_checkIn(context)),
       onUnlink: () => unawaited(_unlink(context)),
+      requests: canRenew || canFreeze
+          ? CardRequestActions(
+              onRenew: canRenew
+                  ? () => unawaited(_open(context, const RenewPage()))
+                  : null,
+              onFreeze: canFreeze
+                  ? () => unawaited(_open(context, const FreezePage()))
+                  : null,
+              onMyRequests: () =>
+                  unawaited(context.push<void>(AppRoutes.gymCardRequests)),
+            )
+          : null,
     );
+  }
+
+  /// A request flow, over the card (the screen goes back to normal while it
+  /// is open, like the scanner).
+  Future<void> _open(BuildContext context, Widget page) async {
+    final wasWanted = _wanted;
+    _want(on: false);
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => page));
+    if (mounted) _want(on: wasWanted);
   }
 
   /// The card is covered by the scanner: the screen goes back to normal

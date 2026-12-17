@@ -33,6 +33,8 @@ import 'package:gym_tracker/features/gym_card/presentation/card_view.dart';
 import 'package:gym_tracker/features/gym_card/presentation/checkin_view.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
 import 'package:gym_tracker/features/gym_card/presentation/link_view.dart';
+import 'package:gym_tracker/features/gym_requests/presentation/gym_requests_providers.dart';
+import 'package:gym_tracker/features/gym_requests/presentation/requests_view.dart';
 import 'package:gym_tracker/features/move/domain/entities/move_exercise.dart';
 import 'package:gym_tracker/features/move/domain/entities/round.dart';
 import 'package:gym_tracker/features/move/domain/repositories/pose_source.dart';
@@ -60,6 +62,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../features/announcements/fakes.dart'
     show FakeAnnouncementsRepository, news;
 import '../features/gym_card/fakes.dart';
+import '../features/gym_requests/fakes.dart' show FakeGymRequestsRepository;
 import '../helpers/fake_rest_alarm.dart';
 import '../helpers/fake_rest_timer.dart';
 import '../helpers/gym_app.dart';
@@ -763,6 +766,100 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: path);
         expect(find.byType(CheckinResultView), findsNothing, reason: path);
+      }
+    });
+  });
+
+  group('/profile/card/requests (My requests)', () {
+    const paths = [
+      '/profile/card/requests',
+      '/profile/card/requests?gym=g-m1',
+      '/profile/card/requests?redirect=https://evil.example.com',
+      '/profile/card/requests?id=55555555-5555-4555-8555-555555555555',
+      "/profile/card/requests?gym=x'%3B%20DROP%20TABLE%20member_requests%3B--",
+      '/profile/card/requests?kind=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+    ];
+
+    Future<FakeGymRequestsRepository> open(
+      WidgetTester tester, {
+      required bool flag,
+      AccountSession session = const AccountSession(
+        isSignedIn: true,
+        email: 'a@b.co',
+      ),
+    }) async {
+      final server = FakeGymRequestsRepository();
+      final app = GymApp(session: session);
+      app.gyms.membershipsResult = Success([member()]);
+      app.local.workspace = const GymWorkspace('m1');
+      await app.pump(
+        tester,
+        overrides: [
+          gymCardRepositoryProvider.overrideWithValue(FakeGymCardRepository()),
+          gymCardCacheProvider.overrideWithValue(InMemoryGymCardCache()),
+          gymCardRemindersProvider.overrideWithValue(FakeReminders()),
+          screenBrightnessProvider.overrideWithValue(FakeBrightness()),
+          gymRequestsRepositoryProvider.overrideWithValue(server),
+        ],
+      );
+      FeatureFlags.overrides[Flags.gymCard] = true;
+      FeatureFlags.overrides[Flags.gymRequests] = flag;
+      return server;
+    }
+
+    testWidgets('flag off: every link opens the card, nothing is asked', (
+      tester,
+    ) async {
+      final server = await open(tester, flag: false);
+      for (final path in paths) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(RequestsView), findsNothing, reason: path);
+      }
+      expect(server.cancelled, isEmpty);
+      expect(server.renewals, isEmpty);
+    });
+
+    testWidgets('signed out: every link opens home, even with the flag on', (
+      tester,
+    ) async {
+      await open(tester, flag: true, session: AccountSession.signedOut);
+      for (final path in paths) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(RequestsView), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('flag on: query values are ignored and nothing is changed', (
+      tester,
+    ) async {
+      final server = await open(tester, flag: true);
+      for (final path in paths) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+      }
+      expect(server.cancelled, isEmpty);
+      expect(server.renewals, isEmpty);
+      expect(server.freezes, isEmpty);
+    });
+
+    testWidgets('look-alike paths are not found', (tester) async {
+      await open(tester, flag: true);
+      for (final path in [
+        '/profile/card/requests/x',
+        '/profile/card/request',
+        '/profile/requests',
+        '/requests',
+        '/profile/card/requests/../../settings/x',
+      ]) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(RequestsView), findsNothing, reason: path);
       }
     });
   });

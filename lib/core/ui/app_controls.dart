@@ -869,6 +869,77 @@ class AppSwitchRow extends StatelessWidget {
   }
 }
 
+/// A row with a label, optional detail and an adaptive checkbox; the whole
+/// row toggles. For an agreement or a statement ("I paid"), where a switch
+/// would suggest a setting. At least [AppDimens.targetLog] high.
+class AppCheckRow extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.detail,
+    super.key,
+  });
+
+  final String label;
+  final String? detail;
+  final bool value;
+
+  /// null disables the row.
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final enabled = onChanged != null;
+    return MergeSemantics(
+      child: InkWell(
+        onTap: enabled ? () => onChanged!(!value) : null,
+        borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: AppDimens.targetLog),
+          child: Padding(
+            padding: EdgeInsetsDirectional.symmetric(vertical: AppDimens.sm),
+            child: Row(
+              spacing: AppDimens.sm2,
+              children: [
+                Checkbox.adaptive(
+                  value: value,
+                  onChanged: enabled ? (v) => onChanged!(v ?? false) : null,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: AppTextStyles.body.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: enabled
+                              ? palette.textPrimary
+                              : palette.textSecondary,
+                        ),
+                      ),
+                      if (detail != null)
+                        Text(
+                          detail!,
+                          style: AppTextStyles.caption.copyWith(
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// One choice in a wrapping row of choices (e.g. weight step 2.5 kg): at
 /// least 48×48, primary outline and tint when selected.
 class AppChoiceChip extends StatelessWidget {

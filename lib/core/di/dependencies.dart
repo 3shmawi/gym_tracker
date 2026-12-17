@@ -70,6 +70,8 @@ import 'package:gym_tracker/features/gym_card/data/unconfigured_gym_card_reposit
 import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_cache.dart';
 import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_reminders.dart';
 import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_repository.dart';
+import 'package:gym_tracker/features/gym_requests/data/supabase_gym_requests_repository.dart';
+import 'package:gym_tracker/features/gym_requests/domain/repositories/gym_requests_repository.dart';
 import 'package:gym_tracker/features/move/data/datasources/flame_move_sounds.dart';
 import 'package:gym_tracker/features/move/data/datasources/mlkit_pose_source.dart';
 import 'package:gym_tracker/features/move/data/datasources/tts_move_voice.dart';
@@ -164,6 +166,11 @@ abstract final class Dependencies {
   static AnnouncementsRepository announcementsRepository =
       const UnconfiguredAnnouncementsRepository();
   static AnnouncementsSeen announcementsSeen = InMemoryAnnouncementsSeen();
+
+  /// The member's requests to their gym: renew by transfer and freeze
+  /// (docs/features/member_requests.md).
+  static GymRequestsRepository gymRequestsRepository =
+      const UnconfiguredGymRequestsRepository();
 
   /// Push notifications for the gym news (Android; docs/decisions/
   /// push_notifications.md). Off until [init] runs, in widget tests, without
@@ -308,6 +315,7 @@ abstract final class Dependencies {
       soloImportRepository = SupabaseSoloImportRepository(Backend.client);
       gymCardRepository = SupabaseGymCardRepository(Backend.client);
       announcementsRepository = SupabaseAnnouncementsRepository(Backend.client);
+      gymRequestsRepository = SupabaseGymRequestsRepository(Backend.client);
       pushService = FirebasePushService(
         adapter: const FirebaseMessagingAdapter(
           PushConfig(
@@ -334,6 +342,7 @@ abstract final class Dependencies {
       soloImportRepository = const UnconfiguredSoloImportRepository();
       gymCardRepository = const UnconfiguredGymCardRepository();
       announcementsRepository = const UnconfiguredAnnouncementsRepository();
+      gymRequestsRepository = const UnconfiguredGymRequestsRepository();
       pushService = const UnavailablePushService();
       gymPlanRepository = const UnconfiguredGymPlanRepository();
       sessionUploader = const UnconfiguredSessionUploader();

@@ -128,4 +128,11 @@ abstract final class Flags {
   /// turned it on keeps getting its notifications. The owner turns it on in
   /// PostHog once the Firebase project is set up (docs/release.md).
   static const gymPush = 'gym_push';
+
+  /// Renew by transfer and Ask to freeze on the gym card, and the My
+  /// requests screen. Off, and off when the flag service has no value: the
+  /// buttons do not show and `/profile/card/requests` opens the gym card
+  /// (docs/designs/member_requests.md R14). The gym's own switches
+  /// (`renew_enabled`, `freeze_enabled`) still apply when this is on.
+  static const gymRequests = 'gym_requests';
 }

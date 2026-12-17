@@ -625,6 +625,27 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
   no network, no extra permission (checked 2026-12-14).
 - **Tests**: `test/features/gym_card/`, `test/security/deep_link_test.dart`.
 
+### Member requests in the app (D1b, flag `gym_requests`)
+- **Data**: the payer name and the transfer reference a member types are
+  financial info. They go only to the RPC `member_request_create` (payload
+  validated again by the server: payer 1 to 60, reference 0 to 40 of
+  `[A-Za-z0-9-]`, control and bidi characters stripped) and are shown back
+  only to that member. They are nulled 90 days after the request closes and
+  the row is deleted after 1 year (D1a purge).
+- **Never logged**: `test/security/gym_requests_test.dart` reads
+  `lib/features/gym_requests` and fails on any print or log call, on an
+  analytics event other than the three agreed (property `kind` only) and on a
+  monitoring call that carries payer, reference or reason.
+- **Links**: only `https://ipn.eg/...` opens (exact host, https, no user info,
+  visible ASCII, port 443 or none), in the external browser, from one
+  function (`ipnLink`, re-checked before `launchUrl`). No `tel:`, `wa.me` or
+  `mailto:` is built from a member's text. The route `/profile/card/requests`
+  reads no query values and sits behind the flag.
+- **Push**: a `member_request` tap is accepted only with a UUID gym and id; it
+  opens My requests for a gym the member belongs to, otherwise Profile.
+- **Tests**: `test/features/gym_requests/`, `test/core/push/`,
+  `test/security/deep_link_test.dart`, `test/security/gym_requests_test.dart`.
+
 ### Gym announcements (W8a, migration 0044)
 - **Who can send**: only the gym's owner with a permanent account
   (`private.i_own` and `private.is_permanent`); `gym_announce`, `announce_reach` and
