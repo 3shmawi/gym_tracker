@@ -699,7 +699,8 @@ TypeScript):
   `cloud_expired`. More than 30 calls a minute gets HTTP 429
   `rate_limited` with `Retry-After`. The desk keeps the outbox and backs
   off (1, 2, 4 … 300 s).
-- **R10. The pusher** runs at start, every 60 s while online, on
+- **R10. The pusher** runs at start, every 20 s while online, 3 s after a
+  local write (at most 10 s after the first write of a burst), on
   reconnect, and after a cash close. Each run is a push followed by a pull.
 
 #### Pull
@@ -751,7 +752,7 @@ The chain (§6.5 R2) turns local edits into owner alerts:
 hash before the next push can hide it. The desk holds no secret its user
 can't read. The defences are:
 
-- pushing every 60 s
+- pushing every 20 s, and within seconds of each write
 - the silence alert
 - the cash-close count
 - a standard Windows account for workers, separate from the owner's admin
@@ -761,7 +762,7 @@ can't read. The defences are:
 
 | Layer | When | Where | Keeps |
 |---|---|---|---|
-| Ops | within ~60 s when online | mirrors | while Cloud lasts, plus 12 months (§6.10) |
+| Ops | within ~10 s when online | mirrors | while Cloud lasts, plus 12 months (§6.10) |
 | Snapshot | once per business day, at the first start after 03:00 gym time, and at cash close if more than 20 h since the last one | `desk-snapshots/<gym>/<desk>/<ts>.bin` | 7 daily + the Friday snapshot of each of the last 4 weeks |
 | Local copy | daily | `%LOCALAPPDATA%\com.mohager.azm.desk\backups\` (Tauri `app_local_data_dir()/backups`), plus an optional extra folder (USB or a Google Drive folder) | 7 daily |
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeskApiError, type PullRequest, type PushRequest, type PushResult, type StatusResult } from '../../src/desksync/api';
 import { DeskStore, type TxResult } from '../../src/desksync/store';
-import { makeBatches, Syncer } from '../../src/desksync/sync';
+import { makeBatches, Syncer, WRITE_DEBOUNCE_MS, WRITE_MAX_WAIT_MS } from '../../src/desksync/sync';
 import { customer, id } from './fixtures';
 import { nodeSqliteDb } from './nodeDb';
 
@@ -184,7 +184,7 @@ describe('Syncer.runOnce', () => {
     fail = false;
     api.onPush = (req) => ({ server_time: 1, chain_seq: 1, results: req.txs.map((t) => ({ tx_id: t.tx_id, status: 'applied' })) });
     await syncer.runOnce();
-    expect(syncer.nextDelayMs).toBe(60_000);
+    expect(syncer.nextDelayMs).toBe(20_000);
     expect(syncer.getStatus()).toMatchObject({ state: 'idle', lastError: null, pending: 0 });
   });
 
@@ -251,12 +251,12 @@ describe('Syncer.start', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('runs at start, every 60 s, and on the online event; stop ends it', async () => {
+  it('runs at start, every 20 s, and on the online event; stop ends it', async () => {
     const { api, syncer } = await setup();
     syncer.start();
     await vi.advanceTimersByTimeAsync(1);
     expect(api.pulls).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(api.pulls).toHaveLength(2);
     globalThis.dispatchEvent(new Event('online'));
     await vi.advanceTimersByTimeAsync(1);
@@ -281,5 +281,91 @@ describe('Syncer.start', () => {
     release();
     await Promise.all([a, b]);
     expect(api.pulls).toHaveLength(1);
+  });
+});
+
+describe('Syncer after a local write', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const run = async (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  it('pushes once, 3 s after the last write of a burst', async () => {
+    const { store, api, syncer } = await setup();
+    syncer.start();
+    await run(6_000); // past the minimum gap after the first run
+    expect(api.pushes).toHaveLength(0);
+    await store.write([customer(1)]);
+    await run(2_000);
+    await store.write([customer(2)]);
+    await run(WRITE_DEBOUNCE_MS - 1);
+    expect(api.pushes).toHaveLength(0);
+    await run(2);
+    expect(api.pushes).toHaveLength(1);
+    expect(api.pushes[0]?.txs).toHaveLength(2);
+    syncer.stop();
+  });
+
+  it('runs at most 10 s after the first write of a burst', async () => {
+    const { store, api, syncer } = await setup();
+    syncer.start();
+    await run(6_000);
+    await store.write([customer(1)]);
+    for (let n = 2; n <= 4; n++) {
+      await run(2_500);
+      await store.write([customer(n)]);
+    }
+    expect(api.pushes).toHaveLength(0); // 7.5 s in: still debouncing
+    await run(WRITE_MAX_WAIT_MS - 7_500 + 100);
+    expect(api.pushes).toHaveLength(1); // the 10 s cap, although writes kept coming
+    expect(api.pushes[0]?.txs).toHaveLength(4);
+    syncer.stop();
+  });
+
+  it('does not run sooner while in backoff', async () => {
+    const { store, api, syncer } = await setup();
+    api.onPull = () => {
+      throw new DeskApiError(500, 'server');
+    };
+    syncer.start();
+    await run(7_100); // runs at 0, 1, 3 and 7 s; the next backoff is 8 s
+    const before = api.pulls.length;
+    expect(before).toBe(4);
+    await store.write([customer(1)]);
+    await run(WRITE_DEBOUNCE_MS + 200); // 10.3 s: the write waited for the backoff timer
+    expect(api.pulls).toHaveLength(before);
+    await run(5_000); // 15.3 s: the backoff timer ran
+    expect(api.pulls).toHaveLength(before + 1);
+    syncer.stop();
+  });
+
+  it('is unsubscribed after stop', async () => {
+    const { store, api, syncer } = await setup();
+    syncer.start();
+    await run(1);
+    await store.write([customer(1)]);
+    syncer.stop();
+    await run(30_000);
+    expect(api.pushes).toHaveLength(0);
+    await store.write([customer(2)]);
+    await run(30_000);
+    expect(api.pushes).toHaveLength(0);
+  });
+
+  it('does not run on a write when revoked', async () => {
+    const { store, api, syncer } = await setup();
+    syncer.start();
+    await run(6_000);
+    api.onPull = () => ({ rows: [], through: 0 });
+    await store.write([customer(1)]);
+    api.onPull = () => {
+      throw new DeskApiError(401, 'desk_revoked');
+    };
+    await syncer.syncNow(); // revoked before the debounce fires
+    expect(syncer.getStatus().state).toBe('revoked');
+    const before = api.pulls.length;
+    await run(6_000);
+    expect(api.pulls).toHaveLength(before);
+    syncer.stop();
   });
 });

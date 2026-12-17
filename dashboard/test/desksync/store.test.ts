@@ -237,3 +237,29 @@ describe('DeskStore.renumberUnsent', () => {
     expect(await verifyChain(db)).toBe(6);
   });
 });
+
+describe('DeskStore.onWrite', () => {
+  it('calls listeners after the commit, not for failures, meta or pulls; a throwing listener is harmless', async () => {
+    const { db, store } = setup();
+    const seen: number[] = [];
+    store.onWrite(() => {
+      throw new Error('listener');
+    });
+    const off = store.onWrite(() => {
+      void db.query<{ n: number }>('SELECT count(*) AS n FROM customers').then((r) => seen.push(r[0]?.n ?? -1));
+    });
+    await store.write([customer(1)]);
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen).toEqual([1]); // the row was committed when the listener ran
+    await expect(store.write([{ table: 'customers', action: 'update', row: { id: id(99) } }])).rejects.toBeInstanceOf(DeskRuleError);
+    await store.setMeta('k', 'v');
+    await store.applyPulled([]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen).toEqual([1]);
+    off();
+    await store.write([customer(2)]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen).toEqual([1]);
+  });
+});
