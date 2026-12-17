@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DeskApi, PairResult } from '../../src/desksync/api';
 import { DeskApiError } from '../../src/desksync/api';
 import { newDeskKey, sha256Hex } from '../../src/desksync/deskKey';
-import { isPaired, pair, PairingError } from '../../src/desksync/pairing';
+import { failureCode, isPaired, pair, PairingError } from '../../src/desksync/pairing';
 import { DeskStore } from '../../src/desksync/store';
 import { memorySecrets } from './memorySecrets';
 import { nodeSqliteDb } from './nodeDb';
@@ -125,5 +125,15 @@ describe('pairing', () => {
     await expect(pair({ api, secrets, store }, 'ABCD1234', 'Mac')).rejects.toThrow('secret_store');
     expect(calls).toEqual([]);
     expect(await isPaired(store)).toBe(false);
+  });
+});
+
+describe('failureCode', () => {
+  it('names a failure by a fixed code, never its message or data', () => {
+    expect(failureCode('secret_store')).toBe('secret_store');
+    expect(failureCode('key ABCDEF1234 leaked')).toBe('string');
+    expect(failureCode(new DeskApiError(500, 'error'))).toBe('api_500_error');
+    expect(failureCode(new TypeError('01012345678 is not a function'))).toBe('TypeError');
+    expect(failureCode(42)).toBe('number');
   });
 });

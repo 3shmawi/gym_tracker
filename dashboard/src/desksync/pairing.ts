@@ -70,6 +70,19 @@ export type PairingCode = 'code_unknown' | 'code_expired' | 'code_used' | 'throt
 
 const SERVER_CODES: ReadonlySet<string> = new Set(['code_unknown', 'code_expired', 'code_used', 'throttled']);
 
+/**
+ * A safe name for an unexpected failure: the Rust commands reject with fixed
+ * snake_case codes (`secret_store`, `db_error`, …), API errors carry a code, and
+ * anything else is reduced to its error name.
+ */
+export function failureCode(error: unknown): string {
+  if (typeof error === 'string') return /^[a-z][a-z0-9_]{0,39}$/.test(error) ? error : 'string';
+  if (error instanceof DeskApiError) return `api_${String(error.status)}_${/^[a-z][a-z0-9_]{0,39}$/.test(error.code) ? error.code : 'other'}`;
+  if (error instanceof PairingError) return error.code;
+  if (error instanceof Error) return /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : 'Error';
+  return typeof error;
+}
+
 /** Maps any failure of the flow to a stable code (never the message: it may carry data). */
 export function pairingCode(error: unknown): PairingCode {
   if (error instanceof PairingError && (error.code === 'bad_pin' || SERVER_CODES.has(error.code) || error.code === 'offline')) return error.code as PairingCode;
@@ -144,7 +157,11 @@ export async function completePairing(deps: CompletePairingDeps, input: Complete
     await store.setMeta('owner_staff_id', await ensureOwnerRow(store, input.ownerName, (deps.clock ?? Date.now)()));
     progress('done');
   } catch (error: unknown) {
-    throw new PairingError(pairingCode(error));
+    const code = pairingCode(error);
+    // "error" hides the cause on screen: say which part failed in the console,
+    // as a fixed code only (never a message, a key or the pairing code).
+    if (code === 'error') console.warn('Azm Desk: pairing failed:', failureCode(error));
+    throw new PairingError(code);
   }
 }
 
