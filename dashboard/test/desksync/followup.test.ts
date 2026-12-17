@@ -56,9 +56,17 @@ describe('follow-up lists on the shared cases', () => {
     it(`${c.name}: ${c.why}`, async () => {
       const { data, customers } = await load(c);
       const r = followupLists(customers, data, [], file.today);
-      const expect_ = c.expect as { expiring: string[]; expired: { customer_id: string; ended: string }[] };
+      const expect_ = c.expect as { expiring: string[]; expired: { customer_id: string; ended: string }[]; inactive?: { customer_id: string; days: number }[] };
       expect(r.lists.expiring.map((x) => x.customerId).sort()).toEqual([...expect_.expiring].sort());
       expect(r.lists.expired.map((x) => ({ customer_id: x.customerId, ended: x.endDate })).sort((a, b) => a.customer_id.localeCompare(b.customer_id))).toEqual([...expect_.expired].sort((a, b) => a.customer_id.localeCompare(b.customer_id)));
+      // The `inactive` list is checked for the cases that expect it (the others were written before it existed).
+      if (expect_.inactive !== undefined) {
+        expect(r.lists.inactive.map((x) => ({ customer_id: x.customerId, days: x.days }))).toEqual(expect_.inactive);
+        expect(r.counts.inactive).toBe(expect_.inactive.length);
+      }
+      // Nobody is in the ending list and the inactive list at once.
+      const ending = new Set(r.lists.expiring.map((x) => x.customerId));
+      expect(r.lists.inactive.filter((x) => ending.has(x.customerId))).toEqual([]);
     });
   }
 });
@@ -93,6 +101,13 @@ describe('contacted marks', () => {
   it('a debt mark lasts 6 days and not 8', () => {
     expect(markFor([mark({ list: 'debt', subscriptionId: null, businessDate: '2026-12-08' })], 'debt', 'c1', null, '2026-12-14')).not.toBeNull();
     expect(markFor([mark({ list: 'debt', subscriptionId: null, businessDate: '2026-12-06' })], 'debt', 'c1', null, '2026-12-14')).toBeNull();
+  });
+  it('an inactive mark is of the same subscription and lasts 6 days, not 7', () => {
+    const inactive = (over: Partial<FollowupMark>): FollowupMark => mark({ list: 'inactive', ...over });
+    expect(markFor([inactive({ businessDate: '2026-12-08' })], 'inactive', 'c1', 's1', '2026-12-14')).not.toBeNull();
+    expect(markFor([inactive({ businessDate: '2026-12-07' })], 'inactive', 'c1', 's1', '2026-12-14')).toBeNull();
+    expect(markFor([inactive({ businessDate: '2026-12-14' })], 'inactive', 'c1', 's2', '2026-12-14')).toBeNull();
+    expect(markFor([mark({ list: 'expiring' })], 'inactive', 'c1', 's1', '2026-12-14')).toBeNull();
   });
   it('the newest mark wins', () => {
     const marks = [mark({ id: 'old', createdAt: 1 }), mark({ id: 'new', createdAt: 2 })];

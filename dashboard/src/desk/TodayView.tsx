@@ -97,6 +97,11 @@ export function TodayView({ data, readOnly, onNew, onCheckIn, onFollowup, onOpen
               {t('dk.today.kpi.open')}
             </button>
           </div>
+          <div class="dk-kpi-foot">
+            <span class="num" data-testid="dk-inactive-count">
+              {t('dk.today.kpi.inactive', { n: stats.inactiveCount })}
+            </span>
+          </div>
         </div>
       </section>
 

@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
+import { readFileSync as readSql } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { checkShrink, lint, statements, migrationsOf, minBinaryRaised, minRollbackOf, waitSql } from './check_migrations.mjs';
 
@@ -140,4 +141,10 @@ test('MIN_BINARY raised: findings are accepted with the wait SQL of 6.8', () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('0009 (the reminders rebuild of D2a) passes the lint with its one allow comment', () => {
+  const sql = readSql(join(dirname(fileURLToPath(import.meta.url)), '..', 'src-tauri', 'migrations', '0009_reminders_inactive.sql'), 'utf8');
+  assert.deepEqual(lint(sql), []);
+  assert.deepEqual(rules(sql.replace(/^-- migration-lint:.*$/m, '')), ['drop']);
 });

@@ -5,7 +5,7 @@ import { currentDay } from './cash';
 import { businessDate } from './days';
 import { latest, pickForCheckIn, type SubView } from './derive';
 import { DeskError } from './errors';
-import { endingOf, markFor } from './followup';
+import { endingOf, inactiveOf, markFor } from './followup';
 import { debtOf, emptyData, loadCustomerData, viewsOf, type PaymentRow } from './queries';
 import { loadMarks } from './reminders';
 import { loadSettings } from './settings';
@@ -357,6 +357,8 @@ export interface TodayStats {
   expiringWeek: number;
   /** Of those, the ones with a "contacted" mark. */
   expiringContacted: number;
+  /** Of the active ones, the "Stopped coming" list of the Follow-up page (no visit for 10 days or more; not the ones ending soon). */
+  inactiveCount: number;
   /** Live customers by the status of their current subscription (`pickForCheckIn ?? latest`). */
   subs: { all: number; active: number; frozen: number; expired: number; no_sessions: number };
   /** Live customers (the empty state of the Today page). */
@@ -374,6 +376,7 @@ export async function todayStats(ctx: DeskCtx): Promise<TodayStats> {
   let active = 0;
   let expiringWeek = 0;
   let expiringContacted = 0;
+  let inactiveCount = 0;
   for (const c of customers) {
     const views = viewsOf(data.get(c.id) ?? emptyData(), today).filter((v) => v.status !== 'voided');
     const picked = pickForCheckIn(views);
@@ -387,7 +390,7 @@ export async function todayStats(ctx: DeskCtx): Promise<TodayStats> {
       if (ending !== null) {
         expiringWeek += 1;
         if (markFor(marks, 'expiring', c.id, ending.current.id, today) !== null) expiringContacted += 1;
-      }
+      } else if (inactiveOf(views, data.get(c.id)?.lastVisit ?? null, today) !== null) inactiveCount += 1;
     } else if (shown.status === 'frozen' || shown.status === 'expired' || shown.status === 'no_sessions') subs[shown.status] += 1;
   }
   const counted = await store.read<{ n: number }>(
@@ -396,5 +399,5 @@ export async function todayStats(ctx: DeskCtx): Promise<TodayStats> {
         AND NOT EXISTS (SELECT 1 FROM check_in_voids v WHERE v.check_in_id = c.id)`,
     [await currentDay(ctx, await loadSettings(store))],
   );
-  return { checkedIn: counted[0]?.n ?? 0, active, expiringWeek, expiringContacted, subs, members: customers.length };
+  return { checkedIn: counted[0]?.n ?? 0, active, expiringWeek, expiringContacted, inactiveCount, subs, members: customers.length };
 }

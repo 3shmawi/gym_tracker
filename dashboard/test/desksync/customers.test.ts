@@ -348,6 +348,7 @@ describe('todayStats', () => {
       active: 2,
       expiringWeek: 0, // the second active one renews the first
       expiringContacted: 0,
+      inactiveCount: 1, // Soon: renewed (so not ending), but no visit since 12 Nov
       subs: { all: 5, active: 2, frozen: 1, expired: 1, no_sessions: 1 },
       members: 6,
     });
@@ -355,6 +356,6 @@ describe('todayStats', () => {
 
   it('an empty desk is all zeros', async () => {
     const desk = await makeDesk();
-    expect(await todayStats(desk.ctx)).toEqual({ checkedIn: 0, active: 0, expiringWeek: 0, expiringContacted: 0, subs: { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 }, members: 0 });
+    expect(await todayStats(desk.ctx)).toEqual({ checkedIn: 0, active: 0, expiringWeek: 0, expiringContacted: 0, inactiveCount: 0, subs: { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 }, members: 0 });
   });
 });

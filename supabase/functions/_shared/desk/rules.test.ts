@@ -724,7 +724,7 @@ Deno.test("reminders: closed sets, a date, and the shape rules (F12)", () => {
   const named = { list: "expiring", subscription_id: U(4) };
   assertEquals(check(tx(op("reminders"))), "ok");
   assertEquals(check(tx(op("reminders", {}, "update"))), "action_not_allowed");
-  for (const list of ["expiring", "expired"]) {
+  for (const list of ["expiring", "expired", "inactive"]) {
     assertEquals(
       check(tx(op("reminders", { list, subscription_id: U(4) }))),
       "ok",
@@ -739,6 +739,10 @@ Deno.test("reminders: closed sets, a date, and the shape rules (F12)", () => {
   assertEquals(
     check(tx(op("reminders", { list: "debt", subscription_id: U(4) }))),
     "rule_failed:reminder_subscription",
+  );
+  assertEquals(
+    check(tx(op("reminders", { list: "debt", subscription_id: null }))),
+    "ok",
   );
   assertEquals(check(tx(op("reminders", { list: "later" }))), "bad_type");
   assertEquals(check(tx(op("reminders", { list: null }))), "bad_type");

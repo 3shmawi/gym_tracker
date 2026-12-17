@@ -404,7 +404,7 @@ function ReceiptSection({ receipt, readOnly, onReceipt, onSaveReceipt }: Setting
 
 /** An 80-character member name: the longest a name can be inside a message. */
 const SAMPLE_NAME = { en: 'Mohamed Abdelrahman '.repeat(4).trim(), ar: 'محمد عبد الرحمن '.repeat(5).trim() } as const;
-const LIST_LABEL: Record<FollowupList, MessageKey> = { expiring: 'dk.fu.list.expiring', expired: 'dk.fu.list.expired', debt: 'dk.fu.list.debt' };
+const LIST_LABEL: Record<FollowupList, MessageKey> = { expiring: 'dk.fu.list.expiring', expired: 'dk.fu.list.expired', debt: 'dk.fu.list.debt', inactive: 'dk.fu.list.inactive' };
 
 function WhatsappSection({ whatsapp, readOnly, onWhatsapp, onResetWhatsapp, onSaveWhatsapp }: SettingsViewProps) {
   const { t, lang } = useI18n();

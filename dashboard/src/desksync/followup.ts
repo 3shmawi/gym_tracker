@@ -1,14 +1,15 @@
-// The three follow-up lists, ONE definition (docs/designs/renewals_followup.md
-// 6.1): who ends in the next 7 days and has not renewed, who ended in the last
-// 30 days and has not come back, who owes money. Pure: rows in, lists out.
+// The four follow-up lists, ONE definition (docs/designs/renewals_followup.md
+// 6.1, docs/designs/retention_insights.md K1): who ends in the next 7 days and
+// has not renewed, who ended in the last 30 days and has not come back, who owes
+// money, who has a running subscription and has not come for 10 days. Pure: rows in, lists out.
 // `supabase/tests/fixtures/followup_cases.json` and `debt_cases.json` run on
 // this module now and on the SQL implementation (N2b) later.
 import { addDays, daysBetween } from './days';
 import { pickForCheckIn, type SubView } from './derive';
 import { debtOf, viewsOf, type CustomerData } from './queries';
 
-export type FollowupList = 'expiring' | 'expired' | 'debt';
-export const FOLLOWUP_LISTS: readonly FollowupList[] = ['expiring', 'expired', 'debt'];
+export type FollowupList = 'expiring' | 'expired' | 'debt' | 'inactive';
+export const FOLLOWUP_LISTS: readonly FollowupList[] = ['expiring', 'expired', 'debt', 'inactive'];
 
 /** `expiring`: ends today through today + 6. */
 export const EXPIRING_DAYS = 7;
@@ -16,6 +17,10 @@ export const EXPIRING_DAYS = 7;
 export const EXPIRED_DAYS = 30;
 /** A `debt` mark counts for this many days: the day it was made and the six after. */
 export const DEBT_MARK_DAYS = 7;
+/** `inactive`: no visit for this many days (and the subscription is at least this old). */
+export const INACTIVE_DAYS = 10;
+/** An `inactive` mark counts like a debt mark: the day it was made and the six after. */
+export const INACTIVE_MARK_DAYS = 7;
 
 export interface FollowupCustomer {
   id: string;
@@ -50,12 +55,12 @@ export interface FollowupRow {
   /** Anonymized: no name, no phone, no button (the UI says "Deleted member"). */
   deleted: boolean;
   list: FollowupList;
-  /** The subscription the row is about (null for `debt`). */
+  /** The subscription the row is about (null for `debt`). `inactive`: the running one. */
   subscriptionId: string | null;
   packageName: string | null;
-  /** `expiring`: the last day of cover. `expired`: the day it ended. `debt`: null. */
+  /** `expiring`: the last day of cover. `expired`: the day it ended. `inactive`: the running subscription's last day. `debt`: null. */
   endDate: string | null;
-  /** `expiring`: days left (0 = ends today). `expired`: days since it ended. `debt`: null. */
+  /** `expiring`: days left (0 = ends today). `expired`: days since it ended. `inactive`: days since the last visit. `debt`: null. */
   days: number | null;
   /** Piastres, > 0 for the `debt` list, else what the member owes (0 when nothing). */
   debt: number;
@@ -108,20 +113,36 @@ export function endedOf(liveViews: SubView[], lastUse: ReadonlyMap<string, strin
   return best.ended >= addDays(today, -EXPIRED_DAYS) && best.ended <= addDays(today, -1) ? best : null;
 }
 
-/** The mark that counts for a row (6.2), or null: the newest one of the same list and subscription; a debt mark only for 7 days. */
+/**
+ * Stopped coming (K1): the running subscription (the one a check-in would use)
+ * has seen no visit for 10 days or more. `days` counts from the last visit, or
+ * from the start of the subscription when the visit is older than it (a renewal)
+ * or there is none. Not for a member already in the ending list.
+ */
+export function inactiveOf(liveViews: SubView[], lastVisit: string | null, today: string): { current: SubView; days: number } | null {
+  const current = pickForCheckIn(liveViews);
+  if (current === null || current.status !== 'active') return null;
+  if (current.startDate > addDays(today, -INACTIVE_DAYS)) return null;
+  const since = lastVisit !== null && lastVisit > current.startDate ? lastVisit : current.startDate;
+  const days = daysBetween(since, today);
+  return days >= INACTIVE_DAYS ? { current, days } : null;
+}
+
+/** The mark that counts for a row (6.2), or null: the newest one of the same list and subscription; a debt mark only for 7 days, an `inactive` one (of the same subscription) too. */
 export function markFor(marks: readonly FollowupMark[], list: FollowupList, customerId: string, subscriptionId: string | null, today: string): FollowupMark | null {
   let best: FollowupMark | null = null;
   for (const m of marks) {
     if (m.customerId !== customerId || m.list !== list) continue;
     if (list === 'debt' ? daysBetween(m.businessDate, today) >= DEBT_MARK_DAYS : m.subscriptionId !== subscriptionId) continue;
+    if (list === 'inactive' && daysBetween(m.businessDate, today) >= INACTIVE_MARK_DAYS) continue;
     if (best === null || m.createdAt > best.createdAt || (m.createdAt === best.createdAt && m.id > best.id)) best = m;
   }
   return best;
 }
 
-/** Everything the three lists need, in a handful of bulk rows (see `queries.ts loadCustomerData`). */
+/** Everything the four lists need, in a handful of bulk rows (see `queries.ts loadCustomerData`). */
 export function followupLists(customers: readonly FollowupCustomer[], data: ReadonlyMap<string, CustomerData>, marks: readonly FollowupMark[], today: string): FollowupResult {
-  const lists: Record<FollowupList, FollowupRow[]> = { expiring: [], expired: [], debt: [] };
+  const lists: Record<FollowupList, FollowupRow[]> = { expiring: [], expired: [], debt: [], inactive: [] };
   const byCustomer = new Map<string, FollowupMark[]>();
   for (const m of marks) byCustomer.set(m.customerId, [...(byCustomer.get(m.customerId) ?? []), m]);
 
@@ -151,6 +172,12 @@ export function followupLists(customers: readonly FollowupCustomer[], data: Read
       if (ending !== null) {
         const v = ending.current;
         lists.expiring.push({ ...base, list: 'expiring', subscriptionId: v.id, packageName: names.get(v.id) ?? null, endDate: v.endDate, days: v.endDate === null ? null : daysBetween(today, v.endDate), debt: Math.max(0, debt), contacted: markFor(mine, 'expiring', c.id, v.id, today) });
+      } else {
+        const idle = inactiveOf(views, d.lastVisit, today);
+        if (idle !== null) {
+          const v = idle.current;
+          lists.inactive.push({ ...base, list: 'inactive', subscriptionId: v.id, packageName: names.get(v.id) ?? null, endDate: v.endDate, days: idle.days, debt: Math.max(0, debt), contacted: markFor(mine, 'inactive', c.id, v.id, today) });
+        }
       }
       const ended = endedOf(views, d.lastUse, today);
       if (ended !== null) {
@@ -167,12 +194,14 @@ export function followupLists(customers: readonly FollowupCustomer[], data: Read
   lists.expiring.sort((a, b) => (a.endDate ?? '').localeCompare(b.endDate ?? '') || byName(a, b));
   lists.expired.sort((a, b) => (b.endDate ?? '').localeCompare(a.endDate ?? '') || byName(a, b));
   lists.debt.sort((a, b) => b.debt - a.debt || byName(a, b));
+  lists.inactive.sort((a, b) => (b.days ?? 0) - (a.days ?? 0) || byName(a, b));
 
-  const counts = { expiring: lists.expiring.length, expired: lists.expired.length, debt: lists.debt.length };
+  const counts = { expiring: lists.expiring.length, expired: lists.expired.length, debt: lists.debt.length, inactive: lists.inactive.length };
   const contacted = {
     expiring: lists.expiring.filter((r) => r.contacted !== null).length,
     expired: lists.expired.filter((r) => r.contacted !== null).length,
     debt: lists.debt.filter((r) => r.contacted !== null).length,
+    inactive: lists.inactive.filter((r) => r.contacted !== null).length,
   };
   return { today, lists, counts, contacted };
 }

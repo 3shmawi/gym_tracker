@@ -132,7 +132,7 @@ describe('Today', () => {
 });
 
 describe('TodayView alone', () => {
-  const stats = { checkedIn: 0, active: 0, expiringWeek: 0, expiringContacted: 0, subs: { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 }, members: 3 };
+  const stats = { checkedIn: 0, active: 0, expiringWeek: 0, expiringContacted: 0, inactiveCount: 0, subs: { all: 0, active: 0, frozen: 0, expired: 0, no_sessions: 0 }, members: 3 };
   it('draws no arcs for no subscriptions and no rows for no check-ins', async () => {
     await show(
       <I18nContext.Provider value={makeI18n('en')}>
@@ -155,5 +155,18 @@ describe('TodayView alone', () => {
     expect(open).toBeDefined();
     if (open !== undefined) await click(open);
     expect(onFollowup).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows how many members stopped coming, in English and Arabic', async () => {
+    for (const [lang, word] of [['en', 'stopped coming'], ['ar', 'بطّلوا ييجوا']] as const) {
+      await show(
+        <I18nContext.Provider value={makeI18n(lang)}>
+          <TodayView data={{ stats: { ...stats, inactiveCount: 7 }, recent: [] }} readOnly={false} onNew={() => undefined} onFollowup={() => undefined} onCheckIn={() => undefined} onOpenMember={() => undefined} />
+        </I18nContext.Provider>,
+      );
+      const tile = root().querySelector('[data-testid=dk-inactive-count]')?.textContent ?? '';
+      expect(tile).toContain('7');
+      expect(tile).toContain(word);
+    }
   });
 });

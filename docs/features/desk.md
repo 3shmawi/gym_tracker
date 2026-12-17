@@ -1069,6 +1069,17 @@ The dashboard page **Follow-up** (`/g/:gymId/followup`, route name `followup`, n
 - **Privacy**: `website/privacy.html` and `terms.html` (EN + AR) each got one paragraph (follow-up lists and WhatsApp).
 - **Analytics events.** None.
 - **Tests.** `supabase/tests/followup_list.test.sql` (both JSON fixtures embedded and run on the SQL, roles, cap, key scan, indexes, timeout), `test/followup-web.test.ts` (parsing, link, CSV, fixture copy equals the JSON), `test/followup-ui.test.tsx`, `test/router.test.ts`, `test/permissions.test.ts`, `e2e/owner-followup.spec.ts` (desktop + phone, en + ar, axe).
+## D2a: the "Stopped coming" follow-up list (spec [designs/retention_insights.md](../designs/retention_insights.md) K1-K4)
+
+A fourth Follow-up list, `inactive` ("Stopped coming" / "بطّلوا ييجوا"): a live member whose running subscription (the active one ending first) has had no visit for **10 days or more**. `days = today - greatest(coalesce(last_visit, start_date), start_date)`, so a visit from before a renewal does not count against the new subscription; included when `days >= 10`. A member already in "Ending soon" is left out. A member whose ending subscription is already renewed can be here: they paid but stopped coming. The threshold is a constant in v1.
+
+- **Server** (migration `0046_followup_inactive.sql`): `private.desk_followup` and `followup_list` accept `inactive` (counts, contacted, templates, same 500 cap, owner and captain shapes); rows ordered `days desc, name, customer_id`. `desk_reminders_list_check` allows the fourth list. `_shared/desk/rules.ts` accepts `list = 'inactive'` (subscription id required, null only for `debt`).
+- **Contacted marks**: a mark names the row's subscription and counts while `business_date > today - 7` (6 days back and today), like a debt mark.
+- **Desk** (SQLite `0009_reminders_inactive.sql`): `reminders` is rebuilt with the wider list CHECK (same columns and index; `MIN_BINARY` not raised, the old binary ignores `inactive` marks). Follow-up page: 4th tab; the "Away" column shows "N days since last visit". Today tile: "N stopped coming". Settings: a fourth WhatsApp template (`inactive`; placeholders `{name}`, `{package}`, `{end_date}`).
+- **Owner web**: the 4th list on the Follow-up page, the same CSV, a fourth card for a captain.
+- **Analytics**: none added.
+- **Tests.** The 11 `inactive_*` cases of `supabase/tests/fixtures/followup_cases.json` run in `followup_list.test.sql` (also the mark window and the p_list for owner and captain) and in `test/desksync/followup.test.ts`; `test/desksync/remindersMigration.test.ts`, `scripts/check_migrations.test.mjs`, `e2e/desk-followup.spec.ts`, `e2e/owner-followup.spec.ts` (axe).
+
 ## Owner alerts on the phone (W7, Web Push; migration 0043)
 
 The owner, and a captain with `desk_reports`, can get the alerts of Appendix C as notifications on their phone, even when Azm is closed.

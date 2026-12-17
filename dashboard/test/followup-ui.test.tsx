@@ -20,7 +20,7 @@ const item = (id: string, over: Partial<FollowupItem> = {}): FollowupItem => ({
   customerId: id, name: `Member ${id}`, phone: '01012345678', packageName: 'Monthly', endDate: '2026-12-16', days: 2, debt: 0, lastVisit: '2026-12-10', archived: false, deleted: false, contacted: null, ...over,
 });
 const reply = (rows: FollowupItem[], over: Partial<FollowupReply> = {}): FollowupReply => ({
-  date: '2026-12-14', asOf: new Date('2026-12-14T09:58:00Z'), list: 'expiring', counts: { expiring: rows.length, expired: 4, debt: 2 }, contacted: { expiring: 1, expired: 0, debt: 0 },
+  date: '2026-12-14', asOf: new Date('2026-12-14T09:58:00Z'), list: 'expiring', counts: { expiring: rows.length, expired: 4, debt: 2, inactive: 3 }, contacted: { expiring: 1, expired: 0, debt: 0, inactive: 0 },
   detail: { rows, total: rows.length, truncated: false, templates: { expiring: 'Hi {name}' } }, ...over,
 });
 const contacted = { at: new Date('2026-12-13T10:00:00Z'), staffName: 'Sara', channel: 'whatsapp' as const };
@@ -115,6 +115,26 @@ describe('Follow-up page', () => {
     expect(repo.followupList).toHaveBeenCalledTimes(2);
   });
 
+  it('the Stopped coming list shows the days since the last visit and keeps the same actions', async () => {
+    const repo = fake({ followupList: (_gym: never, which: never) => Promise.resolve(ok(which === 'inactive' ? reply([item('z', { days: 12, endDate: '2026-12-30', lastVisit: '2026-12-02' })], { list: 'inactive' }) : reply([item('a')]))) });
+    await mount(page(repo));
+    await click(q('[data-testid=list-inactive]') as HTMLElement);
+    expect(repo.followupList).toHaveBeenLastCalledWith(GYM_ID, 'inactive');
+    expect(q('[data-testid=list-inactive]')?.textContent).toContain(en('dk.fu.list.inactive'));
+    const row = q('[data-testid=row-z]');
+    expect(row?.textContent).toContain('12 days since last visit');
+    expect(q('[data-testid=wa-z]')).not.toBeNull();
+    expect(q('[data-testid=followup-table] th')?.textContent).toBe(en('dk.fu.col.member'));
+    expect(host.textContent).toContain(en('dk.fu.col.away'));
+  });
+
+  it('the empty Stopped coming list says so', async () => {
+    const repo = fake({ followupList: () => Promise.resolve(ok(reply([], { list: 'inactive' }))) });
+    await mount(page(repo));
+    await click(q('[data-testid=list-inactive]') as HTMLElement);
+    expect(q('[data-testid=followup-empty]')?.textContent).toContain(en('dk.fu.empty.inactive.title'));
+  });
+
   it('filters by contacted', async () => {
     const repo = fake();
     await mount(page(repo));
@@ -181,7 +201,8 @@ describe('Follow-up page', () => {
   it('a captain gets count cards and the owner-only line, no rows, no buttons', async () => {
     const repo = fake({ followupList: () => Promise.resolve(ok(reply([], { detail: null }))) });
     await mount(page(repo, captain));
-    expect(all('[data-testid^=card-]')).toHaveLength(3);
+    expect(all('[data-testid^=card-]')).toHaveLength(4);
+    expect(q('[data-testid=card-inactive]')?.textContent).toContain('3');
     expect(q('[data-testid=card-expired]')?.textContent).toContain('4');
     expect(q('[data-testid=followup-owner-only]')?.textContent).toBe(en('fw.captainOnly'));
     expect(q('table')).toBeNull();

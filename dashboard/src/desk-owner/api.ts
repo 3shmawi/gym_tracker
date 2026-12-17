@@ -176,8 +176,8 @@ export interface ReportRange {
 }
 
 
-/** The three follow-up lists (migration 0042, docs/designs/renewals_followup.md). */
-export const FOLLOWUP_LISTS: readonly FollowupList[] = ['expiring', 'expired', 'debt'];
+/** The four follow-up lists (migrations 0042 and 0046, docs/designs/renewals_followup.md, retention_insights.md). */
+export const FOLLOWUP_LISTS: readonly FollowupList[] = ['expiring', 'expired', 'debt', 'inactive'];
 /** followup_list gives an owner at most this many rows. */
 export const FOLLOWUP_CAP = 500;
 
@@ -195,9 +195,9 @@ export interface FollowupItem {
   readonly name: string;
   readonly phone: string | null;
   readonly packageName: string | null;
-  /** `expiring`: the last day of cover; `expired`: the day it ended; `debt`: null. */
+  /** `expiring`: the last day of cover; `expired`: the day it ended; `inactive`: the running subscription's last day; `debt`: null. */
   readonly endDate: string | null;
-  /** `expiring`: days left; `expired`: days since; `debt`: null. */
+  /** `expiring`: days left; `expired`: days since; `inactive`: days since the last visit; `debt`: null. */
   readonly days: number | null;
   /** Piastres. */
   readonly debt: number;
@@ -508,10 +508,10 @@ export function toReportRange(raw: unknown): ReportRange {
 
 const countsOf = (raw: unknown): Record<FollowupList, number> => {
   const c = record(raw);
-  return { expiring: int(c.expiring, 0, 1_000_000), expired: int(c.expired, 0, 1_000_000), debt: int(c.debt, 0, 1_000_000) };
+  return { expiring: int(c.expiring, 0, 1_000_000), expired: int(c.expired, 0, 1_000_000), debt: int(c.debt, 0, 1_000_000), inactive: int(c.inactive, 0, 1_000_000) };
 };
 
-const isList = (value: unknown): value is FollowupList => value === 'expiring' || value === 'expired' || value === 'debt';
+const isList = (value: unknown): value is FollowupList => value === 'expiring' || value === 'expired' || value === 'debt' || value === 'inactive';
 
 const dateOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : dateOnly(value));
 
