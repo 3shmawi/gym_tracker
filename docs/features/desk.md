@@ -50,14 +50,35 @@ The other screens come with W2+ and need their own boards.
 ## Run and build
 Needs Node 22, Rust (rustup picks 1.97.0) and the WebView: WebView2 on Windows
 (preinstalled on Windows 11), WebKitGTK on Linux, WKWebView on macOS.
-Placeholder values are enough:
+Placeholder values are enough to build and test.
+
+**Pairing and syncing from a Mac** needs `npm run desk:app` with your real
+project's URL and publishable key exported, then
+`open src-tauri/target/debug/bundle/macos/*.app`. `desk:dev` cannot reach the
+server, on purpose, for two reasons:
+- the base CSP in `tauri.conf.json` allows no network (only the generated
+  `src-tauri/desk.gen.conf.json` allows your project);
+- `desk_api` answers CORS only for Tauri's own origins (`tauri://localhost`,
+  `http://tauri.localhost`), and `tauri dev` pages come from
+  `http://localhost:5173`.
+So every call fails and the desk says it is offline. `desk:app` serves the
+built files from `tauri://localhost` with the generated CSP, like the Windows
+release. Use `desk:dev` for the screens only.
+
+On a Mac the desk key and the backup keyring go to the login keychain (service
+`com.mohager.azm.desk`; macOS may ask once to allow access). Windows uses
+Credential Manager; other systems have no store and pairing stops with
+"Something went wrong" before the code is spent. To pair the Mac again from
+scratch, delete the two `com.mohager.azm.desk` items in Keychain Access and
+the app's data folder (`~/Library/Application Support/com.mohager.azm.desk`).
 
 ```bash
 cd dashboard
 export VITE_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co
 export VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_dev_placeholder_key
 npm ci
-npm run desk:dev      # tauri dev: Vite on :5173 in desk mode + the window
+npm run desk:dev      # tauri dev: Vite on :5173 in desk mode + the window (no server, see below)
+npm run desk:app      # macOS: a debug Azm Desk.app that pairs and syncs with your project
 npm run desk:build    # Vite desk bundle + NSIS installer (Windows)
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 src-tauri/target/release/azm-desk.exe --smoke   # after desk:build
@@ -319,9 +340,9 @@ customer** (inserts a customer with the barcode `A` + 8 digits from the meta
 counter `next_barcode`, signed by a fixed placeholder staff id). It is a
 check screen, not the product UI.
 
-**Run it**: `cd dashboard && npm run desk:dev` (needs the Linux/macOS/Windows
-WebView and a real Supabase project in `VITE_SUPABASE_URL`; the desk bundle
-CSP only allows that project). Tests: `npm test`, `cargo test --locked
+**Run it**: `cd dashboard && npm run desk:app` on a Mac (needs a real
+Supabase project in `VITE_SUPABASE_URL`; see "Run and build": `desk:dev`
+cannot reach the server). Tests: `npm test`, `cargo test --locked
 --manifest-path src-tauri/Cargo.toml`.
 
 **Not in W1a-2** (snapshots and `status` keys came in W1a-3): photos, unpair, "no longer

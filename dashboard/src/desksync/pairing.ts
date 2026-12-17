@@ -29,6 +29,9 @@ export async function isPaired(store: DeskStore): Promise<boolean> {
  */
 export async function pair(deps: { api: DeskApi; secrets: Secrets; store: DeskStore; clock?: () => number }, code: string, deviceName: string): Promise<void> {
   if (await isPaired(deps.store)) throw new PairingError('already_paired');
+  // The code is single-use: make sure the keys can be stored before spending it,
+  // or a missing credential store would burn every code the owner types.
+  await deps.secrets.get('desk_key');
   const result = await deps.api.pair(code, deviceName);
   await deps.secrets.set('desk_key', result.desk_key);
   await deps.secrets.set('backup_keys', JSON.stringify(result.keys));

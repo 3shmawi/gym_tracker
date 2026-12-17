@@ -49,6 +49,12 @@ windows-native-keyring-store = "=1.1.0"
 # `Win32_UI_WindowsAndMessaging` (SW_SHOWNORMAL). Nothing else is enabled.
 windows-sys = { version = "=0.101.0", default-features = false, features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
+# The login keychain for the Mac debug build (`npm run desk:app`), so a Mac can
+# pair for testing. `keychain`, not `protected`: the debug app has no
+# provisioning profile. Latest on crates.io, checked 2026-12-17.
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "=1.0.3", features = ["keychain"] }
+
 [features]
 # Only the self-update test build of the Windows CI (docs/designs/desk_releases.md
 # 6.10, .github/workflows/desk-release.yml, step "Self-update test") turns this

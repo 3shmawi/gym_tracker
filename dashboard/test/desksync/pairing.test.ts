@@ -52,4 +52,12 @@ describe('pairing', () => {
     expect(secrets.values.size).toBe(0);
     expect(await isPaired(store)).toBe(false);
   });
+
+  it('does not spend the one-time code when the secret store is missing', async () => {
+    const { api, calls, secrets, store } = setup(() => Promise.resolve(result));
+    secrets.get = () => Promise.reject(new Error('secret_store'));
+    await expect(pair({ api, secrets, store }, 'ABCD1234', 'Mac')).rejects.toThrow('secret_store');
+    expect(calls).toEqual([]);
+    expect(await isPaired(store)).toBe(false);
+  });
 });
