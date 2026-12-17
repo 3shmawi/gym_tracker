@@ -6,6 +6,7 @@ import type { Actor } from '../desksync/ctx';
 import { DeskError } from '../desksync/errors';
 import { listPackages, savePackage } from '../desksync/packages';
 import { addProduct, adjustStock, editProduct, listProducts } from '../desksync/products';
+import { createDoorCode, loadDoorCode, saveDoorCode } from '../desksync/doorCode';
 import { loadSettings, saveSettings } from '../desksync/settings';
 import { normalizePin } from '../desksync/pin';
 import { listAllStaff, saveStaff, setStaffPin } from '../desksync/staffAdmin';
@@ -66,6 +67,10 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
   const [headerError, setHeaderError] = useState<MessageKey | null>(null);
   const [waDraft, setWaDraft] = useState<Partial<Record<FollowupList, string>>>({});
   const [saving, setSaving] = useState<'discount' | 'receipt' | 'whatsapp' | null>(null);
+  const [doorTyping, setDoorTyping] = useState(false);
+  const [doorText, setDoorText] = useState('');
+  const [doorError, setDoorError] = useState<MessageKey | null>(null);
+  const [doorBusy, setDoorBusy] = useState(false);
   const reduce = useReduceEffects();
   const updateSnap = useUpdateSnapshot(deps.updates);
   useEffect(() => {
@@ -77,6 +82,7 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
     products: await listProducts(ctx.store),
     staff: await listAllStaff(ctx.store),
     settings: await loadSettings(ctx.store),
+    doorSaved: (await loadDoorCode(ctx.store)) !== null,
   }), [ctx.store, env.refresh]);
 
   const open = (next: Dialog): void => {
@@ -447,6 +453,54 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
     })();
   };
 
+  // ---- check-in QR ----
+  const doorApi = { doorCodeCheck: deps.doorCodeCheck, doorCodeRotate: deps.doorCodeRotate };
+
+  const saveDoor = (): void => {
+    if (doorBusy) return;
+    setDoorError(null);
+    setDoorBusy(true);
+    void (async () => {
+      try {
+        const actor = await settingsActor();
+        if (actor === null) return;
+        await saveDoorCode({ store: ctx.store, api: doorApi, clock: ctx.clock }, actor, doorText);
+        setDoorTyping(false);
+        setDoorText('');
+        env.changed();
+        env.notify(t('dk.set.door.saved'));
+      } catch (failure: unknown) {
+        setDoorError(errorKey(failure));
+      } finally {
+        setDoorBusy(false);
+      }
+    })();
+  };
+
+  const makeDoor = (): void => {
+    if (doorBusy) return;
+    setDoorError(null);
+    void (async () => {
+      const actor = await settingsActor();
+      if (actor === null) return;
+      const done = await askCount({
+        title: t('dk.set.door.confirm.title'),
+        body: t('dk.set.door.confirm.body'),
+        confirm: t('dk.set.door.confirm.ok'),
+        danger: true,
+        run: async () => {
+          await createDoorCode({ store: ctx.store, api: doorApi, clock: ctx.clock }, actor);
+        },
+      });
+      if (done) {
+        setDoorTyping(false);
+        setDoorText('');
+        env.changed();
+        env.notify(t('dk.set.door.made'));
+      }
+    })();
+  };
+
   const nav = (section: SettingsSection): void => {
     setActive(section);
     const target = document.getElementById(`dk-set-${section}`);
@@ -464,6 +518,12 @@ export function SettingsPage({ env }: { readonly env: PageEnv }) {
         receipt={{ header, error: headerError, dirty: header !== savedHeader, busy: saving === 'receipt' }}
         whatsapp={{ values: waValues, errors: waErrors, dirty: waDirty, busy: saving === 'whatsapp' }}
         reduceEffects={reduce}
+        door={{ saved: data?.doorSaved ?? false, typing: doorTyping, text: doorText, error: doorError, busy: doorBusy }}
+        onDoorHave={() => { setDoorError(null); setDoorTyping(true); }}
+        onDoorText={(value) => { setDoorError(null); setDoorText(value); }}
+        onDoorSave={saveDoor}
+        onDoorCancel={() => { setDoorError(null); setDoorText(''); setDoorTyping(false); }}
+        onDoorMake={makeDoor}
         updates={{ snapshot: updateSnap, isOwner: signedInOwner, onCheck: () => { void deps.updates.checkAndDownload(); } }}
         onNav={nav}
         onRetry={retry}

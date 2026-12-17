@@ -247,6 +247,33 @@ export function parseLinkCodeBody(
   };
 }
 
+/** The alphabet of `private.generate_code` (no 0, 1, I, L, O). */
+const DOOR_CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{16}$/;
+
+/**
+ * `door_code_check`: `{code, desk_id?}`. The code is the 16 characters of the
+ * gym's check-in code, trimmed and upper-cased; anything else (wrong type,
+ * wrong length or alphabet, the `azm-checkin:` prefix) is a bad request.
+ */
+export function parseDoorCodeCheckBody(
+  body: unknown,
+): Parsed<{ deskId: string | null; code: string }> {
+  if (!isRecord(body)) return BAD;
+  if (typeof body.code !== "string" || body.code.length > 64) return BAD;
+  const code = body.code.trim().toUpperCase();
+  if (!DOOR_CODE.test(code)) return BAD;
+  const deskId = parseOptionalDeskId(body.desk_id);
+  if (deskId === false) return BAD;
+  return { ok: true, value: { deskId, code } };
+}
+
+/** `door_code_rotate`: `{desk_id?}` and nothing else. */
+export function parseDoorRotateBody(
+  body: unknown,
+): Parsed<{ deskId: string | null }> {
+  return parseEmptyBody(body);
+}
+
 export const REQUEST_DECISIONS = ["accept", "decline", "checking"] as const;
 export type RequestDecision = (typeof REQUEST_DECISIONS)[number];
 export const REQUEST_FAIL_CODES = [

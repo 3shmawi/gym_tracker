@@ -5,6 +5,8 @@ import {
   MAX_TX_OPS,
   normalizeCode,
   parseDeskKey,
+  parseDoorCodeCheckBody,
+  parseDoorRotateBody,
   parseEmptyBody,
   parseLinkCodeBody,
   parsePairBody,
@@ -249,6 +251,55 @@ Deno.test("link code body", () => {
     ]
   ) {
     assert(!parseLinkCodeBody(bad).ok, JSON.stringify(bad));
+  }
+});
+
+Deno.test("door code check body", () => {
+  const ok = parseDoorCodeCheckBody({ code: "ABCDEFGHJKMNPQRS" });
+  assert(ok.ok);
+  assertEquals(ok.value, { deskId: null, code: "ABCDEFGHJKMNPQRS" });
+  const loose = parseDoorCodeCheckBody({
+    code: "  abcdefghjkmnpqrs ",
+    desk_id: DESK,
+  });
+  assert(loose.ok);
+  assertEquals(loose.value, { deskId: DESK, code: "ABCDEFGHJKMNPQRS" });
+  for (
+    const bad of [
+      null,
+      [],
+      "x",
+      {},
+      { code: "" },
+      { code: 5 },
+      { code: null },
+      { code: ["ABCDEFGHJKMNPQRS"] },
+      { code: "ABCDEFGHJKMNPQR" },
+      { code: "ABCDEFGHJKMNPQRST" },
+      { code: "ABCDEFGHJKMNPQR0" },
+      { code: "ABCDEFGHJKMNPQRL" },
+      { code: "azm-checkin:ABCDEFGHJKMNPQRS" },
+      { code: "ABCDEFGHJKMNPQRS".repeat(10) },
+      { code: "' or 1=1 --" },
+      { code: "ABCDEFGHJKMNPQR\u202E" },
+      { code: "ABCDEFGH\nJKMNPQRS" },
+      { code: "ABCDEFGHJKMNPQRS", desk_id: 1 },
+      { code: "ABCDEFGHJKMNPQRS", desk_id: "nope" },
+    ]
+  ) {
+    assert(!parseDoorCodeCheckBody(bad).ok, JSON.stringify(bad));
+  }
+});
+
+Deno.test("door rotate body", () => {
+  const ok = parseDoorRotateBody({});
+  assert(ok.ok);
+  assertEquals(ok.value, { deskId: null });
+  const withDesk = parseDoorRotateBody({ desk_id: DESK });
+  assert(withDesk.ok);
+  assertEquals(withDesk.value.deskId, DESK);
+  for (const bad of [null, [], "x", 5, { desk_id: 1 }, { desk_id: "x" }]) {
+    assert(!parseDoorRotateBody(bad).ok, JSON.stringify(bad));
   }
 });
 

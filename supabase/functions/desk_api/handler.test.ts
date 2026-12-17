@@ -10,6 +10,8 @@ import {
   type Deps,
   type DeskAuth,
   DeskGoneError,
+  type DoorCheckResult,
+  type DoorRotateResult,
   handleDesk,
   type LinkCodeResult,
   type PairResult,
@@ -52,6 +54,8 @@ type Opts = {
   photos?: { gym: string; files: { name: string; createdAt: number }[] }[];
   livePhotos?: Record<string, string[]>;
   link?: LinkCodeResult;
+  doorCheck?: DoorCheckResult;
+  doorRotate?: DoorRotateResult;
   feed?: UpdateFeed;
   request?: RequestResult;
   members?: () => Promise<unknown>;
@@ -76,6 +80,8 @@ function setup(opts: Opts = {}) {
     removedPhotos: [] as string[][],
     livePhotoGyms: [] as string[],
     link: [] as { deskId: string; customerId: string }[],
+    doorCheck: [] as { deskId: string; code: string }[],
+    doorRotate: [] as string[],
     decide: [] as {
       deskId: string;
       staffId: string;
@@ -159,6 +165,22 @@ function setup(opts: Opts = {}) {
           result: "ok",
           code: "K7QX2M",
           expires_at: "2026-12-10T12:00:00Z",
+        },
+      );
+    },
+    doorCodeCheck: (deskId, code) => {
+      boom("doorCodeCheck");
+      calls.doorCheck.push({ deskId, code });
+      return Promise.resolve(opts.doorCheck ?? { result: "ok" });
+    },
+    doorCodeRotate: (deskId) => {
+      boom("doorCodeRotate");
+      calls.doorRotate.push(deskId);
+      return Promise.resolve(
+        opts.doorRotate ?? {
+          result: "ok",
+          code: "K7QX2MK7QX2MK7QX",
+          rotated_at: "2026-12-09T12:00:00Z",
         },
       );
     },
@@ -468,6 +490,8 @@ Deno.test("auth: missing, malformed or unknown keys are 401 desk_key_invalid", a
       "snapshot_get_url",
       "photo_get_url",
       "link_code",
+      "door_code_check",
+      "door_code_rotate",
       "request_decide",
       "request_failed",
     ]
@@ -512,6 +536,8 @@ Deno.test("auth: revoked, or retired more than 30 days, is 401 desk_revoked", as
         "snapshot_put_url",
         "photo_get_url",
         "link_code",
+        "door_code_check",
+        "door_code_rotate",
         "request_decide",
         "request_failed",
       ]
@@ -542,6 +568,8 @@ Deno.test("state table: a retired desk may push and ask for its status only", as
       ["photo_put_url", { photo_id: U(3) }],
       ["photo_get_url", { photo_id: U(3) }],
       ["link_code", { customer_id: U(3) }],
+      ["door_code_check", { code: DOOR }],
+      ["door_code_rotate", {}],
       [
         "request_decide",
         { request_id: U(5), staff_id: U(6), decision: "accept" },
@@ -936,6 +964,150 @@ Deno.test("link_code: a refused desk is 401, a failure never echoes", async () =
   assertEquals(boomed.res.status, 500);
   assertEquals(boomed.json, { ok: false, error: "error" });
   assert(!JSON.stringify(boomed.json).includes(KEY));
+});
+
+// ---- door_code_check and door_code_rotate ---------------------------------------------------
+
+const DOOR = "K7QX2MK7QX2MK7QX";
+
+Deno.test("door_code_check: the desk's code is checked, never logged", async () => {
+  const logs: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  try {
+    const { res, json, calls } = await call("door_code_check", {
+      code: ` ${DOOR.toLowerCase()} `,
+    });
+    assertEquals(res.status, 200);
+    assertEquals(json, { ok: true, match: true });
+    assertEquals(calls.doorCheck, [{ deskId: DESK, code: DOOR }]);
+    assertEquals(res.headers.get("cache-control"), "no-store");
+  } finally {
+    console.log = original;
+  }
+  assertEquals(logs, ["door_code_check"]);
+  assert(!logs.join("").includes(DOOR));
+});
+
+Deno.test("door_code_check: the database answers map to HTTP codes", async () => {
+  for (
+    const [result, status, body] of [
+      ["ok", 200, { ok: true, match: true }],
+      ["mismatch", 200, { ok: true, match: false }],
+      ["none", 200, { ok: true, match: false, none: true }],
+      ["not_active", 403, { ok: false, error: "not_active" }],
+      ["throttled", 429, { ok: false, error: "throttled" }],
+      ["whatever", 500, { ok: false, error: "error" }],
+    ] as [string, number, unknown][]
+  ) {
+    const { res, json } = await call("door_code_check", { code: DOOR }, {
+      doorCheck: { result },
+    });
+    assertEquals(res.status, status, result);
+    assertEquals(json, body, result);
+  }
+  const throttled = await call("door_code_check", { code: DOOR }, {
+    doorCheck: { result: "throttled" },
+  });
+  assertEquals(throttled.res.headers.get("retry-after"), "600");
+});
+
+Deno.test("door_code_check: hostile bodies are 400 and reach nothing", async () => {
+  for (
+    const bad of [
+      {},
+      { code: 5 },
+      { code: "" },
+      { code: "x".repeat(65) },
+      { code: DOOR.slice(1) },
+      { code: "' or 1=1 --" },
+      { code: `${DOOR.slice(1)}\u202E` },
+      { code: `azm-checkin:${DOOR}` },
+      { code: DOOR, desk_id: "nope" },
+      [],
+      "text",
+      null,
+    ]
+  ) {
+    const { res, calls } = await call("door_code_check", bad);
+    assertEquals(res.status, 400, JSON.stringify(bad));
+    assertEquals(calls.doorCheck.length, 0);
+  }
+  const other = await call("door_code_check", {
+    code: DOOR,
+    desk_id: U(0xbad),
+  });
+  assertEquals(other.res.status, 401);
+  assertEquals(other.calls.doorCheck.length, 0);
+});
+
+Deno.test("door_code_check: a refused desk is 401, a failure never echoes", async () => {
+  const gone = await call("door_code_check", { code: DOOR }, {
+    auth: { ...ACTIVE, status: "revoked" },
+  });
+  assertEquals(gone.res.status, 401);
+  const boomed = await call("door_code_check", { code: DOOR }, {
+    throwIn: "doorCodeCheck",
+  });
+  assertEquals(boomed.res.status, 500);
+  assertEquals(boomed.json, { ok: false, error: "error" });
+  assert(!JSON.stringify(boomed.json).includes(KEY));
+});
+
+Deno.test("door_code_rotate: the new code is in the answer, never in the log", async () => {
+  const logs: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  try {
+    const { res, json, calls } = await call("door_code_rotate", {});
+    assertEquals(res.status, 200);
+    assertEquals(json, {
+      ok: true,
+      code: "K7QX2MK7QX2MK7QX",
+      rotated_at: "2026-12-09T12:00:00Z",
+    });
+    assertEquals(calls.doorRotate, [DESK]);
+    assertEquals(res.headers.get("cache-control"), "no-store");
+  } finally {
+    console.log = original;
+  }
+  assertEquals(logs, ["door_code_rotate"]);
+});
+
+Deno.test("door_code_rotate: the database answers map to HTTP codes", async () => {
+  for (
+    const [result, status, error] of [
+      ["not_active", 403, "not_active"],
+      ["whatever", 500, "error"],
+    ] as [string, number, string][]
+  ) {
+    const { res, json } = await call("door_code_rotate", {}, {
+      doorRotate: { result },
+    });
+    assertEquals(res.status, status, result);
+    assertEquals(json, { ok: false, error });
+  }
+  // an ok answer without a code is a server error, never a half answer
+  const half = await call("door_code_rotate", {}, {
+    doorRotate: { result: "ok" },
+  });
+  assertEquals(half.res.status, 500);
+});
+
+Deno.test("door_code_rotate: hostile bodies are 400, another desk is 401", async () => {
+  for (const bad of [[], "text", null, { desk_id: 5 }, { desk_id: "nope" }]) {
+    const { res, calls } = await call("door_code_rotate", bad);
+    assertEquals(res.status, 400, JSON.stringify(bad));
+    assertEquals(calls.doorRotate.length, 0);
+  }
+  const other = await call("door_code_rotate", { desk_id: U(0xbad) });
+  assertEquals(other.res.status, 401);
+  assertEquals(other.calls.doorRotate.length, 0);
+  const boomed = await call("door_code_rotate", {}, {
+    throwIn: "doorCodeRotate",
+  });
+  assertEquals(boomed.res.status, 500);
+  assertEquals(boomed.json, { ok: false, error: "error" });
 });
 
 // ---- request_decide and request_failed -------------------------------------------------

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
+import { DeskApiError } from '../src/desksync/api';
 import { DeskApp } from '../src/desk/DeskApp';
 import { ANA, addMember, button, click, domDump, fill, makeRig, mount, OWNER, OWNER_PIN, press, q, root, rowsOf, scan, settle, show, signIn, text, unmount, type Rig } from './deskHarness';
 
@@ -475,5 +476,111 @@ describe('read-only and states', () => {
     await toCheckIn(rig);
     await scan(m.barcode);
     expect(q('.dk-cname').getAttribute('title')).toBe(long);
+  });
+});
+
+describe('the door check-in QR panel', () => {
+  const CODE = 'K7QX2MK7QX2MK7QX';
+  const panel = (): HTMLElement => q('#dk-door');
+  const toggle = (): HTMLButtonElement => button(/Show check-in QR|اعرض QR الحضور/);
+  const isOpen = (): boolean => root().querySelector('#dk-door') !== null;
+
+  it('is closed at first, shows the saved code as a large QR with the caption, and remembers it is open', async () => {
+    const rig = await makeRig();
+    await rig.store.setMeta('door_code', CODE);
+    await rig.store.setMeta('door_code_checked_at', String(Date.now()));
+    await toCheckIn(rig);
+    expect(isOpen()).toBe(false);
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    await click(toggle());
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    const svg = panel().querySelector('svg');
+    expect(svg?.getAttribute('role')).toBe('img');
+    expect(svg?.getAttribute('aria-label')).toBe('Check-in QR code');
+    expect(panel().querySelector('.dk-door-cap')?.textContent).toBe('Scan it with the camera in the Azm app to check in');
+    // the QR holds `azm-checkin:<code>`, as the owner website makes it
+    const { qrPath, checkinPayload } = await import('../src/desk/qrSvg');
+    expect(panel().querySelector('path')?.getAttribute('d')).toBe(qrPath(checkinPayload(CODE)).d);
+    // never printed as text
+    expect(panel().textContent).not.toContain(CODE);
+    expect(await rig.store.getMeta('door_panel_open')).toBe('1');
+    // saved a minute ago: the server is not asked
+    expect(rig.door.checks).toEqual([]);
+  });
+
+  it('opens by itself when it was left open, and the caption is Egyptian Arabic', async () => {
+    const rig = await makeRig({ meta: { door_code: CODE, door_panel_open: '1', door_code_checked_at: String(Date.now()) } });
+    await boot(rig, 'Owner', 'ar');
+    await click(button('تسجيل الحضور'));
+    expect(isOpen()).toBe(true);
+    expect(panel().querySelector('.dk-door-cap')?.textContent).toBe('امسح بالكاميرا من تطبيق عزم عشان تسجّل حضورك');
+    expect(panel().querySelector('svg')?.getAttribute('aria-label')).toBe('كود QR الحضور');
+  });
+
+  it('closes with its button and with Escape, and remembers it', async () => {
+    const rig = await makeRig({ meta: { door_code: CODE, door_panel_open: '1', door_code_checked_at: String(Date.now()) } });
+    await toCheckIn(rig);
+    expect(isOpen()).toBe(true);
+    await click(panel().querySelector<HTMLButtonElement>('button') ?? toggle());
+    expect(isOpen()).toBe(false);
+    expect(await rig.store.getMeta('door_panel_open')).toBe('0');
+    await click(toggle());
+    expect(isOpen()).toBe(true);
+    // Escape in a field with text clears the field (the scan field's own job), not the panel
+    const field = q<HTMLInputElement>('input[data-scan]');
+    await fill(field, 'abc');
+    await press('Escape', field);
+    expect(isOpen()).toBe(true);
+    await press('Escape');
+    expect(isOpen()).toBe(false);
+    expect(await rig.store.getMeta('door_panel_open')).toBe('0');
+  });
+
+  it('has an empty state when no code is saved; the owner gets a way to Settings, staff do not', async () => {
+    const rig = await makeRig({ meta: { door_panel_open: '1' } });
+    await toCheckIn(rig, 'Ana');
+    expect(panel().textContent).toContain('There is no check-in QR on this desk. The owner can add it from Settings.');
+    expect(panel().querySelector('svg')).toBeNull();
+    expect(Array.from(panel().querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Close Esc']);
+  });
+
+  it('the owner opens Settings from the empty state', async () => {
+    const rig = await makeRig({ meta: { door_panel_open: '1' } });
+    await toCheckIn(rig, 'Owner');
+    await click(button('Open Settings'));
+    expect(q('h1').textContent).toBe('Settings');
+  });
+
+  it('asks the server once the saved code is 10 minutes old; a code that still matches stays', async () => {
+    const rig = await makeRig({ meta: { door_code: CODE, door_panel_open: '1', door_code_checked_at: String(Date.now() - 11 * 60_000) } });
+    rig.door.current = CODE;
+    await toCheckIn(rig);
+    expect(rig.door.checks).toEqual([CODE]);
+    expect(panel().querySelector('svg')).not.toBeNull();
+    expect(Number(await rig.store.getMeta('door_code_checked_at'))).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it('a code the owner replaced online is cleared, with the reason', async () => {
+    const rig = await makeRig({ meta: { door_code: CODE, door_panel_open: '1' } });
+    rig.door.current = 'ABCDEFGHJKMNPQRS';
+    await toCheckIn(rig);
+    expect(panel().querySelector('svg')).toBeNull();
+    expect(panel().textContent).toContain('The code was changed from the owner website. Add it again from Settings.');
+    expect(await rig.store.getMeta('door_code')).toBeNull();
+  });
+
+  it('offline or throttled: the saved QR stays', async () => {
+    const rig = await makeRig({ meta: { door_code: CODE, door_panel_open: '1' } });
+    rig.door.error = new DeskApiError(0, 'network');
+    await toCheckIn(rig);
+    expect(panel().querySelector('svg')).not.toBeNull();
+    expect(await rig.store.getMeta('door_code')).toBe(CODE);
+  });
+
+  it('a damaged saved value shows the empty state, never a QR', async () => {
+    const rig = await makeRig({ meta: { door_code: "'; drop table x; --", door_panel_open: '1' } });
+    await toCheckIn(rig);
+    expect(panel().querySelector('svg')).toBeNull();
+    expect(panel().textContent).toContain('There is no check-in QR on this desk.');
   });
 });

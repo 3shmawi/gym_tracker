@@ -4,6 +4,7 @@
 //
 // Routes (POST only, the last path segment): pair, push, pull, status,
 // snapshot_put_url, snapshot_get_url, photo_put_url, photo_get_url, link_code,
+// door_code_check and door_code_rotate (the door check-in QR: docs/designs/desk_door_code.md),
 // request_decide and request_failed (member requests: docs/designs/member_requests.md
 // R6), update (the desk's update feed: docs/designs/desk_releases.md 6.6).
 // Two separate admin routes, `admin_retention` (snapshot and photo retention)
@@ -22,6 +23,8 @@ import { decideUpdate, type UpdateFeed } from "./update.ts";
 import {
   clientIp,
   parseDeskKey,
+  parseDoorCodeCheckBody,
+  parseDoorRotateBody,
   parseEmptyBody,
   parseLinkCodeBody,
   parsePairBody,
@@ -84,6 +87,16 @@ export type LinkCodeResult = {
   expires_at?: string;
 };
 
+/** public.desk_checkin_code_check: ok | mismatch | none | not_active | throttled. */
+export type DoorCheckResult = { result: string };
+
+/** public.desk_checkin_code_rotate: the new code is in the answer, once. */
+export type DoorRotateResult = {
+  result: string;
+  code?: string;
+  rotated_at?: string;
+};
+
 /** public.desk_request_decide / desk_request_failed: `{ok:true}` or `{ok:false, error}`. */
 export type RequestResult = { ok: boolean; error?: string };
 
@@ -121,6 +134,10 @@ export type Deps = {
   ): Promise<PullResult>;
   /** public.desk_link_code_create; throws DeskGoneError when the desk is refused. */
   linkCode(deskId: string, customerId: string): Promise<LinkCodeResult>;
+  /** public.desk_checkin_code_check; throws DeskGoneError when the desk is refused. */
+  doorCodeCheck(deskId: string, code: string): Promise<DoorCheckResult>;
+  /** public.desk_checkin_code_rotate; throws DeskGoneError when the desk is refused. */
+  doorCodeRotate(deskId: string): Promise<DoorRotateResult>;
   /**
    * public.desk_request_decide (one SQL transition under the gym lock);
    * throws DeskGoneError when the desk is refused.
@@ -259,6 +276,8 @@ const ROUTES = [
   "photo_put_url",
   "photo_get_url",
   "link_code",
+  "door_code_check",
+  "door_code_rotate",
   "request_decide",
   "request_failed",
   "update",
@@ -757,6 +776,59 @@ async function authed(
         ok: true,
         code: made.code,
         expires_at: made.expires_at,
+      }, 200);
+    }
+    case "door_code_check": {
+      const parsed = parseDoorCodeCheckBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      if (!sameDesk(parsed.value.deskId)) {
+        return failure(env, "desk_key_invalid", 401);
+      }
+      const checked = await deps.doorCodeCheck(
+        auth.desk_id,
+        parsed.value.code,
+      );
+      // The code is never logged: one word only.
+      console.log("door_code_check");
+      switch (checked.result) {
+        case "ok":
+          return reply(env, { ok: true, match: true }, 200);
+        case "mismatch":
+          return reply(env, { ok: true, match: false }, 200);
+        case "none":
+          return reply(env, { ok: true, match: false, none: true }, 200);
+        case "not_active":
+          return failure(env, "not_active", 403);
+        case "throttled":
+          return failure(env, "throttled", 429, { "retry-after": "600" });
+        default:
+          return failure(env, "error", 500);
+      }
+    }
+    case "door_code_rotate": {
+      const parsed = parseDoorRotateBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      if (!sameDesk(parsed.value.deskId)) {
+        return failure(env, "desk_key_invalid", 401);
+      }
+      const made = await deps.doorCodeRotate(auth.desk_id);
+      switch (made.result) {
+        case "ok":
+          break;
+        case "not_active":
+          return failure(env, "not_active", 403);
+        default:
+          return failure(env, "error", 500);
+      }
+      if (
+        typeof made.code !== "string" || typeof made.rotated_at !== "string"
+      ) return failure(env, "error", 500);
+      // The code is in the answer only: never in the log.
+      console.log("door_code_rotate");
+      return reply(env, {
+        ok: true,
+        code: made.code,
+        rotated_at: made.rotated_at,
       }, 200);
     }
     case "request_decide": {
