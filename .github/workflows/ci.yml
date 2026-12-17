@@ -250,6 +250,95 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The desk's real client code against the REAL backend: the local Supabase
+  # stack (all migrations, Auth, Storage) plus the `desk_api` Edge Function,
+  # served locally. The desk tests above use a fake server; this one catches a
+  # desk and a server that disagree (docs/features/desk.md -> Tests). The keys
+  # are the local stack's public development keys, read from `supabase status`
+  # and never printed; no repository secret is used. Runs when a PR touches the
+  # backend or the desk sync code, and on every push to main.
+  desk-real:
+    name: Desk · real Supabase + desk_api
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Desk or backend changes?
+        id: desk
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -z "$BASE_REF" ] || git diff --name-only "origin/$BASE_REF...HEAD" | grep -qE '^(supabase/|dashboard/src/desksync/|dashboard/test-real/|dashboard/test/desksync/|dashboard/src-tauri/migrations/|dashboard/vitest\.real\.config\.ts$|dashboard/package(-lock)?\.json$|\.github/workflows/ci\.yml$)'; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No desk sync or backend changes - the real-backend desk test is skipped."
+          fi
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        if: steps.desk.outputs.present == 'true'
+        with:
+          # Pinned: "latest" asks the GitHub API on every run and gets rate-limited.
+          version: 2.120.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.desk.outputs.present == 'true'
+        with:
+          node-version-file: dashboard/.node-version
+
+      # Only what the test needs: the database, Auth, Storage (snapshots), the
+      # API gateway and the Edge Runtime. stdout is dropped because `start`
+      # ends by printing the local keys.
+      - name: Start the local Supabase stack
+        if: steps.desk.outputs.present == 'true'
+        run: supabase start -x studio,imgproxy,mailpit,logflare,vector,supavisor,realtime,postgres-meta > /dev/null
+
+      # The function needs no secret for the desk routes (the platform gives it
+      # the local service key; the push and admin settings stay unset).
+      - name: Serve the desk_api Edge Function
+        if: steps.desk.outputs.present == 'true'
+        run: |
+          supabase functions serve --no-verify-jwt > "$RUNNER_TEMP/functions.log" 2>&1 &
+          echo "Started the function server."
+
+      # Exports the local stack's addresses and keys to the next steps without
+      # printing them, then waits until desk_api answers (401: no desk key).
+      - name: Wait for desk_api and export the local keys
+        if: steps.desk.outputs.present == 'true'
+        run: |
+          supabase status -o env > "$RUNNER_TEMP/local.env"
+          . "$RUNNER_TEMP/local.env"
+          {
+            echo "SUPABASE_URL=${API_URL}"
+            echo "SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
+            echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          } >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/local.env"
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "${API_URL}/functions/v1/desk_api/status" || true)
+            if [ "$code" = "401" ]; then
+              echo "desk_api answers after $i tries."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::desk_api did not answer (last status $code). Function log:"
+          tail -n 40 "$RUNNER_TEMP/functions.log"
+          exit 1
+
+      - name: Install packages (lockfile only)
+        if: steps.desk.outputs.present == 'true'
+        working-directory: dashboard
+        run: npm ci --no-audit --no-fund
+
+      - name: Desk against the real backend (pairing, sync, restore, refusals)
+        if: steps.desk.outputs.present == 'true'
+        working-directory: dashboard
+        run: npm run test:real
+
   # Whether the PR touches anything the app is built from. The iOS
   # integration job is the slow one (macOS runner, Xcode build) and the
   # Android build costs a Gradle run, so a PR that only changes docs, scripts

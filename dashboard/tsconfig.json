@@ -22,5 +22,5 @@
     "paths": { "@desk-shared/*": ["../supabase/functions/_shared/desk/*"] },
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "test", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "build"]
+  "include": ["src", "test", "e2e", "test-real", "vite.config.ts", "vitest.config.ts", "vitest.real.config.ts", "playwright.config.ts", "build"]
 }
