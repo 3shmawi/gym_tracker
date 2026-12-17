@@ -10,7 +10,7 @@ export function AlertDetail({ lang, alert }: { readonly lang: Lang; readonly ale
       {alertParts(lang, alert, t).map((part, i) => (
         <span key={part.type}>
           {i > 0 ? ' · ' : ''}
-          {part.type === 'amount' || part.type === 'count' ? <span class="num">{part.text}</span> : <bdi>{part.text}</bdi>}
+          {part.type === 'amount' || part.type === 'count' ? <span class="num">{part.text}</span> : part.type === 'summary' ? <span>{part.text}</span> : <bdi>{part.text}</bdi>}
         </span>
       ))}
     </>

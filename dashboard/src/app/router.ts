@@ -1,12 +1,25 @@
 import { useEffect, useState } from 'preact/hooks';
 import { isCustomId, isGymExerciseId, isLibraryId } from '../exercises/catalog';
 import { parseRangeQuery } from '../desk-owner/ranges';
+import type { FollowupList } from '../desksync/followup';
 import { isGymId } from '../gyms/gyms';
 
 /** A quick action that opens its dialog as the plan page loads. */
 export type PlanAction = 'copy' | 'replace' | 'save_template';
 const ACTION_PATH: Readonly<Record<PlanAction, string>> = { copy: 'copy', replace: 'replace', save_template: 'save-template' };
 const ACTION_OF: Readonly<Record<string, PlanAction>> = { copy: 'copy', replace: 'replace', 'save-template': 'save_template' };
+
+const FOLLOWUP_QUERY: ReadonlySet<string> = new Set<FollowupList>(['expiring', 'expired', 'debt', 'inactive']);
+
+/** The list named by `?list=` of the Follow-up page, or undefined. */
+export function parseListQuery(search: string): FollowupList | undefined {
+  try {
+    const list = new URLSearchParams(search).get('list');
+    return list !== null && FOLLOWUP_QUERY.has(list) ? (list as FollowupList) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export type Route =
   | { readonly name: 'home' }
@@ -23,7 +36,7 @@ export type Route =
   | { readonly name: 'activity'; readonly gymId: string }
   | { readonly name: 'desk'; readonly gymId: string }
   | { readonly name: 'today'; readonly gymId: string }
-  | { readonly name: 'followup'; readonly gymId: string }
+  | { readonly name: 'followup'; readonly gymId: string; readonly list?: FollowupList | undefined }
   | { readonly name: 'alerts'; readonly gymId: string }
   | { readonly name: 'announcements'; readonly gymId: string }
   | { readonly name: 'money'; readonly gymId: string; readonly from?: string | undefined; readonly to?: string | undefined }
@@ -62,7 +75,11 @@ export function parsePath(pathname: string, search = ''): Route {
     return range.from && range.to ? { name: 'money', gymId: money[1], from: range.from, to: range.to } : { name: 'money', gymId: money[1] };
   }
   const followup = /^\/g\/([^/]+)\/followup$/.exec(path);
-  if (followup?.[1] && isGymId(followup[1])) return { name: 'followup', gymId: followup[1] };
+  if (followup?.[1] && isGymId(followup[1])) {
+    // `?list=` opens one of the four lists; anything else is dropped and the page opens on "Ending soon".
+    const list = parseListQuery(search);
+    return list ? { name: 'followup', gymId: followup[1], list } : { name: 'followup', gymId: followup[1] };
+  }
   const alerts = /^\/g\/([^/]+)\/alerts$/.exec(path);
   if (alerts?.[1] && isGymId(alerts[1])) return { name: 'alerts', gymId: alerts[1] };
   const announcements = /^\/g\/([^/]+)\/announcements$/.exec(path);
@@ -110,7 +127,7 @@ export function pathOf(route: Route): string {
     case 'today':
       return `/g/${route.gymId}/today`;
     case 'followup':
-      return `/g/${route.gymId}/followup`;
+      return `/g/${route.gymId}/followup${route.list ? `?list=${route.list}` : ''}`;
     case 'alerts':
       return `/g/${route.gymId}/alerts`;
     case 'announcements':

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { GYM_A, expect, seedAlerts, seedHeld, seedReport, test } from './fixtures/supabase';
+import { GYM_A, expect, seedAlerts, seedHeld, seedReport, seedWeeklySummary, test, type FakeAlert } from './fixtures/supabase';
 import { msg, tools, type Lang, type Theme } from './fixtures/helpers';
 import { open } from './fixtures/members';
 
@@ -189,6 +189,85 @@ test.describe('owner: Today and Alerts', () => {
   });
 });
 
+const weeklyAlert = (): FakeAlert => ({
+  id: 9, gym_id: GYM_A.id, kind: 'weekly_summary', at: new Date(Date.now() - 60_000).toISOString().replace('Z', '+00:00'), staff_name: null, amount: 4_000_000, reason: null,
+  refs: { week_start: '2026-11-07', change_pct: 25, new: 6, inactive: 11 }, seen: true,
+});
+
+test.describe('owner: the weekly summary (Last week)', () => {
+  test('Today shows Last week with the numbers, and its links open the week in Money and the Stopped coming list', async ({ page }) => {
+    const mock = await open(page, { path: TODAY, weeklySummary: seedWeeklySummary() });
+    const card = page.getByTestId('today-lastweek');
+    await expect(card.getByRole('heading', { name: en('owt.lw.title') })).toBeVisible();
+    await expect(page.getByTestId('lastweek-range')).toHaveText('November 7 – November 13');
+    await expect(page.getByTestId('lastweek-money')).toHaveText('40,000 EGP');
+    await expect(page.getByTestId('lastweek-change')).toHaveText('+25% against the week before');
+    await expect(page.getByTestId('lastweek-net')).toContainText('33,000 EGP');
+    await expect(page.getByTestId('lastweek-new')).toContainText('6');
+    await expect(page.getByTestId('lastweek-renewals')).toContainText('9');
+    await expect(page.getByTestId('lastweek-inactive')).toContainText('11');
+    await expect(page.getByTestId('lastweek-flagged')).toContainText('2');
+    expect(mock.rpcs.filter((r) => r.name === 'weekly_summary_latest')).toEqual([{ name: 'weekly_summary_latest', body: { p_gym: GYM_A.id } }]);
+    // No name, phone or id of a person anywhere in the card.
+    expect(await card.innerText()).not.toMatch(/\d{9,}|@/);
+
+    await page.getByTestId('lastweek-money-link').click();
+    await expect(page).toHaveURL(new RegExp(`/g/${GYM_A.id}/money\\?from=2026-11-07&to=2026-11-13$`));
+    await expect.poll(() => mock.rpcs.filter((r) => r.name === 'report_range').map((r) => [r.body.p_from, r.body.p_to])).toContainEqual(['2026-11-07', '2026-11-13']);
+
+    await page.goBack();
+    await page.getByTestId('lastweek-inactive-link').click();
+    await expect(page).toHaveURL(new RegExp(`/g/${GYM_A.id}/followup\\?list=inactive$`));
+    await expect(page.getByTestId('list-inactive')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => mock.rpcs.filter((r) => r.name === 'followup_list').map((r) => r.body.p_list)).toEqual(['inactive']);
+  });
+
+  test('a week with no money the week before says so; a drop keeps its sign', async ({ page }) => {
+    await open(page, { path: TODAY, weeklySummary: seedWeeklySummary({ prev_money_in: 0, change_pct: null }) });
+    await expect(page.getByTestId('lastweek-change')).toHaveText(en('owt.lw.noPrev'));
+  });
+
+  test('no summary, or an error, hides the card and the rest of Today stays', async ({ page }) => {
+    await open(page, { path: TODAY });
+    await expect(page.getByTestId('today-total')).toBeVisible();
+    await expect(page.getByTestId('today-lastweek')).toHaveCount(0);
+  });
+
+  test('a failing summary does not break Today', async ({ page }) => {
+    await open(page, { path: TODAY, weeklySummary: seedWeeklySummary(), weeklySummaryBehaviour: { fails: true } });
+    await expect(page.getByTestId('today-total')).toBeVisible();
+    await expect(page.getByTestId('today-lastweek')).toHaveCount(0);
+  });
+
+  test('a captain with desk_reports sees the same card', async ({ page }) => {
+    await open(page, { path: TODAY, gyms: [reportsCaptain], weeklySummary: seedWeeklySummary() });
+    await expect(page.getByTestId('lastweek-money')).toHaveText('40,000 EGP');
+  });
+
+  test('Alerts shows the weekly summary as an info row, seen, with the same numbers and no action', async ({ page }) => {
+    await open(page, { path: ALERTS, alerts: [weeklyAlert()] });
+    await page.getByTestId('filter-all').click();
+    const card = page.getByTestId('alert-card').filter({ hasText: en('owa.k.weekly_summary') });
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('40,000 EGP · +25% · 6 new · 11 stopped coming');
+    await expect(card.getByRole('button')).toHaveCount(0);
+  });
+
+  test('Arabic, right to left, and nothing scrolls sideways on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await open(page, { path: TODAY, lang: 'ar', weeklySummary: seedWeeklySummary(), alerts: [weeklyAlert()] });
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByTestId('today-lastweek').getByRole('heading', { name: msg('ar', 'owt.lw.title') })).toBeVisible();
+    await expect(page.getByTestId('lastweek-money')).toHaveText('40,000 ج.م');
+    await expect(page.getByTestId('lastweek-inactive')).toContainText(msg('ar', 'owt.lw.inactive'));
+    expect(await noSideScroll(page)).toBe(true);
+    await page.goto(ALERTS);
+    await page.getByTestId('filter-all').click();
+    await expect(page.getByTestId('alert-card').filter({ hasText: msg('ar', 'owa.k.weekly_summary') })).toContainText('6 جديد');
+    expect(await noSideScroll(page)).toBe(true);
+  });
+});
+
 const looks: { lang: Lang; theme: Theme }[] = [
   { lang: 'en', theme: 'light' },
   { lang: 'ar', theme: 'dark' },
@@ -199,13 +278,15 @@ for (const { lang, theme } of looks) {
       const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
       expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
     };
-    await open(page, { path: TODAY, lang, theme, alerts: seedAlerts(), held: seedHeld() });
+    await open(page, { path: TODAY, lang, theme, alerts: [...seedAlerts(), weeklyAlert()], held: seedHeld(), weeklySummary: seedWeeklySummary() });
     await expect(page.getByTestId('today-total')).toBeVisible();
+    await expect(page.getByTestId('today-lastweek')).toBeVisible();
     await check();
     await page.getByTestId('today-alerts-link').click();
     await expect(page.getByTestId('held')).toBeVisible();
     await check();
     await page.getByTestId('filter-all').click();
+    await expect(page.getByTestId('alert-card').filter({ hasText: msg(lang, 'owa.k.weekly_summary') })).toBeVisible();
     await check();
     await page.getByTestId('held-add').click();
     await expect(page.getByRole('dialog')).toBeVisible();

@@ -8,8 +8,8 @@ const ar = makeI18n('ar');
 const alert = (over: Partial<{ staffName: string | null; amount: number | null; reason: string | null }> = {}) => ({ kind: 'void' as const, staffName: null, amount: null, reason: null, ...over });
 
 describe('alert kind texts', () => {
-  it('has an English and an Arabic title for each of the 20 kinds, and an icon', () => {
-    expect(ALERT_KINDS).toHaveLength(20);
+  it('has an English and an Arabic title for each of the 21 kinds, and an icon', () => {
+    expect(ALERT_KINDS).toHaveLength(21);
     for (const kind of ALERT_KINDS) {
       expect(messageTables.en[`owa.k.${kind}`], kind).toBeTruthy();
       expect(messageTables.ar[`owa.k.${kind}`], kind).toBeTruthy();
@@ -26,6 +26,19 @@ describe('alert kind texts', () => {
     expect(alertTitle(ar.t, 'cash_difference')).toBe('الدرج ناقص/زايد');
     expect(alertTitle(en.t, 'cash_difference', 0)).toBe('Drawer is short or over');
     expect(alertTitle(en.t, 'refund', -100)).toBe('Refund');
+  });
+  it('the weekly summary line has the money, the change, the new ones and the ones who stopped coming', () => {
+    const weekly = (refs: Record<string, string | number | boolean>, amount: number | null = 1_250_000) => ({ kind: 'weekly_summary' as const, staffName: null, amount, reason: null, refs });
+    expect(alertDetail(en.t, 'en', weekly({ week_start: '2026-11-07', change_pct: 12, new: 4, inactive: 7 }))).toBe('12,500 EGP · +12% · 4 new · 7 stopped coming');
+    expect(alertDetail(ar.t, 'ar', weekly({ change_pct: -8, new: 0, inactive: 2 }))).toBe('12,500 ج.م · -8% · 0 جديد · 2 بطّلوا ييجوا');
+    // A null change is not in the refs: the percentage is left out.
+    expect(alertDetail(en.t, 'en', weekly({ new: 1, inactive: 0 }))).toBe('12,500 EGP · 1 new · 0 stopped coming');
+    expect(alertDetail(en.t, 'en', weekly({}, null))).toBe('');
+    expect(alertDetail(en.t, 'en', weekly({ change_pct: 0 }))).toBe('12,500 EGP · 0%');
+    // Hostile values in refs are not numbers: they are left out, never printed.
+    expect(alertDetail(en.t, 'en', weekly({ change_pct: '<b>x</b>', new: 'many' }))).toBe('12,500 EGP');
+    expect(alertIcon('weekly_summary')).toBe('chart');
+    expect(alertParts('en', weekly({ new: 1 }), en.t).map((p) => p.type)).toEqual(['amount', 'summary']);
   });
   it('uses the board wording in Arabic', () => {
     expect(alertTitle(ar.t, 'ops_break')).toBe('تسلسل السجلات اتكسر');

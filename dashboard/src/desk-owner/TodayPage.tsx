@@ -7,9 +7,10 @@ import { useI18n, type MessageKey } from '../i18n';
 import { Icon } from '../ui/icons';
 import { withSlot } from '../ui/rich';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
-import { METHODS, type DeskOwnerRepository, type Method, type ReportToday } from './api';
+import { METHODS, type DeskOwnerRepository, type Method, type ReportToday, type WeeklySummary } from './api';
 import { AlertDetail } from './AlertDetail';
 import { alertIcon, alertTitle } from './alertText';
+import { LastWeekCard } from './LastWeekCard';
 import { egp, egpOut } from './money';
 import { relativeAgo } from './DeskOwnerPage';
 
@@ -55,6 +56,8 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [now, setNow] = useState(() => new Date());
+  // "Last week": loaded after the numbers, never blocks them; any failure leaves the card out.
+  const [weekly, setWeekly] = useState<WeeklySummary | null>(null);
   const token = useRef(0);
   const tRef = useRef(t);
   tRef.current = t;
@@ -88,6 +91,17 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
     void load(false);
     return () => {
       token.current++;
+    };
+  }, [desk, gym.id]);
+
+  useEffect(() => {
+    let alive = true;
+    setWeekly(null);
+    void desk.weeklySummary(gym.id).then((result) => {
+      if (alive && result.ok) setWeekly(result.value);
+    });
+    return () => {
+      alive = false;
     };
   }, [desk, gym.id]);
 
@@ -267,6 +281,8 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
           <span class="cap">{t('owt.debtsMembers', { n: r.debts.customers })}</span>
         </div>
       </div>
+
+      {weekly ? <LastWeekCard gymId={gym.id} summary={weekly} /> : null}
 
       <section class="panel" aria-labelledby="owt-cash" data-testid="today-cash">
         <h2 class="h2" id="owt-cash">{t('owt.cashTitle')}</h2>

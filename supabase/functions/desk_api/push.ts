@@ -12,7 +12,12 @@ import {
   type EncryptOptions,
   vapidPublicKey,
 } from "../_shared/webpush.ts";
-import { type PushLang, pushText, summaryText } from "../_shared/push_text.ts";
+import {
+  type PushLang,
+  pushText,
+  summaryText,
+  type WeeklySummaryRefs,
+} from "../_shared/push_text.ts";
 import {
   PARALLEL,
   runPool,
@@ -36,6 +41,8 @@ export type ClaimRow = {
   p256dh: string;
   auth: string;
   lang: string;
+  /** The numbers of a `weekly_summary` alert; null for every other kind. */
+  summary?: WeeklySummaryRefs | null;
 };
 
 export type PushDeps = {
@@ -95,11 +102,19 @@ function subjectOk(text: string | undefined): text is string {
     /^(https:\/\/[^\s]+|mailto:[^\s@]+@[^\s@]+)$/.test(text);
 }
 
-function payloadOf(t: string, b: string, gymId: string, tag: string) {
+/** Where a tap goes: the owner's Today for the weekly summary, the alerts otherwise. */
+function payloadOf(
+  t: string,
+  b: string,
+  gymId: string,
+  tag: string,
+  kind?: string,
+) {
+  const page = kind === "weekly_summary" ? "" : "/alerts";
   return new TextEncoder().encode(JSON.stringify({
     t,
     b,
-    u: UUID.test(gymId) ? `/g/${gymId}/alerts` : "/",
+    u: UUID.test(gymId) ? `/g/${gymId}${page}` : "/",
     tag,
   }));
 }
@@ -130,6 +145,7 @@ function plan(rows: ClaimRow[]): { messages: Message[]; skipped: number } {
         gymName: row.gym_name,
         amount: row.amount,
         count: row.count,
+        summary: row.summary ?? null,
       }, lang);
       messages.push({
         sub: row,
@@ -138,6 +154,7 @@ function plan(rows: ClaimRow[]): { messages: Message[]; skipped: number } {
           text.body,
           row.gym_id,
           String(row.alert_id),
+          row.kind,
         ),
       });
     }

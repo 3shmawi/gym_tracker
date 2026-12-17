@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../src/core/failure';
 import type { Lang } from '../src/core/prefs';
 import { failed, ok, type Result } from '../src/core/result';
-import { MAX_SEEN_IDS, type AlertsPage as AlertsData, type DeskOwnerRepository, type GymAlert, type HeldDecision, type HeldTx, type ReportToday } from '../src/desk-owner/api';
+import { MAX_SEEN_IDS, type AlertsPage as AlertsData, type DeskOwnerRepository, type GymAlert, type HeldDecision, type HeldTx, type ReportToday, type WeeklySummary } from '../src/desk-owner/api';
 import { AlertsPage } from '../src/desk-owner/AlertsPage';
 import { TodayPage } from '../src/desk-owner/TodayPage';
 import type { ManagedGym } from '../src/gyms/gyms';
@@ -61,6 +61,7 @@ interface Fake {
   markSeen: ReturnType<typeof vi.fn>;
   heldTxs: ReturnType<typeof vi.fn>;
   decideHeld: ReturnType<typeof vi.fn>;
+  weeklySummary: ReturnType<typeof vi.fn>;
 }
 function fake(over: Partial<Record<keyof Fake, (...args: never[]) => unknown>> = {}): Fake & DeskOwnerRepository {
   const base = {
@@ -69,6 +70,7 @@ function fake(over: Partial<Record<keyof Fake, (...args: never[]) => unknown>> =
     markSeen: vi.fn((_gym: string, ids: number[]) => Promise.resolve(ok(ids.length))),
     heldTxs: vi.fn(() => Promise.resolve(ok([] as HeldTx[]))),
     decideHeld: vi.fn(() => Promise.resolve(ok<HeldDecision>('applied'))),
+    weeklySummary: vi.fn(() => Promise.resolve(ok<WeeklySummary | null>(null))),
   };
   const spied = Object.fromEntries(Object.entries(over).map(([k, fn]) => [k, vi.isMockFunction(fn) ? fn : vi.fn(fn)]));
   return { ...base, ...spied } as unknown as Fake & DeskOwnerRepository;
@@ -261,7 +263,69 @@ describe('Today page', () => {
   });
 });
 
+const summary = (over: Partial<WeeklySummary> = {}): WeeklySummary => ({
+  weekStart: '2026-12-05', weekEnd: '2026-12-11', asOf: minutesAgo(3000), moneyIn: 4_000_000, prevMoneyIn: 3_200_000, changePct: 25, net: 3_300_000, newSubs: 6, renewals: 9, inactive: 11, flagged: 2, ...over,
+});
+
+describe('Today page: Last week', () => {
+  it('shows the weekly summary with links to the week in Money and to the stopped-coming list', async () => {
+    const repo = fake({ weeklySummary: () => Promise.resolve(ok(summary())) });
+    await mount(today(repo));
+    expect(spies(repo).weeklySummary).toHaveBeenCalledWith(GYM_ID);
+    expect(m('[data-testid=today-lastweek] h2').textContent).toBe('Last week');
+    expect(m('[data-testid=lastweek-range]').textContent).toBe('December 5 – December 11');
+    expect(m('[data-testid=lastweek-money]').textContent).toBe('40,000 EGP');
+    expect(m('[data-testid=lastweek-change]').textContent).toBe('+25% against the week before');
+    expect(m('[data-testid=lastweek-net]').textContent).toContain('33,000 EGP');
+    expect(m('[data-testid=lastweek-new]').textContent).toContain('6');
+    expect(m('[data-testid=lastweek-renewals]').textContent).toContain('9');
+    expect(m('[data-testid=lastweek-inactive]').textContent).toContain('11');
+    expect(m('[data-testid=lastweek-flagged]').textContent).toContain('2');
+    expect(m('[data-testid=lastweek-money-link]').getAttribute('href')).toBe(`/g/${GYM_ID}/money?from=2026-12-05&to=2026-12-11`);
+    expect(m('[data-testid=lastweek-inactive-link]').getAttribute('href')).toBe(`/g/${GYM_ID}/followup?list=inactive`);
+  });
+
+  it('is hidden when there is no recent summary, or when loading it fails; the rest of the page stays', async () => {
+    for (const weeklySummary of [() => Promise.resolve(ok(null)), () => Promise.resolve(failed({ kind: 'server' } satisfies Failure)), () => Promise.resolve(failed({ kind: 'offline' } satisfies Failure))]) {
+      await mount(today(fake({ weeklySummary })));
+      expect(q('[data-testid=today-lastweek]')).toBeNull();
+      expect(q('[data-testid=today-total]')).not.toBeNull();
+    }
+  });
+
+  it('says no change when the week before had no money in, shows a drop with its sign, and a negative net', async () => {
+    await mount(today(fake({ weeklySummary: () => Promise.resolve(ok(summary({ changePct: null, prevMoneyIn: 0 }))) })));
+    expect(m('[data-testid=lastweek-change]').textContent).toBe(en('owt.lw.noPrev'));
+    await mount(today(fake({ weeklySummary: () => Promise.resolve(ok(summary({ changePct: -8, net: -150_000 }))) })));
+    expect(m('[data-testid=lastweek-change]').textContent).toBe('-8% against the week before');
+    expect(m('[data-testid=lastweek-net]').textContent).toMatch(/[-−]1,500 EGP/);
+  });
+
+  it('writes it in Arabic', async () => {
+    await mount(today(fake({ weeklySummary: () => Promise.resolve(ok(summary())) })), 'ar');
+    expect(m('[data-testid=today-lastweek] h2').textContent).toBe('الأسبوع اللي فات');
+    expect(m('[data-testid=lastweek-money]').textContent).toBe('40,000 ج.م');
+    expect(m('[data-testid=lastweek-inactive]').textContent).toContain('بطّلوا ييجوا');
+  });
+
+  it('shows no name, phone or id', async () => {
+    await mount(today(fake({ weeklySummary: () => Promise.resolve(ok(summary())) })));
+    expect(m('[data-testid=today-lastweek]').textContent).not.toMatch(/\d{9,}|@/);
+  });
+});
+
 describe('Alerts page', () => {
+  it('shows the weekly summary as an info row with its numbers', async () => {
+    const weekly = alert(7, { kind: 'weekly_summary', staffName: null, amount: 4_000_000, refs: { week_start: '2026-12-05', change_pct: 25, new: 6, inactive: 11 }, seen: true });
+    await mount(alertsPage(fake({ alerts: () => Promise.resolve(ok(page([weekly]))) })));
+    await click(m('[data-testid=filter-all]'));
+    const card = m('[data-testid=alert-card]');
+    expect(card.dataset.kind).toBe('weekly_summary');
+    expect(card.textContent).toContain('Weekly summary');
+    expect(card.textContent).toContain('40,000 EGP · +25% · 6 new · 11 stopped coming');
+    expect(card.querySelector('button')).toBeNull();
+  });
+
   it('lists the unseen alerts newest first with the counts, and "All" shows the seen ones too', async () => {
     const items = [alert(5), alert(4, { kind: 'cash_difference', amount: -7_500, reason: 'closing' }), alert(3, { seen: true }), alert(2, { staffName: null, amount: null })];
     const repo = fake({ alerts: () => Promise.resolve(ok(page(items))) });

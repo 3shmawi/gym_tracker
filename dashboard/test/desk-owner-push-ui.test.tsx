@@ -32,7 +32,7 @@ function service(over: Partial<EnvState> = {}, repoOver: Partial<PushRepo> = {},
     subscribe: () => { state.sub = SUB; return Promise.resolve(SUB); },
     unsubscribe: () => { state.sub = null; return Promise.resolve(); },
   };
-  const repo = { pushSubscribe: vi.fn(() => Promise.resolve(ok(undefined))), pushUnsubscribe: vi.fn(() => Promise.resolve(ok(undefined))), ...repoOver };
+  const repo = { pushSubscribe: vi.fn(() => Promise.resolve(ok(undefined))), pushUnsubscribe: vi.fn(() => Promise.resolve(ok(undefined))), pushWeekly: vi.fn(() => Promise.resolve(ok<boolean | null>(true))), pushSetWeekly: vi.fn(() => Promise.resolve(ok(undefined))), ...repoOver };
   return { service: new PushService(repo, env, key), repo, state, calls };
 }
 
@@ -92,6 +92,44 @@ describe('the "Alerts on this phone" panel', () => {
     await click(m('[data-testid=push-disable]'));
     expect(s.repo.pushUnsubscribe).toHaveBeenCalledWith(SUB.endpoint);
     expect(q('[data-testid=push-enable]')).not.toBeNull();
+  });
+
+  it('on: shows the weekly summary switch as the server has it, and changes it', async () => {
+    const s = service({ permission: 'granted', sub: SUB }, { pushWeekly: vi.fn(() => Promise.resolve(ok<boolean | null>(true))) });
+    await mount(panel(s.service));
+    const box = m('[data-testid=push-weekly]') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(box.getAttribute('role')).toBe('switch');
+    expect(host.textContent).toContain(en('owp.weekly'));
+    expect(host.textContent).toContain(en('owp.weeklyHint'));
+    await click(box);
+    expect(s.repo.pushSetWeekly).toHaveBeenCalledWith(SUB.endpoint, false);
+    expect((m('[data-testid=push-weekly]') as HTMLInputElement).checked).toBe(false);
+    expect(q('[data-testid=push-weekly-error]')).toBeNull();
+  });
+
+  it('shows the switch off when the server says so, in Arabic too', async () => {
+    const s = service({ permission: 'granted', sub: SUB }, { pushWeekly: vi.fn(() => Promise.resolve(ok<boolean | null>(false))) });
+    await mount(panel(s.service), 'ar');
+    expect((m('[data-testid=push-weekly]') as HTMLInputElement).checked).toBe(false);
+    expect(host.textContent).toContain(ar('owp.weekly'));
+  });
+
+  it('a failed change keeps the switch as it was and says so', async () => {
+    const s = service({ permission: 'granted', sub: SUB }, { pushSetWeekly: vi.fn(() => Promise.resolve(failed({ kind: 'offline' }))) });
+    await mount(panel(s.service));
+    await click(m('[data-testid=push-weekly]'));
+    expect((m('[data-testid=push-weekly]') as HTMLInputElement).checked).toBe(true);
+    expect(m('[data-testid=push-weekly-error]').textContent).toBe(en('owp.weeklyErr'));
+  });
+
+  it('no switch when alerts are off, or when the switch cannot be read; it is disabled offline', async () => {
+    await mount(panel(service().service));
+    expect(q('[data-testid=push-weekly]')).toBeNull();
+    await mount(panel(service({ permission: 'granted', sub: SUB }, { pushWeekly: vi.fn(() => Promise.resolve(failed({ kind: 'server' }))) }).service));
+    expect(q('[data-testid=push-weekly]')).toBeNull();
+    await mount(panel(service({ permission: 'granted', sub: SUB }).service, false));
+    expect((m('[data-testid=push-weekly]') as HTMLInputElement).disabled).toBe(true);
   });
 
   it('shows the working state while the browser asks, with the button disabled', async () => {

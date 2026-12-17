@@ -47,6 +47,17 @@ describe('parsePath', () => {
       }
     }
   });
+  it('Follow-up opens on the list named by ?list=, and drops anything else', () => {
+    for (const list of ['expiring', 'expired', 'debt', 'inactive'] as const) {
+      expect(parsePath(`/g/${ID}/followup`, `?list=${list}`)).toEqual({ name: 'followup', gymId: ID, list });
+      expect(pathOf({ name: 'followup', gymId: ID, list })).toBe(`/g/${ID}/followup?list=${list}`);
+    }
+    for (const bad of ['?list=other', '?list=', '?list=INACTIVE', '?list=inactive,debt', '?list[]=inactive', '?list=%00', '?x=1', '']) {
+      expect(parsePath(`/g/${ID}/followup`, bad), bad).toEqual({ name: 'followup', gymId: ID });
+    }
+    expect(pathOf({ name: 'followup', gymId: ID })).toBe(`/g/${ID}/followup`);
+    expect(parsePath(`/g/${ID}/followup/extra`, '?list=inactive').name).toBe('not_found');
+  });
   it('opens Announcements (W8a); the gym id must be a UUID and nothing may follow', () => {
     expect(parsePath(`/g/${ID}/announcements`)).toEqual({ name: 'announcements', gymId: ID });
     expect(parsePath(`/g/${ID}/announcements/`)).toEqual({ name: 'announcements', gymId: ID });

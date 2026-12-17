@@ -28,6 +28,38 @@ export function PushPanel({ service, gymId, online }: { readonly service: PushSe
     };
   }, [service]);
 
+  // The weekly-summary switch of this phone (migration 0047): known only while alerts are on.
+  const [weekly, setWeekly] = useState<boolean | null>(null);
+  const [weeklyBusy, setWeeklyBusy] = useState(false);
+  const [weeklyFailed, setWeeklyFailed] = useState(false);
+  const alertsOn = view.kind === 'ready' && view.state === 'on';
+  useEffect(() => {
+    if (!alertsOn) {
+      setWeekly(null);
+      return;
+    }
+    let live = true;
+    void service.weekly().then((result) => {
+      if (live && result.ok) setWeekly(result.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [service, alertsOn]);
+
+  const flipWeekly = useCallback(
+    async (next: boolean) => {
+      setWeeklyBusy(true);
+      setWeeklyFailed(false);
+      const result = await service.setWeekly(next);
+      if (!alive.current) return;
+      setWeeklyBusy(false);
+      if (result.ok) setWeekly(next);
+      else setWeeklyFailed(true);
+    },
+    [service],
+  );
+
   const run = useCallback(
     async (action: 'enable' | 'disable', from: PushState) => {
       setView({ kind: 'working', from });
@@ -77,6 +109,24 @@ export function PushPanel({ service, gymId, online }: { readonly service: PushSe
           <button type="button" class="btn" data-testid="push-disable" disabled={!online || working} onClick={() => void run('disable', state)}>
             {t('owp.disable')}
           </button>
+          {weekly !== null ? (
+            <div class="stack-sm push-weekly">
+              <label class="push-weekly-row">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  data-testid="push-weekly"
+                  checked={weekly}
+                  disabled={!online || working || weeklyBusy}
+                  aria-describedby="owp-weekly-hint"
+                  onChange={(event) => void flipWeekly(event.currentTarget.checked)}
+                />
+                <span class="h3">{t('owp.weekly')}</span>
+              </label>
+              <p class="cap" id="owp-weekly-hint">{t('owp.weeklyHint')}</p>
+              {weeklyFailed ? <p class="errt" role="alert" data-testid="push-weekly-error">{t('owp.weeklyErr')}</p> : null}
+            </div>
+          ) : null}
         </div>
       );
     }
