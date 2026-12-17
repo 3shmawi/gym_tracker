@@ -14,7 +14,7 @@ import { sellSubscription } from '../src/desksync/subscriptions';
 import { ctxOf } from '../src/desk/pageEnv';
 import { DeskStore } from '../src/desksync/store';
 import { Syncer } from '../src/desksync/sync';
-import { DeskApiError, type RequestDecideInput } from '../src/desksync/api';
+import { DeskApiError, type DoorCodeCheckResult, type DoorCodeRotateResult, type RequestDecideInput } from '../src/desksync/api';
 import { I18nContext, makeI18n } from '../src/i18n';
 import type { Lang } from '../src/core/prefs';
 import { fakeCamera, fakePhotos, type FakeCamera, type FakePhotos } from './desksync/fakePhotos';
@@ -40,6 +40,8 @@ export interface Rig {
   photos: FakePhotos;
   camera: FakeCamera;
   whatsapp: { calls: { digits: string; text: string }[]; fail: boolean };
+  /** The door check-in QR calls: the codes asked about, what to answer, an error to answer instead. */
+  door: { checks: string[]; rotates: number; current: string | null; made: string; error: DeskApiError | null };
   /** What `request_decide` was asked, and an error to answer instead. */
   decisions: { calls: RequestDecideInput[]; error: DeskApiError | null };
   /** The Rust update commands, scripted; `updater` runs on them (not started: tests call it). */
@@ -137,6 +139,8 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
   const syncer = new Syncer({ store, api });
   const whatsapp: { calls: { digits: string; text: string }[]; fail: boolean } = { calls: [], fail: false };
   const decisions: { calls: RequestDecideInput[]; error: DeskApiError | null } = { calls: [], error: null };
+  // `current` is the code the fake server knows (null: the gym has none); a rotate makes `made` the current one.
+  const door: Rig['door'] = { checks: [], rotates: 0, current: null, made: 'MMMMMMMMMMMMMMMM', error: null };
   const updates = fakeUpdateCommands(options.update);
   const updater = new Updater({ commands: updates });
   const deps: DeskDeps = {
@@ -158,6 +162,18 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
       decisions.calls.push(input);
       return Promise.resolve({ ok: true });
     },
+    doorCodeCheck: (code): Promise<DoorCodeCheckResult> => {
+      if (door.error !== null) return Promise.reject(door.error);
+      door.checks.push(code);
+      if (door.current === null) return Promise.resolve({ match: false, none: true });
+      return Promise.resolve({ match: code === door.current });
+    },
+    doorCodeRotate: (): Promise<DoorCodeRotateResult> => {
+      if (door.error !== null) return Promise.reject(door.error);
+      door.rotates += 1;
+      door.current = door.made;
+      return Promise.resolve({ code: door.made, rotated_at: new Date().toISOString() });
+    },
     linkCode: () => Promise.resolve({ code: 'K7QMR2', expires_at: new Date(Date.now() + 86_400_000).toISOString() }),
     openWhatsapp: (digits, text) => {
       if (whatsapp.fail) return Promise.reject(new Error('open_failed'));
@@ -169,7 +185,7 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
       return Promise.resolve();
     },
   };
-  return { deps, store, pin, backup, copied, db, photos, camera, whatsapp, decisions, updates, updater };
+  return { deps, store, pin, backup, copied, db, photos, camera, whatsapp, decisions, door, updates, updater };
 }
 
 let host: HTMLElement | null = null;

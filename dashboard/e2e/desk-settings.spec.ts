@@ -94,5 +94,45 @@ for (const lang of ['ar', 'en'] as const) {
       await toSettings(page, lang);
       await expect(page.getByLabel(dk(lang, 'dk.set.app.reduce'))).toBeChecked();
     });
+
+    test('the owner makes a new check-in code; the check-in screen shows its QR and Escape closes it', async ({ page, desk }) => {
+      await desk.seed();
+      await openDesk(page, desk, lang);
+      await signInReady(page, 'Owner', OWNER_PIN);
+      await toSettings(page, lang);
+      const door = page.locator('#dk-set-door');
+      await expect(door).toContainText(dk(lang, 'dk.set.door.hasNot'));
+      await door.getByRole('button', { name: dk(lang, 'dk.set.door.make') }).click();
+      const confirm = page.getByRole('dialog', { name: dk(lang, 'dk.set.door.confirm.title') });
+      await expect(confirm).toContainText(dk(lang, 'dk.set.door.confirm.body'));
+      await confirm.getByRole('button', { name: new RegExp(dk(lang, 'dk.set.door.confirm.ok')) }).click();
+      await expect(door).toContainText(dk(lang, 'dk.set.door.has'));
+      expect(desk.calls.filter((c) => c.route === 'door_code_rotate')).toHaveLength(1);
+
+      await page.keyboard.press('F2');
+      await page.getByRole('button', { name: dk(lang, 'dk.door.button') }).click();
+      await expect(page.locator('#dk-door svg')).toBeVisible();
+      // no sideways scroll at 1366x768
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#dk-door')).toHaveCount(0);
+    });
+
+    test('the owner types the printed code; a wrong one is refused', async ({ page, desk }) => {
+      await desk.seed();
+      desk.doorCode = 'K7QX2MK7QX2MK7QX';
+      await openDesk(page, desk, lang);
+      await signInReady(page, 'Owner', OWNER_PIN);
+      await toSettings(page, lang);
+      const door = page.locator('#dk-set-door');
+      await door.getByRole('button', { name: dk(lang, 'dk.set.door.have') }).click();
+      await page.getByLabel(dk(lang, 'dk.set.door.code.label')).fill('ABCDEFGHJKMNPQRS');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#dk-set-door-code-err')).toHaveText(dk(lang, 'dk.door.err.mismatch'));
+      await page.getByLabel(dk(lang, 'dk.set.door.code.label')).fill('azm-checkin:k7qx2mk7qx2mk7qx');
+      await page.keyboard.press('Enter');
+      await expect(door).toContainText(dk(lang, 'dk.set.door.has'));
+      expect(await desk.db.query<{ value: string }>("SELECT value FROM desk_meta WHERE key = 'door_code'")).toEqual([{ value: 'K7QX2MK7QX2MK7QX' }]);
+    });
   });
 }

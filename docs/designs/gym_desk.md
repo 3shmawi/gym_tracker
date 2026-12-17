@@ -957,6 +957,8 @@ SmartScreen warning explained. Updates are done by hand.
 
 ### 6.14 Check-in from the Azm app, and the member card
 
+> The desk can show the same door QR on its check-in screen: see [desk_door_code.md](desk_door_code.md).
+
 **Linking a customer to their Azm account**
 
 A desk customer and an Azm trainee are linked by a one-time code made at the

@@ -105,6 +105,7 @@ const ICONS: Readonly<Record<AlertKind, IconName>> = {
   app_checkin_far: 'scan',
   weekly_summary: 'chart',
   member_request: 'swap',
+  door_code_changed: 'scan',
 };
 
 export const alertIcon = (kind: AlertKind): IconName => ICONS[kind];

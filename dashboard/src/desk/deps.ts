@@ -1,4 +1,4 @@
-import type { LinkCodeResult, RequestDecideInput } from '../desksync/api';
+import type { DoorCodeCheckResult, DoorCodeRotateResult, LinkCodeResult, RequestDecideInput } from '../desksync/api';
 import type { BackupCommands, RestoreStep } from '../desksync/backup';
 import type { CompletePairingInput } from '../desksync/pairing';
 import type { OpenWhatsapp } from '../desksync/openWhatsapp';
@@ -34,6 +34,10 @@ export interface DeskDeps {
   print: () => void;
   /** Asks the server for a link code for a customer (`desk_api` `link_code`). */
   linkCode: (customerId: string) => Promise<LinkCodeResult>;
+  /** Is this the gym's current door check-in code (`desk_api` `door_code_check`)? */
+  doorCodeCheck: (code: string) => Promise<DoorCodeCheckResult>;
+  /** Makes a new door check-in code (`desk_api` `door_code_rotate`). */
+  doorCodeRotate: () => Promise<DoorCodeRotateResult>;
   /** Decides a member request online (`desk_api` `request_decide`). */
   requestDecide: (input: RequestDecideInput) => Promise<{ ok: true }>;
   /** The camera (`getUserMedia`), behind an interface so tests can fake it. */

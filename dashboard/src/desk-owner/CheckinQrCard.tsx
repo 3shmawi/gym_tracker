@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { Failure } from '../core/failure';
 import type { ManagedGym } from '../gyms/gyms';
 import { useI18n, translate, type MessageKey } from '../i18n';
-import { qrPath } from '../desk/qrSvg';
+import { checkinPayload, qrPath } from '../desk/qrSvg';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/icons';
 import { formatDate } from '../ui/memberText';
@@ -13,9 +13,6 @@ import type { CheckinCodeInfo, DeskOwnerRepository } from './api';
 // the door. Printing makes a NEW code (the old printed one stops working) and
 // shows the QR once; the code lives in this component's state only, never in
 // storage, logs or the URL. The QR holds `azm-checkin:<code>`, not a link.
-
-/** What the QR says; the app reads this prefix. */
-export const checkinPayload = (code: string): string => `azm-checkin:${code}`;
 
 function Qr({ code, label }: { readonly code: string; readonly label: string }) {
   const { size, d } = qrPath(checkinPayload(code));

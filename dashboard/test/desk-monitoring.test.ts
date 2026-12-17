@@ -55,6 +55,13 @@ describe('scrubEvent', () => {
     expect(value).toBe('bad <token> for <n> mail <email>');
     expect(JSON.stringify(out)).not.toMatch(/0101234|a@b\.com|me@x\.org|aaaaaaaa/);
   });
+  it('removes a door check-in code (azm-checkin:...) from every message, whatever its length', () => {
+    const code = 'K7QX2MK7QX2MK7QX';
+    const out = scrubEvent({ ...event(), message: `scan azm-checkin:${code} failed`, exception: { values: [{ type: 'Error', value: `bad AZM-CHECKIN:${code.toLowerCase()}!` }] } });
+    expect(out?.message).toBe('scan <code> failed');
+    expect(out?.exception?.values?.[0]?.value).toBe('bad <code>!');
+    expect(JSON.stringify(out)).not.toMatch(/K7QX2M/i);
+  });
   it('strips query strings and fragments from frame file names', () => {
     const frame = scrubEvent(event())?.exception?.values?.[0]?.stacktrace?.frames?.[0];
     expect(frame?.filename).toBe('tauri://localhost/assets/a.js');

@@ -89,6 +89,7 @@ const EN: Record<string, string> = {
   app_checkin_pending: "App check-ins are waiting",
   app_checkin_far: "Check-in from far away",
   member_request: "A member sent a request",
+  door_code_changed: "The door check-in code was changed",
 };
 
 const AR: Record<string, string> = {
@@ -115,6 +116,7 @@ const AR: Record<string, string> = {
   app_checkin_pending: "حضور من التطبيق مستني",
   app_checkin_far: "حضور من بعيد",
   member_request: "عضو بعت طلب",
+  door_code_changed: "كود QR الحضور اتغيّر",
 };
 
 const REQUEST_EN = {

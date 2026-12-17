@@ -337,6 +337,37 @@ const newScreens: Screen[] = [
   },
   { name: 'check-in: ready', seed: {}, open: toCheckIn },
   {
+    name: 'check-in: door QR open',
+    seed: { meta: { door_code: 'K7QX2MK7QX2MK7QX', door_panel_open: '1', door_code_checked_at: String(Date.now()) } },
+    setup: (desk) => {
+      desk.doorCode = 'K7QX2MK7QX2MK7QX';
+    },
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await expect(page.locator('#dk-door svg')).toBeVisible();
+      await expect(page.locator('.dk-door-cap')).toHaveText(dk(lang, 'dk.door.caption'));
+    },
+  },
+  {
+    name: 'check-in: door QR empty state',
+    seed: { meta: { door_panel_open: '1' } },
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await expect(page.locator('#dk-door')).toContainText(dk(lang, 'dk.door.none'));
+    },
+  },
+  {
+    name: 'check-in: door QR replaced on the owner website',
+    seed: { meta: { door_code: 'K7QX2MK7QX2MK7QX', door_panel_open: '1' } },
+    setup: (desk) => {
+      desk.doorCode = 'ABCDEFGHJKMNPQRS';
+    },
+    open: async (page, lang) => {
+      await toCheckIn(page, lang);
+      await expect(page.locator('#dk-door')).toContainText(dk(lang, 'dk.door.changed'));
+    },
+  },
+  {
     name: 'check-in: allowed',
     seed: {},
     setup: gym,
@@ -695,6 +726,26 @@ const sellScreens: Screen[] = [
       await toSettings(page, lang);
       await expect(page.locator('#dk-set-packages tbody tr')).not.toHaveCount(0);
       await expect(page.locator('.dk-staff-card')).toHaveCount(2);
+    },
+  },
+  {
+    name: 'settings: check-in QR, with the code form open',
+    seed: {},
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.locator('#dk-set-door').getByRole('button', { name: dk(lang, 'dk.set.door.have') }).click();
+      await page.getByLabel(dk(lang, 'dk.set.door.code.label')).fill('short');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#dk-set-door-code-err')).toHaveText(dk(lang, 'dk.door.err.invalid'));
+    },
+  },
+  {
+    name: 'settings: make a new check-in code dialog',
+    seed: {},
+    open: async (page, lang) => {
+      await toSettings(page, lang);
+      await page.locator('#dk-set-door').getByRole('button', { name: dk(lang, 'dk.set.door.make') }).click();
+      await expect(page.getByRole('dialog', { name: dk(lang, 'dk.set.door.confirm.title') })).toBeVisible();
     },
   },
   {

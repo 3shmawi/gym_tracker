@@ -1237,3 +1237,10 @@ vectors, smoke);
 `supabase/functions/desk_api/*.test.ts`,
 `supabase/functions/_shared/desk/*.test.ts` (W1a-1);
 `test/security/desk_test.dart`; CI smoke run of the installer's binary.
+
+## Door check-in QR
+
+The check-in screen can show the gym's door QR (button "Show check-in QR"), and Settings -> "QR الحضور"
+gives the desk the code (typed, or a new one). Design, storage (`desk_meta` `door_code`), server
+functions and tests: [docs/designs/desk_door_code.md](../designs/desk_door_code.md). The owner is told
+with the alert `door_code_changed` when the desk makes a new code. No analytics events.

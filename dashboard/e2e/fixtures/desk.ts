@@ -90,6 +90,9 @@ export class DeskFake {
   pullRows: { table: string; row: Record<string, unknown> }[] = [];
   /** What `link_code` answers: a code, or an HTTP error. */
   linkCode: { status: number; error: string } | { code: string } = { code: 'K7QMR2' };
+  /** The door check-in code the fake server knows (null: the gym has none); `door_code_rotate` makes `doorMade` the current one. */
+  doorCode: string | null = null;
+  doorMade = 'MMMMMMMMMMMMMMMM';
   /** What `request_decide` answers: ok, or an HTTP error. */
   requestDecide: { status: number; error: string } | null = null;
   /** Turns the network off for the desk API (the browser stays "online"). */
@@ -415,6 +418,12 @@ export class DeskFake {
       case 'link_code':
         if ('error' in this.linkCode) return reply(this.linkCode.status, { ok: false, error: this.linkCode.error });
         return reply(200, { ok: true, code: this.linkCode.code, expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+      case 'door_code_check':
+        if (this.doorCode === null) return reply(200, { ok: true, match: false, none: true });
+        return reply(200, { ok: true, match: body.code === this.doorCode });
+      case 'door_code_rotate':
+        this.doorCode = this.doorMade;
+        return reply(200, { ok: true, code: this.doorMade, rotated_at: new Date().toISOString() });
       case 'snapshot_get_url':
         return reply(404, { ok: false, error: 'none' });
       case 'photo_put_url':

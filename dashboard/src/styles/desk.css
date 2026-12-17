@@ -230,6 +230,11 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
 /* check-in */
 .dk-scan-col{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:18px}
 .dk-today-list{flex:1 1 300px;min-width:280px}
+.dk-door{flex:1 1 300px;min-width:280px;max-width:420px}
+.dk-door-body{display:flex;flex-direction:column;align-items:center;gap:14px;padding-block:6px}
+.dk-door-box{display:grid;place-items:center;background:#fff;border-radius:18px;padding:12px;width:100%}
+.dk-door-qr{width:min(300px,100%);height:auto;aspect-ratio:1}
+.dk-door-cap{margin:0;text-align:center;font-size:18px;font-weight:700;overflow-wrap:anywhere}
 .dk-ready{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--p-text)}
 .dk-ready .dot,.dk-item .dot,.dk-subs .dot{width:10px;height:10px;border-radius:5px;flex:none;background:var(--t2)}
 .dk-ready .dot{background:var(--p)}
@@ -383,7 +388,8 @@ kbd{font-family:"Inter",sans-serif;font-size:12px;font-weight:700;border-radius:
 .dk-set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .dk-set-field{display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px;border-radius:18px;border:1px solid var(--edge);background:var(--surface)}
 .dk-set-field label{font-size:14px;font-weight:700}
-.dk-set-save{grid-column:1/-1;display:flex}
+.dk-set-save{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}
+.dk-door-state{margin:0 0 12px}
 .dk-pf-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 
 /* "Reduce effects" (Settings, Appearance): no blur, no motion, solid surfaces */

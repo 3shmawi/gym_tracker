@@ -83,6 +83,8 @@ export function start(): void {
     photos,
     camera: browserCamera(),
     linkCode: (customerId) => api.linkCode(customerId),
+    doorCodeCheck: (code) => api.doorCodeCheck(code),
+    doorCodeRotate: () => api.doorCodeRotate(),
     requestDecide: (input) => api.requestDecide(input),
     openWhatsapp: tauriOpenWhatsapp(),
     pin,
