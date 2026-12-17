@@ -10,8 +10,10 @@ import type { DeskStore } from './store';
  * The 10 permissions of §6.3 (the server stores them as free text in a JSON array).
  * `remind` (N2a, docs/designs/renewals_followup.md F6) opens the Follow-up lists and
  * the WhatsApp button; off by default, the owner PIN unlocks it on the spot.
+ * `requests` (D1a, docs/designs/member_requests.md R6) opens the member Requests page and lets the
+ * person accept, decline or put a request on "checking"; accepting a renewal also needs `subscribe`.
  */
-export const PERMISSIONS = ['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports', 'remind'] as const;
+export const PERMISSIONS = ['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports', 'remind', 'requests'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** The reserved PIN id of the owner (`staff_pins.staff_id`); the desk_staff row keeps its own uuid. */

@@ -15,8 +15,11 @@ export type PushTextInput = {
   count?: number | null;
   /** The gym's currency label when known; the product's default (EGP) otherwise. */
   currency?: string | null;
-  /** The numbers of a `weekly_summary` alert (the claim's `summary`): numbers only. */
-  summary?: WeeklySummaryRefs | null;
+  /**
+   * The claim's `summary`: the numbers of a `weekly_summary` alert, or the kind
+   * and the stuck flag of a `member_request` alert. Nothing else, never a name.
+   */
+  summary?: WeeklySummaryRefs | MemberRequestRefs | null;
 };
 
 /** `refs` of a `weekly_summary` alert; `change_pct` is absent when the week before had no money in. */
@@ -26,6 +29,9 @@ export type WeeklySummaryRefs = {
   new?: unknown;
   inactive?: unknown;
 };
+
+/** What the claim says about a `member_request` alert: `renew` or `freeze`, and whether it is a stuck one. */
+export type MemberRequestRefs = { kind?: unknown; stuck?: unknown };
 
 export type PushText = { title: string; body: string };
 
@@ -82,6 +88,7 @@ const EN: Record<string, string> = {
   desk_paired: "A PC was connected",
   app_checkin_pending: "App check-ins are waiting",
   app_checkin_far: "Check-in from far away",
+  member_request: "A member sent a request",
 };
 
 const AR: Record<string, string> = {
@@ -107,7 +114,19 @@ const AR: Record<string, string> = {
   desk_paired: "جهاز اتوصل",
   app_checkin_pending: "حضور من التطبيق مستني",
   app_checkin_far: "حضور من بعيد",
+  member_request: "عضو بعت طلب",
 };
+
+const REQUEST_EN = {
+  renew: "A member asked to renew",
+  freeze: "A member asked to freeze",
+  stuck: "A member request is still waiting",
+} as const;
+const REQUEST_AR = {
+  renew: "عضو طلب تجديد",
+  freeze: "عضو طلب إيقاف الاشتراك",
+  stuck: "طلب عضو لسه مستني",
+} as const;
 
 const WEEKLY_TITLE = { en: "Last week", ar: "الأسبوع اللي فات" } as const;
 
@@ -135,7 +154,7 @@ function weeklyText(input: PushTextInput, lang: PushLang): PushText {
   const title = gym === ""
     ? head
     : clipTitle(lang === "ar" ? `${head} في ${gym}` : `${head} at ${gym}`);
-  const summary = input.summary ?? {};
+  const summary = (input.summary ?? {}) as WeeklySummaryRefs;
   const piastres = Number.isFinite(input.amount) ? input.amount ?? 0 : 0;
   const wholeMoney = money(
     Math.round(piastres / 100) * 100,
@@ -193,6 +212,19 @@ export function pushText(input: PushTextInput, lang: PushLang): PushText {
   } else if (COUNT_KINDS.has(input.kind)) {
     const n = count ?? amount;
     if (n !== null && n > 0) extra = counted(n, lang);
+  } else if (input.kind === "member_request") {
+    // `renew` or `freeze`; a stuck request is told as "still waiting". The
+    // price shows for a renewal; no name, no payer, no reference.
+    const refs = (input.summary ?? {}) as MemberRequestRefs;
+    const names = lang === "ar" ? REQUEST_AR : REQUEST_EN;
+    if (refs.stuck === true) {
+      line = names.stuck;
+    } else if (refs.kind === "renew" || refs.kind === "freeze") {
+      line = names[refs.kind];
+    }
+    if (refs.stuck !== true && refs.kind === "renew" && amount !== null) {
+      extra = money(amount, lang, input.currency);
+    }
   }
   return { title, body: extra === null ? line : `${line} — ${extra}` };
 }

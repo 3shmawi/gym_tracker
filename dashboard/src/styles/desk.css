@@ -676,6 +676,12 @@ img.dk-photo{display:block;object-fit:cover;background:var(--chip)}
 .dk-kpi-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-block-start:6px;font-size:13px;font-weight:600;color:var(--t2)}
 .dk-kpi.ink .dk-kpi-foot{color:var(--p-text)}
 
+/* Requests (D1a) */
+.dk-req-tile{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dk-req-tile .sub{margin:4px 0 0}
+.dk-req .dk-row.on{outline:2px solid var(--p);outline-offset:-2px}
+.dk-req .dk-split{align-items:flex-start}
+
 /* WhatsApp template editor (Settings) */
 .dk-wa{gap:8px}
 .dk-wa-chips{display:flex;gap:6px;flex-wrap:wrap}

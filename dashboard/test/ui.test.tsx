@@ -374,7 +374,9 @@ describe('Shell', () => {
   it('shows Today, Follow-up, Money and Alerts first, to an owner and to a captain with money and reports, and to no other captain', async () => {
     const links = () => [...host.querySelectorAll('nav.nav-side a')].map((a) => a.textContent);
     await mount(<Shell {...base} onPrefs={vi.fn()} gym={first} gyms={[first]} nav="today">x</Shell>);
-    expect(links().slice(0, 6)).toEqual(['Today', 'Follow-up', 'Money', 'Alerts', 'Announcements', 'Members']);
+    expect(links().slice(0, 7)).toEqual(['Today', 'Follow-up', 'Money', 'Alerts', 'Requests', 'Announcements', 'Members']);
+    expect(q('nav a[href$="/requests"]')).not.toBeNull();
+    expect(q('[data-testid=nav-requests-count]')).toBeNull();
     expect(q('nav a[href$="/announcements"]')).not.toBeNull();
     expect(q('nav a[href$="/followup"]')).not.toBeNull();
     expect(q('nav a[href$="/money"]')).not.toBeNull();
@@ -387,6 +389,7 @@ describe('Shell', () => {
     await mount(<Shell {...base} onPrefs={vi.fn()} gym={money} gyms={[money]} nav="today">x</Shell>);
     expect(links()).toEqual(['Today', 'Follow-up', 'Money', 'Alerts', 'Settings']);
     expect(links()).not.toContain('Announcements');
+    expect(links()).not.toContain('Requests');
     const plain = gym(3, 'captain', 'Plain');
     await mount(<Shell {...base} onPrefs={vi.fn()} gym={plain} gyms={[plain]} nav="members">x</Shell>);
     expect(links()).not.toContain('Today');
@@ -397,6 +400,13 @@ describe('Shell', () => {
     expect(q('a[href$="/followup"]')).toBeNull();
     expect(q('a[href$="/today"]')).toBeNull();
     expect(q('a[href$="/alerts"]')).toBeNull();
+  });
+
+  it('shows the number of open requests on the Requests link, to the owner only', async () => {
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={first} gyms={[first]} nav="today" requestsOpen={3}>x</Shell>);
+    expect(q('[data-testid=nav-requests-count]')?.textContent).toBe('3');
+    await mount(<Shell {...base} onPrefs={vi.fn()} gym={first} gyms={[first]} nav="today" requestsOpen={0}>x</Shell>);
+    expect(q('[data-testid=nav-requests-count]')).toBeNull();
   });
 
   it('shows the offline banner only when offline', async () => {

@@ -1,20 +1,31 @@
 import { assert, assertEquals } from "@std/assert";
-import { type Caller, type Deps, handleNotify } from "./handler.ts";
+import {
+  type Caller,
+  type Deps,
+  handleNotify,
+  requestIdOf,
+} from "./handler.ts";
 
 const USER = "11111111-2222-4333-8444-555555555555";
 const ANN = "0194a1b2-0000-7000-8000-0000000000b1";
+const REQ = "0194a1b2-0000-7000-8000-0000000000c1";
 const SECRET_TOKEN = "eyJhbGciOiJFUzI1NiJ9.very-secret-token.signature";
 
 type Fakes = {
   caller?: Caller | null;
   owns?: boolean | "throw";
+  ownsRequest?: boolean | "throw" | "absent";
   configured?: boolean;
   drain?: () => Promise<unknown>;
   waitUntil?: boolean;
 };
 
 function setup(f: Fakes = {}) {
-  const calls = { owns: [] as string[], drained: 0 };
+  const calls = {
+    owns: [] as string[],
+    ownsRequest: [] as string[],
+    drained: 0,
+  };
   const background: Promise<unknown>[] = [];
   const deps: Deps = {
     authenticate: () =>
@@ -26,6 +37,12 @@ function setup(f: Fakes = {}) {
       return f.owns === "throw"
         ? Promise.reject(new Error("db " + SECRET_TOKEN))
         : Promise.resolve(f.owns ?? true);
+    },
+    ownsRequest: f.ownsRequest === "absent" ? undefined : (userId, id) => {
+      calls.ownsRequest.push(`${userId}/${id}`);
+      return f.ownsRequest === "throw"
+        ? Promise.reject(new Error("db " + SECRET_TOKEN))
+        : Promise.resolve(f.ownsRequest !== false);
     },
     configured: () => f.configured ?? true,
     drain: () => {
@@ -202,4 +219,72 @@ Deno.test("no reply carries the token or an id of the caller", async () => {
     assert(!text.includes(SECRET_TOKEN));
     assert(!text.includes(USER));
   }
+});
+
+Deno.test("requestIdOf: exactly one key, a lower-case UUID", () => {
+  assertEquals(requestIdOf({ request_id: REQ }), REQ);
+  for (
+    const body of [
+      {},
+      [],
+      null,
+      "text",
+      { request_id: 5 },
+      { request_id: "not-a-uuid" },
+      { request_id: REQ.toUpperCase() },
+      { request_id: `${REQ}'; drop table x; --` },
+      { request_id: REQ, announcement_id: ANN },
+      { request_id: REQ, gym_id: REQ },
+      { announcement_id: ANN },
+    ]
+  ) {
+    assertEquals(requestIdOf(body), null, JSON.stringify(body));
+  }
+});
+
+Deno.test("the owner of the request's gym: 202 at once, the drain runs", async () => {
+  const r = await run({}, post({ request_id: REQ }));
+  assertEquals(r.res.status, 202);
+  assertEquals(r.calls.ownsRequest, [`${USER}/${REQ}`]);
+  assertEquals(r.calls.owns, []);
+  await Promise.all(r.background);
+  assertEquals(r.calls.drained, 1);
+});
+
+Deno.test("a request id: non-owner, unknown request and guest are the same 403; nothing is sent", async () => {
+  const notOwner = await run({ ownsRequest: false }, post({ request_id: REQ }));
+  assertEquals(notOwner.res.status, 403);
+  assertEquals(notOwner.json, { ok: false, error: "forbidden" });
+  const guest = await run(
+    { caller: { userId: USER, anonymous: true } },
+    post({ request_id: REQ }),
+  );
+  assertEquals(guest.res.status, 403);
+  assertEquals(guest.calls.ownsRequest, []);
+  for (const r of [notOwner, guest]) {
+    assertEquals(r.calls.drained, 0);
+  }
+});
+
+Deno.test("a request id: a failing check is a plain 500; without the check it is a bad request; off means push off", async () => {
+  const lines: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => lines.push(args.join(" "));
+  try {
+    const boom = await run({ ownsRequest: "throw" }, post({ request_id: REQ }));
+    assertEquals(boom.res.status, 500);
+    assertEquals(boom.json, { ok: false, error: "server_error" });
+    assert(!lines.join("\n").includes(SECRET_TOKEN));
+  } finally {
+    console.error = original;
+  }
+  const absent = await run(
+    { ownsRequest: "absent" },
+    post({ request_id: REQ }),
+  );
+  assertEquals(absent.res.status, 400);
+  const off = await run({ configured: false }, post({ request_id: REQ }));
+  assertEquals(off.res.status, 200);
+  assertEquals(off.json, { ok: true, push: "off" });
+  assertEquals(off.calls.drained, 0);
 });

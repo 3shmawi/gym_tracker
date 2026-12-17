@@ -797,3 +797,29 @@ Deno.test("reminders: the server checks no cap and no ownership (shape only)", (
     "ok",
   );
 });
+
+Deno.test("rules subscription_request and event_request (member requests)", () => {
+  const req = U(0x78);
+  assertEquals(
+    check(tx(op("subscriptions", { source: "app", source_id: req }))),
+    "ok",
+  );
+  assertEquals(
+    check(
+      tx(op("subscriptions", { source: "app", source_id: null })),
+    ),
+    "rule_failed:subscription_request",
+  );
+  assertEquals(
+    check(tx(op("subscription_events", { kind: "frozen", request_id: req }))),
+    "ok",
+  );
+  assertEquals(
+    check(tx(op("subscription_events", { kind: "extended", request_id: req }))),
+    "rule_failed:event_request",
+  );
+  assertEquals(
+    check(tx(op("subscription_events", { request_id: "nope" }))),
+    "bad_type",
+  );
+});

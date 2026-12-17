@@ -4,7 +4,8 @@
 //
 // Routes (POST only, the last path segment): pair, push, pull, status,
 // snapshot_put_url, snapshot_get_url, photo_put_url, photo_get_url, link_code,
-// update (the desk's update feed: docs/designs/desk_releases.md 6.6).
+// request_decide and request_failed (member requests: docs/designs/member_requests.md
+// R6), update (the desk's update feed: docs/designs/desk_releases.md 6.6).
 // Two separate admin routes, `admin_retention` (snapshot and photo retention)
 // and `admin_push` (sends the alerts that are waiting with Web Push; also what
 // sends `desk_silent` and the other cron-made alerts), are for the scheduled
@@ -27,10 +28,14 @@ import {
   parsePhotoBody,
   parsePullBody,
   parsePushBody,
+  parseRequestDecideBody,
+  parseRequestFailedBody,
   parseSnapshotPutBody,
   parseUpdateBody,
   PUSH_MAX_BYTES,
   readJsonBody,
+  type RequestDecision,
+  type RequestFailCode,
   SMALL_MAX_BYTES,
 } from "./validate.ts";
 
@@ -79,6 +84,9 @@ export type LinkCodeResult = {
   expires_at?: string;
 };
 
+/** public.desk_request_decide / desk_request_failed: `{ok:true}` or `{ok:false, error}`. */
+export type RequestResult = { ok: boolean; error?: string };
+
 /** The database refused because the desk is no longer allowed (28000). */
 export class DeskGoneError extends Error {
   constructor() {
@@ -113,6 +121,24 @@ export type Deps = {
   ): Promise<PullResult>;
   /** public.desk_link_code_create; throws DeskGoneError when the desk is refused. */
   linkCode(deskId: string, customerId: string): Promise<LinkCodeResult>;
+  /**
+   * public.desk_request_decide (one SQL transition under the gym lock);
+   * throws DeskGoneError when the desk is refused.
+   */
+  requestDecide(
+    deskId: string,
+    input: {
+      staffId: string;
+      requestId: string;
+      decision: RequestDecision;
+      text: string | null;
+    },
+  ): Promise<RequestResult>;
+  /** public.desk_request_failed; throws DeskGoneError when the desk is refused. */
+  requestFailed(
+    deskId: string,
+    input: { requestId: string; code: RequestFailCode },
+  ): Promise<RequestResult>;
   /** `desk_update_control` and `desk_releases` (service role). */
   updateFeed(): Promise<UpdateFeed>;
   /** Stores the version the desk reported and the time (`gym_desks`). */
@@ -149,6 +175,12 @@ export type Deps = {
    * Absent: off. Only the `admin_push` sweep calls it. Counts only; may throw.
    */
   drainAnnouncements?(): Promise<unknown>;
+  /**
+   * Sends the member push of the requests that were decided or applied (FCM,
+   * notify_members/requests.ts). Absent: off. The `admin_push` sweep and the
+   * request routes call it. Counts only; may throw.
+   */
+  drainMemberRequests?(): Promise<unknown>;
   /** `EdgeRuntime.waitUntil` when the runtime has it: the drain outlives the response. */
   waitUntil?(work: Promise<unknown>): void;
 };
@@ -227,6 +259,8 @@ const ROUTES = [
   "photo_put_url",
   "photo_get_url",
   "link_code",
+  "request_decide",
+  "request_failed",
   "update",
 ] as const;
 type Route = (typeof ROUTES)[number];
@@ -379,7 +413,10 @@ async function adminPush(
 ): Promise<Response> {
   const stop = await adminGate(req, deps, env);
   if (stop !== null) return stop;
-  if (deps.drainPush === undefined && deps.drainAnnouncements === undefined) {
+  if (
+    deps.drainPush === undefined && deps.drainAnnouncements === undefined &&
+    deps.drainMemberRequests === undefined
+  ) {
     return reply(env, { ok: true, skipped: "not_configured" }, 200);
   }
   // The gym news first: a failure of one sender never stops the other, and the
@@ -392,6 +429,14 @@ async function adminPush(
       console.log("announce_drain_failed");
     }
   }
+  let members: unknown;
+  if (deps.drainMemberRequests !== undefined) {
+    try {
+      members = await deps.drainMemberRequests();
+    } catch {
+      console.log("member_drain_failed");
+    }
+  }
   const result = deps.drainPush === undefined
     ? { skipped: "not_configured" }
     : await deps.drainPush();
@@ -401,6 +446,7 @@ async function adminPush(
       ok: true,
       ...(result as Record<string, unknown>),
       ...(announcements === undefined ? {} : { announcements }),
+      ...(members === undefined ? {} : { members }),
     },
     200,
   );
@@ -418,6 +464,35 @@ async function drainAfterApply(deps: Deps): Promise<void> {
       await deps.drainPush!();
     } catch {
       console.log("push_drain_failed");
+    }
+  })();
+  if (deps.waitUntil !== undefined) {
+    try {
+      deps.waitUntil(work);
+    } catch {
+      // The runtime refused: the work still runs, just not tracked.
+    }
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, DRAIN_CAP_MS);
+  });
+  await Promise.race([work, cap]);
+  clearTimeout(timer);
+}
+
+/**
+ * After a request decision: sends the member push that is waiting. Same rules
+ * as drainAfterApply: it never changes the answer, a failure is one log word.
+ */
+async function drainMembersAfter(deps: Deps): Promise<void> {
+  if (deps.drainMemberRequests === undefined) return;
+  const work = (async () => {
+    try {
+      await deps.drainMemberRequests!();
+    } catch {
+      console.log("member_drain_failed");
     }
   })();
   if (deps.waitUntil !== undefined) {
@@ -677,6 +752,40 @@ async function authed(
         expires_at: made.expires_at,
       }, 200);
     }
+    case "request_decide": {
+      const parsed = parseRequestDecideBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      if (!sameDesk(parsed.value.deskId)) {
+        return failure(env, "desk_key_invalid", 401);
+      }
+      const done = await deps.requestDecide(auth.desk_id, {
+        staffId: parsed.value.staffId,
+        requestId: parsed.value.requestId,
+        decision: parsed.value.decision,
+        text: parsed.value.text,
+      });
+      const stop = requestAnswer(env, done);
+      if (stop !== null) return stop;
+      console.log("request_decide");
+      await drainMembersAfter(deps);
+      return reply(env, { ok: true }, 200);
+    }
+    case "request_failed": {
+      const parsed = parseRequestFailedBody(body.value);
+      if (!parsed.ok) return failure(env, "bad_request", 400);
+      if (!sameDesk(parsed.value.deskId)) {
+        return failure(env, "desk_key_invalid", 401);
+      }
+      const done = await deps.requestFailed(auth.desk_id, {
+        requestId: parsed.value.requestId,
+        code: parsed.value.code,
+      });
+      const stop = requestAnswer(env, done);
+      if (stop !== null) return stop;
+      console.log("request_failed");
+      await drainMembersAfter(deps);
+      return reply(env, { ok: true }, 200);
+    }
     case "update": {
       // Not behind Cloud: a gym whose Cloud has ended still gets updates
       // (the license is one-time). Called from Rust, so no CORS header is
@@ -705,6 +814,28 @@ async function authed(
       if (url === null) return failure(env, "none", 404);
       return reply(env, { ok: true, url, path }, 200);
     }
+  }
+}
+
+/**
+ * The database's answer to a request decision. null = it went through. A lost
+ * race (`already_decided`) or a request that is no longer open is 409, an
+ * unknown one 404, a text the database refused 400; anything else is a plain
+ * 500. Never more than a fixed word.
+ */
+function requestAnswer(env: Env, done: RequestResult): Response | null {
+  if (done.ok === true) return null;
+  switch (done.error) {
+    case "already_decided":
+      return failure(env, "already_decided", 409);
+    case "not_open":
+      return failure(env, "not_open", 409);
+    case "not_found":
+      return failure(env, "not_found", 404);
+    case "bad_text":
+      return failure(env, "bad_text", 400);
+    default:
+      return failure(env, "error", 500);
   }
 }
 

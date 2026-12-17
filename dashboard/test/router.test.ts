@@ -62,6 +62,12 @@ describe('parsePath', () => {
     expect(parsePath(`/g/${ID}/announcements`)).toEqual({ name: 'announcements', gymId: ID });
     expect(parsePath(`/g/${ID}/announcements/`)).toEqual({ name: 'announcements', gymId: ID });
     expect(pathOf({ name: 'announcements', gymId: ID })).toBe(`/g/${ID}/announcements`);
+    expect(parsePath(`/g/${ID}/requests`)).toEqual({ name: 'requests', gymId: ID });
+    expect(parsePath(`/g/${ID}/requests/`)).toEqual({ name: 'requests', gymId: ID });
+    expect(pathOf({ name: 'requests', gymId: ID })).toBe(`/g/${ID}/requests`);
+    for (const bad of ['/g/x/requests', `/g/${ID}/requests/extra`, `/g/${ID.toUpperCase()}/requests`, `/g/${ID}/requests%2f..`, `/g/${ID}//requests`]) {
+      expect(parsePath(bad).name, bad).toBe('not_found');
+    }
     for (const bad of ['/g/x/announcements', `/g/${ID}/announcements/extra`, `/g/${ID.toUpperCase()}/announcements`, `/g/${ID}/announcements?x=1/../`, `/g/${ID}/announcements%2f..`, `/g/${ID}//announcements`]) {
       expect(parsePath(bad).name, bad).toBe('not_found');
     }

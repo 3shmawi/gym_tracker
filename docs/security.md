@@ -645,6 +645,25 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
 - **Tests**: `supabase/tests/gym_announcements.test.sql`, `test/features/announcements/`,
   `test/security/deep_link_test.dart` (`/profile/news`), the dashboard Vitest and Playwright files.
 
+### Member requests (D1a, migration 0048)
+- **Tables**: `gym_pay_options` and `member_requests` have RLS on, no policy, and every privilege revoked from `anon` and
+  `authenticated`; everything goes through `security definer` functions with `search_path = ''`. pgTAP:
+  `member_requests_rls.test.sql`, `gym_pay_options_rls.test.sql` and the two behaviour files.
+- **Who**: owner RPCs need `private.i_own` and a permanent account (42501 otherwise). Desk answers go through `desk_api`
+  (`request_decide`, `request_failed`) with the desk's signed request and the staff's `requests` permission.
+- **Payer and reference are personal financial data.** They live in the database, on the owner web page, in the desk's
+  SQLite and its backups. They are shown as plain text inside `<bdi>`, never put in links, alerts, push texts, analytics,
+  logs or error messages. The server nulls them 90 days after a request closes (`private.desk_purge`, the update bumps
+  `server_seq` so the desk copy is nulled at the next pull) and deletes the row a year after closing; the desk deletes its
+  copies in the same `afterPull` pass. Desk backups keep them for the backup retention.
+- **Links**: `tel:` and `wa.me` are built from the desk's own phone number for that customer, never from what the member
+  typed (`waNumber`, `waText`; the owner web checks the finished link is `https://wa.me/...`). Only `https://ipn.eg/` pay
+  links are meant to be clickable (D1b).
+- **Input**: decline, checking and close texts are 1 to 200 characters, control and bidi characters removed on both sides
+  (`requestText.ts`, the SQL function); the pay fields are checked by the same patterns in SQL and in `PayOptionsCard.tsx`.
+- **Tests**: hostile-input cases in `dashboard/test/requests-ui.test.tsx` and `test/desksync/requests.test.ts`.
+- **Privacy policy and Play data-safety** are updated with D1b (the member side); nothing in the app collects it yet.
+
 ### Gym news push (W8b, migration 0045, Android)
 - **Secret**: `FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON) lives only as a Supabase function secret. The owner sets it locally with `supabase secrets set`; never in the repo, GitHub, CI logs or the app. If it leaks: delete the key in Google Cloud -> IAM -> Service accounts -> Keys, create a new one, set it again. Code never logs it, a token or a message text (counts only).
 - **Public values**: the four `FIREBASE_*` env values are publishable. Restrict the Android API key in Google Cloud (Credentials -> API restrictions: only "Firebase Installations API" and "FCM Registration API"; Application restrictions: Android apps with the package and the release SHA-1).

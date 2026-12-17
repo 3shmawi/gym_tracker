@@ -11,6 +11,8 @@ export interface TodayData {
   stats: TodayStats;
   /** Newest first. */
   recent: TodayCheckIn[];
+  /** Member requests waiting for an answer. */
+  requests: number;
 }
 
 export interface TodayViewProps {
@@ -20,6 +22,8 @@ export interface TodayViewProps {
   onCheckIn: () => void;
   /** Opens the Follow-up page (the owner's PIN is asked first for staff without `remind`). */
   onFollowup: () => void;
+  /** Opens the Requests page (the owner's PIN is asked first for staff without `requests`). */
+  onRequests: () => void;
   onOpenMember: (customerId: string) => void;
 }
 
@@ -33,7 +37,7 @@ const SEGMENTS = [
 ] as const;
 
 /** Board "Main": the numbers, the latest check-ins, the subscriptions card. Income, packages and alerts come in later versions. */
-export function TodayView({ data, readOnly, onNew, onCheckIn, onFollowup, onOpenMember }: TodayViewProps) {
+export function TodayView({ data, readOnly, onNew, onCheckIn, onFollowup, onRequests, onOpenMember }: TodayViewProps) {
   const { t } = useI18n();
   const { stats, recent } = data;
 
@@ -103,6 +107,20 @@ export function TodayView({ data, readOnly, onNew, onCheckIn, onFollowup, onOpen
             </span>
           </div>
         </div>
+      </section>
+
+      <section class="dk-card-s dk-req-tile" aria-labelledby="dk-req-h" data-testid="dk-requests-tile">
+        <div>
+          <h2 id="dk-req-h" class="h2">
+            {t('dk.today.req.title')}
+          </h2>
+          <p class="sub num" data-testid="dk-requests-count">
+            {data.requests === 0 ? t('dk.today.req.none') : t('dk.today.req.count', { n: data.requests })}
+          </p>
+        </div>
+        <button type="button" class="dk-link" onClick={onRequests}>
+          {t('dk.today.req.open')}
+        </button>
       </section>
 
       <div class="dk-split">

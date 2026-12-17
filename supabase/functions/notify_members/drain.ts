@@ -86,10 +86,10 @@ export function messageFor(row: AnnouncementClaim, token: string) {
   };
 }
 
-type Verdict = "ok" | "dead" | "suspect" | "failed";
+export type Verdict = "ok" | "dead" | "suspect" | "failed";
 
 /** The `errorCode` / `status` words of an FCM error reply (never anything else of it). */
-async function errorWords(res: Response): Promise<string[]> {
+export async function errorWords(res: Response): Promise<string[]> {
   try {
     const reader = res.body?.getReader();
     if (reader === undefined) return [];
@@ -125,6 +125,88 @@ async function errorWords(res: Response): Promise<string[]> {
   }
 }
 
+/** What one send pass over a list of tokens came to. */
+export type SendTotals = { sent: number; failed: number; dead: string[] };
+
+/** State shared by the sends of one drain run (see the INVALID_ARGUMENT rule). */
+export type SendRun = { anyOk: boolean };
+
+/**
+ * Sends one FCM HTTP v1 request per item. Dead means "FCM said so"
+ * (UNREGISTERED). A 400 INVALID_ARGUMENT is dead only once the same kind of
+ * message went through for another token in this run (`run.anyOk`); otherwise it
+ * is a failure. A 401 or 403 makes the token source forget its access token.
+ */
+export async function sendAll(
+  deps: { fetch(url: string, init: RequestInit): Promise<Response> },
+  source: TokenSource,
+  url: string,
+  accessToken: string,
+  items: { token: string; message: unknown }[],
+  run: SendRun,
+): Promise<SendTotals> {
+  let sent = 0;
+  let failed = 0;
+  const dead = new Set<string>();
+  const suspects: string[] = [];
+  const send = async (item: { message: unknown }): Promise<Verdict> => {
+    try {
+      const res = await sendRequest(deps.fetch, url, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(item.message),
+      });
+      if (res.status >= 200 && res.status < 300) {
+        await res.body?.cancel().catch(() => {});
+        return "ok";
+      }
+      if (res.status === 401 || res.status === 403) source.reset();
+      const words = res.status === 404 || res.status === 400
+        ? await errorWords(res)
+        : (await res.body?.cancel().catch(() => {}), []);
+      if (res.status === 404 && words.includes("UNREGISTERED")) {
+        return "dead";
+      }
+      if (res.status === 400 && words.includes("INVALID_ARGUMENT")) {
+        return "suspect";
+      }
+      return "failed";
+    } catch {
+      return "failed";
+    }
+  };
+  await runPool(items, async (item) => {
+    const verdict = await send(item);
+    if (verdict === "ok") sent++;
+    else if (verdict === "dead") dead.add(item.token);
+    else if (verdict === "suspect") suspects.push(item.token);
+    else failed++;
+  }, PARALLEL);
+  if (sent > 0) run.anyOk = true;
+  for (const token of suspects) {
+    if (run.anyOk) dead.add(token);
+    else failed++;
+  }
+  return { sent, failed, dead: [...dead] };
+}
+
+/** The tokens of a claim row: valid, distinct. */
+export function validTokens(tokens: unknown): string[] {
+  return [
+    ...new Set(
+      (Array.isArray(tokens) ? tokens : []).map((t) =>
+        (t as { token?: unknown } | null)?.token
+      ).filter((t): t is string => typeof t === "string" && TOKEN.test(t)),
+    ),
+  ];
+}
+
+export const FCM_URL = (projectId: string) =>
+  `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
+
 export async function drainAnnouncements(
   deps: AnnounceDeps,
 ): Promise<AnnounceDrainResult> {
@@ -140,21 +222,13 @@ export async function drainAnnouncements(
     ((a: ServiceAccount) => createTokenSource(a, deps.fetch, deps.now)))(
       account,
     );
-  const url =
-    `https://fcm.googleapis.com/v1/projects/${account.projectId}/messages:send`;
-  // Dead means "FCM said so" (UNREGISTERED). A 400 INVALID_ARGUMENT is dead only
-  // once the same kind of message went through for another token in this run.
-  let anyOk = false;
+  const url = FCM_URL(account.projectId);
+  const run: SendRun = { anyOk: false };
 
   for (const row of rows) {
     total.announcements++;
     const valid = UUID.test(row.id) && UUID.test(row.gym_id);
-    const tokens = [
-      ...new Set(
-        (Array.isArray(row.tokens) ? row.tokens : []).map((t) => t?.token)
-          .filter((t): t is string => typeof t === "string" && TOKEN.test(t)),
-      ),
-    ];
+    const tokens = validTokens(row.tokens);
     let accessToken: string | null = null;
     if (valid && tokens.length > 0) {
       try {
@@ -165,56 +239,25 @@ export async function drainAnnouncements(
     }
     let sent = 0;
     let failed = valid && accessToken !== null ? 0 : tokens.length;
-    const dead = new Set<string>();
-    const suspects: string[] = [];
+    let dead: string[] = [];
 
     if (valid && accessToken !== null) {
-      const send = async (token: string): Promise<Verdict> => {
-        try {
-          const res = await sendRequest(deps.fetch, url, {
-            method: "POST",
-            headers: {
-              authorization: `Bearer ${accessToken}`,
-              "content-type": "application/json",
-            },
-            body: JSON.stringify(messageFor(row, token)),
-          });
-          if (res.status >= 200 && res.status < 300) {
-            await res.body?.cancel().catch(() => {});
-            return "ok";
-          }
-          if (res.status === 401 || res.status === 403) source.reset();
-          const words = res.status === 404 || res.status === 400
-            ? await errorWords(res)
-            : (await res.body?.cancel().catch(() => {}), []);
-          if (res.status === 404 && words.includes("UNREGISTERED")) {
-            return "dead";
-          }
-          if (res.status === 400 && words.includes("INVALID_ARGUMENT")) {
-            return "suspect";
-          }
-          return "failed";
-        } catch {
-          return "failed";
-        }
-      };
-      await runPool(tokens, async (token) => {
-        const verdict = await send(token);
-        if (verdict === "ok") sent++;
-        else if (verdict === "dead") dead.add(token);
-        else if (verdict === "suspect") suspects.push(token);
-        else failed++;
-      }, PARALLEL);
-      if (sent > 0) anyOk = true;
-      for (const token of suspects) {
-        if (anyOk) dead.add(token);
-        else failed++;
-      }
+      const done = await sendAll(
+        deps,
+        source,
+        url,
+        accessToken,
+        tokens.map((token) => ({ token, message: messageFor(row, token) })),
+        run,
+      );
+      sent = done.sent;
+      failed += done.failed;
+      dead = done.dead;
     }
 
-    await deps.result(row.id, sent, failed + dead.size, [...dead]);
+    await deps.result(row.id, sent, failed + dead.length, dead);
     total.sent += sent;
-    total.dead += dead.size;
+    total.dead += dead.length;
     total.failed += failed;
   }
   console.log(

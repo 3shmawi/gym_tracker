@@ -136,7 +136,7 @@ describe('TodayView alone', () => {
   it('draws no arcs for no subscriptions and no rows for no check-ins', async () => {
     await show(
       <I18nContext.Provider value={makeI18n('en')}>
-        <TodayView data={{ stats, recent: [] }} readOnly={false} onNew={() => undefined} onFollowup={() => undefined} onCheckIn={() => undefined} onOpenMember={() => undefined} />
+        <TodayView data={{ stats, recent: [], requests: 0 }} readOnly={false} onNew={() => undefined} onFollowup={() => undefined} onCheckIn={() => undefined} onRequests={() => undefined} onOpenMember={() => undefined} />
       </I18nContext.Provider>,
     );
     expect(root().querySelectorAll('.seg')).toHaveLength(0);
@@ -147,7 +147,7 @@ describe('TodayView alone', () => {
     const onFollowup = vi.fn();
     await show(
       <I18nContext.Provider value={makeI18n('en')}>
-        <TodayView data={{ stats: { ...stats, expiringWeek: 5, expiringContacted: 2 }, recent: [] }} readOnly={false} onNew={() => undefined} onFollowup={onFollowup} onCheckIn={() => undefined} onOpenMember={() => undefined} />
+        <TodayView data={{ stats: { ...stats, expiringWeek: 5, expiringContacted: 2 }, recent: [], requests: 0 }} readOnly={false} onNew={() => undefined} onFollowup={onFollowup} onCheckIn={() => undefined} onRequests={() => undefined} onOpenMember={() => undefined} />
       </I18nContext.Provider>,
     );
     expect(root().querySelector('[data-testid=dk-expiring-contacted]')?.textContent).toContain('2');
@@ -157,11 +157,34 @@ describe('TodayView alone', () => {
     expect(onFollowup).toHaveBeenCalledTimes(1);
   });
 
+  it('shows how many member requests wait and opens Requests', async () => {
+    const onRequests = vi.fn();
+    for (const [lang, word] of [['en', 'Waiting: 3'], ['ar', 'مستنية: 3']] as const) {
+      await show(
+        <I18nContext.Provider value={makeI18n(lang)}>
+          <TodayView data={{ stats, recent: [], requests: 3 }} readOnly={false} onNew={() => undefined} onFollowup={() => undefined} onCheckIn={() => undefined} onRequests={onRequests} onOpenMember={() => undefined} />
+        </I18nContext.Provider>,
+      );
+      expect(root().querySelector('[data-testid=dk-requests-count]')?.textContent).toBe(word);
+    }
+    await click(root().querySelector('[data-testid=dk-requests-tile] button') as HTMLElement);
+    expect(onRequests).toHaveBeenCalledTimes(1);
+  });
+
+  it('says no request waits when there is none', async () => {
+    await show(
+      <I18nContext.Provider value={makeI18n('en')}>
+        <TodayView data={{ stats, recent: [], requests: 0 }} readOnly={false} onNew={() => undefined} onFollowup={() => undefined} onCheckIn={() => undefined} onRequests={() => undefined} onOpenMember={() => undefined} />
+      </I18nContext.Provider>,
+    );
+    expect(root().querySelector('[data-testid=dk-requests-count]')?.textContent).toBe('No requests waiting');
+  });
+
   it('shows how many members stopped coming, in English and Arabic', async () => {
     for (const [lang, word] of [['en', 'stopped coming'], ['ar', 'بطّلوا ييجوا']] as const) {
       await show(
         <I18nContext.Provider value={makeI18n(lang)}>
-          <TodayView data={{ stats: { ...stats, inactiveCount: 7 }, recent: [] }} readOnly={false} onNew={() => undefined} onFollowup={() => undefined} onCheckIn={() => undefined} onOpenMember={() => undefined} />
+          <TodayView data={{ stats: { ...stats, inactiveCount: 7 }, recent: [], requests: 0 }} readOnly={false} onNew={() => undefined} onFollowup={() => undefined} onCheckIn={() => undefined} onRequests={() => undefined} onOpenMember={() => undefined} />
         </I18nContext.Provider>,
       );
       const tile = root().querySelector('[data-testid=dk-inactive-count]')?.textContent ?? '';

@@ -31,6 +31,8 @@ export interface PageEnv {
   gymName: string;
   /** The owner's PIN opened the Follow-up page for this person (they lack `remind`). */
   remindUnlocked: boolean;
+  /** The owner's PIN opened the Requests page for this person (they lack `requests`). */
+  requestsUnlocked?: boolean | undefined;
   /** An update is ready (the Cash page offers the restart once the shift is closed). */
   update?: UpdateUi | null | undefined;
 }

@@ -61,6 +61,8 @@ export interface Seed {
   anaRemind?: boolean;
   /** Ana (staff) may see the money reports (the `reports` permission). */
   anaReports?: boolean;
+  /** Ana (staff) may answer member requests (the `requests` permission). */
+  anaRequests?: boolean;
   /** An update is downloaded and checked: the chip appears. */
   update?: { version: string; rollback?: boolean };
   /** Copies made right before an update (names are made up). */
@@ -85,6 +87,8 @@ export class DeskFake {
   pullRows: { table: string; row: Record<string, unknown> }[] = [];
   /** What `link_code` answers: a code, or an HTTP error. */
   linkCode: { status: number; error: string } | { code: string } = { code: 'K7QMR2' };
+  /** What `request_decide` answers: ok, or an HTTP error. */
+  requestDecide: { status: number; error: string } | null = null;
   /** Turns the network off for the desk API (the browser stays "online"). */
   apiDown = false;
   /** Local reads whose SQL matches this fail (a page's "could not load" state). */
@@ -110,8 +114,8 @@ export class DeskFake {
           params: [id, id, `tx-${id}`, name, role, JSON.stringify(permissions)],
         },
       ]);
-    await insert(OWNER_ID, 'Owner', 'owner', ['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports', 'remind']);
-    await insert(ANA_ID, 'Ana', 'staff', ['sell', ...(options.anaRemind === true ? ['remind'] : []), ...(options.anaReports === true ? ['reports'] : [])]);
+    await insert(OWNER_ID, 'Owner', 'owner', ['sell', 'subscribe', 'check_in_override', 'void', 'discount_over_limit', 'expenses', 'cash', 'stock', 'reports', 'remind', 'requests']);
+    await insert(ANA_ID, 'Ana', 'staff', ['sell', ...(options.anaRemind === true ? ['remind'] : []), ...(options.anaReports === true ? ['reports'] : []), ...(options.anaRequests === true ? ['requests', 'subscribe'] : [])]);
     const meta: Record<string, string> = {
       desk_id: '0194a1b2-0000-7000-8000-0000000000d0',
       gym_id: '0194a1b2-0000-7000-8000-0000000000b0',
@@ -399,6 +403,11 @@ export class DeskFake {
         const rows = this.pullRows.splice(0);
         return reply(200, { ok: true, rows, through: rows.length });
       }
+      case 'request_decide':
+        if (this.requestDecide !== null) return reply(this.requestDecide.status, { ok: false, error: this.requestDecide.error });
+        return reply(200, { ok: true });
+      case 'request_failed':
+        return reply(200, { ok: true });
       case 'link_code':
         if ('error' in this.linkCode) return reply(this.linkCode.status, { ok: false, error: this.linkCode.error });
         return reply(200, { ok: true, code: this.linkCode.code, expires_at: new Date(Date.now() + 86_400_000).toISOString() });

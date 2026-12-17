@@ -14,6 +14,7 @@ import {
   type LinkCodeResult,
   type PairResult,
   type PullResult,
+  type RequestResult,
   type StatusResult,
   type UpdateFeed,
 } from "./handler.ts";
@@ -52,6 +53,8 @@ type Opts = {
   livePhotos?: Record<string, string[]>;
   link?: LinkCodeResult;
   feed?: UpdateFeed;
+  request?: RequestResult;
+  members?: () => Promise<unknown>;
 };
 
 function setup(opts: Opts = {}) {
@@ -73,6 +76,15 @@ function setup(opts: Opts = {}) {
     removedPhotos: [] as string[][],
     livePhotoGyms: [] as string[],
     link: [] as { deskId: string; customerId: string }[],
+    decide: [] as {
+      deskId: string;
+      staffId: string;
+      requestId: string;
+      decision: string;
+      text: string | null;
+    }[],
+    failedReq: [] as { deskId: string; requestId: string; code: string }[],
+    members: 0,
     record: [] as { deskId: string; version: string }[],
     feed: 0,
     drained: 0,
@@ -149,6 +161,20 @@ function setup(opts: Opts = {}) {
           expires_at: "2026-12-10T12:00:00Z",
         },
       );
+    },
+    requestDecide: (deskId, input) => {
+      boom("requestDecide");
+      calls.decide.push({ deskId, ...input });
+      return Promise.resolve(opts.request ?? { ok: true });
+    },
+    requestFailed: (deskId, input) => {
+      boom("requestFailed");
+      calls.failedReq.push({ deskId, ...input });
+      return Promise.resolve(opts.request ?? { ok: true });
+    },
+    drainMemberRequests: opts.members === undefined ? undefined : () => {
+      calls.members++;
+      return opts.members!();
     },
     updateFeed: () => {
       boom("updateFeed");
@@ -401,6 +427,8 @@ Deno.test("auth: missing, malformed or unknown keys are 401 desk_key_invalid", a
       "snapshot_get_url",
       "photo_get_url",
       "link_code",
+      "request_decide",
+      "request_failed",
     ]
   ) {
     for (
@@ -443,6 +471,8 @@ Deno.test("auth: revoked, or retired more than 30 days, is 401 desk_revoked", as
         "snapshot_put_url",
         "photo_get_url",
         "link_code",
+        "request_decide",
+        "request_failed",
       ]
     ) {
       const { res, json } = await call(route, {}, { auth });
@@ -471,6 +501,11 @@ Deno.test("state table: a retired desk may push and ask for its status only", as
       ["photo_put_url", { photo_id: U(3) }],
       ["photo_get_url", { photo_id: U(3) }],
       ["link_code", { customer_id: U(3) }],
+      [
+        "request_decide",
+        { request_id: U(5), staff_id: U(6), decision: "accept" },
+      ],
+      ["request_failed", { request_id: U(5), code: "not_active" }],
     ] as [string, unknown][]
   ) {
     const { res, json } = await call(route, body, { auth: retired });
@@ -860,6 +895,255 @@ Deno.test("link_code: a refused desk is 401, a failure never echoes", async () =
   assertEquals(boomed.res.status, 500);
   assertEquals(boomed.json, { ok: false, error: "error" });
   assert(!JSON.stringify(boomed.json).includes(KEY));
+});
+
+// ---- request_decide and request_failed -------------------------------------------------
+
+const DECIDE = { request_id: U(0x51), staff_id: U(0x52), decision: "accept" };
+
+Deno.test("request_decide: the active desk's decision reaches the database with the staff id", async () => {
+  const { res, json, calls } = await call("request_decide", {
+    ...DECIDE,
+    decision: "decline",
+    text: "No transfer found",
+  });
+  assertEquals(res.status, 200);
+  assertEquals(json, { ok: true });
+  assertEquals(calls.decide, [{
+    deskId: DESK,
+    staffId: U(0x52),
+    requestId: U(0x51),
+    decision: "decline",
+    text: "No transfer found",
+  }]);
+  assertEquals(res.headers.get("cache-control"), "no-store");
+  const checking = await call("request_decide", {
+    ...DECIDE,
+    decision: "checking",
+    text: null,
+  });
+  assertEquals(checking.calls.decide[0].text, null);
+  const plain = await call("request_decide", DECIDE);
+  assertEquals(plain.calls.decide[0].decision, "accept");
+  assertEquals(plain.calls.decide[0].text, null);
+});
+
+Deno.test("request_decide: ids are lower-cased, the desk id may be named if it is the key's own", async () => {
+  const upper = await call("request_decide", {
+    ...DECIDE,
+    request_id: U(0xab).toUpperCase(),
+    staff_id: U(0xcd).toUpperCase(),
+    desk_id: DESK,
+  });
+  assertEquals(upper.res.status, 200);
+  assertEquals(upper.calls.decide[0].requestId, U(0xab));
+  assertEquals(upper.calls.decide[0].staffId, U(0xcd));
+});
+
+Deno.test("request_decide: the database answers map to HTTP codes", async () => {
+  for (
+    const [error, status] of [
+      ["already_decided", 409],
+      ["not_open", 409],
+      ["not_found", 404],
+      ["bad_text", 400],
+      ["whatever", 500],
+    ] as [string, number][]
+  ) {
+    const { res, json } = await call("request_decide", DECIDE, {
+      request: { ok: false, error },
+    });
+    assertEquals(res.status, status, error);
+    assertEquals(json, {
+      ok: false,
+      error: status === 500 ? "error" : error,
+    });
+  }
+  // an answer with no verdict at all is never a success
+  const none = await call("request_decide", DECIDE, {
+    request: {} as RequestResult,
+  });
+  assertEquals(none.res.status, 500);
+});
+
+Deno.test("request_decide: hostile bodies are 400 and reach nothing", async () => {
+  for (
+    const bad of [
+      {},
+      [],
+      "text",
+      null,
+      { ...DECIDE, request_id: "nope" },
+      { ...DECIDE, request_id: 5 },
+      { ...DECIDE, request_id: `${U(1)}\u202E` },
+      { ...DECIDE, request_id: "' or 1=1 --" },
+      { ...DECIDE, staff_id: "nope" },
+      { ...DECIDE, staff_id: undefined },
+      { ...DECIDE, decision: "approve" },
+      { ...DECIDE, decision: "ACCEPT" },
+      { ...DECIDE, decision: ["accept"] },
+      { ...DECIDE, decision: undefined },
+      { ...DECIDE, text: 5 },
+      { ...DECIDE, text: { a: 1 } },
+      { ...DECIDE, text: "x".repeat(1001) },
+      { ...DECIDE, desk_id: "nope" },
+      { ...DECIDE, extra: 1 },
+      { ...DECIDE, gym_id: GYM },
+    ]
+  ) {
+    const { res, calls } = await call("request_decide", bad);
+    assertEquals(res.status, 400, JSON.stringify(bad));
+    assertEquals(calls.decide.length, 0);
+  }
+  const other = await call("request_decide", { ...DECIDE, desk_id: U(0xbad) });
+  assertEquals(other.res.status, 401);
+  assertEquals(other.calls.decide.length, 0);
+  const huge = await call("request_decide", {
+    ...DECIDE,
+    text: "x".repeat(5000),
+  });
+  assertEquals(huge.res.status, 413);
+  assertEquals(huge.calls.decide.length, 0);
+  // hostile text is only a string: the database cleans it
+  const hostile = await call("request_decide", {
+    ...DECIDE,
+    decision: "decline",
+    text: "'; drop table member_requests; --<b>",
+  });
+  assertEquals(hostile.res.status, 200);
+});
+
+Deno.test("request_decide: a refused desk is 401, a failure never echoes, the member push runs after", async () => {
+  const gone = await call("request_decide", DECIDE, {
+    auth: { ...ACTIVE, status: "revoked" },
+  });
+  assertEquals(gone.res.status, 401);
+  assertEquals(gone.calls.decide.length, 0);
+  const boomed = await call("request_decide", DECIDE, {
+    throwIn: "requestDecide",
+  });
+  assertEquals(boomed.res.status, 500);
+  assertEquals(boomed.json, { ok: false, error: "error" });
+  assert(!JSON.stringify(boomed.json).includes(KEY));
+  // the push of the decision goes out; a failing push never changes the answer
+  const pushed = await call("request_decide", DECIDE, {
+    members: () => Promise.resolve({ requests: 1 }),
+    waitUntil: true,
+  });
+  assertEquals(pushed.res.status, 200);
+  assertEquals(pushed.calls.members, 1);
+  const failing = await call("request_decide", DECIDE, {
+    members: () => Promise.reject(new Error("secret " + KEY)),
+    waitUntil: true,
+  });
+  assertEquals(failing.res.status, 200);
+  await Promise.all(failing.calls.waited);
+  // a lost race sends nothing
+  const lost = await call("request_decide", DECIDE, {
+    request: { ok: false, error: "already_decided" },
+    members: () => Promise.resolve({}),
+  });
+  assertEquals(lost.calls.members, 0);
+});
+
+Deno.test("request_failed: the active desk reports a code the database knows", async () => {
+  for (
+    const code of [
+      "price_changed",
+      "package_unavailable",
+      "renewed_meanwhile",
+      "not_active",
+      "freeze_limit",
+      "customer_gone",
+    ]
+  ) {
+    const { res, json, calls } = await call("request_failed", {
+      request_id: U(0x51),
+      code,
+    });
+    assertEquals(res.status, 200, code);
+    assertEquals(json, { ok: true });
+    assertEquals(calls.failedReq, [{
+      deskId: DESK,
+      requestId: U(0x51),
+      code,
+    }]);
+  }
+});
+
+Deno.test("request_failed: hostile bodies are 400, the database answers map to HTTP codes", async () => {
+  const body = { request_id: U(0x51), code: "not_active" };
+  for (
+    const bad of [
+      {},
+      [],
+      null,
+      "text",
+      { ...body, request_id: "nope" },
+      { ...body, request_id: 5 },
+      { ...body, code: "price changed" },
+      { ...body, code: "PRICE_CHANGED" },
+      { ...body, code: "other" },
+      { ...body, code: 5 },
+      { ...body, code: undefined },
+      { ...body, desk_id: "nope" },
+      { ...body, extra: "x" },
+      { ...body, staff_id: U(1) },
+    ]
+  ) {
+    const { res, calls } = await call("request_failed", bad);
+    assertEquals(res.status, 400, JSON.stringify(bad));
+    assertEquals(calls.failedReq.length, 0);
+  }
+  const other = await call("request_failed", { ...body, desk_id: U(0xbad) });
+  assertEquals(other.res.status, 401);
+  for (
+    const [error, status] of [
+      ["not_open", 409],
+      ["not_found", 404],
+      ["bad_text", 400],
+      ["whatever", 500],
+    ] as [string, number][]
+  ) {
+    const r = await call("request_failed", body, {
+      request: { ok: false, error },
+    });
+    assertEquals(r.res.status, status, error);
+  }
+  const boomed = await call("request_failed", body, {
+    throwIn: "requestFailed",
+  });
+  assertEquals(boomed.res.status, 500);
+  assertEquals(boomed.json, { ok: false, error: "error" });
+});
+
+Deno.test("admin_push also sends the member push, and a failure there changes nothing", async () => {
+  const ok = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      drain: () => Promise.resolve({ sent: 1 }),
+      members: () => Promise.resolve({ requests: 2, sent: 2 }),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(ok.res.status, 200);
+  assertEquals(ok.json.members, { requests: 2, sent: 2 });
+  assertEquals(ok.json.sent, 1);
+  const failing = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      drain: () => Promise.resolve({ sent: 1 }),
+      members: () => Promise.reject(new Error("secret " + KEY)),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(failing.res.status, 200);
+  assertEquals(failing.json.members, undefined);
+  assert(!JSON.stringify(failing.json).includes(KEY));
 });
 
 // ---- HTTP details ----------------------------------------------------------------------

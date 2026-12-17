@@ -14,7 +14,7 @@ import { sellSubscription } from '../src/desksync/subscriptions';
 import { ctxOf } from '../src/desk/pageEnv';
 import { DeskStore } from '../src/desksync/store';
 import { Syncer } from '../src/desksync/sync';
-import { DeskApiError } from '../src/desksync/api';
+import { DeskApiError, type RequestDecideInput } from '../src/desksync/api';
 import { I18nContext, makeI18n } from '../src/i18n';
 import type { Lang } from '../src/core/prefs';
 import { fakeCamera, fakePhotos, type FakeCamera, type FakePhotos } from './desksync/fakePhotos';
@@ -40,6 +40,8 @@ export interface Rig {
   photos: FakePhotos;
   camera: FakeCamera;
   whatsapp: { calls: { digits: string; text: string }[]; fail: boolean };
+  /** What `request_decide` was asked, and an error to answer instead. */
+  decisions: { calls: RequestDecideInput[]; error: DeskApiError | null };
   /** The Rust update commands, scripted; `updater` runs on them (not started: tests call it). */
   updates: FakeUpdates;
   updater: Updater;
@@ -134,6 +136,7 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
   const camera = fakeCamera();
   const syncer = new Syncer({ store, api });
   const whatsapp: { calls: { digits: string; text: string }[]; fail: boolean } = { calls: [], fail: false };
+  const decisions: { calls: RequestDecideInput[]; error: DeskApiError | null } = { calls: [], error: null };
   const updates = fakeUpdateCommands(options.update);
   const updater = new Updater({ commands: updates });
   const deps: DeskDeps = {
@@ -150,6 +153,11 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
     restoreCloud: () => Promise.resolve(),
     appVersion: () => Promise.resolve('0.1.0'),
     print: () => undefined,
+    requestDecide: (input) => {
+      if (decisions.error !== null) return Promise.reject(decisions.error);
+      decisions.calls.push(input);
+      return Promise.resolve({ ok: true });
+    },
     linkCode: () => Promise.resolve({ code: 'K7QMR2', expires_at: new Date(Date.now() + 86_400_000).toISOString() }),
     openWhatsapp: (digits, text) => {
       if (whatsapp.fail) return Promise.reject(new Error('open_failed'));
@@ -161,7 +169,7 @@ export async function makeRig(options: RigOptions = {}): Promise<Rig> {
       return Promise.resolve();
     },
   };
-  return { deps, store, pin, backup, copied, db, photos, camera, whatsapp, updates, updater };
+  return { deps, store, pin, backup, copied, db, photos, camera, whatsapp, decisions, updates, updater };
 }
 
 let host: HTMLElement | null = null;

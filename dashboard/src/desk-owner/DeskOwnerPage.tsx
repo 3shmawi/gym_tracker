@@ -10,6 +10,7 @@ import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import { activeDesk, type DeskEntry, type DeskOwnerRepository, type PairingCode } from './api';
 import { CheckinQrCard } from './CheckinQrCard';
 import { PairingCodeCard } from './PairingCodeCard';
+import { PayOptionsCard } from './PayOptionsCard';
 
 // The owner's Desk page (docs/designs/gym_desk.md §6.2, §6.4): who the front
 // desk PC is, a code to move it to a new PC, and the "stolen or lost" lock.
@@ -226,6 +227,8 @@ export function DeskOwnerPage({ gym, desk, online }: { readonly gym: ManagedGym;
       {codeCard}
 
       <CheckinQrCard gym={gym} desk={desk} online={online} failureKey={errorKey} />
+
+      <PayOptionsCard gym={gym} desk={desk} online={online} />
 
       {lockOpen && active ? (
         <Dialog

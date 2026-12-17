@@ -4,6 +4,7 @@ import { ConfigError, parseConfig } from '../core/config';
 import { loadPrefs } from '../core/prefs';
 import { DeskApi } from '../desksync/api';
 import { recordPendingRequests } from '../desksync/appCheckin';
+import { recordAcceptedRequests } from '../desksync/requests';
 import { ctxOf } from './pageEnv';
 import { restoreFromCloud, syncKeys, tauriBackup } from '../desksync/backup';
 import { tauriDb } from '../desksync/db';
@@ -54,7 +55,7 @@ export function start(): void {
   const appVersion = () => getVersion().catch(() => 'unknown');
   const photos = tauriPhotos();
   const ctx = ctxOf({ store });
-  const syncer = new Syncer({ store, api, backup, secrets, photos, afterPull: () => recordPendingRequests(ctx) });
+  const syncer = new Syncer({ store, api, backup, secrets, photos, afterPull: async () => (await recordPendingRequests(ctx)) + (await recordAcceptedRequests(ctx, { api })) });
   syncer.start();
   const refreshKeys = async (): Promise<void> => {
     const deskId = await store.getMeta('desk_id');
@@ -72,6 +73,7 @@ export function start(): void {
     photos,
     camera: browserCamera(),
     linkCode: (customerId) => api.linkCode(customerId),
+    requestDecide: (input) => api.requestDecide(input),
     openWhatsapp: tauriOpenWhatsapp(),
     pin,
     staff,

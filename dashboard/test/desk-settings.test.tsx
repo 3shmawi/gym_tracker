@@ -123,7 +123,7 @@ describe('the page', () => {
     const anaCard = cards.find((c) => c.querySelector('b')?.textContent === 'Ana');
     expect(anaCard?.querySelector('.cap')?.textContent).toBe('Staff');
     expect(Array.from(anaCard?.querySelectorAll('.dk-perm.ok') ?? []).map((c) => c.textContent)).toEqual(['Allowed: Sell']);
-    expect(anaCard?.querySelectorAll('.dk-perm.off')).toHaveLength(9);
+    expect(anaCard?.querySelectorAll('.dk-perm.off')).toHaveLength(10);
     expect(anaCard?.querySelector('.dk-perm.off')?.textContent).toBe('Not allowed: Subscriptions');
     const gina = cards.find((c) => c.querySelector('b')?.textContent === 'Gone Gina');
     expect(gina?.querySelector('.cap')?.textContent).toBe('Staff · inactive');

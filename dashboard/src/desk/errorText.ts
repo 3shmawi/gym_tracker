@@ -1,6 +1,7 @@
 // Errors of the desk's business functions as short, translated sentences.
 // Raw codes, messages and stacks are never shown.
 import { DeskError, type DeskErrorCode } from '../desksync/errors';
+import { RequestDecideError } from '../desksync/requests';
 import { StaffError } from '../desksync/staff';
 import { DeskRuleError } from '../desksync/store';
 import type { MessageKey } from '../i18n';
@@ -34,6 +35,7 @@ const BY_CODE: Record<DeskErrorCode, MessageKey> = {
 export function errorKey(error: unknown): MessageKey {
   if (error instanceof DeskError) return BY_CODE[error.code];
   if (error instanceof DeskRuleError && error.code === 'read_only') return 'dk.err.read_only';
+  if (error instanceof RequestDecideError) return `dk.req.err.${error.reason}`;
   return 'dk.err.generic';
 }
 

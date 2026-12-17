@@ -163,6 +163,8 @@ export const TABLES: Readonly<Record<string, TableDef>> = {
       on_date: date(),
       days: int({ null: true, min: 1, hi: 3650 }),
       reason: text(200, NULL),
+      // D1a: the member request a freeze answers (a desk from before D1a leaves it out).
+      request_id: id(NULL),
     },
   },
   payments: {
@@ -440,6 +442,19 @@ function checkTxRules(ops: CheckedOp[]): string | null {
         p.sale_id === sale.id && p.kind === "payment"
       );
       if (!paid) return "sale_payment";
+    }
+  }
+
+  // Member requests (docs/designs/member_requests.md R7, R8): a sale from the app
+  // names its request in source_id, and only a freeze names one in a subscription event.
+  for (const s of rows(ops, "subscriptions")) {
+    if (s.source === "app" && (s.source_id ?? null) === null) {
+      return "subscription_request";
+    }
+  }
+  for (const e of rows(ops, "subscription_events")) {
+    if ((e.request_id ?? null) !== null && e.kind !== "frozen") {
+      return "event_request";
     }
   }
 

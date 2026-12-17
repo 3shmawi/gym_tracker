@@ -14,6 +14,7 @@ import { FollowupPage } from '../desk-owner/FollowupPage';
 import { MoneyPage } from '../desk-owner/MoneyPage';
 import { AlertsPage } from '../desk-owner/AlertsPage';
 import { AnnouncementsPage } from '../desk-owner/AnnouncementsPage';
+import { RequestsPage } from '../desk-owner/RequestsPage';
 import type { DeskOwnerRepository } from '../desk-owner/api';
 import type { PushService } from '../desk-owner/push';
 import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/captainInvites';
@@ -101,6 +102,8 @@ export function App({ services }: { readonly services: AppServices }) {
   const [notNow, setNotNow] = useState(false);
   // Set while the person signs out on purpose, so it isn't shown as "session ended".
   const signingOut = useRef(false);
+  // Member requests waiting for the owner of the open gym (the number on the nav link). A failed or missing count shows nothing.
+  const [openRequests, setOpenRequests] = useState<number | null>(null);
 
   // <html lang dir> and the theme follow the preferences.
   useEffect(() => {
@@ -199,7 +202,22 @@ export function App({ services }: { readonly services: AppServices }) {
     if (onlyGym) navigate(landingRoute(onlyGym), true);
   }, [onlyGymId]);
 
+  const countGymId = 'gymId' in route && session.state === 'signed_in' && gyms.state === 'ready' && gyms.gyms.some((g) => g.id === route.gymId && g.role === 'owner') ? route.gymId : null;
+  const countRoute = route.name;
+  useEffect(() => {
+    setOpenRequests(null);
+    if (countGymId === null || !online) return;
+    let live = true;
+    void services.deskOwner.requestsOpenCount(countGymId).then((result) => {
+      if (live && result.ok) setOpenRequests(result.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [countGymId, countRoute, online]);
+
   const shellBase: Omit<ShellProps, 'children' | 'gym' | 'gyms' | 'nav'> = {
+    requestsOpen: openRequests,
     prefs,
     onPrefs: setPrefs,
     online,
@@ -268,6 +286,7 @@ export function App({ services }: { readonly services: AppServices }) {
       case 'money':
       case 'alerts':
       case 'announcements':
+      case 'requests':
       case 'templates':
       case 'exercises':
       case 'exerciseSections':
@@ -336,6 +355,12 @@ export function App({ services }: { readonly services: AppServices }) {
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="announcements">
                 <AnnouncementsPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} />
+              </Shell>
+            );
+          case 'requests':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="requests">
+                <RequestsPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} onCount={setOpenRequests} />
               </Shell>
             );
           case 'activity':

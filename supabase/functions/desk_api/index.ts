@@ -13,6 +13,7 @@ import {
   type LinkCodeResult,
   type PairResult,
   type PullResult,
+  type RequestResult,
   type StatusResult,
 } from "./handler.ts";
 import { type ClaimRow, drainPush } from "./push.ts";
@@ -20,6 +21,10 @@ import {
   type AnnouncementClaim,
   drainAnnouncements,
 } from "../notify_members/drain.ts";
+import {
+  drainMemberRequests,
+  type RequestClaim,
+} from "../notify_members/requests.ts";
 
 type Admin = SupabaseContext["supabaseAdmin"];
 
@@ -168,6 +173,28 @@ function makeDeps(admin: Admin): Deps {
       if (error) throw new Error("link code failed");
       return asObject<LinkCodeResult>(data);
     },
+    async requestDecide(deskId, input) {
+      const { data, error } = await admin.rpc("desk_request_decide", {
+        p_desk_id: deskId,
+        p_staff_id: input.staffId,
+        p_id: input.requestId,
+        p_decision: input.decision,
+        p_text: input.text,
+      });
+      if ((error as RpcError)?.code === "28000") throw new DeskGoneError();
+      if (error) throw new Error("request decide failed");
+      return asObject<RequestResult>(data);
+    },
+    async requestFailed(deskId, input) {
+      const { data, error } = await admin.rpc("desk_request_failed", {
+        p_desk_id: deskId,
+        p_id: input.requestId,
+        p_code: input.code,
+      });
+      if ((error as RpcError)?.code === "28000") throw new DeskGoneError();
+      if (error) throw new Error("request failed failed");
+      return asObject<RequestResult>(data);
+    },
     async updateFeed() {
       const control = await admin.from("desk_update_control")
         .select("paused").eq("id", true).maybeSingle();
@@ -261,6 +288,29 @@ function makeDeps(admin: Admin): Deps {
           p_id: id,
           p_sent: sent,
           p_failed: failed,
+          p_dead_tokens: dead,
+        });
+        if (error) throw new Error("result failed");
+      },
+    });
+  // The member push of the requests that were decided or applied
+  // (notify_members/requests.ts): off until FCM_SERVICE_ACCOUNT is set. The
+  // request routes and the admin_push sweep call it.
+  deps.drainMemberRequests = () =>
+    drainMemberRequests({
+      serviceAccount: () => Deno.env.get("FCM_SERVICE_ACCOUNT"),
+      now: () => Date.now(),
+      fetch: (url, init) => fetch(url, init),
+      async claim(limit) {
+        const { data, error } = await admin.rpc("member_request_claim", {
+          p_limit: limit,
+        });
+        if (error || !Array.isArray(data)) throw new Error("claim failed");
+        return data as RequestClaim[];
+      },
+      async result(id, dead) {
+        const { error } = await admin.rpc("member_request_result", {
+          p_id: id,
           p_dead_tokens: dead,
         });
         if (error) throw new Error("result failed");

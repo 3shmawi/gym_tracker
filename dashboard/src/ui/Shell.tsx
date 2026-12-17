@@ -18,7 +18,9 @@ export interface ShellProps {
   readonly gym?: ManagedGym;
   readonly gyms?: readonly ManagedGym[];
   /** The page that is open; 'none' shows the menu with nothing marked (a page the person may not open). */
-  readonly nav?: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'followup' | 'money' | 'alerts' | 'announcements' | 'none';
+  readonly nav?: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'followup' | 'money' | 'alerts' | 'announcements' | 'requests' | 'none';
+  /** Requests waiting for the owner (the number on the Requests link); null or 0 shows nothing. */
+  readonly requestsOpen?: number | null;
   readonly children: ComponentChildren;
 }
 
@@ -34,7 +36,7 @@ export function Footer() {
   );
 }
 
-export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav, children }: ShellProps) {
+export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav, requestsOpen, children }: ShellProps) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -91,7 +93,7 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
       </a>
     ) : null;
 
-  const navLink = (key: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'followup' | 'money' | 'alerts' | 'announcements') => {
+  const navLink = (key: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'followup' | 'money' | 'alerts' | 'announcements' | 'requests') => {
     const route: Route = gym ? { name: key, gymId: gym.id } : { name: 'home' };
     const on = nav === key;
     return (
@@ -104,8 +106,13 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
           if (gym) linkHandler(route)(event);
         }}
       >
-        <Icon name={key === 'today' || key === 'money' ? 'today' : key === 'followup' ? 'members' : key === 'alerts' ? 'bell' : key === 'announcements' ? 'megaphone' : key === 'members' ? 'members' : key === 'exercises' ? 'dumbbell' : key === 'templates' ? 'copy' : key === 'activity' ? 'clock' : key === 'desk' ? 'monitor' : 'gear'} />
-        {key === 'today' ? t('nav.today') : key === 'followup' ? t('nav.followup') : key === 'money' ? t('nav.money') : key === 'alerts' ? t('nav.alerts') : key === 'announcements' ? t('nav.announcements') : key === 'members' ? t('nav.members') : key === 'exercises' ? t('nav.exercises') : key === 'templates' ? t('nav.templates') : key === 'activity' ? t('nav.activity') : key === 'desk' ? t('nav.desk') : t('nav.settings')}
+        <Icon name={key === 'today' || key === 'money' ? 'today' : key === 'followup' ? 'members' : key === 'alerts' ? 'bell' : key === 'announcements' ? 'megaphone' : key === 'requests' ? 'swap' : key === 'members' ? 'members' : key === 'exercises' ? 'dumbbell' : key === 'templates' ? 'copy' : key === 'activity' ? 'clock' : key === 'desk' ? 'monitor' : 'gear'} />
+        {key === 'today' ? t('nav.today') : key === 'followup' ? t('nav.followup') : key === 'money' ? t('nav.money') : key === 'alerts' ? t('nav.alerts') : key === 'announcements' ? t('nav.announcements') : key === 'requests' ? t('nav.requests') : key === 'members' ? t('nav.members') : key === 'exercises' ? t('nav.exercises') : key === 'templates' ? t('nav.templates') : key === 'activity' ? t('nav.activity') : key === 'desk' ? t('nav.desk') : t('nav.settings')}
+        {key === 'requests' && requestsOpen ? (
+          <span class="badge warn nav-count" data-testid="nav-requests-count">
+            {requestsOpen}
+          </span>
+        ) : null}
       </a>
     );
   };
@@ -115,6 +122,7 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
       {gym && canReports(gym) ? navLink('followup') : null}
       {gym && canReports(gym) ? navLink('money') : null}
       {gym && canReports(gym) ? navLink('alerts') : null}
+      {gym?.role === 'owner' ? navLink('requests') : null}
       {gym?.role === 'owner' ? navLink('announcements') : null}
       {!gym || can(gym, 'members_view') ? navLink('members') : null}
       {!gym || can(gym, 'templates_exercises') ? navLink('exercises') : null}

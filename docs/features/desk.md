@@ -1168,6 +1168,20 @@ kind in both languages, the drain with a fake `fetch`, `admin_push`), `dashboard
   `permissions` and `ui` tests; Playwright `e2e/owner-announcements.spec.ts` (send, limit,
   captain, phone width, ar, axe).
 
+## Member requests (D1a, migration 0048; spec [designs/member_requests.md](../designs/member_requests.md))
+
+- **Feature page**: [member_requests.md](member_requests.md).
+- **Desk**: new permission `requests` (staff, off by default; the owner row has it). Today shows a tile with the open count;
+  the Requests page (`src/desk/RequestsPage.tsx`, `RequestsView.tsx`) lists open and closed requests with Accept, Decline,
+  Checking, WhatsApp and Open member. Answering needs internet; reading and WhatsApp do not. Without the permission the
+  owner PIN asks (code `requests`).
+- **Sync**: `member_requests` is server-owned (pull only). The desk's own columns `handled_at`, `outcome` and `apply_fail`
+  are never overwritten by a pull. After each pull `recordAcceptedRequests` applies accepted rows (guard, one transaction,
+  discount approved by the owner row, payment source `app`) and reports failures with `request_failed`.
+  Local migration `0010_member_requests.sql` adds the table and `subscription_events.request_id`.
+- **Owner web**: Requests page and the "Pay by transfer" card on the Desk page, see [member_requests.md](member_requests.md).
+- **Alerts**: new kind `member_request` (21 -> 22 kinds), with the request kind and "still waiting" in its detail line.
+
 ## Analytics events
 None (the sync server adds none; the desk sync adds none).
 
