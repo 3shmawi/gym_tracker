@@ -12,6 +12,7 @@ import type { SubView } from "../desksync/derive";
 import { formatMoney, shortDay, timeOf } from "./format";
 import { resultChip, subLine } from "./memberText";
 import { AppCheckInMark } from "./AppCheckInMark";
+import { DoorButton, DoorQrView, type DoorPanelProps } from "./DoorQrView";
 import { PhotoAvatar } from "./PhotoAvatar";
 import { LoadingBlock, PageError } from "./StateViews";
 
@@ -79,6 +80,8 @@ export interface CheckInViewProps {
   onNewMember: () => void;
   onVoid: (row: TodayCheckIn) => void;
   onRetryList: () => void;
+  /** The door check-in QR panel (docs/designs/desk_door_code.md); left out where there is none. */
+  door?: DoorPanelProps | undefined;
 }
 
 const REFUSED_TITLE: Record<RefusedKey, MessageKey> = {
@@ -107,6 +110,7 @@ export function CheckInView(props: CheckInViewProps) {
               readOnly ? "dk.ci.readOnly" : busy ? "dk.ci.busy" : "dk.ci.ready",
             )}
           </div>
+          {props.door === undefined ? null : <DoorButton door={props.door} />}
         </div>
 
         <form
@@ -167,6 +171,7 @@ export function CheckInView(props: CheckInViewProps) {
         </div>
         <TodayList {...props} />
       </aside>
+      {props.door?.open === true ? <DoorQrView door={props.door} /> : null}
     </div>
   );
 }

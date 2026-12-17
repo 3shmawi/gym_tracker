@@ -1297,3 +1297,10 @@ CI runs it when a PR touches `supabase/`, `dashboard/src/desksync/` or
 
 Screenshots of every desk screen for a visual review: `npm run desk:shots`
 (docs/release.md → "Desk releases").
+
+## Door check-in QR
+
+The check-in screen can show the gym's door QR (button "Show check-in QR"), and Settings -> "QR الحضور"
+gives the desk the code (typed, or a new one). Design, storage (`desk_meta` `door_code`), server
+functions and tests: [docs/designs/desk_door_code.md](../designs/desk_door_code.md). The owner is told
+with the alert `door_code_changed` when the desk makes a new code. No analytics events.

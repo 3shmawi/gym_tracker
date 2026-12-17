@@ -8,8 +8,8 @@ const ar = makeI18n('ar');
 const alert = (over: Partial<{ staffName: string | null; amount: number | null; reason: string | null }> = {}) => ({ kind: 'void' as const, staffName: null, amount: null, reason: null, ...over });
 
 describe('alert kind texts', () => {
-  it('has an English and an Arabic title for each of the 22 kinds, and an icon', () => {
-    expect(ALERT_KINDS).toHaveLength(22);
+  it('has an English and an Arabic title for each of the 23 kinds, and an icon', () => {
+    expect(ALERT_KINDS).toHaveLength(23);
     for (const kind of ALERT_KINDS) {
       expect(messageTables.en[`owa.k.${kind}`], kind).toBeTruthy();
       expect(messageTables.ar[`owa.k.${kind}`], kind).toBeTruthy();

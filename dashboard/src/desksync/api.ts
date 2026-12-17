@@ -82,6 +82,19 @@ export interface LinkCodeResult {
   expires_at: string;
 }
 
+/** `door_code_check`: whether the code is the gym's current check-in code (`none`: the gym has no code at all). */
+export interface DoorCodeCheckResult {
+  match: boolean;
+  none?: boolean;
+}
+
+/** `door_code_rotate`: a new check-in code, shown once. The printed QR of the old one stops working. */
+export interface DoorCodeRotateResult {
+  code: string;
+  /** ISO time. */
+  rotated_at: string;
+}
+
 /** `snapshot_put_url` / `snapshot_get_url`: a signed Storage URL and its object path. The server does not know the file's `key_id`: it is in the file's header. */
 export interface SnapshotUrl {
   url: string;
@@ -154,6 +167,16 @@ export class DeskApi {
   /** 403 `not_active` (retired desk), 404 `unknown_customer` (not synced yet), 429 `throttled`. The code is a secret: never put it in a log. */
   linkCode(customerId: string): Promise<LinkCodeResult> {
     return this.call<LinkCodeResult>('link_code', { customer_id: customerId }, true);
+  }
+
+  /** Is [code] the gym's current door check-in code? 403 `not_active`, 429 `throttled` (10 wrong tries in 10 minutes). The code is not for any log. */
+  doorCodeCheck(code: string): Promise<DoorCodeCheckResult> {
+    return this.call<DoorCodeCheckResult>('door_code_check', { code }, true);
+  }
+
+  /** Makes a new door check-in code (the old printed QR stops working). 403 `not_active`. The code is shown once and is not for any log. */
+  doorCodeRotate(): Promise<DoorCodeRotateResult> {
+    return this.call<DoorCodeRotateResult>('door_code_rotate', {}, true);
   }
 
   /**

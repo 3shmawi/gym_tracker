@@ -5,6 +5,7 @@ import { DeskApp } from '../src/desk/DeskApp';
 import type { PageEnv } from '../src/desk/pageEnv';
 import { REDUCE_KEY, setReduceEffects } from '../src/desk/prefs';
 import { SettingsPage } from '../src/desk/SettingsPage';
+import { DeskApiError } from '../src/desksync/api';
 import { savePackage } from '../src/desksync/packages';
 import { PERMISSIONS, type StaffRow } from '../src/desksync/staff';
 import { saveStaff } from '../src/desksync/staffAdmin';
@@ -104,7 +105,7 @@ describe('the page', () => {
     await open(rig);
     expect(q('h1').textContent).toBe('Settings');
     const nav = q('nav[aria-label="Settings sections"]');
-    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Packages', 'Products', 'Staff and permissions', 'Discount and alerts', 'Receipt and WhatsApp', 'Appearance', 'Updates']);
+    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Packages', 'Products', 'Staff and permissions', 'Discount and alerts', 'Receipt and WhatsApp', 'Appearance', 'Check-in QR', 'Updates']);
     expect(text()).toContain('Changes here need the owner PIN.');
     expect(nav.querySelector('[aria-current=page]')?.textContent).toBe('Packages');
 
@@ -654,5 +655,129 @@ describe('WhatsApp messages', () => {
     const rig = await gym();
     await open(rig, { readOnly: true });
     expect(box('debt').disabled).toBe(true);
+  });
+});
+
+describe('the check-in QR section', () => {
+  const CODE = 'K7QX2MK7QX2MK7QX';
+  const savedCode = (rig: Rig) => rig.store.getMeta('door_code');
+  const typeCode = async (value: string): Promise<void> => {
+    await click(button('I have the printed code'));
+    await fill(q<HTMLInputElement>('#dk-set-door-code'), value);
+  };
+  const saveTyped = async (): Promise<void> => {
+    await act(() => {
+      section('door').querySelector('form')?.requestSubmit();
+    });
+    await settle();
+  };
+
+  it('says the desk has no QR yet, and offers the two actions', async () => {
+    const rig = await gym();
+    await open(rig);
+    expect(section('door').querySelector('h2')?.textContent).toBe('Check-in QR');
+    expect(section('door').textContent).toContain('This desk does not have the check-in QR yet.');
+    expect(Array.from(section('door').querySelectorAll('button')).map((b) => b.textContent)).toEqual(['I have the printed code', 'Make a new code']);
+  });
+
+  it('checks a typed code with the server and saves it; the signed-in owner needs no PIN', async () => {
+    const rig = await gym();
+    rig.door.current = CODE;
+    const calls = await open(rig);
+    await typeCode(`  azm-checkin:${CODE.toLowerCase()} `);
+    await saveTyped();
+    expect(rig.door.checks).toEqual([CODE]);
+    expect(await savedCode(rig)).toBe(CODE);
+    expect(calls.asked).toEqual([]);
+    expect(calls.notified).toEqual(['The check-in QR is saved on this desk.']);
+    expect(section('door').textContent).toContain('This desk has the check-in QR.');
+    expect(section('door').textContent).not.toContain(CODE);
+  });
+
+  it('a malformed code is refused here and never sent', async () => {
+    const rig = await gym();
+    rig.door.current = CODE;
+    await open(rig);
+    await typeCode('x');
+    for (const bad of ['short', `${CODE}0`, "x'; drop table desk_meta; --", '<b>x</b>']) {
+      await fill(q<HTMLInputElement>('#dk-set-door-code'), bad);
+      await saveTyped();
+      expect(q('#dk-set-door-code-err').textContent).toBe('That is not a check-in code. It has 16 letters and digits.');
+      expect(section('door').querySelector('b b')).toBeNull();
+    }
+    expect(rig.door.checks).toEqual([]);
+    expect(await savedCode(rig)).toBeNull();
+  });
+
+  it('a code that is not the gym code, or a gym without one, saves nothing', async () => {
+    const rig = await gym();
+    rig.door.current = 'ABCDEFGHJKMNPQRS';
+    await open(rig);
+    await typeCode(CODE);
+    await saveTyped();
+    expect(q('#dk-set-door-code-err').textContent).toBe('This is not the code the gym uses now.');
+    rig.door.current = null;
+    await saveTyped();
+    expect(q('#dk-set-door-code-err').textContent).toBe('The gym has no check-in code yet. Make a new one.');
+    expect(await savedCode(rig)).toBeNull();
+  });
+
+  it('offline and throttled are said in words', async () => {
+    const rig = await gym();
+    await open(rig);
+    await typeCode(CODE);
+    rig.door.error = new DeskApiError(0, 'network');
+    await saveTyped();
+    expect(q('#dk-set-door-code-err').textContent).toBe('No internet. Try again when the connection is back.');
+    rig.door.error = new DeskApiError(429, 'throttled');
+    await saveTyped();
+    expect(q('#dk-set-door-code-err').textContent).toBe('Too many wrong tries. Wait 10 minutes and try again.');
+    expect(await savedCode(rig)).toBeNull();
+  });
+
+  it('staff must bring the owner PIN once; a refusal saves nothing', async () => {
+    const rig = await gym();
+    rig.door.current = CODE;
+    const calls = await open(rig, { staff: ana, approve: false });
+    await typeCode(CODE);
+    await saveTyped();
+    expect(calls.asked).toEqual(['settings']);
+    expect(rig.door.checks).toEqual([]);
+    expect(await savedCode(rig)).toBeNull();
+  });
+
+  it('a new code asks first: the printed QR stops working; Cancel changes nothing', async () => {
+    const rig = await gym();
+    const calls = await open(rig);
+    await click(button('Make a new code'));
+    expect(q('[role=dialog] h2').textContent).toBe('Make a new check-in code?');
+    expect(q('[role=dialog]').textContent).toContain('The QR printed at the door, if there is one, will stop working.');
+    await click(button(/Cancel/));
+    expect(rig.door.rotates).toBe(0);
+    expect(await savedCode(rig)).toBeNull();
+    await click(button('Make a new code'));
+    await click(q<HTMLButtonElement>('[role=dialog] button.danger'));
+    expect(rig.door.rotates).toBe(1);
+    expect(await savedCode(rig)).toBe('MMMMMMMMMMMMMMMM');
+    expect(calls.notified).toEqual(['A new check-in code was made and saved on this desk.']);
+    expect(section('door').textContent).toContain('This desk has the check-in QR.');
+  });
+
+  it('a failed rotate keeps the dialog open with the reason and the old code', async () => {
+    const rig = await gym();
+    await rig.store.setMeta('door_code', CODE);
+    await open(rig);
+    rig.door.error = new DeskApiError(0, 'network');
+    await click(button('Make a new code'));
+    await click(q<HTMLButtonElement>('[role=dialog] button.danger'));
+    expect(q('[role=dialog] [role=alert]').textContent).toBe('No internet. Try again when the connection is back.');
+    expect(await savedCode(rig)).toBe(CODE);
+  });
+
+  it('is in Egyptian Arabic', async () => {
+    const rig = await gym();
+    await open(rig, { lang: 'ar' });
+    expect(section('door').querySelector('h2')?.textContent).toBe('QR الحضور');
+    expect(Array.from(section('door').querySelectorAll('button')).map((b) => b.textContent)).toEqual(['عندي كود متعلق', 'اعمل كود جديد']);
   });
 });

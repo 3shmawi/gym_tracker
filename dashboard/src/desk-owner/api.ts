@@ -66,7 +66,7 @@ export const METHODS: readonly Method[] = ['cash', 'card', 'wallet', 'transfer']
 export const ALERT_KINDS = [
   'void', 'refund', 'check_in_void', 'override', 'discount_over_limit', 'extended', 'owner_pin_used', 'pin_lockout', 'cash_difference',
   'ops_gap', 'ops_break', 'ops_rollback', 'restore_from_local', 'desk_conflict', 'late_ops', 'clock_wrong', 'desk_silent', 'desk_paired',
-  'app_checkin_pending', 'app_checkin_far', 'weekly_summary', 'member_request',
+  'app_checkin_pending', 'app_checkin_far', 'weekly_summary', 'member_request', 'door_code_changed',
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 

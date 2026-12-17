@@ -5,10 +5,12 @@ import type { Actor } from '../desksync/ctx';
 import { customerOverview, listCustomers, type CustomerRow } from '../desksync/customers';
 import { businessDate } from '../desksync/days';
 import { latest, pickForCheckIn } from '../desksync/derive';
+import { loadDoorCode, loadDoorPanelOpen, recheckDoorCode, setDoorPanelOpen } from '../desksync/doorCode';
 import { loadSettings } from '../desksync/settings';
 import { can } from '../desksync/staff';
 import { normalizeBarcode } from '../desksync/text';
 import { useActionDialog } from './ActionDialog';
+import { type DoorState } from './DoorQrView';
 import { CheckInView, offersRenewal, type CardCustomer, type CheckInTab, type ResultCard } from './CheckInView';
 import { errorKey } from './errorText';
 import { useLoad } from './hooks';
@@ -48,6 +50,53 @@ export function CheckInPage({ env, focusTick }: { readonly env: PageEnv; readonl
   const scan = useRef<HTMLInputElement>(null);
   const { state: list, retry } = useLoad(() => todayCheckIns(ctx), [ctx.store, env.refresh]);
   const { ask, dialog } = useActionDialog();
+
+  // The door check-in QR panel: open or closed is remembered on this PC (a reception screen can leave it open).
+  const { deps } = env;
+  const [doorOpen, setDoorOpen] = useState(false);
+  const [door, setDoor] = useState<DoorState>({ kind: 'loading' });
+  useEffect(() => {
+    const live = { current: true };
+    void loadDoorPanelOpen(deps.store).then((open) => {
+      if (live.current) setDoorOpen(open);
+    }, () => undefined);
+    return () => {
+      live.current = false;
+    };
+  }, [deps.store]);
+  useEffect(() => {
+    if (!doorOpen) return;
+    const live = { current: true };
+    const gone = (): boolean => !live.current;
+    setDoor({ kind: 'loading' });
+    void (async () => {
+      const code = await loadDoorCode(deps.store);
+      if (gone()) return;
+      if (code === null) {
+        setDoor({ kind: 'none' });
+        return;
+      }
+      setDoor({ kind: 'qr', code });
+      // At most once in 10 minutes, and only if the desk is online: the owner may have made a new code on the website.
+      const checked = await recheckDoorCode({ store: deps.store, api: { doorCodeCheck: deps.doorCodeCheck } }, code);
+      if (!gone() && checked === 'changed') setDoor({ kind: 'changed' });
+    })().catch(() => {
+      if (live.current) setDoor({ kind: 'none' });
+    });
+    return () => {
+      live.current = false;
+    };
+  }, [doorOpen, deps.store, deps.doorCodeCheck]);
+  const toggleDoor = (open: boolean): void => {
+    setDoorOpen(open);
+    void setDoorPanelOpen(deps.store, open).catch(() => undefined);
+  };
+  const onToggleDoor = (): void => {
+    toggleDoor(!doorOpen);
+  };
+  const onCloseDoor = (): void => {
+    toggleDoor(false);
+  };
 
   // F2 (also while already here) and opening the page put the cursor in the scan field.
   useLayoutEffect(() => {
@@ -218,6 +267,7 @@ export function CheckInPage({ env, focusTick }: { readonly env: PageEnv; readonl
         onNewMember={env.newMember}
         onVoid={voidRow}
         onRetryList={retry}
+        door={{ open: doorOpen, state: door, canOpenSettings: staff.role === 'owner', onToggle: onToggleDoor, onClose: onCloseDoor, onSettings: env.openSettings }}
       />
       {dialog}
     </>

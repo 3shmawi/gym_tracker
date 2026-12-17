@@ -9,12 +9,14 @@ let active = false;
 
 const KEEP_CONTEXTS: ReadonlySet<string> = new Set(['os', 'browser', 'runtime', 'app', 'device']);
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
+/** The door check-in QR's payload (`azm-checkin:<code>`): the code is what lets someone check in, so it never leaves the PC. */
+const CHECKIN_CODE = /azm-checkin:[A-Za-z0-9]*/gi;
 const DIGITS = /[0-9٠-٩]{5,}/g;
 const TOKEN = /[A-Za-z0-9_-]{20,}/g;
 
 /** Phones, emails and keys never leave the PC: replaced in every message. */
 function scrubText(text: string): string {
-  return text.replace(EMAIL, '<email>').replace(DIGITS, '<n>').replace(TOKEN, '<token>');
+  return text.replace(CHECKIN_CODE, '<code>').replace(EMAIL, '<email>').replace(DIGITS, '<n>').replace(TOKEN, '<token>');
 }
 
 const noQuery = (url: string): string => url.replace(/[?#].*$/s, '');

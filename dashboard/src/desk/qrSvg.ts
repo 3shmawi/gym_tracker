@@ -14,3 +14,6 @@ export function qrPath(value: string): { size: number; d: string } {
   }
   return { size, d };
 }
+
+/** What the door check-in QR says (docs/designs/gym_desk.md §6.14); the Azm app reads this prefix. Not a link. */
+export const checkinPayload = (code: string): string => `azm-checkin:${code}`;

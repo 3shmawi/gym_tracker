@@ -14,7 +14,7 @@ import { PERM_TEXT } from './permText';
 import { initialOf } from './memberText';
 import { LoadingBlock, PageError } from './StateViews';
 
-export type SettingsSection = 'packages' | 'products' | 'staff' | 'discount' | 'receipt' | 'appearance' | 'updates';
+export type SettingsSection = 'packages' | 'products' | 'staff' | 'discount' | 'receipt' | 'appearance' | 'door' | 'updates';
 
 const NAV: { section: SettingsSection; label: MessageKey }[] = [
   { section: 'packages', label: 'dk.set.nav.packages' },
@@ -23,6 +23,7 @@ const NAV: { section: SettingsSection; label: MessageKey }[] = [
   { section: 'discount', label: 'dk.set.nav.discount' },
   { section: 'receipt', label: 'dk.set.nav.receipt' },
   { section: 'appearance', label: 'dk.set.nav.appearance' },
+  { section: 'door', label: 'dk.set.nav.door' },
   { section: 'updates', label: 'dk.update.set.title' },
 ];
 
@@ -59,6 +60,16 @@ export interface WhatsappForm {
   busy: boolean;
 }
 
+/** The check-in QR section (docs/designs/desk_door_code.md): whether this desk has the code, and the "I have the printed code" form. */
+export interface DoorForm {
+  saved: boolean;
+  /** The typed code form is open. */
+  typing: boolean;
+  text: string;
+  error: MessageKey | null;
+  busy: boolean;
+}
+
 export interface SettingsViewProps {
   state: { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: SettingsData };
   active: SettingsSection;
@@ -67,6 +78,8 @@ export interface SettingsViewProps {
   receipt: ReceiptForm;
   whatsapp: WhatsappForm;
   reduceEffects: boolean;
+  /** The check-in QR section; left out where there is none. */
+  door?: DoorForm | undefined;
   /** The Updates section (desk builds): the state, whether the signed-in person is the owner, "Check now". */
   updates?: { snapshot: UpdateSnapshot; isOwner: boolean; onCheck: () => void } | undefined;
   onNav: (section: SettingsSection) => void;
@@ -87,6 +100,11 @@ export interface SettingsViewProps {
   onResetWhatsapp: (list: FollowupList) => void;
   onSaveWhatsapp: () => void;
   onReduce: (on: boolean) => void;
+  onDoorHave?: (() => void) | undefined;
+  onDoorText?: ((value: string) => void) | undefined;
+  onDoorSave?: (() => void) | undefined;
+  onDoorCancel?: (() => void) | undefined;
+  onDoorMake?: (() => void) | undefined;
 }
 
 export const TIME_ZONES = ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Asia/Kuwait', 'Asia/Qatar', 'Asia/Amman', 'Asia/Beirut', 'Africa/Tripoli', 'Africa/Tunis', 'Africa/Casablanca', 'Europe/London'];
@@ -107,6 +125,7 @@ export function SettingsView(props: SettingsViewProps) {
         <ReceiptSection {...props} />
         <WhatsappSection {...props} />
         <AppearanceSection {...props} />
+        {props.door === undefined ? null : <DoorSection {...props} door={props.door} />}
         {props.updates === undefined ? null : <UpdatesSection {...props.updates} />}
       </>
     );
@@ -573,6 +592,77 @@ function AppearanceSection({ reduceEffects, onReduce }: SettingsViewProps) {
           <span class="cap">{t('dk.set.app.reduceHint')}</span>
         </span>
       </label>
+    </section>
+  );
+}
+
+/** Settings, Check-in QR: gives the desk the gym's door code (typed, or made new) so the check-in screen can show the QR. */
+function DoorSection({ door, readOnly, onDoorHave, onDoorText, onDoorSave, onDoorCancel, onDoorMake }: SettingsViewProps & { door: DoorForm }) {
+  const { t } = useI18n();
+  return (
+    <section id="dk-set-door" class="dk-set-card" aria-labelledby="dk-set-door-h">
+      <SectionHead id="dk-set-door" title={t('dk.set.door.title')} />
+      <p class="sub">{t('dk.set.door.intro')}</p>
+      <p class="dk-door-state" role="status">
+        <b>{t(door.saved ? 'dk.set.door.has' : 'dk.set.door.hasNot')}</b>
+      </p>
+      {door.typing ? (
+        <form
+          class="dk-set-grid"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            onDoorSave?.();
+          }}
+        >
+          <div class="dk-set-field">
+            <label for="dk-set-door-code">{t('dk.set.door.code.label')}</label>
+            <input
+              id="dk-set-door-code"
+              class={`in${door.error === null ? '' : ' bad'}`}
+              dir="ltr"
+              autoComplete="off"
+              spellcheck={false}
+              maxLength={64}
+              disabled={readOnly}
+              value={door.text}
+              aria-invalid={door.error !== null}
+              aria-describedby={door.error === null ? 'dk-set-door-code-hint' : 'dk-set-door-code-hint dk-set-door-code-err'}
+              onInput={(e) => { onDoorText?.(e.currentTarget.value); }}
+            />
+            <span id="dk-set-door-code-hint" class="cap">
+              {t('dk.set.door.code.hint')}
+            </span>
+            {door.error === null ? null : (
+              <p id="dk-set-door-code-err" class="errt" role="alert">
+                {t(door.error)}
+              </p>
+            )}
+          </div>
+          <div class="dk-set-save">
+            <button type="button" class="btn" onClick={() => { onDoorCancel?.(); }}>
+              {t('dk.cancel')}
+            </button>
+            <button type="submit" class="btn pri" disabled={readOnly || door.busy || door.text.trim() === ''}>
+              {t('dk.set.door.code.save')}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div class="dk-set-save">
+          <button type="button" class="btn" disabled={readOnly || door.busy} onClick={() => { onDoorHave?.(); }}>
+            {t('dk.set.door.have')}
+          </button>
+          <button type="button" class="btn pri" disabled={readOnly || door.busy} onClick={() => { onDoorMake?.(); }}>
+            {t('dk.set.door.make')}
+          </button>
+        </div>
+      )}
+      {door.typing || door.error === null ? null : (
+        <p class="errt" role="alert">
+          {t(door.error)}
+        </p>
+      )}
     </section>
   );
 }

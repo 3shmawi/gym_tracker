@@ -9,6 +9,8 @@ import {
   type Deps,
   type DeskAuth,
   DeskGoneError,
+  type DoorCheckResult,
+  type DoorRotateResult,
   handleDesk,
   type LinkCodeResult,
   type PairResult,
@@ -172,6 +174,23 @@ function makeDeps(admin: Admin): Deps {
       if ((error as RpcError)?.code === "28000") throw new DeskGoneError();
       if (error) throw new Error("link code failed");
       return asObject<LinkCodeResult>(data);
+    },
+    async doorCodeCheck(deskId, code) {
+      const { data, error } = await admin.rpc("desk_checkin_code_check", {
+        p_desk_id: deskId,
+        p_code: code,
+      });
+      if ((error as RpcError)?.code === "28000") throw new DeskGoneError();
+      if (error) throw new Error("door code check failed");
+      return asObject<DoorCheckResult>(data);
+    },
+    async doorCodeRotate(deskId) {
+      const { data, error } = await admin.rpc("desk_checkin_code_rotate", {
+        p_desk_id: deskId,
+      });
+      if ((error as RpcError)?.code === "28000") throw new DeskGoneError();
+      if (error) throw new Error("door code rotate failed");
+      return asObject<DoorRotateResult>(data);
     },
     async requestDecide(deskId, input) {
       const { data, error } = await admin.rpc("desk_request_decide", {
