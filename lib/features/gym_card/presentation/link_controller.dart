@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym_card/domain/entities/link_code.dart';
 import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_repository.dart';
 import 'package:gym_tracker/features/gym_card/domain/usecases/gym_card_usecases.dart';
+import 'package:gym_tracker/features/gym_card/presentation/card_controller.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
 
 /// How the code reached the app. Only the way is sent to analytics, never
@@ -60,6 +61,9 @@ class LinkController extends Notifier<LinkState> {
       case Success(:final value):
         unawaited(Analytics.capture('gym_card_linked', {'via': via.name}));
         await _showGym(value.gymId);
+        // The card screen under this one still holds "not linked": ask
+        // the server again so it shows the card when the member goes back.
+        ref.invalidate(gymCardControllerProvider);
         if (ref.mounted) state = LinkDone(value);
       case Failed(:final failure):
         state = LinkRefused(failure);
