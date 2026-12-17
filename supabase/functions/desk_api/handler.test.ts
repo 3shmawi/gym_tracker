@@ -335,11 +335,52 @@ Deno.test("pair: ok returns the key once and the keyring", async () => {
   assertEquals(calls.auth.length, 0);
 });
 
+Deno.test("pair: a key_hash is passed on and no key is returned", async () => {
+  const keyHash = "ab".repeat(32);
+  const { res, json, calls } = await call(
+    "pair",
+    { code: "ABCDEFGH", device_name: "PC", key_hash: keyHash },
+    {},
+    {},
+  );
+  assertEquals(res.status, 200);
+  assertEquals(json.ok, true);
+  assertEquals(json.desk_id, DESK);
+  assert(!("desk_key" in json));
+  assertEquals(calls.pair.length, 1);
+  assertEquals(calls.pair[0].keyHash, keyHash);
+});
+
+Deno.test("pair: a malformed key_hash is a 400 and never reaches the database", async () => {
+  for (
+    const key_hash of [
+      "AB".repeat(32),
+      "ab".repeat(31),
+      "ab".repeat(33),
+      "zz".repeat(32),
+      "",
+      5,
+      null,
+    ]
+  ) {
+    const { res, json, calls } = await call(
+      "pair",
+      { code: "ABCDEFGH", device_name: "PC", key_hash },
+      {},
+      {},
+    );
+    assertEquals(res.status, 400);
+    assertEquals(json, { ok: false, error: "bad_request" });
+    assertEquals(calls.pair.length, 0);
+  }
+});
+
 Deno.test("pair: results map to HTTP statuses", async () => {
   const table: [string, number, string][] = [
     ["code_unknown", 404, "code_unknown"],
     ["code_expired", 410, "code_expired"],
     ["code_used", 410, "code_used"],
+    ["key_in_use", 409, "key_in_use"],
     ["throttled", 429, "throttled"],
     ["bad_request", 400, "bad_request"],
     ["something_else", 500, "error"],

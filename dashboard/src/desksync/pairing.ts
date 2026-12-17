@@ -1,5 +1,6 @@
-import { DeskApiError, type DeskApi } from './api';
+import { DeskApiError, type DeskApi, type PairResult } from './api';
 import { restoreFromCloud, type RestoreDeps, type RestoreStep } from './backup';
+import { newDeskKey, sha256Hex } from './deskKey';
 import type { PairingStep } from './deskState';
 import { uuidv7 } from './ids';
 import { normalizePin, type PinApi } from './pin';
@@ -22,18 +23,36 @@ export async function isPaired(store: DeskStore): Promise<boolean> {
 }
 
 /**
- * Pairs this PC with a gym: trades the 8-character code for the desk key and
- * the backup keyring (kept in Credential Manager) and records the desk in
- * `desk_meta`. Refuses when already paired. The code and the keys are never
- * logged.
+ * Pairs this PC with a gym: the desk makes its own key and saves it FIRST, then
+ * trades the 8-character code and the key's SHA-256 for the backup keyring
+ * (kept in Credential Manager) and records the desk in `desk_meta`. The key
+ * never crosses the network, and a retry after a lost answer finishes the same
+ * pairing (docs/designs/desk_safe_pairing.md). Refuses when already paired.
+ * The code and the keys are never logged.
  */
 export async function pair(deps: { api: DeskApi; secrets: Secrets; store: DeskStore; clock?: () => number }, code: string, deviceName: string): Promise<void> {
   if (await isPaired(deps.store)) throw new PairingError('already_paired');
-  // The code is single-use: make sure the keys can be stored before spending it,
-  // or a missing credential store would burn every code the owner types.
-  await deps.secrets.get('desk_key');
-  const result = await deps.api.pair(code, deviceName);
-  await deps.secrets.set('desk_key', result.desk_key);
+  // Reading first proves the credential store works before the one-time code is
+  // spent; a key left by an unfinished attempt is reused.
+  let key = await deps.secrets.get('desk_key');
+  if (key === null) {
+    key = newDeskKey();
+    await deps.secrets.set('desk_key', key);
+  }
+  let result: PairResult;
+  try {
+    result = await deps.api.pair(code, deviceName, await sha256Hex(key));
+  } catch (error: unknown) {
+    if (!(error instanceof DeskApiError) || error.code !== 'key_in_use') throw error;
+    // The key belongs to an old desk (a wiped install): make a new one, once.
+    await deps.secrets.delete('desk_key');
+    key = newDeskKey();
+    await deps.secrets.set('desk_key', key);
+    result = await deps.api.pair(code, deviceName, await sha256Hex(key));
+  }
+  // A server without key_hash support (before migration 0049 deployed) made its own
+  // key and returned it: that one is the desk's key then.
+  if (typeof result.desk_key === 'string' && result.desk_key !== key) await deps.secrets.set('desk_key', result.desk_key);
   await deps.secrets.set('backup_keys', JSON.stringify(result.keys));
   const { store } = deps;
   await store.setMeta('gym_id', result.gym.id);
@@ -53,6 +72,19 @@ export type { PairingStep };
 export type PairingCode = 'code_unknown' | 'code_expired' | 'code_used' | 'throttled' | 'offline' | 'bad_pin' | 'error';
 
 const SERVER_CODES: ReadonlySet<string> = new Set(['code_unknown', 'code_expired', 'code_used', 'throttled']);
+
+/**
+ * A safe name for an unexpected failure: the Rust commands reject with fixed
+ * snake_case codes (`secret_store`, `db_error`, …), API errors carry a code, and
+ * anything else is reduced to its error name.
+ */
+export function failureCode(error: unknown): string {
+  if (typeof error === 'string') return /^[a-z][a-z0-9_]{0,39}$/.test(error) ? error : 'string';
+  if (error instanceof DeskApiError) return `api_${String(error.status)}_${/^[a-z][a-z0-9_]{0,39}$/.test(error.code) ? error.code : 'other'}`;
+  if (error instanceof PairingError) return error.code;
+  if (error instanceof Error) return /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : 'Error';
+  return typeof error;
+}
 
 /** Maps any failure of the flow to a stable code (never the message: it may carry data). */
 export function pairingCode(error: unknown): PairingCode {
@@ -128,7 +160,11 @@ export async function completePairing(deps: CompletePairingDeps, input: Complete
     await store.setMeta('owner_staff_id', await ensureOwnerRow(store, input.ownerName, (deps.clock ?? Date.now)()));
     progress('done');
   } catch (error: unknown) {
-    throw new PairingError(pairingCode(error));
+    const code = pairingCode(error);
+    // "error" hides the cause on screen: say which part failed in the console,
+    // as a fixed code only (never a message, a key or the pairing code).
+    if (code === 'error') console.warn('Azm Desk: pairing failed:', failureCode(error));
+    throw new PairingError(code);
   }
 }
 

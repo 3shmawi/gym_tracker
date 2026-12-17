@@ -65,7 +65,31 @@ Deno.test("pairing code normalization", () => {
 Deno.test("pair body", () => {
   const ok = parsePairBody({ code: "abcd-efgh", device_name: "  Front PC " });
   assert(ok.ok);
-  assertEquals(ok.value, { code: "ABCDEFGH", deviceName: "Front PC" });
+  assertEquals(ok.value, {
+    code: "ABCDEFGH",
+    deviceName: "Front PC",
+    keyHash: null,
+  });
+  const hashed = parsePairBody({
+    code: "ABCDEFGH",
+    device_name: "PC",
+    key_hash: "0f".repeat(32),
+  });
+  assert(hashed.ok);
+  assertEquals(hashed.value.keyHash, "0f".repeat(32));
+  for (
+    const key_hash of [
+      "0F".repeat(32),
+      "0f".repeat(31),
+      "g".repeat(64),
+      5,
+      null,
+    ]
+  ) {
+    assert(
+      !parsePairBody({ code: "ABCDEFGH", device_name: "PC", key_hash }).ok,
+    );
+  }
   assert(!parsePairBody({ code: "ABCDEFGH", device_name: "   " }).ok);
   assert(!parsePairBody({ code: "ABCDEFGH", device_name: "x".repeat(81) }).ok);
   assert(parsePairBody({ code: "ABCDEFGH", device_name: "x".repeat(80) }).ok);

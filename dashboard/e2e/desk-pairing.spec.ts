@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { CODE, dk, expect, openDesk, OWNER_PIN, signInAs, test, type Lang } from './fixtures/desk';
 
@@ -34,7 +35,10 @@ for (const lang of ['ar', 'en'] as const) {
 
       await expect(page.getByRole('heading', { level: 1, name: dk(lang, 'dk.sw.title') })).toBeVisible();
       const pair = desk.calls.find((c) => c.route === 'pair');
-      expect(pair?.body).toEqual({ code: CODE, device_name: dk(lang, 'dk.pair.deviceDefault') });
+      // The desk made its own key, saved it first, and sent only its SHA-256 (docs/designs/desk_safe_pairing.md).
+      const key = desk.secrets.get('desk_key') ?? '';
+      expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(pair?.body).toEqual({ code: CODE, device_name: dk(lang, 'dk.pair.deviceDefault'), key_hash: createHash('sha256').update(key).digest('hex') });
 
       await signInAs(page, dk(lang, 'dk.sw.role.owner'), OWNER_PIN);
       await expect(page.getByRole('navigation', { name: dk(lang, 'dk.nav.label') })).toBeVisible();

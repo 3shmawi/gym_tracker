@@ -75,7 +75,7 @@ create temp table pairs (k text primary key, v jsonb);
 create temp table res (k text primary key, v jsonb);
 grant all on codes, pairs, res to authenticated, anon;
 
-select plan(239);
+select plan(249);
 
 -- Access: nobody but the service role ------------------------------------------------
 select is(
@@ -273,6 +273,24 @@ select ok(
 select throws_ok(
   $$ insert into public.gym_desks (gym_id, device_name, key_hash) values ('d0000000-0000-4000-8000-000000000001', 'Second active', repeat('9', 64)) $$,
   '23505', null, 'only one active desk per gym');
+
+-- Safe pairing: a key hash that already belongs to an active desk finishes the same pairing
+create temp table before_retry as
+select (select count(*)::int from public.gym_desks where gym_id = 'd0000000-0000-4000-8000-000000000001') as desks,
+       (select count(*)::int from private.gym_backup_keys where gym_id = 'd0000000-0000-4000-8000-000000000001') as bkeys,
+       (select count(*)::int from public.gym_alerts where kind = 'desk_paired' and gym_id = 'd0000000-0000-4000-8000-000000000001') as alerts;
+insert into pairs select 'retry_same', public.desk_pair((select v->>'code' from codes where k = 'g1_fourth'), 'New PC', '10.0.0.3', repeat('2', 64));
+insert into pairs select 'retry_other', public.desk_pair('ZZZZZZZZ', 'New PC', '10.0.0.3', repeat('2', 64));
+select is((select v->>'result' from pairs where k = 'retry_same'), 'ok', 'a retry with the same key hash and the used code succeeds');
+select is((select v->>'result' from pairs where k = 'retry_other'), 'ok', 'a retry with the same key hash and an unknown code succeeds');
+select is((select v->>'desk_id' from pairs where k = 'retry_same'), (select v->>'desk_id' from pairs where k = 'b'), 'the retry returns the same desk');
+select is((select v->>'desk_id' from pairs where k = 'retry_other'), (select v->>'desk_id' from pairs where k = 'b'), 'the retry with another code returns the same desk');
+select is((select jsonb_array_length(v->'keys') from pairs where k = 'retry_same'), 2, 'the retry returns the full keyring');
+select is((select count(*)::int from public.gym_desks where gym_id = 'd0000000-0000-4000-8000-000000000001'), (select desks from before_retry), 'a retry adds no desk');
+select is((select count(*)::int from private.gym_backup_keys where gym_id = 'd0000000-0000-4000-8000-000000000001'), (select bkeys from before_retry), 'a retry does not rotate the backup key');
+select is((select count(*)::int from public.gym_alerts where kind = 'desk_paired' and gym_id = 'd0000000-0000-4000-8000-000000000001'), (select alerts from before_retry), 'a retry raises no new alert');
+select is((public.desk_pair('ZZZZZZZZ', 'Old PC', '10.0.0.4', repeat('1', 64)))->>'result', 'key_in_use', 'the key hash of a retired desk is in use');
+select is((select status from public.gym_desks where key_hash = repeat('2', 64)), 'active', 'the active desk stays active');
 select throws_ok($$ delete from private.gym_backup_keys where gym_id = 'd0000000-0000-4000-8000-000000000001' $$,
   '42501', null, 'backup keys cannot be deleted while the gym exists');
 select is((select count(*)::int from public.desk_backup_keys('d0000000-0000-4000-8000-000000000001')), 2, 'desk_backup_keys lists the keys');

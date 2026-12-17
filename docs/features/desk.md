@@ -67,7 +67,7 @@ release. Use `desk:dev` for the screens only.
 
 On a Mac the desk key and the backup keyring go to the login keychain (service
 `com.mohager.azm.desk`; macOS may ask once to allow access). Windows uses
-Credential Manager; other systems have no store and pairing stops with
+Credential Manager (the desk makes its key first and keeps it between tries); other systems have no store and pairing stops with
 "Something went wrong" before the code is spent. To pair the Mac again from
 scratch, delete the two `com.mohager.azm.desk` items in Keychain Access and
 the app's data folder (`~/Library/Application Support/com.mohager.azm.desk`).
@@ -207,6 +207,10 @@ W1a-3: `zstd` 0.14.5 (no default features), `chacha20poly1305` 0.11.0,
 
 ## Decisions & edge cases
 - Approved spec: [designs/gym_desk.md](../designs/gym_desk.md).
+- [designs/desk_safe_pairing.md](../designs/desk_safe_pairing.md): the desk
+  makes its own key and saves it before it calls `pair`, sending only the
+  SHA-256, so a lost answer or a restart never leaves the gym with no desk: a
+  retry (any code) finishes the same pairing, and `key_in_use` makes a new key.
 - `tauri build` needs `src-tauri/desk.gen.conf.json`, so run
   `vite build --mode desk` first (`npm run desk:build` does both).
 - No Tauri plugin crate at all (the `plugins.updater` entry in

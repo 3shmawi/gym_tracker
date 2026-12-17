@@ -17,8 +17,8 @@ const headersOf = (init: RequestInit) => new Headers(init.headers);
 
 describe('DeskApi', () => {
   it('pair: POST to the route, no key header, no auth headers', async () => {
-    const { api, calls } = setup(() => json({ ok: true, desk_id: 'd', desk_key: 'k', keys: [], gym: { id: 'g', name: 'G' }, has_snapshot: false }));
-    const result = await api.pair('ABCD1234', 'Front PC');
+    const { api, calls } = setup(() => json({ ok: true, desk_id: 'd', keys: [], gym: { id: 'g', name: 'G' }, has_snapshot: false }));
+    const result = await api.pair('ABCD1234', 'Front PC', 'ab'.repeat(32));
     expect(result.desk_id).toBe('d');
     expect(calls[0]?.url).toBe('https://abc.supabase.co/functions/v1/desk_api/pair');
     expect(calls[0]?.init.method).toBe('POST');
@@ -26,7 +26,7 @@ describe('DeskApi', () => {
     expect(headers.get('x-desk-key')).toBeNull();
     expect(headers.get('authorization')).toBeNull();
     expect(headers.get('apikey')).toBeNull();
-    expect(bodyOf(calls[0]?.init)).toEqual({ code: 'ABCD1234', device_name: 'Front PC' });
+    expect(bodyOf(calls[0]?.init)).toEqual({ code: 'ABCD1234', device_name: 'Front PC', key_hash: 'ab'.repeat(32) });
   });
 
   it('push, pull and status send x-desk-key and only content-type besides', async () => {

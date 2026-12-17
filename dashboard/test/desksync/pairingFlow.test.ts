@@ -11,7 +11,6 @@ import { nodeSqliteDb } from './nodeDb';
 
 const paired: PairResult = {
   desk_id: '0194a1b2-0000-7000-8000-0000000000d0',
-  desk_key: 'k'.repeat(43),
   keys: [{ key_id: 'k1', key: 'secret-backup-key' }],
   gym: { id: '0194a1b2-0000-7000-8000-0000000000b0', name: 'Iron Gym' },
   has_snapshot: false,
@@ -32,7 +31,7 @@ async function rig(options: { snapshotWithOwner?: boolean } = {}) {
     const maker = fakeBackup(other, () => 4);
     snapshot = await maker.take((await maker.snapshotMake()).token);
   }
-  const pairCall = vi.fn<(code: string, name: string) => Promise<PairResult>>(() => Promise.resolve(paired));
+  const pairCall = vi.fn<(code: string, name: string, keyHash: string) => Promise<PairResult>>(() => Promise.resolve(paired));
   const getUrl = vi.fn(() => (snapshot === null ? Promise.reject(new DeskApiError(404, 'none')) : Promise.resolve({ url: 'https://dl.example/s', path: 'p' })));
   const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response((snapshot ?? new Uint8Array()) as BodyInit)));
   const pull = vi.fn(() => Promise.resolve());
@@ -57,7 +56,7 @@ describe('completePairing', () => {
     const { db, store, pin, deps, input, steps, pairCall } = await rig();
     expect(await pairingStep({ store, pin })).toBe('code');
     await completePairing(deps, input);
-    expect(pairCall).toHaveBeenCalledWith('ABCD1234', 'Front PC');
+    expect(pairCall).toHaveBeenCalledWith('ABCD1234', 'Front PC', expect.stringMatching(/^[0-9a-f]{64}$/));
     expect(pin.pins.get('owner')?.pin).toBe('123456');
     expect(steps).toEqual(['pair', 'owner_pin', 'download', 'pull', 'owner_row', 'done']);
     const rows = await db.query<{ id: string; name: string; role: string; permissions: string; active: number }>('SELECT * FROM desk_staff');

@@ -502,8 +502,10 @@ Docs read 2026-12-09: Tauri CSP (https://v2.tauri.app/security/csp/),
 
 #### Desk sync server (W1a-1, migration 0035, `desk_api`)
 Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
-- **Desk key**: 32 random bytes (43 base64url characters) made by `pair`, sent
-  in the header `x-desk-key`. The database stores only its SHA-256 (hex) in
+- **Desk key**: 32 random bytes (43 base64url characters) made **on the desk**
+  and never sent during pairing, only its SHA-256 (`key_hash`;
+  [designs/desk_safe_pairing.md](designs/desk_safe_pairing.md)). Older desks
+  got a key made by `pair`. It is sent in the header `x-desk-key`. The database stores only its SHA-256 (hex) in
   `gym_desks.key_hash`; the key is never stored, logged or echoed (tests
   check responses and logs). On the PC it lives in Windows Credential Manager
   (W1a-2). A revoked key dies at once; a retired one may only `push` (held)
