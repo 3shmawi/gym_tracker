@@ -4,7 +4,13 @@
 // service-account key, set with `supabase secrets set`), and it is never
 // logged or returned.
 import { createSupabaseContext, type SupabaseContext } from "@supabase/server";
-import { type Caller, type Deps, handleNotify } from "./handler.ts";
+import {
+  type Caller,
+  type Deps,
+  handleNotify,
+  preflight,
+  withCors,
+} from "./handler.ts";
 import { type AnnouncementClaim, drainAnnouncements } from "./drain.ts";
 import { drainMemberRequests, type RequestClaim } from "./requests.ts";
 
@@ -121,18 +127,25 @@ function drainNews(admin: Admin) {
 
 export default {
   async fetch(req: Request): Promise<Response> {
+    const origin = req.headers.get("origin");
+    // The browser's preflight carries no session: answered before auth.
+    if (req.method === "OPTIONS") return preflight(origin);
     const { data: ctx, error } = await createSupabaseContext(req, {
       auth: "user",
     });
     if (error || ctx === null || !ctx.userClaims) {
-      return Response.json({ ok: false, error: "unauthorized" }, {
-        status: 401,
-      });
+      return withCors(
+        Response.json({ ok: false, error: "unauthorized" }, { status: 401 }),
+        origin,
+      );
     }
     const caller: Caller = {
       userId: ctx.userClaims.id,
       anonymous: ctx.jwtClaims?.is_anonymous === true,
     };
-    return handleNotify(req, makeDeps(ctx.supabaseAdmin, caller));
+    return withCors(
+      await handleNotify(req, makeDeps(ctx.supabaseAdmin, caller)),
+      origin,
+    );
   },
 };

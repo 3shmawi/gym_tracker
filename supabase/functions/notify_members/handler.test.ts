@@ -1,9 +1,12 @@
 import { assert, assertEquals } from "@std/assert";
 import {
+  ALLOWED_ORIGINS,
   type Caller,
   type Deps,
   handleNotify,
+  preflight,
   requestIdOf,
+  withCors,
 } from "./handler.ts";
 
 const USER = "11111111-2222-4333-8444-555555555555";
@@ -287,4 +290,56 @@ Deno.test("a request id: a failing check is a plain 500; without the check it is
   assertEquals(off.res.status, 200);
   assertEquals(off.json, { ok: true, push: "off" });
   assertEquals(off.calls.drained, 0);
+});
+
+Deno.test("CORS: the owner web's preflight is allowed, any other origin is not", async () => {
+  const ok = preflight("https://azmm-dash.pages.dev");
+  assertEquals(ok.status, 204);
+  assertEquals(
+    ok.headers.get("access-control-allow-origin"),
+    "https://azmm-dash.pages.dev",
+  );
+  const allowed = ok.headers.get("access-control-allow-headers") ?? "";
+  for (
+    const h of ["authorization", "apikey", "x-client-info", "content-type"]
+  ) {
+    assert(allowed.includes(h), h);
+  }
+  assertEquals(ok.headers.get("access-control-allow-methods"), "POST, OPTIONS");
+
+  for (
+    const origin of [
+      null,
+      "https://evil.example",
+      "https://azmm-dash.pages.dev.evil.example",
+      "http://azmm-dash.pages.dev",
+    ]
+  ) {
+    const no = preflight(origin);
+    assertEquals(no.status, 403);
+    assertEquals(no.headers.get("access-control-allow-origin"), null);
+    await no.body?.cancel();
+  }
+  assertEquals(ALLOWED_ORIGINS, ["https://azmm-dash.pages.dev"]);
+});
+
+Deno.test("CORS: answers carry the header for the owner web only, and keep status and body", async () => {
+  const base = () =>
+    Response.json({ ok: true }, {
+      status: 202,
+      headers: { "cache-control": "no-store" },
+    });
+  const ok = withCors(base(), "https://azmm-dash.pages.dev");
+  assertEquals(ok.status, 202);
+  assertEquals(
+    ok.headers.get("access-control-allow-origin"),
+    "https://azmm-dash.pages.dev",
+  );
+  assertEquals(ok.headers.get("vary"), "origin");
+  assertEquals(ok.headers.get("cache-control"), "no-store");
+  assertEquals(await ok.json(), { ok: true });
+
+  const other = withCors(base(), "https://evil.example");
+  assertEquals(other.headers.get("access-control-allow-origin"), null);
+  await other.body?.cancel();
 });

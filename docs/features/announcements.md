@@ -27,7 +27,7 @@ news they have not opened yet. On Android, with the flag `gym_push` on and Fireb
 ## Push notifications (W8b)
 - **Member**: News screen -> "Get news as notifications" -> Android asks permission -> on. Turn off in the same place. Signing out, deleting the account or losing the session removes the registration.
 - **Code**: `lib/core/push/` (`PushService`, `FirebasePushService`, the only Firebase import is `firebase_messaging_adapter.dart`), `LocalNotifications` shows a message that arrives while the app is open (channel `gym_news`), `NewsPushHost` (in `AppShell`) opens the News screen on a tap (payload = type, gym id and announcement id, each checked as a UUID).
-- **Server**: `push_token_save` / `push_token_delete`, `announce_claim` / `announce_result` (migration `0045_push_tokens.sql`); Edge Function `notify_members` (called by the dashboard after sending, fire and forget; the `admin_push` workflow drains what was missed).
+- **Server**: `push_token_save` / `push_token_delete`, `announce_claim` / `announce_result` (migration `0045_push_tokens.sql`); Edge Function `notify_members` (called by the dashboard after sending, fire and forget; it answers CORS for the owner web's origin `https://azmm-dash.pages.dev` only, since the browser blocks the call otherwise; the `admin_push` workflow drains what was missed, but GitHub runs that schedule only every few hours).
 - **Owner web**: the reach line adds "N of all members have notifications on" (`with_push` of `announce_reach`).
 - **Setup**: owner steps in [release.md](../release.md) -> "Gym news push (W8b)".
 - Lock screen: Android shows "Contents hidden" (no localized public version is possible, see the decision).
