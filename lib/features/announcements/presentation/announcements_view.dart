@@ -74,12 +74,20 @@ class AnnouncementsView extends StatelessWidget {
         ),
         AsyncData(:final value) when value.items.isEmpty => Column(
           children: [
-            _PushPanel(
-              panel: pushPanel,
-              busy: pushBusy,
-              notice: pushNotice,
-              onEnable: onEnablePush,
-              onDisable: onDisablePush,
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.md,
+                AppDimens.sm,
+                AppDimens.md,
+                0,
+              ),
+              child: _PushPanel(
+                panel: pushPanel,
+                busy: pushBusy,
+                notice: pushNotice,
+                onEnable: onEnablePush,
+                onDisable: onDisablePush,
+              ),
             ),
             Expanded(
               child: EmptyView(
@@ -118,7 +126,14 @@ class _List extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return ListView(
-      padding: EdgeInsetsDirectional.symmetric(horizontal: AppDimens.md),
+      // The page runs to the bottom edge (padBottom: false): the last item
+      // clears the home indicator.
+      padding: EdgeInsetsDirectional.fromSTEB(
+        AppDimens.md,
+        AppDimens.sm,
+        AppDimens.md,
+        AppDimens.lg + context.bottomInset,
+      ),
       children: [
         push,
         if (load.fromMemory) ...[
