@@ -78,6 +78,8 @@ export function PairingPage({ deps, initial, onDone }: { readonly deps: DeskDeps
         const failure = codeOf(error);
         if (CODE_ERRORS.has(failure)) {
           confirmedPin.current = '';
+          // A used or expired code can't work again: empty the boxes for a new one.
+          if (failure !== 'code_unknown') setCode(Array.from({ length: CODE_LENGTH }, () => ''));
           setStep(1);
           setCodeError(failure);
         } else if (failure === 'bad_pin') {
@@ -165,6 +167,10 @@ export function PairingPage({ deps, initial, onDone }: { readonly deps: DeskDeps
           onNext={() => {
             setCodeError(null);
             setPinMessage(null);
+            // Every visit starts at "choose a PIN": an earlier visit may have ended at "again".
+            firstPin.current = '';
+            setPhase('first');
+            setTyped('');
             setStep(2);
           }}
         />

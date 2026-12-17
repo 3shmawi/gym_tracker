@@ -1,5 +1,6 @@
 //! Secrets (the desk key and the backup keyring) live in the OS credential
-//! store: Windows Credential Manager on the desk. Only the two names below
+//! store: Windows Credential Manager on the desk, the login keychain in a Mac
+//! debug build (`npm run desk:app`). Only the two names below
 //! are allowed; values are never logged and never put in an error.
 
 use keyring_core::{Entry, Error};
@@ -19,8 +20,9 @@ fn check(name: &str) -> Result<(), String> {
     }
 }
 
-/// Installs the platform store once. Only Windows has one: elsewhere every
-/// secret call fails with `secret_store` (the desk ships on Windows).
+/// Installs the platform store once: Windows Credential Manager, or the macOS
+/// login keychain (debug builds for testing; the desk ships on Windows).
+/// Elsewhere every secret call fails with `secret_store`.
 fn store_ready() -> bool {
     static READY: OnceLock<bool> = OnceLock::new();
     *READY.get_or_init(|| {
@@ -34,7 +36,17 @@ fn store_ready() -> bool {
                 Err(_) => false,
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        {
+            match apple_native_keyring_store::keychain::Store::new() {
+                Ok(store) => {
+                    keyring_core::set_default_store(store);
+                    true
+                }
+                Err(_) => false,
+            }
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             false
         }

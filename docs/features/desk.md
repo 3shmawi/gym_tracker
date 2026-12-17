@@ -65,6 +65,13 @@ So every call fails and the desk says it is offline. `desk:app` serves the
 built files from `tauri://localhost` with the generated CSP, like the Windows
 release. Use `desk:dev` for the screens only.
 
+On a Mac the desk key and the backup keyring go to the login keychain (service
+`com.mohager.azm.desk`; macOS may ask once to allow access). Windows uses
+Credential Manager; other systems have no store and pairing stops with
+"Something went wrong" before the code is spent. To pair the Mac again from
+scratch, delete the two `com.mohager.azm.desk` items in Keychain Access and
+the app's data folder (`~/Library/Application Support/com.mohager.azm.desk`).
+
 ```bash
 cd dashboard
 export VITE_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co

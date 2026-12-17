@@ -226,6 +226,42 @@ describe('pairing step 3: the restore', () => {
     }
   });
 
+  it('a used code empties the boxes; the new code starts again at "Create the owner PIN"', async () => {
+    const rig = await startFresh();
+    const calls: CompletePairingInput[] = [];
+    rig.deps.completePairing = (input) => {
+      calls.push(input);
+      return calls.length === 1 ? Promise.reject(new PairingError('code_used')) : Promise.resolve();
+    };
+    await paste(0, 'K7QMR2X9');
+    await click(button('Continue'));
+    await enterPin('123456');
+    await enterPin('123456');
+    expect(q('[role=alert]').textContent).toBe('This code was already used. Make a new code in the dashboard.');
+    expect(codeValue()).toBe('');
+    expect(button('Continue').disabled).toBe(true);
+    await paste(0, 'VT9GSCXD');
+    await click(button('Continue'));
+    expect(q('h1').textContent).toBe('Create the owner PIN');
+    await enterPin('123456');
+    expect(q('h1').textContent).toBe('Type the PIN again');
+    await enterPin('123456');
+    expect(calls.map((c) => [c.code, c.ownerPin])).toEqual([
+      ['K7QMR2X9', '123456'],
+      ['VT9GSCXD', '123456'],
+    ]);
+  });
+
+  it('an unknown code stays in the boxes to fix a typo', async () => {
+    const rig = await startFresh();
+    rig.deps.completePairing = () => Promise.reject(new PairingError('code_unknown'));
+    await paste(0, 'K7QMR2X9');
+    await click(button('Continue'));
+    await enterPin('123456');
+    await enterPin('123456');
+    expect(codeValue()).toBe('K7QMR2X9');
+  });
+
   it('a retry after a network failure continues the same flow with the same values', async () => {
     const rig = await startFresh();
     const calls: CompletePairingInput[] = [];
