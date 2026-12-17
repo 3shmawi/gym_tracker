@@ -12,18 +12,44 @@ import 'package:gym_tracker/core/push/push_service.dart';
 ///   `onRegistered`; AndroidManifest.xml turns it on with
 ///   `firebase_messaging_installation_id_enabled`), which is what the HTTP v1
 ///   `message.token` takes.
+/// * iOS: Info.plist turns auto-init off (`FirebaseMessagingAutoInitEnabled`)
+///   and the Installation ID on (`FirebaseMessagingInstallationIdEnabled`),
+///   and Runner.entitlements has `aps-environment`. [prepare] turns auto-init
+///   on (which asks iOS for the APNs token) and waits for the token; only then
+///   can `register()` work.
 /// * No background handler: a message that arrives with the app closed is a
 ///   `notification` message the system shows itself.
 class FirebaseMessagingAdapter implements PushMessagingAdapter {
-  const new(this._config);
+  const new(this._config, {this.apnsTimeout = const Duration(seconds: 15)});
 
   final PushConfig _config;
+
+  /// How long [prepare] waits for the APNs token on iOS.
+  final Duration apnsTimeout;
+
+  bool get _isIos => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   bool get isSupported =>
       !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android &&
+      (defaultTargetPlatform == TargetPlatform.android || _isIos) &&
       _config.isComplete;
+
+  @override
+  String get platform => _isIos ? 'ios' : 'android';
+
+  @override
+  Future<void> prepare() async {
+    if (!_isIos) return;
+    await _messaging.setAutoInitEnabled(true);
+    await waitForApnsToken(_messaging.getAPNSToken, timeout: apnsTimeout);
+  }
+
+  @override
+  Future<void> stop() async {
+    if (!_isIos) return;
+    await _messaging.setAutoInitEnabled(false);
+  }
 
   @override
   Future<void> initialize() async {
@@ -67,5 +93,22 @@ class FirebaseMessagingAdapter implements PushMessagingAdapter {
   Future<Map<String, Object?>?> initialOpenData() async {
     final message = await _messaging.getInitialMessage();
     return message == null ? null : Map<String, Object?>.of(message.data);
+  }
+}
+
+/// Polls [read] every [every] until it returns a non-empty token, or throws
+/// `StateError('no_apns_token')` after [timeout]. The token is never logged.
+@visibleForTesting
+Future<void> waitForApnsToken(
+  Future<String?> Function() read, {
+  required Duration timeout,
+  Duration every = const Duration(milliseconds: 500),
+}) async {
+  final clock = Stopwatch()..start();
+  while (true) {
+    final token = await read();
+    if (token != null && token.isNotEmpty) return;
+    if (clock.elapsed >= timeout) throw StateError('no_apns_token');
+    await Future<void>.delayed(every);
   }
 }

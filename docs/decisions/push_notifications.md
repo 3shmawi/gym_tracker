@@ -7,10 +7,10 @@ Can the app tell a member "your gym sent news" when the app is closed, without
 adding Firebase Analytics, config files with keys, or a second backend?
 
 ## Decision
-- **Firebase Cloud Messaging only**, on **Android only**. Two packages:
+- **Firebase Cloud Messaging only**, on **Android and iPhone** (iOS added 2026-12-17, W8c). Two packages:
   `firebase_core ^5.3.0` and `firebase_messaging ^17.2.0` (pub.dev, checked
   2026-12-15). `test/security/push_config_test.dart` allows no other Firebase
-  package. iOS stays inert: no APNs key, no entitlement, no `GoogleService-Info.plist`.
+  package. iOS has the `aps-environment` entitlement and an APNs key in Firebase, but still no `GoogleService-Info.plist` (options are built at run time).
 - **No `google-services.json`, no Gradle plugin.** The four public values
   (`FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`,
   `FIREBASE_ANDROID_API_KEY`, `FIREBASE_ANDROID_APP_ID`) come from

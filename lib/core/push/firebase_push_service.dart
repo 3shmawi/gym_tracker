@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:gym_tracker/core/push/push_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// [PushService] on Firebase Cloud Messaging, Android only (iOS comes with
-/// W8c). Everything that touches Firebase is behind [PushMessagingAdapter], so
-/// this class is tested with fakes.
+/// [PushService] on Firebase Cloud Messaging, Android and iPhone. Everything
+/// that touches Firebase is behind [PushMessagingAdapter], so this class is
+/// tested with fakes.
 ///
 /// The phone's registration id (the Firebase Installation ID, the target of a
 /// direct HTTP v1 send) is kept in the app's private preferences only to be
@@ -28,7 +28,6 @@ class FirebasePushService implements PushService {
 
   static const enabledKey = 'push_enabled';
   static const tokenKey = 'push_token';
-  static const _platform = 'android';
 
   PushTexts _texts = const PushTexts(channelName: 'Gym news');
   String _lang = 'en';
@@ -68,6 +67,7 @@ class FirebasePushService implements PushService {
       await _notifier.createChannel(_texts);
       final first = _firstToken = Completer<bool>();
       _listen();
+      await _adapter.prepare();
       await _adapter.register();
       final ok = await first.future.timeout(
         registrationTimeout,
@@ -100,6 +100,7 @@ class FirebasePushService implements PushService {
       await _adapter.initialize();
       await _notifier.createChannel(_texts);
       _listen();
+      await _adapter.prepare();
       await _adapter.register();
     } on Object {
       // Offline or Firebase unavailable: tried again at the next start.
@@ -148,7 +149,7 @@ class FirebasePushService implements PushService {
     try {
       saved = await _remote.save(
         token: token,
-        platform: _platform,
+        platform: _adapter.platform,
         lang: _lang,
       );
     } on Object {
@@ -202,6 +203,11 @@ class FirebasePushService implements PushService {
       await _adapter.unregister();
     } on Object {
       // Offline or already unregistered: the server stops by itself.
+    }
+    try {
+      await _adapter.stop();
+    } on Object {
+      // Only turns iOS auto-init off; tried again at the next turn-off.
     }
     for (final sub in _subs) {
       unawaited(sub.cancel());

@@ -72,7 +72,19 @@ void main() {
     expect(surface, contains('AppLifecycleState.resumed'));
     expect(surface, contains('pauseVideo()'));
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
-    expect(plist, isNot(contains('UIBackgroundModes')));
+    // The only background mode is remote notifications (gym news push,
+    // W8c): never audio, so a video can't keep playing.
+    final modes = RegExp(
+      r'<key>UIBackgroundModes</key>\s*<array>(.*?)</array>',
+      dotAll: true,
+    ).firstMatch(plist);
+    if (modes != null) {
+      final values = RegExp('<string>([^<]*)</string>')
+          .allMatches(modes.group(1)!)
+          .map((m) => m.group(1))
+          .toList();
+      expect(values, ['remote-notification']);
+    }
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
     expect(manifest, isNot(contains('supportsPictureInPicture="true"')));

@@ -280,8 +280,13 @@ void main() {
     test('Universal Links: only applinks:azmm.pages.dev, in every flavor', () {
       final entitlements = File('ios/Runner/Runner.entitlements')
           .readAsStringSync();
+      final associated = RegExp(
+        r'<key>com\.apple\.developer\.associated-domains</key>\s*'
+        '<array>(.*?)</array>',
+        dotAll: true,
+      ).firstMatch(entitlements)!.group(1)!;
       final domains = RegExp('<string>([^<]*)</string>')
-          .allMatches(entitlements)
+          .allMatches(associated)
           .map((m) => m.group(1))
           .toList();
       expect(domains, ['applinks:azmm.pages.dev']);

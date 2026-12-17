@@ -765,13 +765,14 @@ Docs checked 2026-12-15 (RFC 8291, RFC 8292, Apple, MDN). Your steps, once:
 The **Desk push alerts** workflow (`desk-push.yml`, every 10 minutes) calls `desk_api/admin_push` with `DESK_ADMIN_TOKEN`; the function also drains right after a desk sync. Without the key it does nothing. Do not rotate the key casually: every phone must turn alerts on again.
 
 ### Gym news push (W8b): owner steps (one time)
-Docs checked 2026-12-15 (FCM HTTP v1, Firebase Android setup, `firebase_messaging` 17.2.0). Android only; iOS has no push yet.
+Docs checked 2026-12-15 (FCM HTTP v1, Firebase Android setup, `firebase_messaging` 17.2.0); iOS checked 2026-12-17 (`firebase_messaging` 17.2.0 iOS source, FCM v1 discovery doc revision 20261211).
 1. Create a Firebase project (no Analytics needed). Add an Android app `com.mohager.azm` and a second one for staging, `com.mohager.azm.stg` (flavors: `android/app/flavorizr.gradle.kts`). Do not download or commit `google-services.json`.
 2. From the project settings copy the four values (project ID, sender ID, Android API key, the app ID of each Android app) into `ENV_PROD_JSON` and `ENV_STAGING_JSON` as `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_ANDROID_API_KEY`, `FIREBASE_ANDROID_APP_ID`. `scripts/check_env.sh` warns if one is empty.
 3. Google Cloud -> Credentials: restrict the Android API key (see docs/security.md).
 4. Create a service account with the "Firebase Cloud Messaging API Admin" role, make a JSON key, and on your computer run `supabase secrets set FCM_SERVICE_ACCOUNT="$(cat key.json)"` (never in a workflow), then delete the file.
 5. Re-run **Supabase deploy** (migration 0045 and the `notify_members` function).
 6. Turn on the `gym_push` flag in PostHog (staging first). Without it, or without the four values, the app shows no offer.
+iPhone (W8c), all done: Push Notifications capability on both App IDs, an APNs auth key uploaded in Firebase for both iOS apps, and `FIREBASE_IOS_API_KEY` / `FIREBASE_IOS_APP_ID` in `ENV_PROD_JSON` and `ENV_STAGING_JSON`. Provisioning profiles are re-created by `fetch_signing_files.sh --create`, so they pick up the capability.
 Check: turn notifications on in a staging build, send an announcement from the dashboard, the phone shows it.
 
 ### Desk follow-up (N2a) deploy order

@@ -134,6 +134,18 @@ Deno.test("messageFor: the exact FCM HTTP v1 shape", () => {
     gym_id: GYM,
     id: ID1,
   });
+  assertEquals(msg.message.apns, {
+    payload: {
+      aps: {
+        alert: {
+          title: msg.message.notification.title,
+          body: msg.message.notification.body,
+        },
+        sound: "default",
+        "thread-id": "gym_news",
+      },
+    },
+  });
   assertEquals(msg.message.android, {
     priority: "NORMAL",
     notification: { channel_id: "gym_news", visibility: "PRIVATE" },

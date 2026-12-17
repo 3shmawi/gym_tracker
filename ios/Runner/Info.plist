@@ -88,6 +88,16 @@
 		<true/>
 		<key>ITSAppUsesNonExemptEncryption</key>
 		<false/>
+		<key>FirebaseMessagingInstallationIdEnabled</key>
+		<true/>
+		<key>FirebaseMessagingAutoInitEnabled</key>
+		<false/>
+		<key>FirebaseAnalyticsCollectionEnabled</key>
+		<false/>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>remote-notification</string>
+		</array>
 		<key>com.posthog.posthog.AUTO_INIT</key>
 		<false/>
 	</dict>
