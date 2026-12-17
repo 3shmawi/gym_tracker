@@ -1237,3 +1237,5 @@ vectors, smoke);
 `supabase/functions/desk_api/*.test.ts`,
 `supabase/functions/_shared/desk/*.test.ts` (W1a-1);
 `test/security/desk_test.dart`; CI smoke run of the installer's binary.
+Screenshots of every desk screen for a visual review: `npm run desk:shots`
+(docs/release.md → "Desk releases").
