@@ -314,7 +314,7 @@ jobs:
           {
             echo "SUPABASE_URL=${API_URL}"
             echo "SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
-            echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+            echo "SUPABASE_LOCAL_ADMIN_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
           } >> "$GITHUB_ENV"
           rm -f "$RUNNER_TEMP/local.env"
           for i in $(seq 1 60); do

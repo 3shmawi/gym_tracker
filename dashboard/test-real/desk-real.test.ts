@@ -30,10 +30,10 @@ import { nodeSqliteDb } from '../test/desksync/nodeDb';
 
 const URL = process.env.SUPABASE_URL ?? '';
 const ANON_KEY = process.env.SUPABASE_ANON_KEY ?? '';
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+const SERVICE_KEY = process.env.SUPABASE_LOCAL_ADMIN_KEY ?? '';
 const configured = URL !== '' && ANON_KEY !== '' && SERVICE_KEY !== '';
 if (!configured) {
-  process.stderr.write('desk-real: skipped. Set SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY to the local stack (supabase status -o env).\n');
+  process.stderr.write('desk-real: skipped. Set SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_LOCAL_ADMIN_KEY to the local stack (supabase status -o env).\n');
 }
 
 const PASSWORD = 'Desk-real-e2e-pass-1';

@@ -1255,7 +1255,7 @@ To run it by hand (Docker, Supabase CLI 2.120.0):
 ```bash
 supabase start -x studio,imgproxy,mailpit,logflare,vector,supavisor,realtime,postgres-meta
 supabase functions serve --no-verify-jwt          # leave running
-eval "$(supabase status -o env | sed -n 's/^API_URL=/export SUPABASE_URL=/p;s/^ANON_KEY=/export SUPABASE_ANON_KEY=/p;s/^SERVICE_ROLE_KEY=/export SUPABASE_SERVICE_ROLE_KEY=/p')"
+eval "$(supabase status -o env | sed -n 's/^API_URL=/export SUPABASE_URL=/p;s/^ANON_KEY=/export SUPABASE_ANON_KEY=/p;s/^SERVICE_ROLE_KEY=/export SUPABASE_LOCAL_ADMIN_KEY=/p')"
 cd dashboard && npm run test:real
 ```
 CI runs it when a PR touches `supabase/`, `dashboard/src/desksync/` or
