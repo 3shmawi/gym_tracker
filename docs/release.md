@@ -783,6 +783,13 @@ Azm Desk ([features/desk.md](features/desk.md)) has two pipelines. Spec:
 [designs/desk_releases.md](designs/desk_releases.md) (R1 = signed releases;
 the feed and the in-app updater are R2).
 
+**Visual review before a desk release:** in `dashboard/`, run `npm run desk:shots`.
+It runs the desk accessibility e2e (`e2e/desk-a11y.spec.ts`) and also saves every
+desk screen, in Arabic and English, light and dark, to
+`dashboard/desk-shots/<lang>-<theme>/NNN-<screen>.png` (git-ignored). Look at
+every picture: numbers on the right in Arabic, nothing cut off, empty states,
+dark mode. A new screen or state added to that spec is photographed too.
+
 **Pull requests** (`.github/workflows/desk.yml`, job **Desk (Windows)**): tests,
 build, smoke test and an UNSIGNED installer with placeholder Supabase values as
 the CI artifact `azm-desk-nsis-unsigned` (14 days). Not a release.
