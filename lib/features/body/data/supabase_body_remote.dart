@@ -1,0 +1,309 @@
+import 'package:gym_tracker/core/network/app_failure.dart';
+import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_share.dart';
+import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// [BodyRemote] on Supabase (migration 0055): `save_body_entries`,
+/// `set_body_share`, `delete_my_body_data`, and reads of the person's own
+/// `body_entries` and `body_shares` rows.
+///
+/// RLS also lets a gym's staff read the entries and shares of members who
+/// shared with them, and policies add up: every read here is filtered by the
+/// caller's own person id.
+class SupabaseBodyRemote implements BodyRemote {
+  new(
+    this._client, {
+    this.retries = 2,
+    this.userId,
+    this.readPerson,
+    this.call,
+    this.readRows,
+    this.readShares,
+  });
+
+  final SupabaseClient _client;
+  final int retries;
+
+  /// Tests pass these; the defaults talk to Supabase: the signed-in user's
+  /// id, the person's id (null = none), an RPC by name, a page of entry rows,
+  /// the share rows.
+  final String? Function()? userId;
+  final Future<String?> Function(String user)? readPerson;
+  final Future<Object?> Function(String name, Map<String, Object?>? params)?
+  call;
+  final Future<List<Map<String, Object?>>> Function(
+    String person,
+    int afterSeq,
+    int limit,
+  )?
+  readRows;
+  final Future<List<Map<String, Object?>>> Function(String person)? readShares;
+
+  String? _person;
+  String? _user;
+
+  /// The server's limit of one save.
+  static const maxChunk = 100;
+
+  static const _columns =
+      'id, measured_at, source, kind, gym_id, weight_kg, body_fat_pct, '
+      'muscle_kg, waist_cm, chest_cm, hips_cm, arm_cm, thigh_cm, neck_cm, '
+      'body_water_kg, visceral_fat, bmr_kcal, inbody_score, note, '
+      'created_at, updated_at, deleted_at, server_seq';
+
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
+
+  Future<String> _me() async {
+    final uid = (userId ?? () => _client.auth.currentUser?.id)();
+    if (uid == null) throw const UnauthorizedFailure();
+    if (_user != uid) {
+      _user = uid;
+      _person = null;
+    }
+    final known = _person ??= await (readPerson ?? _readPerson)(uid);
+    if (known == null) throw const UnauthorizedFailure();
+    return known;
+  }
+
+  Future<String?> _readPerson(String uid) async {
+    final row = await _client
+        .from('people')
+        .select('id')
+        .eq('auth_user_id', uid)
+        .maybeSingle();
+    final id = row?['id'];
+    return id is String ? id : null;
+  }
+
+  Future<Object?> _rpc(String name, Map<String, Object?>? params) async {
+    try {
+      final custom = call;
+      return await (custom != null
+          ? custom(name, params)
+          : _client.rpc<Object?>(name, params: params));
+    } on PostgrestException catch (e) {
+      if (e.message.contains('not_shared') || e.message == 'forbidden') {
+        throw UnauthorizedFailure(e);
+      }
+      rethrow;
+    }
+  }
+
+  /// The JSON of one item of `save_body_entries`.
+  static Map<String, Object?> toItem(BodyEntry e) {
+    if (e.deleted) return {'id': e.id, 'deleted': true};
+    return {
+      'id': e.id,
+      'measured_at': e.measuredAt.toUtc().toIso8601String(),
+      'kind': e.kind.name,
+      for (final m in BodyMetric.values)
+        if (e.values[m] case final v?) m.column: m.integer ? v.round() : v,
+      if (e.note != null) 'note': e.note,
+      'created_at': e.createdAt.toUtc().toIso8601String(),
+      'updated_at': e.updatedAt.toUtc().toIso8601String(),
+    };
+  }
+
+  @override
+  Future<Result<BodySaved>> saveEntries(List<BodyEntry> entries) =>
+      guard(() async {
+        if (entries.isEmpty) return const BodySaved();
+        if (entries.length > maxChunk) {
+          throw const FormatException('too many entries');
+        }
+        await _me();
+        final answer = await _rpc('save_body_entries', {
+          'p_items': [for (final e in entries) toItem(e)],
+        });
+        return parseSaved(answer);
+      }, retries: retries);
+
+  /// The reply of `save_body_entries` (`{stored, deleted, refused}`).
+  static BodySaved parseSaved(Object? answer) {
+    if (answer is! Map) throw const FormatException('no answer');
+    Set<String> ids(Object? list) => {
+      if (list is List)
+        for (final id in list)
+          if (id is String) id,
+    };
+    final refused = <String, String>{};
+    if (answer['refused'] case final List<Object?> list) {
+      for (final item in list) {
+        if (item is Map && item['id'] is String) {
+          refused[item['id']! as String] = '${item['reason'] ?? 'refused'}';
+        }
+      }
+    }
+    return BodySaved(
+      stored: ids(answer['stored']),
+      deleted: ids(answer['deleted']),
+      refused: refused,
+    );
+  }
+
+  @override
+  Future<Result<BodyPage>> pull(int afterSeq, {int limit = 200}) =>
+      guard(() async {
+        final person = await _me();
+        final rows = await (readRows ?? _readRows)(person, afterSeq, limit);
+        return parsePage(rows, afterSeq);
+      }, retries: retries);
+
+  Future<List<Map<String, Object?>>> _readRows(
+    String person,
+    int afterSeq,
+    int limit,
+  ) async {
+    final rows = await _client
+        .from('body_entries')
+        .select(_columns)
+        .eq('person_id', person)
+        .gt('server_seq', afterSeq)
+        .order('server_seq')
+        .limit(limit);
+    return [for (final r in rows) Map<String, Object?>.from(r)];
+  }
+
+  /// A page of rows as the app reads them; rows it can't read are counted in
+  /// `skipped` and still move the position on.
+  static BodyPage parsePage(List<Map<String, Object?>> rows, int afterSeq) {
+    final parsed = <RemoteBodyRow>[];
+    var skipped = 0;
+    var last = afterSeq;
+    for (final row in rows) {
+      final seq = _int(row['server_seq']);
+      if (seq == null) throw const FormatException('row without a position');
+      if (seq > last) last = seq;
+      final item = parseRow(row);
+      if (item == null) {
+        skipped++;
+      } else {
+        parsed.add(item);
+      }
+    }
+    return BodyPage(
+      rows: parsed,
+      lastSeq: last,
+      received: rows.length,
+      skipped: skipped,
+    );
+  }
+
+  /// One `body_entries` row, or null when it breaks the rules.
+  static RemoteBodyRow? parseRow(Map<String, Object?> row) {
+    try {
+      final id = row['id'];
+      final seq = _int(row['server_seq']);
+      if (id is! String || !_uuid.hasMatch(id) || seq == null) return null;
+      if (row['deleted_at'] != null) return RemoteBodyRow(id: id, seq: seq);
+      final source = BodySource.fromName(row['source']);
+      final kind = BodyEntryKind.fromName(row['kind']);
+      if (source == null || kind == null) return null;
+      final values = <BodyMetric, double>{};
+      for (final m in BodyMetric.values) {
+        final raw = row[m.column];
+        if (raw == null) continue;
+        final v = raw is num ? raw.toDouble() : double.tryParse('$raw');
+        if (v == null || !m.accepts(v)) return null;
+        values[m] = v;
+      }
+      if (values.isEmpty) return null;
+      final note = row['note'];
+      return RemoteBodyRow(
+        id: id,
+        seq: seq,
+        entry: BodyEntry(
+          id: id,
+          measuredAt: _date(row['measured_at']),
+          source: source,
+          kind: kind,
+          values: values,
+          note: note is String ? note : null,
+          createdAt: _date(row['created_at']),
+          updatedAt: _date(row['updated_at']),
+          gymId: source == BodySource.gym && row['gym_id'] is String
+              ? row['gym_id']! as String
+              : null,
+        ),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  static int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('$v');
+
+  static DateTime _date(Object? v) => DateTime.parse(v! as String).toUtc();
+
+  @override
+  Future<Result<List<BodyShare>>> myShares() => guard(() async {
+    final person = await _me();
+    final rows = await (readShares ?? _readShares)(person);
+    return parseShares(rows);
+  }, retries: retries);
+
+  Future<List<Map<String, Object?>>> _readShares(String person) async {
+    final rows = await _client
+        .from('body_shares')
+        .select('membership_id, photos')
+        .eq('person_id', person);
+    return [for (final r in rows) Map<String, Object?>.from(r)];
+  }
+
+  static List<BodyShare> parseShares(List<Map<String, Object?>> rows) => [
+    for (final r in rows)
+      if (r['membership_id'] is String)
+        BodyShare(
+          membershipId: r['membership_id']! as String,
+          photos: r['photos'] == true,
+        ),
+  ];
+
+  @override
+  Future<Result<void>> setShare(
+    String membershipId, {
+    required bool on,
+    required bool photos,
+  }) => guard(() async {
+    await _rpc('set_body_share', {
+      'p_membership_id': membershipId,
+      'p_on': on,
+      'p_photos': photos,
+    });
+  }, retries: retries);
+
+  @override
+  Future<Result<void>> deleteAll() =>
+      guard(() => _rpc('delete_my_body_data', null), retries: retries);
+}
+
+/// No account to talk to (no Supabase configured): everything stays local.
+class UnconfiguredBodyRemote implements BodyRemote {
+  const new();
+
+  static const _no = Failed<Never>(UnauthorizedFailure());
+
+  @override
+  Future<Result<BodySaved>> saveEntries(List<BodyEntry> entries) async => _no;
+
+  @override
+  Future<Result<BodyPage>> pull(int afterSeq, {int limit = 200}) async => _no;
+
+  @override
+  Future<Result<List<BodyShare>>> myShares() async => _no;
+
+  @override
+  Future<Result<void>> setShare(
+    String membershipId, {
+    required bool on,
+    required bool photos,
+  }) async => _no;
+
+  @override
+  Future<Result<void>> deleteAll() async => _no;
+}

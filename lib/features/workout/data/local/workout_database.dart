@@ -61,10 +61,12 @@ class DatabaseUpgradeException implements Exception {
   String toString() => 'DatabaseUpgradeException($from → $to: $cause)';
 }
 
-/// The phone's database for the workout repository (schema version 2):
+/// The phone's database for the workout repository (schema version 3):
 /// `sessions` (one row per finished workout, keyed by its content hash),
 /// `kv` (plan, draft, chosen day, level and markers), `quarantine` (what
-/// could not be read) and `notes` (version 2, docs/designs/notes.md §2).
+/// could not be read), `notes` (version 2, docs/designs/notes.md §2) and
+/// `body_entries` + `body_photos` (version 3, docs/designs/body_progress.md
+/// §3.6).
 /// Design: docs/designs/never_lose_history.md §1.
 class WorkoutDatabase {
   new _(this.database, this.kv, this.sessions, this.report);
@@ -74,7 +76,7 @@ class WorkoutDatabase {
   final SqliteSessionStore sessions;
   final DatabaseOpenReport report;
 
-  static const version = 2;
+  static const version = 3;
   static const fileName = 'azm.db';
 
   /// Marker of the move from preferences, and the fingerprints of what was
@@ -169,6 +171,7 @@ class WorkoutDatabase {
   static Future<void> _upgrade(Database db, int from, int to) async {
     try {
       if (from < 2) await createNotesTable(db);
+      if (from < 3) await createBodyTables(db);
     } on Object catch (error) {
       throw DatabaseUpgradeException(from, to, error.runtimeType.toString());
     }
@@ -197,6 +200,55 @@ CREATE TABLE IF NOT EXISTS notes(
     );
   }
 
+  /// The body tables (schema version 3), safe to run again. `body_photos`
+  /// is made now so the photos release needs no schema change.
+  static Future<void> createBodyTables(DatabaseExecutor db) async {
+    await db.execute('''
+CREATE TABLE IF NOT EXISTS body_entries(
+  id TEXT PRIMARY KEY,
+  measured_at INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  gym_id TEXT,
+  weight_kg REAL,
+  body_fat_pct REAL,
+  muscle_kg REAL,
+  waist_cm REAL,
+  chest_cm REAL,
+  hips_cm REAL,
+  arm_cm REAL,
+  thigh_cm REAL,
+  neck_cm REAL,
+  body_water_kg REAL,
+  visceral_fat INTEGER,
+  bmr_kcal INTEGER,
+  inbody_score INTEGER,
+  note TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  server_seq INTEGER,
+  synced_at INTEGER,
+  sync_problem TEXT
+)''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS body_entries_by_time '
+      'ON body_entries(deleted, measured_at)',
+    );
+    await db.execute('''
+CREATE TABLE IF NOT EXISTS body_photos(
+  id TEXT PRIMARY KEY,
+  entry_id TEXT NOT NULL,
+  pose TEXT NOT NULL,
+  local_path TEXT,
+  created_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  uploaded_at INTEGER,
+  synced_at INTEGER,
+  server_seq INTEGER
+)''');
+  }
+
   static Future<void> _create(Database db, int version) async {
     await db.execute('''
 CREATE TABLE sessions(
@@ -221,6 +273,7 @@ CREATE TABLE quarantine(
   at INTEGER NOT NULL
 )''');
     await createNotesTable(db);
+    await createBodyTables(db);
   }
 
   static Future<void> _setAside(

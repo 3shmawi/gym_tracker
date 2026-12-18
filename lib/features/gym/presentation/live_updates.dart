@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/router/link_guard.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_controller.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_providers.dart';
+import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_signal.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/signal_source.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
@@ -81,6 +82,8 @@ class LiveRefresh {
         if (_ref.read(accountSessionProvider).isSignedIn) {
           unawaited(_ref.read(gymControllerProvider.notifier).refresh());
         }
+      case GymSignal.body:
+        unawaited(_ref.read(bodySyncProvider).run());
     }
   }
 
