@@ -78,6 +78,8 @@ export function failureText(t: T, failure: Failure, name = ''): string {
   if (failure.reason === 'person_in_other_gym') return t('fail.otherGym', { name });
   // Migration 0028: a recovery code moves the whole person, so a member with an email signs in with it instead.
   if (failure.reason === 'has_email') return t('fail.hasEmail');
+  // Migration 0054: accepting a coaching invite when the person already has a coaching space.
+  if (failure.reason === 'already_coach') return t('fail.alreadyCoach');
   switch (failure.kind) {
     case 'offline':
       return t('fail.offline');

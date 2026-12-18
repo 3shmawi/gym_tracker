@@ -20,6 +20,7 @@ import { RequestsPage } from '../desk-owner/RequestsPage';
 import type { DeskOwnerRepository } from '../desk-owner/api';
 import type { PushService } from '../desk-owner/push';
 import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/captainInvites';
+import type { CoachingRepository } from '../coaching/coaching';
 import type { MembersRepository } from '../members/members';
 import type { MediaRepository } from '../exercises/media';
 import type { GymSectionsRepository } from '../exercises/gymSections';
@@ -28,6 +29,8 @@ import type { TemplatesRepository } from '../plans/templates';
 import type { ProgressRepository } from '../progress/progress';
 import type { GymSettingsRepository } from '../gyms/settings';
 import { ActivityPage } from '../pages/ActivityPage';
+import { ClientsPage } from '../pages/ClientsPage';
+import { CoachWeekPage } from '../pages/CoachWeekPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { TemplatesPage } from '../pages/TemplatesPage';
 import { PlanPage } from '../pages/PlanPage';
@@ -54,6 +57,8 @@ export interface AppServices {
   readonly members: MembersRepository;
   /** Captain email invites: the owner's and the invitee's side (migration 0030). */
   readonly captainInvites: CaptainInvitesRepository;
+  /** A coach's side of online coaching: requests, the invite link, clients (migration 0054). */
+  readonly coaching: CoachingRepository;
   /** The bitmap for the middle of the QR: the gym's logo, else the app icon. */
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
   /** Exercise pictures and videos (D2). */
@@ -206,7 +211,7 @@ export function App({ services }: { readonly services: AppServices }) {
     if (onlyGym) navigate(landingRoute(onlyGym), true);
   }, [onlyGymId]);
 
-  const countGymId = 'gymId' in route && session.state === 'signed_in' && gyms.state === 'ready' && gyms.gyms.some((g) => g.id === route.gymId && g.role === 'owner') ? route.gymId : null;
+  const countGymId = 'gymId' in route && session.state === 'signed_in' && gyms.state === 'ready' && gyms.gyms.some((g) => g.id === route.gymId && g.role === 'owner' && g.kind !== 'coach') ? route.gymId : null;
   const countRoute = route.name;
   useEffect(() => {
     setOpenRequests(null);
@@ -291,6 +296,7 @@ export function App({ services }: { readonly services: AppServices }) {
       case 'alerts':
       case 'announcements':
       case 'requests':
+      case 'coach_week':
       case 'templates':
       case 'exercises':
       case 'exerciseSections':
@@ -322,7 +328,7 @@ export function App({ services }: { readonly services: AppServices }) {
           case 'settings':
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="settings">
-                <SettingsPage key={gym.id} gym={gym} settings={services.gymSettings} loadLogo={services.loadLogo} online={online} onChanged={refreshGyms} />
+                <SettingsPage key={gym.id} gym={gym} settings={services.gymSettings} loadLogo={services.loadLogo} online={online} onChanged={refreshGyms} coaching={services.coaching} />
               </Shell>
             );
           case 'desk':
@@ -367,6 +373,12 @@ export function App({ services }: { readonly services: AppServices }) {
                 <RequestsPage key={gym.id} gym={gym} desk={services.deskOwner} online={online} onCount={setOpenRequests} />
               </Shell>
             );
+          case 'coach_week':
+            return (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="coach_week">
+                <CoachWeekPage key={gym.id} gym={gym} coaching={services.coaching} />
+              </Shell>
+            );
           case 'activity':
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="activity">
@@ -396,9 +408,10 @@ export function App({ services }: { readonly services: AppServices }) {
           default:
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="members">
-                {route.name === 'members' && <MembersPage gym={gym} members={services.members} progress={services.progress} plans={services.plans} captainInvites={services.captainInvites} />}
+                {route.name === 'members' && gym.kind === 'coach' && <ClientsPage key={gym.id} gym={gym} coaching={services.coaching} loadLogo={services.loadLogo} />}
+                {route.name === 'members' && gym.kind !== 'coach' && <MembersPage gym={gym} members={services.members} progress={services.progress} plans={services.plans} captainInvites={services.captainInvites} />}
                 {route.name === 'member' && (
-                  <MemberPage gym={gym} memberId={route.memberId} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} captainInvites={services.captainInvites} />
+                  <MemberPage gym={gym} memberId={route.memberId} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} captainInvites={services.captainInvites} coaching={services.coaching} />
                 )}
                 {route.name === 'member_plan' && (
                   <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} sections={services.gymSections} cloudName={services.cloudName} online={online} />

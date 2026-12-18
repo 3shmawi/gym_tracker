@@ -15,7 +15,7 @@ import { I18nContext, makeI18n, messageTables } from '../src/i18n';
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
 const KEY = 'B' + 'A'.repeat(86);
 const SUB: PushSubscriptionData = { endpoint: 'https://fcm.googleapis.com/fcm/send/secret-endpoint-token', p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) };
-const owner: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 };
+const owner: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym', memberCount: 5 };
 
 interface EnvState { isIos: boolean; standalone: boolean; supported: boolean; permission: NotificationPermission; asks: NotificationPermission; sub: PushSubscriptionData | null }
 function service(over: Partial<EnvState> = {}, repoOver: Partial<PushRepo> = {}, key: string | null = KEY) {

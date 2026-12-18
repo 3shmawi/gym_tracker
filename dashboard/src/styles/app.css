@@ -463,6 +463,7 @@ details.tbl summary{cursor:pointer;min-height:44px;display:inline-flex;align-ite
 .logo-row{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
 .logo-box{width:64px;height:64px;border-radius:18px;overflow:hidden;background:var(--chip);display:grid;place-items:center;flex:none}
 .logo-box canvas{width:64px;height:64px;display:block}
+.coach-qr canvas{display:block;width:min(240px,100%);height:auto;aspect-ratio:1}
 .radio-card{display:flex;gap:12px;align-items:flex-start;min-height:64px;padding:12px;border-radius:14px;border:1px solid var(--edge);cursor:pointer}
 .radio-card input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--p-text);flex:none}
 .radio-card > span{display:flex;flex-direction:column;gap:2px}

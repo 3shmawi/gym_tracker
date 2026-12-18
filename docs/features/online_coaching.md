@@ -9,8 +9,8 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 ## Status
 | Step | What | State |
 |---|---|---|
-| C1a | Server: `gyms.kind`, `coach_spaces`, the coach link (`invites.kind = 'coach_link'`, 8 letters), join requests, `coach_clients`, client phone, solo sharing, `coach_can_read` and the "current stay" rule on workouts, `close_coaching`, `redeem_invite` answers `202` for a request (migration 0054) | this PR |
-| C1b | Owner web (dashboard): coach menu, Clients, client page, invite link card, This week | next |
+| C1a | Server: `gyms.kind`, `coach_spaces`, the coach link (`invites.kind = 'coach_link'`, 8 letters), join requests, `coach_clients`, client phone, solo sharing, `coach_can_read` and the "current stay" rule on workouts, `close_coaching`, `redeem_invite` answers `202` for a request (migration 0054) | done (previous PR) |
+| C1b | Owner web (dashboard): coach menu, Clients, client page (phone for WhatsApp), invite link card, This week, Settings "Close my coaching", coach wording on the invite page. See [`dashboard.md`](dashboard.md) → "Coaching spaces (C1b)" | this PR |
 | C1c | App: join by coach link (and `website/assets/join.js` for 8-letter codes), "Coach <name>" workspace, coach card, leave, sharing switch, `coach_joined` push | next |
 | C2–C4 | Check-ins, messages, fees | after C1 (spec §16) |
 

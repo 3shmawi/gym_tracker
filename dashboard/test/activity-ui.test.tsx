@@ -14,7 +14,7 @@ import { ActivityPage } from '../src/pages/ActivityPage';
 
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
 const id = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const gym: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 };
+const gym: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym', memberCount: 5 };
 const noFlags = { editTargets: false, editPlan: false, buildOwnPlan: false };
 
 function member(n: number, name: string, role: Member['role'] = 'trainee', status: Member['status'] = 'active'): Member {
