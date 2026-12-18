@@ -43,11 +43,18 @@ test.describe('owner: Money by date range', () => {
     // Near midnight the gym's date differs from the browser's: the page asks once more on the
     // gym's date after the first reply. Start counting once that is done.
     await page.waitForLoadState('networkidle');
+    // On the first day of a week "This week" has Today's dates: that range is answered from
+    // memory, with no new request (the chip tapped still shows as on).
+    const seen = new Set<string>();
     for (const preset of ['today', 'yesterday', 'this_week', 'last_week', 'last_month'] as const) {
       const before = rangeCalls(mock).length;
       await page.getByTestId(`preset-${preset}`).click();
       await expect(page.getByTestId(`preset-${preset}`)).toHaveAttribute('aria-pressed', 'true');
-      await expect.poll(() => rangeCalls(mock).length).toBe(before + 1);
+      await expect(page).toHaveURL(/\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
+      const key = new URL(page.url()).search;
+      const asked = seen.has(key) ? 0 : 1;
+      seen.add(key);
+      await expect.poll(() => rangeCalls(mock).length).toBe(before + asked);
       await expect(page.getByTestId('money-net')).toBeVisible();
     }
     await expect(page).toHaveURL(/\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
