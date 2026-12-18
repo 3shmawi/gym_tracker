@@ -1257,6 +1257,12 @@ The old program's Access file is read on this PC only: a Worker parses it, it is
 - The CSV is built in the browser from the rows on screen, after a notice, and never stored on the server. Every text cell that starts with `=`, `+`, `-`, `@`, tab, CR or LF (invisible and bidi characters skipped when checking) gets a `'` prefix; money is a plain number; the WhatsApp cell is a plain `https://wa.me/<digits>` link. Tests: `test/followup-web.test.ts`, `e2e/owner-followup.spec.ts`.
 - Names are rendered as text (`<bdi>`), never as markup (`test/followup-ui.test.tsx`).
 
+## Real-time signals (migration 0052)
+- Realtime Broadcast signals carry only a `kind` (`{"kind":"desk"}`): no ids, names, amounts or other personal data. The client reloads through its normal, permission-checked RPC.
+- Listening is checked by `public.realtime_can_listen` in an RLS policy on `realtime.messages` (private channels only; `gym:` owner/captain, `members:` active members, `person:` the person). Malformed topics are `false`, never an error.
+- Clients cannot send: no insert policy. `public.realtime_signal` is executable by no client role, and never breaks the write that triggered it.
+- Owner step: Supabase, Realtime, Settings, turn off "Allow public access". Tests: `supabase/tests/realtime_signals.test.sql`.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.
