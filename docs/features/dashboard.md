@@ -926,7 +926,7 @@ Migration `0028_staff_permissions.sql`. Docs read 2026-12-06 (Supabase RLS and
 column privileges, PostgREST error codes).
 
 An owner decides what each captain can do, and for which trainees. Owners
-always can everything. A captain's permissions are four switches and a scope.
+always can everything. A captain's permissions are a few switches (`members_body` is server only until PR 5) and a scope.
 
 | Permission | What it allows | Implies |
 |---|---|---|
@@ -934,6 +934,7 @@ always can everything. A captain's permissions are four switches and a scope.
 | `members_view` | The Members list, a trainee's page, plan and progress, read only. | |
 | `members_plans` | Edit a plan, apply or save a template, copy a plan, quick plan actions. | `members_view` |
 | `members_manage` | Add trainees (RPC `add_trainee`), join and recovery codes, change names and what a trainee may edit, end a membership. | `members_view` |
+| `members_body` | Read and add body measurements (and read shared photos) of the trainees in scope, only for members who turned on sharing with their gym (migration 0055, [designs/body_progress.md](../designs/body_progress.md)). Off by default for every captain, never backfilled. Server only so far: the staff screen switch and the member's Body tab come in PR 5. | `members_view` |
 
 - **Scope.** "All trainees" (also the ones added later) or "Only these" (rows
   in `captain_trainees`). A trainee not on the list does not exist for that
