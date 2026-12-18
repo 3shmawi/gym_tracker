@@ -91,6 +91,13 @@ exact-alarm permission.
 - Arabic names keep their own direction inside the card.
 - Not done: Apple/Google Wallet passes, NFC.
 
+- **Linking twice (0053).** Linking the card that is already linked to your
+  own membership answers ok and uses the code up (a second phone on the same
+  account, or a retry after a lost answer). A card linked to another account
+  answers `card_taken` ("ask the front desk to unlink it and give you a new
+  code"); a different card while you already have one answers
+  `you_have_card`. Old apps still get a message for both.
+
 ## Rollout
 Off by default. The owner turns the `gym_card` flag on in PostHog for the
 pilot gym's members first, then for everyone. With the flag off the Profile

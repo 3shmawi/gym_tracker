@@ -45,6 +45,7 @@ enum CheckinOutcome {
       GymCardProblem.expired ||
       GymCardProblem.used ||
       GymCardProblem.alreadyLinked => CheckinOutcome.wrongCode,
+      GymCardProblem.cardTaken => CheckinOutcome.wrongCode,
     },
     NetworkFailure() || TimeoutFailure() => CheckinOutcome.offline,
     _ => CheckinOutcome.error,

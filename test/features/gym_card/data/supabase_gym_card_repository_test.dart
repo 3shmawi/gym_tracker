@@ -61,6 +61,8 @@ void main() {
       ('used', GymCardProblem.used),
       ('not_member', GymCardProblem.notMember),
       ('already_linked', GymCardProblem.alreadyLinked),
+      ('you_have_card', GymCardProblem.alreadyLinked),
+      ('card_taken', GymCardProblem.cardTaken),
       ('too_many_attempts', GymCardProblem.tooManyAttempts),
     ]) {
       test('$word becomes $problem', () async {
