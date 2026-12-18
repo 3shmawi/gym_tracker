@@ -10,7 +10,7 @@ import { debtOf, emptyData, loadCustomerData, viewsOf, type PaymentRow } from '.
 import { loadMarks } from './reminders';
 import { loadSettings } from './settings';
 import type { DeskStore, Row } from './store';
-import { cleanInt, cleanPhone, cleanText, isRecord, normalizeBarcode, searchKey, toLatinDigits } from './text';
+import { barcodeCandidates, cleanInt, cleanPhone, cleanText, isRecord, normalizeBarcode, searchKey, toLatinDigits } from './text';
 
 /** Shown in place of the name once `anonymized_at` is set (the UI translates it). */
 export const DELETED_CUSTOMER_NAME = 'Deleted customer';
@@ -206,11 +206,12 @@ export async function getCustomer(store: DeskStore, id: string): Promise<Custome
 export const isLive = (c: CustomerRow): boolean => c.archived_at === null && c.anonymized_at === null;
 
 export async function findByBarcode(store: DeskStore, code: string): Promise<CustomerRow | null> {
-  const barcode = normalizeBarcode(code);
-  if (barcode === '') return null;
-  const rows = await store.read<CustomerRow>(`SELECT ${COLUMNS} FROM customers WHERE barcode = ?`, [barcode]);
-  const row = rows[0];
-  return row !== undefined && isLive(row) ? row : null;
+  for (const barcode of barcodeCandidates(code)) {
+    const rows = await store.read<CustomerRow>(`SELECT ${COLUMNS} FROM customers WHERE barcode = ?`, [barcode]);
+    const row = rows[0];
+    if (row !== undefined && isLive(row)) return row;
+  }
+  return null;
 }
 
 export type CustomerFilter = 'all' | 'active' | 'expiring' | 'expired' | 'debt';
@@ -251,10 +252,11 @@ export async function listCustomers(
 
   const key = searchKey(query);
   const barcodeQuery = normalizeBarcode(query);
+  const keysQuery = barcodeCandidates(query)[1] ?? barcodeQuery;
   const digits = toLatinDigits(query).replace(/\D/g, '');
   const rank = (c: CustomerRow): number | null => {
     if (query === '') return 0;
-    if (c.barcode === barcodeQuery) return 0;
+    if (c.barcode === barcodeQuery || c.barcode === keysQuery) return 0;
     const name = searchKey(c.name);
     if (key !== '' && name.startsWith(key)) return 1;
     const phone = (c.phone ?? '').replace(/\D/g, '');

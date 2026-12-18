@@ -14,7 +14,7 @@ import { useLoad } from './hooks';
 import type { PageEnv } from './pageEnv';
 import { usePrintHost } from './printHost';
 import { ReceiptSheet } from './ReceiptView';
-import { CustomerPickerView, SalesView, shortOf, type BasketLine, type Note } from './SalesView';
+import { CustomerPickerView, filterProducts, SalesView, shortOf, type BasketLine, type Note } from './SalesView';
 import { LoadingBlock, PageError } from './StateViews';
 
 interface Basket {
@@ -101,8 +101,16 @@ export function SalesPage({ env }: { readonly env: PageEnv }) {
           add(product.id);
           setQuery('');
           setNote(null);
-        } else if (data !== null && data.products.every((p) => !p.name.toLowerCase().includes(code.toLowerCase()))) {
-          setNote({ key: 'dk.sale.unknownCode', error: true });
+        } else if (data !== null) {
+          // No exact barcode: one product left by the search is what was meant (Enter adds it).
+          const left = filterProducts(data.products, code);
+          if (left.length === 1 && left[0] !== undefined) {
+            add(left[0].id);
+            setQuery('');
+            setNote(null);
+          } else if (left.length === 0) {
+            setNote({ key: 'dk.sale.unknownCode', error: true });
+          }
         }
       },
       () => {

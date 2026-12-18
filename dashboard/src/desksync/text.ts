@@ -70,6 +70,31 @@ export function normalizeBarcode(s: string): string {
   return toLatinDigits(s).trim().toUpperCase().replace(/\s+/g, '');
 }
 
+/**
+ * A barcode scanner types keys, so with the Windows keyboard on Arabic a code like
+ * "AB12" arrives as "شلا12". This maps the Arabic (101) layout back to the Latin keys
+ * those letters sit on. Digits are left to toLatinDigits.
+ */
+const ARABIC_KEYS: Readonly<Record<string, string>> = {
+  'ض': 'q', 'ص': 'w', 'ث': 'e', 'ق': 'r', 'ف': 't', 'غ': 'y', 'ع': 'u', 'ه': 'i', 'خ': 'o', 'ح': 'p',
+  'ج': '[', 'د': ']', 'ش': 'a', 'س': 's', 'ي': 'd', 'ب': 'f', 'ل': 'g', 'ا': 'h', 'ت': 'j', 'ن': 'k',
+  'م': 'l', 'ك': ';', 'ط': "'", 'ئ': 'z', 'ء': 'x', 'ؤ': 'c', 'ر': 'v', 'ى': 'n', 'ة': 'm', 'و': ',',
+  'ز': '.', 'ظ': '/', 'ذ': '`',
+};
+
+export function fromArabicKeyboard(s: string): string {
+  // "لا" is one key (b) on the Arabic layout.
+  return Array.from(s.replace(/لا/g, 'b'), (ch) => ARABIC_KEYS[ch] ?? ch).join('');
+}
+
+/** What a typed or scanned code may mean: as typed (digits folded), then as if the keyboard was on Arabic. */
+export function barcodeCandidates(s: string): string[] {
+  const asTyped = normalizeBarcode(s);
+  if (asTyped === '') return [];
+  const fromKeys = normalizeBarcode(fromArabicKeyboard(s));
+  return fromKeys === asTyped ? [asTyped] : [asTyped, fromKeys];
+}
+
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
