@@ -143,8 +143,11 @@ enum GymCardProblem {
   /// The person is not an active member of that gym in Azm.
   notMember,
 
-  /// This card (or this membership) already has a link.
+  /// The caller already has a different card linked in this gym.
   alreadyLinked,
+
+  /// This card is linked to another account.
+  cardTaken,
 
   /// A check-in needs a linked card.
   notLinked,
@@ -158,7 +161,8 @@ enum GymCardProblem {
     'expired' => GymCardProblem.expired,
     'used' => GymCardProblem.used,
     'not_member' => GymCardProblem.notMember,
-    'already_linked' => GymCardProblem.alreadyLinked,
+    'already_linked' || 'you_have_card' => GymCardProblem.alreadyLinked,
+    'card_taken' => GymCardProblem.cardTaken,
     'not_linked' => GymCardProblem.notLinked,
     'too_many_attempts' => GymCardProblem.tooManyAttempts,
     _ => null,

@@ -168,6 +168,7 @@ extension AppFailureMessage on AppFailure {
       GymCardProblem.used => l10n.cardErrUsed,
       GymCardProblem.notMember => l10n.cardErrNotMember,
       GymCardProblem.alreadyLinked => l10n.cardErrAlreadyLinked,
+      GymCardProblem.cardTaken => l10n.cardErrCardTaken,
       GymCardProblem.notLinked => l10n.cardErrNotLinked,
       GymCardProblem.tooManyAttempts => l10n.cardErrTooMany,
     },

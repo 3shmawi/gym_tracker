@@ -153,7 +153,7 @@ $$;
 create temp table keep (k text primary key, v jsonb);
 grant all on keep to authenticated, anon, service_role;
 
-select plan(214);
+select plan(217);
 
 -- Access ---------------------------------------------------------------------------
 select is(
@@ -317,14 +317,28 @@ insert into keep select 'b1', public.desk_link_code_create('d2000000-0000-4000-8
 reset role;
 select pg_temp.login(5);
 set local role authenticated;
-select is(public.link_gym_card((select v->>'code' from keep where k = 'a3'))->>'error', 'already_linked',
-  'a customer that is linked cannot be linked again');
+select is(public.link_gym_card((select v->>'code' from keep where k = 'a3'))->>'error', 'card_taken',
+  'a customer that is linked to someone else cannot be linked again');
 reset role;
 select pg_temp.login(4);
 set local role authenticated;
-select is(public.link_gym_card((select v->>'code' from keep where k = 'b1'))->>'error', 'already_linked',
+select is(public.link_gym_card((select v->>'code' from keep where k = 'b1'))->>'error', 'you_have_card',
   'a membership that is linked cannot link another customer');
 reset role;
+
+-- the same card again for the same member (a second phone): ok, nothing new written (0053)
+set local role service_role;
+insert into keep select 'same', public.desk_link_code_create('d2000000-0000-4000-8000-000000000001', 'cust-a');
+reset role;
+select pg_temp.login(4);
+set local role authenticated;
+select is(public.link_gym_card((select v->>'code' from keep where k = 'same'))->>'ok', 'true',
+  'linking your own card again answers ok');
+reset role;
+select is((select count(*)::int from public.desk_customer_links where customer_id = 'cust-a'), 1,
+  'linking your own card again writes no second link');
+select ok((select used_at is not null from public.desk_link_codes where code_hash = private.hash_invite_code((select v->>'code' from keep where k = 'same'))),
+  'the code for the same card is used up');
 
 -- a code past its time
 update public.desk_link_codes set expires_at = now() - interval '1 minute'
