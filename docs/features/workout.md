@@ -446,6 +446,12 @@ copy or the queue).
   take it — the edit is dropped, the server's plan replaces it and the toast
   says the captain updated the plan (decision §11/§12: the captain wins).
   Event `gym_plan_offline_edit_synced` (`result`: `uploaded` | `dropped`).
+- **Quick edits are queued.** Saves (and the background sync of an offline
+  edit) of one membership go out one at a time (`PlanSaveQueue`); while one is
+  in flight only the newest plan waits and is sent next, on the new version, so
+  fast changes never clash with themselves. The editor ignores the result of a
+  save that a newer edit has passed, so the screen never goes back to an older
+  plan.
 - **Rights** come from the membership (`PlanPermissions.of`): *edit targets*
   (sets, reps, rest, weight step), *edit plan* (days and exercises, implies
   targets), *build own plan* (make the first plan when the captain made

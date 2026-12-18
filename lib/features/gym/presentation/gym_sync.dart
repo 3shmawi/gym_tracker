@@ -15,6 +15,7 @@ import 'package:gym_tracker/core/router/link_guard.dart';
 import 'package:gym_tracker/core/ui/app_toast.dart';
 import 'package:gym_tracker/features/backup/data/in_memory_backup.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/gym/data/plan_save_queue.dart';
 import 'package:gym_tracker/features/gym/data/repositories/gym_workout_repository.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_media.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
@@ -289,11 +290,16 @@ class GymSync {
   Future<void> syncPlan() async {
     final membership = _ref.read(activeMembershipProvider);
     if (membership == null) return;
-    final result = await SyncGymPlan(
+    final sync = SyncGymPlan(
       _ref.read(gymPlanRepositoryProvider),
       _ref.read(gymPlanStoreProvider),
       _ref.read(localWorkoutRepositoryProvider),
-    )(membership.id);
+    );
+    // In the same line as the member's edits: a sync never races a save.
+    final result = await PlanSaveQueue.exclusive(
+      membership.id,
+      () => sync(membership.id),
+    );
     if (!_ref.mounted || result is! Success<PlanSyncOutcome>) return;
     _applied(result.value);
   }

@@ -78,6 +78,10 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
   DateTime _now() => ref.read(clockProvider)();
 
   WorkoutPlan? _saved;
+
+  /// Counts the edits made; a save that finishes after a newer edit must not
+  /// put its older plan back on the screen.
+  int _edits = 0;
   List<WorkoutSession> _history = const [];
   ChosenDay? _chosen;
 
@@ -126,7 +130,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
       await retry();
       return;
     }
-    await _persist(current.plan);
+    await _persist(current.plan, ++_edits);
   }
 
   /// Returns the new day's id, or null when refused.
@@ -301,7 +305,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
     unawaited(
       Analytics.capture(event, {...properties, 'days': plan.days.length}),
     );
-    await _persist(plan);
+    await _persist(plan, ++_edits);
     return null;
   }
 
@@ -314,7 +318,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
     return building || (targetsOnly ? p.editTargets : p.editStructure);
   }
 
-  Future<void> _persist(WorkoutPlan plan) async {
+  Future<void> _persist(WorkoutPlan plan, int edit) async {
     // Nothing to save until the new plan has its first day.
     if (plan.days.isEmpty) return;
     final isNew = _saved == null;
@@ -326,6 +330,9 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
       now: _now(),
     );
     final saved = await _repo.savePlan(plan);
+    // A newer edit was made meanwhile: it carries this change and shows
+    // its own result.
+    if (edit != _edits || !ref.mounted) return;
     final chosenSaved = saved is Failed<void> || chosen == _chosen
         ? saved
         : await _repo.saveChosenDay(chosen);
