@@ -76,7 +76,7 @@ for (const [lang, other] of [['ar', 'Mona Said'], ['en', 'أحمد علي']] as 
     const cell = page.locator('.dk-table tbody tr .dk-name-btn .dk-row-main').first();
     const edges = await cell.evaluate((el) => {
       const box = el.getBoundingClientRect();
-      return [...el.querySelectorAll('[dir]')].map((child) => {
+      return [...el.querySelectorAll('bdi, [dir]')].map((child) => {
         const r = child.getBoundingClientRect();
         return document.documentElement.dir === 'rtl' ? Math.abs(box.right - r.right) : Math.abs(r.left - box.left);
       });

@@ -53,7 +53,7 @@ for (const lang of ['ar', 'en'] as const) {
       await page.getByLabel(dk(lang, 'dk.pur.unit')).fill('4');
       await expect(page.locator('.dk-pur-foot b')).toHaveText(money(lang, '240'));
       await page.getByRole('button', { name: dk(lang, 'dk.pur.submit') }).click();
-      await expect(page.locator('.dk-notice')).toContainText(dk(lang, 'dk.pur.recorded'));
+      await expect(page.locator('.dk-notice').last()).toContainText(dk(lang, 'dk.pur.recorded'));
       await expect(page.locator('.dk-table.exp tbody tr')).toHaveCount(1);
       await expect(page.locator('.dk-table.exp tbody tr')).toContainText('Water 1.5 L');
 
@@ -70,7 +70,7 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.locator('.dk-bill-lines li')).toHaveCount(1);
       await expect(page.locator('.dk-bill-sums .grand dd')).toHaveText(money(lang, '20'));
       await page.locator('.dk-pay-grid').getByRole('button', { name: new RegExp(`^${dk(lang, 'dk.sale.pay.cash')}`) }).click();
-      await expect(page.locator('.dk-notice')).toContainText(dk(lang, 'dk.sale.done', { total: money(lang, '20') }));
+      await expect(page.locator('.dk-notice').last()).toContainText(dk(lang, 'dk.sale.done', { total: money(lang, '20') }));
       await expect(page.locator('.dk-bill-lines')).toHaveCount(0);
       await expect(page.locator('.dk-tile')).toContainText(dk(lang, 'dk.sale.stock.in', { n: 58 }));
       await expect(page.locator('.dk-last-sale')).toContainText(money(lang, '20'));
@@ -146,3 +146,20 @@ for (const lang of ['ar', 'en'] as const) {
     });
   });
 }
+
+test.describe('desk text fields, Arabic page', () => {
+  test('an empty search field is right-to-left, typed Latin text is left-to-right', async ({ page, desk }) => {
+    await desk.seed();
+    await openDesk(page, desk, 'ar');
+    await signInReady(page, 'Owner', OWNER_PIN);
+    await page.getByRole('button', { name: dk('ar', 'dk.nav.sales') }).click();
+    const field = page.locator('.dk-top input[type=search]').first();
+    const direction = (): Promise<string> => field.evaluate((el) => getComputedStyle(el).direction);
+    await expect(field).toBeVisible();
+    expect(await direction()).toBe('rtl');
+    await field.fill('soda');
+    expect(await direction()).toBe('ltr');
+    await field.fill('');
+    expect(await direction()).toBe('rtl');
+  });
+});

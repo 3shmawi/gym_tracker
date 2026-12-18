@@ -1855,6 +1855,8 @@ const base = {
   'dk.sale.line.price': '{price} × {qty}',
   'dk.sale.line.minus': 'ناقص واحد',
   'dk.sale.line.plus': 'زود واحد',
+  'dk.sale.tile.label': 'أضف {name} للفاتورة، {price}',
+  'dk.sale.tile.labelIn': 'أضف {name} للفاتورة، {price}، في الفاتورة {n}',
   'dk.sale.line.remove': 'شيل {name}',
   'dk.sale.empty': 'الفاتورة فاضية. اضغط على منتج أو امسح باركود.',
   'dk.sale.subtotal': 'المجموع',

@@ -114,8 +114,8 @@ export function MembersView(props: MembersViewProps) {
                     <button type="button" class="dk-name-btn ph" aria-current={on ? 'true' : undefined} onClick={() => { props.onSelect(row.id); }}>
                       <PhotoAvatar photoId={row.photoId} name={row.name} className="dk-ini sm" />
                       <span class="dk-row-main">
-                        <b class="dk-ell" dir="auto" title={row.name}>
-                          {row.name}
+                        <b class="dk-ell" title={row.name}>
+                          <bdi>{row.name}</bdi>
                         </b>
                         <span class="dk-code-s" dir="ltr">
                           {row.barcode}
@@ -124,8 +124,8 @@ export function MembersView(props: MembersViewProps) {
                     </button>
                   </th>
                   <td>
-                    <span class="dk-ell" dir="auto" title={row.subscription?.name}>
-                      {row.subscription?.name ?? '—'}
+                    <span class="dk-ell" title={row.subscription?.name}>
+                      <bdi>{row.subscription?.name ?? '—'}</bdi>
                     </span>
                   </td>
                   <td>

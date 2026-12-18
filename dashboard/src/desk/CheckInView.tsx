@@ -209,8 +209,8 @@ function Matches({
             >
               <PhotoAvatar photoId={row.photoId} name={row.name} className="dk-ini" />
               <span class="dk-row-main">
-                <b class="dk-ell" dir="auto" title={row.name}>
-                  {row.name}
+                <b class="dk-ell" title={row.name}>
+                  <bdi>{row.name}</bdi>
                 </b>
                 <span class="dk-code-s">
                   <bdi dir="ltr">{row.barcode}</bdi>
@@ -311,16 +311,16 @@ function ResultView(props: CheckInViewProps) {
     <div class={`dk-result tone-${tone}`}>
       <div class="dk-result-head">
         <Icon name={card.kind === "refused" ? "alert" : "check"} />
-        <h2 class="dk-result-title" dir="auto">
-          {title}
+        <h2 class="dk-result-title">
+          <bdi>{title}</bdi>
         </h2>
         <span class="dk-result-time num">{timeOf(lang, card.at)}</span>
       </div>
       <div class="dk-result-body">
         <PhotoAvatar photoId={card.customer.anonymized_at === null ? card.customer.photo_id : null} name={name} className="dk-ini big" />
         <div class="dk-result-info">
-          <div class="dk-cname" dir="auto" title={name}>
-            {name}
+          <div class="dk-cname" title={name}>
+            <bdi>{name}</bdi>
           </div>
           <div class="dk-cmeta">
             <bdi dir="ltr">{card.customer.barcode}</bdi>
@@ -331,7 +331,7 @@ function ResultView(props: CheckInViewProps) {
           <dl class="dk-facts">
             <div>
               <dt>{t("dk.ci.fact.package")}</dt>
-              <dd dir="auto">{sub === null ? "—" : sub.name}</dd>
+              <dd><bdi>{sub === null ? "—" : sub.name}</bdi></dd>
             </div>
             <div>
               <dt>
@@ -467,14 +467,14 @@ function TodayList({
                     <span class={`dot ${chip.tone}`} aria-hidden="true" />
                   )}
                   <div class="dk-item-main">
-                    <b class="dk-ell" dir="auto" title={name}>
-                      {name}
+                    <b class="dk-ell" title={name}>
+                      <bdi>{name}</bdi>
                     </b>
-                    <span class="dk-note-s" dir="auto">
-                      {t(chip.key)}
+                    <span class="dk-note-s">
+                      <bdi>{t(chip.key)}
                       {row.overrideReason === null
                         ? ""
-                        : ` · «${row.overrideReason}»`}
+                        : ` · «${row.overrideReason}»`}</bdi>
                     </span>
                     <AppCheckInMark row={row} />
                   </div>

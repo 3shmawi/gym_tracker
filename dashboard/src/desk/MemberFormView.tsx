@@ -72,7 +72,7 @@ export function MemberFormView({ mode, initial, errors, general, busy, onSubmit,
         </div>
         <fieldset class="dk-fieldset">
           <legend>{t('dk.mf.gender')}</legend>
-          <div class="seg dk-radios">
+          <div class="seg dk-radios full">
             {(
               [
                 ['', 'dk.mf.gender.none'],
@@ -90,7 +90,7 @@ export function MemberFormView({ mode, initial, errors, general, busy, onSubmit,
         </fieldset>
         <div class="field">
           <label for="dk-mf-year">{t('dk.mf.birthYear')}</label>
-          <input id="dk-mf-year" class={`in narrow-field${errors.birth_year === undefined ? '' : ' bad'}`} dir="ltr" inputMode="numeric" autoComplete="off" value={values.birth_year} onInput={(e) => { set('birth_year', e.currentTarget.value); }} {...aria('birth_year')} />
+          <input id="dk-mf-year" class={`in${errors.birth_year === undefined ? '' : ' bad'}`} dir="ltr" inputMode="numeric" autoComplete="off" value={values.birth_year} onInput={(e) => { set('birth_year', e.currentTarget.value); }} {...aria('birth_year')} />
           {fieldError('birth_year')}
         </div>
         <div class="field">

@@ -127,7 +127,7 @@ export function FollowupView(props: FollowupViewProps) {
                 <tr key={`${row.list}:${row.customerId}`} class={on ? 'on' : ''} aria-current={on ? 'true' : undefined} data-row={row.customerId} onClick={() => { props.onSelect(row.customerId); }}>
                   <th scope="row">
                     <span class="dk-row-main">
-                      <b class="dk-ell" dir="auto" title={name}>
+                      <b class="dk-ell" title={name}>
                         <bdi>{name}</bdi>
                       </b>
                       <span class="dk-code-s" dir="ltr">
@@ -137,7 +137,7 @@ export function FollowupView(props: FollowupViewProps) {
                     {row.archived ? <span class="badge">{t('dk.mp.archived')}</span> : null}
                   </th>
                   <td>
-                    <span class="dk-ell" dir="auto" title={row.packageName ?? undefined}>
+                    <span class="dk-ell" title={row.packageName ?? undefined}>
                       <bdi>{row.packageName ?? '—'}</bdi>
                     </span>
                   </td>

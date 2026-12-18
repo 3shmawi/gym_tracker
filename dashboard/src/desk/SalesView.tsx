@@ -159,14 +159,27 @@ export function SalesView(props: SalesViewProps) {
           <ul class="dk-tiles">
             {shown.map((p, index) => {
               const stock = stockText(p);
+              const inBill = lines.find((l) => l.productId === p.id)?.qty ?? 0;
+              const price = formatMoney(lang, p.price);
               return (
                 <li key={p.id}>
-                  <button type="button" class="dk-tile" disabled={readOnly || busy} onClick={() => { props.onAdd(p.id); }}>
-                    <span class={`dk-tile-ini t${String(index % 3)}`} aria-hidden="true">
-                      {initialOf(p.name)}
+                  <button
+                    type="button"
+                    class={`dk-tile${inBill > 0 ? ' sel' : ''}`}
+                    disabled={readOnly || busy}
+                    aria-label={t(inBill > 0 ? 'dk.sale.tile.labelIn' : 'dk.sale.tile.label', { name: p.name, price, n: inBill })}
+                    onClick={() => { props.onAdd(p.id); }}
+                  >
+                    <span class="dk-tile-top">
+                      <span class={`dk-tile-ini t${String(index % 3)}`} aria-hidden="true">
+                        {initialOf(p.name)}
+                      </span>
+                      <span key={inBill} class={`dk-tile-add${inBill > 0 ? ' has' : ''}`} aria-hidden="true">
+                        {inBill > 0 ? <span class="num">×{inBill}</span> : <Icon name="plus" />}
+                      </span>
                     </span>
-                    <span class="dk-tile-name" dir="auto">
-                      {p.name}
+                    <span class="dk-tile-name">
+                      <bdi>{p.name}</bdi>
                     </span>
                     <span class="dk-tile-row">
                       <Money lang={lang} piastres={p.price} />
@@ -213,7 +226,7 @@ export function SalesView(props: SalesViewProps) {
                 }}
               >
                 <div class="dk-bill-name">
-                  <b dir="auto">{keepTogether(line.name)}</b>
+                  <b><bdi>{keepTogether(line.name)}</bdi></b>
                   <span class="cap">
                     <Money lang={lang} piastres={line.price} /> × <bdi class="num">{line.qty}</bdi>
                   </span>
@@ -341,7 +354,7 @@ export function CustomerPickerView({ query, rows, onQuery, onPick, onCancel }: C
             {rows.map((row) => (
               <li key={row.id}>
                 <button type="button" class="btn" onClick={() => { onPick(row); }}>
-                  <b dir="auto">{row.name}</b>
+                  <b><bdi>{row.name}</bdi></b>
                   <span class="cap" dir="ltr">
                     {row.barcode}
                   </span>

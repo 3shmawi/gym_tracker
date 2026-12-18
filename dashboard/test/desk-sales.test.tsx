@@ -287,7 +287,7 @@ describe('the Cashier page', () => {
     expect((await getProduct(rig.store, water))?.stock).toBe(48);
     expect(await rowsOf(rig, `SELECT kind, amount FROM payments ORDER BY rowid`)).toEqual([{ kind: 'payment', amount: 1_000 }, { kind: 'refund', amount: 1_000 }]);
     expect(text()).toContain('No sale yet today.');
-    expect(q('.dk-notice').textContent).toContain('Sale voided.');
+    expect(Array.from(root().querySelectorAll('.dk-notice')).map((n) => n.textContent).join(' ')).toContain('Sale voided.');
   });
 
   it('prints a narrow receipt for the last sale: header, lines, total, method, first name; no customer details', async () => {
@@ -398,7 +398,7 @@ describe('Settings, products', () => {
     await click(button('Count Water'));
     await fill(input('#dk-action-number'), '40');
     await submitDialog();
-    expect(q('.dk-notice').textContent).toContain('nothing changed');
+    expect(Array.from(root().querySelectorAll('.dk-notice')).map((n) => n.textContent).join(' ')).toContain('nothing changed');
     await click(button('Count Water'));
     await fill(input('#dk-action-number'), '4x');
     await submitDialog();
@@ -535,5 +535,25 @@ describe('credit sales in the member panel', () => {
     await click(button('Members'));
     await click(button('Payments'));
     expect(q('#dk-mp-body').textContent).toContain('Voided');
+  });
+});
+
+describe('names keep the page direction (Arabic page, Latin name)', () => {
+  it('the sales tile and the products table do not use dir=auto on the name containers', async () => {
+    const { rig } = await stocked();
+    await toSales(rig, 'Owner', 'ar');
+    const tileName = tile('Water').querySelector('.dk-tile-name');
+    expect(tileName?.getAttribute('dir')).toBeNull();
+    expect(tileName?.querySelector('bdi')?.textContent).toBe('Water');
+    expect(tile('Water').querySelector('svg')).not.toBeNull();
+    await click(tile('Water'));
+    expect(tile('Water').querySelector('.dk-tile-add')?.textContent).toBe('×1');
+    expect(tile('Water').className).toContain('sel');
+    expect(tile('Water').getAttribute('aria-label')).toContain('Water');
+    await click(button('الإعدادات'));
+    const cells = Array.from(q('#dk-set-products table').querySelectorAll('th, td'));
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell.closest('[dir="auto"]')).toBeNull();
+    expect(q('#dk-set-products tbody th bdi').textContent).toMatch(/Water|Creatine/);
   });
 });

@@ -279,7 +279,7 @@ describe('the sheet', () => {
 
   it('names are dir=auto, the barcode text is dir=ltr, the barcode has the expected bars, and a QR is drawn', async () => {
     await show(<CardSheet gymName="Iron Gym" date="d" cards={[{ name: 'أحمد علي', barcode: 'A00000001' }]} />, 'ar');
-    expect(q('.dk-mcard-name').getAttribute('dir')).toBe('auto');
+    expect(q('.dk-mcard-name bdi').textContent).not.toBe('');
     expect(q('.dk-mcard-name').textContent).toBe('أحمد علي');
     expect(q('.dk-mcard-code').getAttribute('dir')).toBe('ltr');
     expect(q('.dk-mcard-code').textContent).toBe('A00000001');

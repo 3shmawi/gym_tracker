@@ -197,7 +197,7 @@ export function RequestsView(props: RequestsViewProps) {
                 <li key={item.id}>
                   <button type="button" class={`dk-row${on ? ' on' : ''}`} aria-pressed={on} data-row={item.id} onClick={() => { props.onSelect(item.id); }}>
                     <span class="dk-row-main">
-                      <b class="dk-ell" dir="auto" title={name}>
+                      <b class="dk-ell" title={name}>
                         <bdi>{name}</bdi>
                       </b>
                       <span class="cap">

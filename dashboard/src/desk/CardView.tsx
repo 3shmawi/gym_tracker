@@ -53,8 +53,8 @@ export function MemberCard({ gymName, name, barcode, initial, photoUrl = null }:
   return (
     <div class="dk-mcard">
       <div class="dk-mcard-band">
-        <b class="dk-ell" dir="auto">
-          {gymName}
+        <b class="dk-ell">
+          <bdi>{gymName}</bdi>
         </b>
         <span>{t('dk.card.band')}</span>
       </div>
@@ -63,8 +63,8 @@ export function MemberCard({ gymName, name, barcode, initial, photoUrl = null }:
           {photoUrl === null ? initial : <img src={photoUrl} alt="" />}
         </div>
         <div class="dk-mcard-main">
-          <b class="dk-mcard-name" dir="auto" title={name}>
-            {name}
+          <b class="dk-mcard-name" title={name}>
+            <bdi>{name}</bdi>
           </b>
           <Barcode value={barcode} />
           <span class="dk-mcard-code" dir="ltr">

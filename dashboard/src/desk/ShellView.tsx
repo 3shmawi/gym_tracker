@@ -33,6 +33,7 @@ export interface TopSearch {
 
 /** A short message under the top bar (a member was added, an action failed). */
 export interface Notice {
+  id: number;
   text: string;
   error: boolean;
   undo?: { label: string; run: () => void } | undefined;
@@ -59,21 +60,21 @@ export interface ShellViewProps {
   onBannerAction: (kind: Banner['kind']) => void;
   onOpenShift?: (() => void) | undefined;
   search?: TopSearch | undefined;
-  notice?: Notice | null | undefined;
+  notices?: readonly Notice[] | undefined;
   /** An import was done and Go live is not: the old program runs next to the desk. */
   parallelRun?: boolean | undefined;
   /** An update is downloaded and checked: the chip in the top bar (disabled, with the reason, while it must wait). */
   update?: UpdateUi | null | undefined;
   /** "Reduce effects" is on (Settings, Appearance). */
   reduceEffects?: boolean | undefined;
-  onDismissNotice?: (() => void) | undefined;
+  onDismissNotice?: ((id: number) => void) | undefined;
   children: ComponentChildren;
 }
 
 const initial = (name: string): string => Array.from(name.trim())[0] ?? '?';
 
 /** The window: the dark rail, the top bar (gym, clock, sync chip, staff), the banners and the page. */
-export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, showFollowup, showRequests, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notice, parallelRun, update, reduceEffects, onDismissNotice, children }: ShellViewProps) {
+export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, showFollowup, showRequests, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notices, parallelRun, update, reduceEffects, onDismissNotice, children }: ShellViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const clock = clockParts(lang, now);
@@ -154,7 +155,7 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noSh
             </span>
           </div>
         </header>
-        {banners.length === 0 && noShift !== true ? null : (
+        <div class={`dk-banners-wrap${banners.length === 0 && noShift !== true ? '' : ' open'}`}>
           <section class="dk-banners" aria-label={t('dk.banner.list')}>
             {banners.map((banner) => {
               const text = bannerText(banner, i18n);
@@ -163,9 +164,9 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noSh
                   <span class="dk-banner-ic" aria-hidden="true">
                     !
                   </span>
-                  <div class="dk-grow">
-                    <div class="dk-banner-t">{text.title}</div>
-                    <div class="dk-banner-b">{text.body}</div>
+                  <div class="dk-banner-text">
+                    <span class="dk-banner-t">{text.title}</span>
+                    <span class="dk-banner-b">{text.body}</span>
                   </div>
                   {text.action === null ? null : (
                     <button type="button" class="btn sm" disabled={busy} onClick={() => { onBannerAction(banner.kind); }}>
@@ -180,9 +181,9 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noSh
                 <span class="dk-banner-ic" aria-hidden="true">
                   !
                 </span>
-                <div class="dk-grow">
-                  <div class="dk-banner-t">{t('dk.banner.noShift.title')}</div>
-                  <div class="dk-banner-b">{t('dk.banner.noShift.body')}</div>
+                <div class="dk-banner-text">
+                  <span class="dk-banner-t">{t('dk.banner.noShift.title')}</span>
+                  <span class="dk-banner-b">{t('dk.banner.noShift.body')}</span>
                 </div>
                 <button type="button" class="btn sm" onClick={onOpenShift}>
                   {t('dk.banner.noShift.action')}
@@ -190,20 +191,22 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noSh
               </div>
             ) : null}
           </section>
-        )}
-        {notice === null || notice === undefined ? null : (
-          <div class={`dk-notice${notice.error ? ' err' : ''}`} role={notice.error ? 'alert' : 'status'}>
-            <span class="dk-grow">{notice.text}</span>
-            {notice.undo === undefined ? null : (
-              <button type="button" class="btn sm" onClick={notice.undo.run}>
-                {notice.undo.label}
+        </div>
+        <div class="dk-toasts" aria-live="polite" aria-relevant="additions text">
+          {(notices ?? []).map((notice) => (
+            <div key={notice.id} class={`dk-notice${notice.error ? ' err' : ''}`} role={notice.error ? 'alert' : 'status'}>
+              <span class="dk-grow">{notice.text}</span>
+              {notice.undo === undefined ? null : (
+                <button type="button" class="btn sm" onClick={notice.undo.run}>
+                  {notice.undo.label}
+                </button>
+              )}
+              <button type="button" class="ib" aria-label={t('dk.close')} onClick={() => { onDismissNotice?.(notice.id); }}>
+                <Icon name="close" />
               </button>
-            )}
-            <button type="button" class="ib" aria-label={t('dk.close')} onClick={onDismissNotice}>
-              <Icon name="close" />
-            </button>
-          </div>
-        )}
+            </div>
+          ))}
+        </div>
         <main class="dk-page" id="dk-content">{children}</main>
       </div>
     </div>

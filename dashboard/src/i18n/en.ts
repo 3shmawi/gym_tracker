@@ -1855,6 +1855,8 @@ const base = {
   'dk.sale.line.price': '{price} × {qty}',
   'dk.sale.line.minus': 'One less',
   'dk.sale.line.plus': 'One more',
+  'dk.sale.tile.label': 'Add {name} to the bill, {price}',
+  'dk.sale.tile.labelIn': 'Add {name} to the bill, {price}, {n} in the bill',
   'dk.sale.line.remove': 'Remove {name}',
   'dk.sale.empty': 'The bill is empty. Click a product or scan a barcode.',
   'dk.sale.subtotal': 'Subtotal',

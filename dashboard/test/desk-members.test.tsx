@@ -136,7 +136,7 @@ describe('the list', () => {
     expect(names()).toContain('bidi txt name');
     const cut = Array.from(root().querySelectorAll('.dk-table tbody th b')).find((b) => b.textContent === long);
     expect(cut?.getAttribute('title')).toBe(long);
-    expect(cut?.getAttribute('dir')).toBe('auto');
+    expect(cut?.getAttribute('dir')).toBeNull();
     expect(domDump()).not.toMatch(/[\u202A-\u202E\u200B-\u200F\u2066-\u2069\uFEFF\u061C]/);
   });
 
@@ -384,5 +384,16 @@ describe('read-only', () => {
     for (const label of ['Edit', 'Archive', 'Delete member']) expect(button(label).disabled).toBe(true);
     expect(button(/New member/).disabled).toBe(true);
     expect(q('.dk-banner.err')).not.toBeNull();
+  });
+});
+
+describe('table cells keep the page direction', () => {
+  it('no th/td in a desk table carries dir=auto (Arabic page, Latin names)', async () => {
+    const rig = await gym();
+    await toMembers(rig, 'Owner', 'ar');
+    const cells = Array.from(root().querySelectorAll('.dk-table th, .dk-table td'));
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell.closest('[dir="auto"]')).toBeNull();
+    expect(root().querySelector('.dk-table td .dk-ell bdi')).not.toBeNull();
   });
 });

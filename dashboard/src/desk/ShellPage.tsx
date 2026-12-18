@@ -48,7 +48,10 @@ interface Route {
 
 type FormState = { mode: 'new' } | { mode: 'edit'; id: string; initial: FormValues };
 
-const NOTICE_MS = 10_000;
+/** A plain notice stays 4 s, one with an action 8 s; an error until it is closed. */
+const NOTICE_MS = 4_000;
+const NOTICE_ACTION_MS = 8_000;
+const MAX_NOTICES = 3;
 
 /** The desk once paired and healthy: the staff gate, the window, the pages. */
 export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonly onReload: () => void }) {
@@ -74,7 +77,16 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   const [search, setSearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState<FormState | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const noticeId = useRef(0);
+  const pushNotice = useCallback((n: Omit<Notice, 'id'>): void => {
+    noticeId.current += 1;
+    const id = noticeId.current;
+    setNotices((list) => [...list, { ...n, id }].slice(-MAX_NOTICES));
+  }, []);
+  const dismissNotice = useCallback((id: number): void => {
+    setNotices((list) => list.filter((n) => n.id !== id));
+  }, []);
   const [version, setVersion] = useState(0);
   // The owner opened the import (PIN asked on the way in); the page is mounted only then.
   const [importOk, setImportOk] = useState(false);
@@ -123,12 +135,12 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
     const outcome = updates.outcome;
     if (outcome === null) return;
     deps.updates.dismissOutcome();
-    setNotice({
+    pushNotice({
       text: t(outcome.kind === 'installed' ? 'dk.update.outcome.installed' : 'dk.update.outcome.failed', { version: outcome.to, from: outcome.from }),
       error: outcome.kind === 'failed',
       undo: undefined,
     });
-  }, [updates.outcome, deps.updates, t]);
+  }, [updates.outcome, deps.updates, t, pushNotice]);
 
   const readOnly = input !== null && shellState(input, now).mode === 'read_only';
   const ctx = useMemo(() => ctxOf(deps), [deps]);
@@ -138,19 +150,18 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   }, []);
 
   const notify = useCallback((text: string, opts: { error?: boolean; undo?: { label: string; run: () => void } } = {}): void => {
-    setNotice({ text, error: opts.error === true, undo: opts.undo === undefined ? undefined : { label: opts.undo.label, run: () => { setNotice(null); opts.undo?.run(); } } });
-  }, []);
+    const id = noticeId.current + 1;
+    pushNotice({ text, error: opts.error === true, undo: opts.undo === undefined ? undefined : { label: opts.undo.label, run: () => { dismissNotice(id); opts.undo?.run(); } } });
+  }, [pushNotice, dismissNotice]);
 
-  // A notice goes away by itself.
+  // A notice goes away by itself (errors stay until closed).
   useEffect(() => {
-    if (notice === null) return undefined;
-    const id = setTimeout(() => {
-      setNotice(null);
-    }, NOTICE_MS);
+    const ids = notices.filter((n) => !n.error).map((n) => ({ id: n.id, ms: n.undo === undefined ? NOTICE_MS : NOTICE_ACTION_MS }));
+    const timers = ids.map(({ id, ms }) => setTimeout(() => { dismissNotice(id); }, ms));
     return () => {
-      clearTimeout(id);
+      timers.forEach((timer) => { clearTimeout(timer); });
     };
-  }, [notice]);
+  }, [notices, dismissNotice]);
 
   const newMember = useCallback((): void => {
     if (readOnly) {
@@ -405,11 +416,11 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
           },
           onClear: () => { setSearch(''); },
         }}
-        notice={notice}
+        notices={notices}
         parallelRun={parallel}
         update={update}
         reduceEffects={reduceEffects}
-        onDismissNotice={() => { setNotice(null); }}
+        onDismissNotice={dismissNotice}
       >
         {content}
       </ShellView>
