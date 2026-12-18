@@ -783,14 +783,19 @@ reset role;
 select pg_temp.login(1);
 select is((select public.realtime_can_listen('gym:' || pg_temp.gid('c1')::text)), true, 'the coach listens to their gym topic');
 reset role;
-select set_config('azm.rt.k' || md5('gym:' || pg_temp.gid('c2')::text || ':requests'), '', true);
-select set_config('azm.rt.k' || md5('person:' || pg_temp.pid(8)::text || ':requests'), '', true);
-create temp table rt0 as select
-  (select count(*) from realtime.messages where topic = 'gym:' || pg_temp.gid('c2')::text and payload = '{"kind": "requests"}'::jsonb) as g,
-  (select count(*) from realtime.messages where topic = 'person:' || pg_temp.pid(8)::text and payload = '{"kind": "requests"}'::jsonb) as p;
+-- `supabase db start` runs no Realtime service, so realtime.send can't store a
+-- message there (no partition for today; the sender swallows that by design).
+-- Record what the trigger asks to send instead: realtime_signal is replaced for
+-- this transaction only (the test rolls back).
+create temp table rt_sent (topic text, kind text);
+grant insert, select on rt_sent to public;
+create or replace function public.realtime_signal(p_topic text, p_kind text)
+returns void language sql security definer set search_path = '' as $f$
+  insert into pg_temp.rt_sent values (p_topic, p_kind)
+$f$;
 select lives_ok($$ insert into public.coach_join_requests (gym_id, person_id, display_name) values (pg_temp.gid('c2'), pg_temp.pid(8), 'Signal') $$, 'a request is inserted');
-select is((select count(*)::int from realtime.messages where topic = 'gym:' || pg_temp.gid('c2')::text and payload = '{"kind": "requests"}'::jsonb), (select g + 1 from rt0)::int, 'the coach''s gym topic got one more requests signal, with only the kind');
-select is((select count(*)::int from realtime.messages where topic = 'person:' || pg_temp.pid(8)::text and payload = '{"kind": "requests"}'::jsonb), (select p + 1 from rt0)::int, 'the requester''s person topic too');
+select is((select count(*)::int from pg_temp.rt_sent where topic = 'gym:' || pg_temp.gid('c2')::text and kind = 'requests'), 1, 'the coach''s gym topic gets a requests signal');
+select is((select count(*)::int from pg_temp.rt_sent where topic = 'person:' || pg_temp.pid(8)::text and kind = 'requests'), 1, 'the requester''s person topic too');
 select has_trigger('public', 'coach_join_requests', 'rt_coach_join_requests', 'the signal trigger exists');
 
 -- Pending trainees are listed; the daily link limit ---------------------------------------------
