@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
@@ -54,6 +56,23 @@ class _FailingSaves implements WorkoutRepository {
   Future<Result<void>> saveBestLevel(Level l) => _inner.saveBestLevel(l);
   @override
   Future<Result<void>> clearHistory() => _inner.clearHistory();
+}
+
+/// Holds every plan save until the test releases it, newest or oldest first.
+class _SlowSaves extends _FailingSaves {
+  new(super._inner);
+
+  final List<WorkoutPlan> sent = [];
+  final List<Completer<void>> gates = [];
+
+  @override
+  Future<Result<void>> savePlan(WorkoutPlan plan) async {
+    sent.add(plan);
+    final gate = Completer<void>();
+    gates.add(gate);
+    await gate.future;
+    return await _inner.savePlan(plan);
+  }
 }
 
 const _chest = LocalizedName(ar: 'صدر', en: 'Chest');
@@ -272,5 +291,44 @@ void main() {
     final id = await e.addDay(hostile);
     expect(id, isNotNull);
     expect(_ok(await repo.loadPlan())!.days.single.name, hostile);
+  });
+
+  test('rapid edits: the screen never goes back to an older plan', () async {
+    await repo.savePlan(PlanTemplates.fiveDaySplit);
+    final slow = _SlowSaves(repo);
+    final c = container(slow);
+    final e = await editor(c);
+    const one = LocalizedName(ar: 'واحد', en: 'One');
+    const two = LocalizedName(ar: 'اتنين', en: 'Two');
+    final first = e.renameDay('day-1', one);
+    final second = e.renameDay('day-1', two);
+    await Future<void>.delayed(Duration.zero);
+    expect(state(c).plan.days.first.name, two);
+    // The older save returns after the newer edit: it changes nothing.
+    slow.gates[0].complete();
+    await first;
+    expect(state(c).plan.days.first.name, two);
+    expect(state(c).saveFailure, isNull);
+    slow.gates[1].complete();
+    await second;
+    expect(state(c).plan.days.first.name, two);
+    expect(slow.sent.last.days.first.name, two);
+    expect(_ok(await repo.loadPlan())!.days.first.name, two);
+  });
+
+  test('rapid edits: an old save failing does not show an error', () async {
+    await repo.savePlan(PlanTemplates.fiveDaySplit);
+    final c = container(_SlowSaves(repo)..saveFailures = 0);
+    final e = await editor(c);
+    final slow = c.read(workoutRepositoryProvider) as _SlowSaves;
+    final first = e.renameDay('day-1', const LocalizedName(ar: 'أ', en: 'A'));
+    final second = e.renameDay('day-1', const LocalizedName(ar: 'ب', en: 'B'));
+    await Future<void>.delayed(Duration.zero);
+    slow.gates[1].complete();
+    await second;
+    slow.gates[0].complete();
+    await first;
+    expect(state(c).plan.days.first.name.en, 'B');
+    expect(state(c).saveFailure, isNull);
   });
 }

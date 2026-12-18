@@ -1,5 +1,6 @@
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/gym/data/plan_save_queue.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_plan_repository.dart';
@@ -58,6 +59,11 @@ class GymWorkoutRepository implements WorkoutRepository {
     if (!PlanPermissions.of(membership).canSave) {
       return const Failed(UnauthorizedFailure());
     }
+    // One send at a time per gym, newest plan wins (PlanSaveQueue).
+    return await PlanSaveQueue.save(_id, plan, _send);
+  }
+
+  Future<Result<void>> _send(WorkoutPlan plan) async {
     final stored = await _stored();
     final base = stored?.version ?? 0;
     final saved = await remote.save(_id, base, plan);
