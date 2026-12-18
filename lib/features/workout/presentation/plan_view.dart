@@ -26,10 +26,15 @@ class PlanView extends StatelessWidget {
     required this.onRenameDay,
     required this.onDeleteDay,
     required this.onMoveDay,
+    this.onRefresh,
     super.key,
   });
 
   final AsyncValue<PlanEditorState> state;
+
+  /// Pull down to ask the gym for the plan again (members of a gym). Null:
+  /// no pull-to-refresh.
+  final Future<void> Function()? onRefresh;
   final VoidCallback onRetry;
   final VoidCallback onRetrySave;
   final ValueChanged<String> onOpenDay;
@@ -59,10 +64,14 @@ class PlanView extends StatelessWidget {
             when value.plan.days.isEmpty &&
                 !value.permissions.editStructure &&
                 !value.permissions.buildOwnPlan =>
-          EmptyView(
-            icon: Icons.hourglass_empty,
-            message: l10n.planWaitingTitle,
-            detail: l10n.planWaitingBody,
+          AppRefreshable(
+            onRefresh: onRefresh,
+            fill: true,
+            child: EmptyView(
+              icon: Icons.hourglass_empty,
+              message: l10n.planWaitingTitle,
+              detail: l10n.planWaitingBody,
+            ),
           ),
         AsyncData(:final value) when value.plan.days.isEmpty => EmptyView(
           icon: Icons.fitness_center,
@@ -82,6 +91,7 @@ class PlanView extends StatelessWidget {
           onRenameDay: onRenameDay,
           onDeleteDay: onDeleteDay,
           onMoveDay: onMoveDay,
+          onRefresh: onRefresh,
         ),
         AsyncError(:final error) => ErrorView(
           failure: error is AppFailure ? error : UnknownFailure(error),
@@ -110,8 +120,10 @@ class _Days extends StatelessWidget {
     required this.onRenameDay,
     required this.onDeleteDay,
     required this.onMoveDay,
+    required this.onRefresh,
   });
 
+  final Future<void> Function()? onRefresh;
   final PlanEditorState editor;
   final ValueChanged<String> onOpenDay;
   final VoidCallback onAddDay;
@@ -178,60 +190,64 @@ class _Days extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: ListView(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              AppDimens.md,
-              AppDimens.md,
-              AppDimens.md,
-              // The add-day dock clears the home indicator itself.
-              AppDimens.md + (structure ? 0 : context.bottomInset),
-            ),
-            children: [
-              if (!structure) ...[
-                PlanManagedBanner(permissions: editor.permissions),
-                SizedBox(height: AppDimens.sm2),
-              ],
-              PlanSubtitle(l10n.planAutosave),
-              SizedBox(height: AppDimens.xs),
-              if (structure)
-                Text(
-                  l10n.planHint,
-                  style: AppTextStyles.caption.copyWith(
-                    color: palette.textSecondary,
-                  ),
-                ),
-              SizedBox(height: AppDimens.sm2),
-              PlanReorderableCard(
-                itemCount: days.length,
-                itemId: (i) => days[i].id,
-                onReorder: onMoveDay,
-                itemBuilder: (context, i) {
-                  final day = days[i];
-                  return PlanRow(
-                    key: Key('plan_day_${day.id}'),
-                    index: i,
-                    name: day.name,
-                    detail: l10n.todaySummary(
-                      day.exercises.length,
-                      day.totalSets,
-                    ),
-                    badge: day.id == editor.lockedDayId
-                        ? AppBadge(
-                            label: l10n.planInProgress,
-                            tone: AppTone.down,
-                          )
-                        : day.id == editor.nextDayId
-                        ? AppBadge(label: l10n.planNext, tone: AppTone.keep)
-                        : null,
-                    locked: !structure,
-                    onTap: () => onOpenDay(day.id),
-                    onMore: structure
-                        ? () => unawaited(_more(context, i))
-                        : null,
-                  );
-                },
+          child: AppRefreshable(
+            onRefresh: onRefresh,
+            child: ListView(
+              physics: AppRefreshable.physics,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.md,
+                AppDimens.md,
+                AppDimens.md,
+                // The add-day dock clears the home indicator itself.
+                AppDimens.md + (structure ? 0 : context.bottomInset),
               ),
-            ],
+              children: [
+                if (!structure) ...[
+                  PlanManagedBanner(permissions: editor.permissions),
+                  SizedBox(height: AppDimens.sm2),
+                ],
+                PlanSubtitle(l10n.planAutosave),
+                SizedBox(height: AppDimens.xs),
+                if (structure)
+                  Text(
+                    l10n.planHint,
+                    style: AppTextStyles.caption.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                SizedBox(height: AppDimens.sm2),
+                PlanReorderableCard(
+                  itemCount: days.length,
+                  itemId: (i) => days[i].id,
+                  onReorder: onMoveDay,
+                  itemBuilder: (context, i) {
+                    final day = days[i];
+                    return PlanRow(
+                      key: Key('plan_day_${day.id}'),
+                      index: i,
+                      name: day.name,
+                      detail: l10n.todaySummary(
+                        day.exercises.length,
+                        day.totalSets,
+                      ),
+                      badge: day.id == editor.lockedDayId
+                          ? AppBadge(
+                              label: l10n.planInProgress,
+                              tone: AppTone.down,
+                            )
+                          : day.id == editor.nextDayId
+                          ? AppBadge(label: l10n.planNext, tone: AppTone.keep)
+                          : null,
+                      locked: !structure,
+                      onTap: () => onOpenDay(day.id),
+                      onMore: structure
+                          ? () => unawaited(_more(context, i))
+                          : null,
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
         if (structure)

@@ -27,6 +27,13 @@ news they have not opened yet. On Android and iPhone, with the flag `gym_push` o
 - Routes / deep links: `/profile/news` (`AppRoutes.gymNews`, name `gym_news`), child of `profile` behind the account gate, no flag; `azm://profile/news` ([deep_links.md](../deep_links.md)).
 - Owner side: [desk.md → Owner web: Announcements](desk.md).
 
+## Live updates
+New news (`news` signal, sent to every active member of the gym) refreshes the
+open list silently and clears or sets the dot on Profile. Without the socket:
+pull down (also on the empty list), the list reads again when the app comes
+back to the front, and opening a news push while the list is open reads it
+again. See [realtime](../designs/realtime.md).
+
 ## Push notifications (W8b)
 - **Member**: News screen -> "Get news as notifications" -> Android asks permission -> on. Turn off in the same place. Signing out, deleting the account or losing the session removes the registration.
 - **Code**: `lib/core/push/` (`PushService`, `FirebasePushService`, the only Firebase import is `firebase_messaging_adapter.dart`), `LocalNotifications` shows a message that arrives while the app is open (channel `gym_news`), `NewsPushHost` (in `AppShell`) opens the News screen on a tap (payload = type, gym id and announcement id, each checked as a UUID).

@@ -57,9 +57,37 @@ class MyRequestsController extends AsyncNotifier<RequestsLoad> {
     }
   }
 
-  Future<void> refresh() async {
-    ref.invalidateSelf();
-    await future.then<void>((_) {}, onError: (_) {});
+  Future<void>? _reloading;
+
+  /// Asks again. With a list on screen it stays and swaps when the answer
+  /// arrives (no spinner; the copy kept in memory or a failure keeps what is
+  /// shown); without one (first load, an error) it loads like opening the
+  /// screen. A call while one runs gets that one.
+  Future<void> refresh() {
+    if (!state.hasValue) {
+      ref.invalidateSelf();
+      return future.then<void>((_) {}, onError: (_) {});
+    }
+    return _reloading ??= _reload().whenComplete(() => _reloading = null);
+  }
+
+  Future<void> _reload() async {
+    final gym = ref.read(cardGymProvider);
+    if (gym == null) return;
+    final result = await LoadMyRequests(
+      ref.read(gymRequestsRepositoryProvider),
+      ref.read(gymRequestsMemoryProvider),
+    )(gym.id);
+    if (!ref.mounted || ref.read(cardGymProvider)?.id != gym.id) return;
+    if (result case Success(:final value) when !value.fromMemory) {
+      // A cancel in progress stays marked.
+      state = AsyncData(
+        RequestsLoad(
+          items: value.items,
+          cancellingId: state.value?.cancellingId,
+        ),
+      );
+    }
   }
 
   /// Withdraws [request]. The failure when it could not be (the list is
@@ -88,6 +116,7 @@ class MyRequestsController extends AsyncNotifier<RequestsLoad> {
         (failure.problem == MemberRequestProblem.notOpen ||
             failure.problem == MemberRequestProblem.notFound);
     if (result is Success<void> || stale) {
+      state = AsyncData(current.copyWith(clearCancelling: true));
       await refresh();
     } else {
       state = AsyncData(current.copyWith(clearCancelling: true));

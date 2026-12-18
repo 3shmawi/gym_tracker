@@ -26,6 +26,7 @@ class RequestsPage extends ConsumerWidget {
       now: ref.read(clockProvider)(),
       onRetry: () =>
           unawaited(ref.read(myRequestsControllerProvider.notifier).refresh()),
+      onRefresh: ref.read(myRequestsControllerProvider.notifier).refresh,
       onCancel: (request) => unawaited(_cancel(context, ref, request)),
     );
   }

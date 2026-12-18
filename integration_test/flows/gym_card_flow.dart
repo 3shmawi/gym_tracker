@@ -115,4 +115,14 @@ Future<void> gymCardFlow(
   expect(find.byType(GymCardView), findsOneWidget);
   expect(brightness.calls, contains('restore'));
   await beat(tester, 1500);
+
+  // The desk renews the card meanwhile: pull down and the new card shows,
+  // with no spinner in between.
+  server.fetchResult = Success(sampleCard(name: 'Ahmed Samir Renewed'));
+  await tester.fling(find.byType(Scrollable).first, const Offset(0, 400), 1000);
+  await tester.pump();
+  await beat(tester);
+  await tester.pumpAndSettle();
+  expect(find.text('Ahmed Samir Renewed'), findsOneWidget);
+  await beat(tester, 2000);
 }

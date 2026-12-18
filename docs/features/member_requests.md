@@ -52,6 +52,14 @@ subscription (payment source `app`); accepting a freeze makes it freeze from tod
 - **Owner web** (`dashboard/src/desk-owner/RequestsPage.tsx`, `RequestsView.tsx`, `PayOptionsCard.tsx`).
 - Routes: `/g/:gymId/requests` (owner only, route name `requests`).
 
+## Live updates
+An answer to a request (`requests` signal) refreshes My requests while it is
+open, silently (the list stays, the new one replaces it; a cancel in progress
+keeps its mark). Without the socket: pull down (also on the empty list), and
+the list reads again when the app comes back to the front. Opening the "your
+request was answered" push while My requests is already open reads it again
+too. See [realtime](../designs/realtime.md).
+
 ## Analytics events
 | Event | When | Properties |
 |---|---|---|

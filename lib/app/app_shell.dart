@@ -8,6 +8,7 @@ import 'package:gym_tracker/core/widgets/offline_banner.dart';
 import 'package:gym_tracker/features/announcements/presentation/news_push_host.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_brand.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
+import 'package:gym_tracker/features/gym/presentation/live_updates.dart';
 import 'package:gym_tracker/features/settings/domain/entities/app_settings.dart';
 import 'package:gym_tracker/features/video/presentation/mini_player_host.dart';
 import 'package:gym_tracker/features/workout/presentation/rest_alarm_host.dart';
@@ -40,12 +41,14 @@ class AppShell extends StatelessWidget {
             // The gym's colour, for everything inside the app itself.
             child: BrandThemeHost(
               child: GymSyncHost(
-                child: NewsPushHost(
-                  child: OfflineBanner(
-                    child: MiniPlayerHost(
-                      child: WorkoutPillHost(
-                        child: RestAlarmHost(
-                          child: child ?? const SizedBox.shrink(),
+                child: LiveUpdatesHost(
+                  child: NewsPushHost(
+                    child: OfflineBanner(
+                      child: MiniPlayerHost(
+                        child: WorkoutPillHost(
+                          child: RestAlarmHost(
+                            child: child ?? const SizedBox.shrink(),
+                          ),
                         ),
                       ),
                     ),

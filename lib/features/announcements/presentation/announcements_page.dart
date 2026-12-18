@@ -23,6 +23,7 @@ class AnnouncementsPage extends ConsumerWidget {
       onRetry: () => unawaited(
         ref.read(announcementsControllerProvider.notifier).refresh(),
       ),
+      onRefresh: ref.read(announcementsControllerProvider.notifier).refresh,
       pushPanel: newsPushPanel(
         flagOn: ref.watch(gymPushEnabledProvider),
         available: ref.watch(pushServiceProvider).isAvailable,

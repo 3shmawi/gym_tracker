@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/gym/presentation/live_updates.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
@@ -123,6 +124,9 @@ class _NewsPushHostState extends ConsumerState<NewsPushHost> {
       case NewsOpen.profile:
         appRouter.go(AppRoutes.profile);
     }
+    // The screen it opened may already have been open: read it again (a
+    // screen that opens now loads by itself).
+    ref.read(liveRefreshProvider).refreshScreens();
   }
 
   @override

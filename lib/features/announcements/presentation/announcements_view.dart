@@ -48,10 +48,14 @@ class AnnouncementsView extends StatelessWidget {
     this.pushNotice,
     this.onEnablePush,
     this.onDisablePush,
+    this.onRefresh,
     super.key,
   });
 
   final AsyncValue<NewsLoad> state;
+
+  /// Pull down to read the news again. Null: no pull-to-refresh.
+  final Future<void> Function()? onRefresh;
   final DateTime now;
   final VoidCallback onRetry;
   final NewsPushPanel pushPanel;
@@ -90,24 +94,31 @@ class AnnouncementsView extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: EmptyView(
-                key: const Key('news_empty'),
-                icon: AdaptiveIcons.megaphone(context),
-                message: l10n.newsEmptyTitle,
-                detail: l10n.newsEmptyBody,
+              child: AppRefreshable(
+                onRefresh: onRefresh,
+                fill: true,
+                child: EmptyView(
+                  key: const Key('news_empty'),
+                  icon: AdaptiveIcons.megaphone(context),
+                  message: l10n.newsEmptyTitle,
+                  detail: l10n.newsEmptyBody,
+                ),
               ),
             ),
           ],
         ),
-        AsyncData(:final value) => _List(
-          load: value,
-          now: now,
-          push: _PushPanel(
-            panel: pushPanel,
-            busy: pushBusy,
-            notice: pushNotice,
-            onEnable: onEnablePush,
-            onDisable: onDisablePush,
+        AsyncData(:final value) => AppRefreshable(
+          onRefresh: onRefresh,
+          child: _List(
+            load: value,
+            now: now,
+            push: _PushPanel(
+              panel: pushPanel,
+              busy: pushBusy,
+              notice: pushNotice,
+              onEnable: onEnablePush,
+              onDisable: onDisablePush,
+            ),
           ),
         ),
       },
@@ -126,6 +137,7 @@ class _List extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return ListView(
+      physics: AppRefreshable.physics,
       // The page runs to the bottom edge (padBottom: false): the last item
       // clears the home indicator.
       padding: EdgeInsetsDirectional.fromSTEB(

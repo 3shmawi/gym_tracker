@@ -38,6 +38,16 @@ Routes (docs/deep_links.md): `/profile/card`, `/profile/card/link`,
 `/profile/card/checkin`. No query values are read. The check-in QR is not a
 link, so nothing was added to the app's link handling.
 
+## Live updates
+A renewal or link at the desk shows on the card without leaving the screen:
+the server sends a `card` signal ([design](../designs/realtime.md), "Server
+(0052)"), and the open card reads itself again 1 s after the last signal. The
+refresh is silent: the card stays on screen, only a newer answer from the
+server replaces it (the phone's copy or a failure changes nothing). Without the
+socket: pull down on the card (also on the empty state), the card reads again
+when the app comes back to the front, and when the renew, freeze, requests,
+link or check-in screen closes over it. Details: `lib/features/gym/presentation/live_updates.dart`.
+
 ## Reminders (local, on the phone)
 At 10:00 local time, only for an active or not-yet-started subscription and
 only for moments in the future: "ends in 3 days", "ends tomorrow", and
@@ -111,13 +121,17 @@ restored by the page).
   brightness), Profile row, scanner words.
 - Security: `test/security/deep_link_test.dart` (the three routes: flag off,
   signed out, look-alikes, query values ignored).
+- Live updates: `test/features/gym/data/supabase_signal_source_test.dart`,
+  `test/features/gym/presentation/live_updates_test.dart`,
+  `.../pull_to_refresh_test.dart`.
 - Integration: `integration_test/flows/gym_card_flow.dart` (needs a device;
-  run by the integration job).
+  run by the integration job; ends with a pull-to-refresh after a renewal).
 
 ## Demo & post
 **Hook:** Your gym card lives in your phone now.
 **Scenario:** Profile -> "Link my gym card" -> type the code from the desk ->
-the card shows with its barcode -> Check in -> scan the door's QR -> "You're in".
+the card shows with its barcode -> Check in -> scan the door's QR -> "You're in"
+-> the desk renews it, pull down and the new card shows.
 **Caption (English):** Link your gym card once with the code from the front
 desk. Show the barcode at the door, or scan the gym's QR to check in. It
 works offline, and it reminds you before your subscription ends.

@@ -46,10 +46,14 @@ class GymCardView extends StatelessWidget {
     this.needsEmail = false,
     this.onOpenAccount,
     this.requests,
+    this.onRefresh,
     super.key,
   });
 
   final AsyncValue<CardLoad> state;
+
+  /// Pull down to read the card again. Null: no pull-to-refresh.
+  final Future<void> Function()? onRefresh;
   final String gymName;
   final DateTime now;
   final VoidCallback onRetry;
@@ -87,19 +91,24 @@ class GymCardView extends StatelessWidget {
           onCheckIn: onCheckIn,
           onUnlink: onUnlink,
           requests: requests,
+          onRefresh: onRefresh,
         ),
         AsyncData() =>
           needsEmail
               ? _NeedsEmail(onOpenAccount: onOpenAccount)
-              : EmptyView(
-                  key: const Key('card_empty'),
-                  icon: AdaptiveIcons.gymCard(context),
-                  message: l10n.cardEmptyTitle,
-                  detail: l10n.cardEmptyBody,
-                  action: AppPrimaryButton(
-                    key: const Key('card_link'),
-                    label: l10n.cardProfileLink,
-                    onPressed: onLink,
+              : AppRefreshable(
+                  onRefresh: onRefresh,
+                  fill: true,
+                  child: EmptyView(
+                    key: const Key('card_empty'),
+                    icon: AdaptiveIcons.gymCard(context),
+                    message: l10n.cardEmptyTitle,
+                    detail: l10n.cardEmptyBody,
+                    action: AppPrimaryButton(
+                      key: const Key('card_link'),
+                      label: l10n.cardProfileLink,
+                      onPressed: onLink,
+                    ),
                   ),
                 ),
       },
@@ -140,8 +149,10 @@ class _Linked extends StatelessWidget {
     required this.onCheckIn,
     required this.onUnlink,
     required this.requests,
+    required this.onRefresh,
   });
 
+  final Future<void> Function()? onRefresh;
   final GymCard card;
   final CardLoad load;
   final String gymName;
@@ -163,67 +174,73 @@ class _Linked extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: ListView(
-            padding: EdgeInsetsDirectional.symmetric(horizontal: AppDimens.md),
-            children: [
-              if (load.fromCache) ...[
-                AppBanner(
-                  key: const Key('card_offline'),
-                  icon: AdaptiveIcons.offline(context),
-                  tone: AppBannerTone.warning,
-                  text: l10n.cardOfflineNote(stampText ?? '—'),
-                ),
-                SizedBox(height: AppDimens.sm2),
-              ],
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: AppDimens.sm2,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          gymName,
-                          style: AppTextStyles.caption.copyWith(
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            card.name,
-                            key: const Key('card_name'),
-                            style: AppTextStyles.headline.copyWith(
-                              color: palette.textPrimary,
-                              fontWeight: FontWeight.w800,
+          child: AppRefreshable(
+            onRefresh: onRefresh,
+            child: ListView(
+              physics: AppRefreshable.physics,
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: AppDimens.md,
+              ),
+              children: [
+                if (load.fromCache) ...[
+                  AppBanner(
+                    key: const Key('card_offline'),
+                    icon: AdaptiveIcons.offline(context),
+                    tone: AppBannerTone.warning,
+                    text: l10n.cardOfflineNote(stampText ?? '—'),
+                  ),
+                  SizedBox(height: AppDimens.sm2),
+                ],
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppDimens.sm2,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            gymName,
+                            style: AppTextStyles.caption.copyWith(
+                              color: palette.textSecondary,
                             ),
                           ),
-                        ),
-                      ],
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              card.name,
+                              key: const Key('card_name'),
+                              style: AppTextStyles.headline.copyWith(
+                                color: palette.textPrimary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  _StatusChip(status: card.status),
-                ],
-              ),
-              SizedBox(height: AppDimens.sm2),
-              _Codes(card: card),
-              SizedBox(height: AppDimens.sm),
-              Text(
-                l10n.cardShowAtDoor,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.caption.copyWith(
-                  color: palette.textSecondary,
+                    _StatusChip(status: card.status),
+                  ],
                 ),
-              ),
-              SizedBox(height: AppDimens.sm2),
-              _Subscription(card: card, now: now, stampText: stampText),
-              if (requests != null) ...[
                 SizedBox(height: AppDimens.sm2),
-                _Requests(actions: requests!),
+                _Codes(card: card),
+                SizedBox(height: AppDimens.sm),
+                Text(
+                  l10n.cardShowAtDoor,
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.caption.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+                SizedBox(height: AppDimens.sm2),
+                _Subscription(card: card, now: now, stampText: stampText),
+                if (requests != null) ...[
+                  SizedBox(height: AppDimens.sm2),
+                  _Requests(actions: requests!),
+                ],
+                SizedBox(height: AppDimens.md),
               ],
-              SizedBox(height: AppDimens.md),
-            ],
+            ),
           ),
         ),
         SafeArea(

@@ -52,8 +52,32 @@ class AnnouncementsController extends AsyncNotifier<NewsLoad> {
     }
   }
 
-  Future<void> refresh() async {
-    ref.invalidateSelf();
-    await future.then<void>((_) {}, onError: (_) {});
+  Future<void>? _reloading;
+
+  /// Asks again. With a list on screen it stays and swaps when the answer
+  /// arrives (no spinner; the copy kept in memory or a failure keeps what is
+  /// shown); without one (first load, an error) it loads like opening the
+  /// screen. A call while one runs gets that one.
+  Future<void> refresh() {
+    if (!state.hasValue) {
+      ref.invalidateSelf();
+      return future.then<void>((_) {}, onError: (_) {});
+    }
+    return _reloading ??= _reload().whenComplete(() => _reloading = null);
+  }
+
+  Future<void> _reload() async {
+    final gym = ref.read(cardGymProvider);
+    if (gym == null) return;
+    final result = await LoadAnnouncements(
+      ref.read(announcementsRepositoryProvider),
+      ref.read(announcementsSeenProvider),
+      ref.read(announcementsMemoryProvider),
+    )(gym.id);
+    if (!ref.mounted || ref.read(cardGymProvider)?.id != gym.id) return;
+    if (result case Success(:final value) when !value.fromMemory) {
+      ref.invalidate(unreadAnnouncementsProvider);
+      state = AsyncData(NewsLoad(items: value.items));
+    }
   }
 }

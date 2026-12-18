@@ -49,6 +49,7 @@ import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_plan_rep
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_picture_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_session_uploader.dart';
+import 'package:gym_tracker/features/gym/data/repositories/supabase_signal_source.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_solo_import_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/unconfigured_gym_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/unconfigured_gym_repositories.dart';
@@ -61,6 +62,7 @@ import 'package:gym_tracker/features/gym/domain/repositories/gym_plan_repository
 import 'package:gym_tracker/features/gym/domain/repositories/gym_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/picture_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/session_outbox.dart';
+import 'package:gym_tracker/features/gym/domain/repositories/signal_source.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/solo_import_repository.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/restore_gym_history.dart';
 import 'package:gym_tracker/features/gym_card/data/notification_gym_card_reminders.dart';
@@ -195,6 +197,9 @@ abstract final class Dependencies {
   static GymPlanStore gymPlanStore = InMemoryGymPlanStore();
   static SessionOutbox sessionOutbox = InMemorySessionOutbox();
   static SessionUploader sessionUploader = const UnconfiguredSessionUploader();
+
+  /// "Something changed" signals from the server (docs/designs/realtime.md).
+  static SignalSource signalSource = const NoSignalSource();
 
   /// What the gym chose to show on exercise screens (server + the phone's
   /// copy).
@@ -338,6 +343,7 @@ abstract final class Dependencies {
       );
       gymPlanRepository = SupabaseGymPlanRepository(Backend.client);
       sessionUploader = SupabaseSessionUploader(Backend.client);
+      signalSource = SupabaseSignalSource.on(Backend.client);
       backupRemote = SupabaseBackupRemote(Backend.client);
       gymMediaRepository = SupabaseGymMediaRepository(Backend.client);
       gymCatalogRepository = SupabaseGymCatalogRepository(Backend.client);
@@ -353,6 +359,7 @@ abstract final class Dependencies {
       pushService = const UnavailablePushService();
       gymPlanRepository = const UnconfiguredGymPlanRepository();
       sessionUploader = const UnconfiguredSessionUploader();
+      signalSource = const NoSignalSource();
       backupRemote = const UnconfiguredBackupRemote();
       gymMediaRepository = const UnconfiguredGymMediaRepository();
       gymCatalogRepository = const UnconfiguredGymCatalogRepository();

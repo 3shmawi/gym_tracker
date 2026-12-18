@@ -239,6 +239,27 @@ behind the flag `gym_history_restore`.
 - **Flag `gym_logos`** (off): with it off nothing downloads, and the tiles
   show letters even if a logo is kept.
 
+## Live updates
+The phone listens for "something changed" signals on two private Realtime
+channels, `person:<person id>` and `members:<gym id>` (event `changed`, payload
+`{kind}` only; [design](../designs/realtime.md)). `SupabaseSignalSource`
+(`features/gym/data/repositories/`) joins them only while the app is in front
+and someone is signed in, leaves on `paused` / `detached` / sign-out and joins
+again on `resumed` or when the active gym changes. A refused or failed join
+means no signals: nothing here throws, and every other refresh path still
+works. `LiveRefresh` turns a signal into one silent refresh per kind (1 s
+debounce): `card`, `requests`, `news` only when that screen is open (nothing is
+built for it), `plan` runs `syncPlan` (queued behind the member's own plan
+edits, so an edit being saved is never overwritten), `members` re-reads the
+memberships (ended, role or permissions changed).
+
+Without the socket: pull-to-refresh (`AppRefreshable`, `RefreshIndicator.adaptive`)
+on the gym card, My requests, news, the plan and the home screen (members of a
+gym; the last two ask the gym for the plan); the open gym screens read again
+when the app resumes; the card and plan read again when a screen above them
+closes (`RefreshOnReturn`); a push tap reads the screen it opens. No new
+analytics events.
+
 ## Analytics (no personal data)
 | Event | Properties |
 |---|---|

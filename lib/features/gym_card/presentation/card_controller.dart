@@ -49,9 +49,35 @@ class GymCardController extends AsyncNotifier<CardLoad> {
     }
   }
 
-  Future<void> refresh() async {
-    ref.invalidateSelf();
-    await future.then<void>((_) {}, onError: (_) {});
+  Future<void>? _reloading;
+
+  /// Asks again. With a card on screen the card stays and swaps when the
+  /// answer arrives (no spinner; the phone's copy or a failure keeps what is
+  /// shown); without one (first load, an error) it loads like opening the
+  /// screen. A call while one runs gets that one.
+  Future<void> refresh() {
+    if (!state.hasValue) {
+      ref.invalidateSelf();
+      return future.then<void>((_) {}, onError: (_) {});
+    }
+    return _reloading ??= _reload().whenComplete(() => _reloading = null);
+  }
+
+  Future<void> _reload() async {
+    final gym = ref.read(cardGymProvider);
+    if (gym == null || ref.read(accountSessionProvider).isAnonymous) return;
+    final result = await LoadGymCard(
+      ref.read(gymCardRepositoryProvider),
+      ref.read(gymCardCacheProvider),
+    )(gym.id);
+    // Another gym or a closed screen: this answer is not for them.
+    if (!ref.mounted || ref.read(cardGymProvider)?.id != gym.id) return;
+    if (result case Success(:final value) when !value.fromCache) {
+      if (!value.isLinked) {
+        unawaited(ref.read(gymCardRemindersProvider).cancelAll());
+      }
+      state = AsyncData(value);
+    }
   }
 
   /// Unlinks the card. The failure when it could not be (the card stays).
