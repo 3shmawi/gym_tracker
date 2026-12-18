@@ -41,7 +41,7 @@ Board 9 designs an owner "Announcements" page, but it was never built.
   past announcements.
 - Limits that prevent abuse:
   - owner only;
-  - 2 a day;
+  - 5 a day (was 2 until 2026-12-18);
   - short texts;
   - plain text, with no link that can be tapped.
 
@@ -119,7 +119,7 @@ Board 9 designs an owner "Announcements" page, but it was never built.
 |---|---|
 | A1 | **Three phases.**<ul><li>**W8a**: announcements stored and shown in the app. No push, no Firebase.</li><li>**W8b**: FCM push on Android.</li><li>**W8c**: FCM push on iOS.</li></ul>Each phase has its own PR. W8b needs the owner's Firebase project, and W8c also needs the owner's Apple steps (§10). |
 | A2 | **Recipients**: memberships with `role = 'trainee' and status = 'active'` of a gym with `deleted_at is null`. Anonymous (guest) trainees are included; they can read in the app. Owner and captains never receive. **Audiences** (customers linked through `desk_customer_links` with `unlinked_at is null`, customer not anonymized):<ul><li>`all`: every recipient, linked or not.</li><li>`running`: linked, and `private.desk_card_summary(...)->>'status'` is `active`, `frozen` or `not_started`.</li><li>`ended`: linked, and the customer is in `private.desk_followup(gym, today, null)` with `list = 'expired'`.</li></ul>`today` is `(now() at time zone private.desk_zone(gym))::date`. The per-customer summary runs only for **linked** customers, at most the gym's trainees (the cap in A4). |
-| A3 | **Limits**:<ul><li>Owner only (`private.i_own` and `private.is_permanent()`).</li><li>**2 per gym in a rolling 24 hours.** `too_many` returns `retry_at`, and the UI shows "You can send again at HH:MM".</li><li>The count runs after `private.lock_gym(gym)`.</li><li>At most 5,000 recipients per announcement (`too_many_recipients`). A safety cap; a real gym is far below it.</li></ul> |
+| A3 | **Limits**:<ul><li>Owner only (`private.i_own` and `private.is_permanent()`).</li><li>**5 per gym in a rolling 24 hours** (migration 0051; was 2 in 0044). `too_many` returns `retry_at` (the fifth newest announcement of the window plus 24 hours), and the UI shows "You can send again at HH:MM".</li><li>The count runs after `private.lock_gym(gym)`.</li><li>At most 5,000 recipients per announcement (`too_many_recipients`). A safety cap; a real gym is far below it.</li></ul> |
 | A4 | **Text rules**, one definition shared by SQL and TS, with test vectors in `supabase/tests/fixtures/announce_text_cases.json` used by both pgTAP and Vitest:<ul><li>Remove `U+0000–U+0008`, `U+000B–U+001F`, `U+007F–U+009F`, `U+061C`, `U+200B–U+200F`, `U+202A–U+202E`, `U+2060`, `U+2066–U+2069` and `U+FEFF`. `\t` becomes a space and `\r` is removed.</li><li>Title: no `\n` (it becomes a space).</li><li>Body: keeps `\n`, collapses 3 or more newlines to 2, and trims every line's trailing spaces.</li><li>Trim both texts.</li><li>Lengths in **code points**: title 1–60, body 1–500. The dashboard counts with `[...s].length`.</li><li>`invalid_text` names the field (`title` or `body`).</li></ul> |
 | A5 | **Storage** (0044). See §6.1 for the DDL. Recipients are fixed **at send time**. `my_announcements` also checks that the membership is still `active` and that the gym is not deleted. |
 | A6 | **Retention**: `private.desk_purge()` is re-created with its 0035 body plus:<ul><li>delete announcements older than 90 days;</li><li>delete announcements of soft-deleted gyms at once;</li><li>delete push tokens not refreshed for 60 days (W8b).</li></ul>No new cron job. |
@@ -460,7 +460,7 @@ Per phase in §6.
 
 ## 13. Owner questions (answered with the recommendation, 2026-12-15)
 
-- Q1. **Limit.** Recommended: 2 a day (board 9), as a rolling 24 hours.
+- Q1. **Limit.** Recommended: 2 a day (board 9), as a rolling 24 hours. **Owner decision 2026-12-18: 5 a day**, plus a test send to the owner's own phone (see "Test send" in [features/announcements.md](../features/announcements.md)).
 - Q2. **"Ended" audience.** Recommended: ended 1–30 days ago and not renewed
   (the Follow-up definition).
 - Q3. **Unlinked members.** Recommended: they are in "All" only.

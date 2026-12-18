@@ -110,7 +110,7 @@ $$;
 
 create temp table fx (j jsonb);
 create temp table keep (k text primary key, v jsonb);
-grant all on fx, keep to authenticated, anon;
+grant all on fx, keep to authenticated, anon, service_role;
 insert into fx values ($fixture$
 {
  "about": "Shared by supabase/tests/gym_announcements.test.sql (private.announce_clean) and dashboard/test/announcements.test.ts (cleanAnnounce). expect is the cleaned text, or null when the text is not valid (empty, or longer than 60 / 500 code points once clean).",
@@ -455,7 +455,7 @@ insert into fx values ($fixture$
 }
 $fixture$::jsonb);
 
-select plan(183);
+select plan(212);
 
 -- Access ---------------------------------------------------------------------------
 select is(
@@ -645,32 +645,42 @@ select is((select count(*)::int from public.announcement_recipients r join publi
             where r.announcement_id = (select (v->>'id')::uuid from keep where k = 's2') and (m.role <> 'trainee' or m.status <> 'active')), 0,
   'no owner, captain, pending or ended member is a recipient');
 
--- The limit: 2 in a rolling 24 hours (A3) --------------------------------------------------------------
+-- The limit: 5 in a rolling 24 hours (A3) --------------------------------------------------------------
 -- (now() is the start of the test transaction, so the rows get their own times)
-update public.gym_announcements set created_at = now() - interval '2 hours' where id = (select (v->>'id')::uuid from keep where k = 's1');
+-- s1 is the oldest of the window, s2 the newest of the two real sends; two rows
+-- added directly (x1, x2) fill the window to four, so the fifth send is the last one allowed.
+update public.gym_announcements set created_at = now() - interval '5 hours' where id = (select (v->>'id')::uuid from keep where k = 's1');
 update public.gym_announcements set created_at = now() - interval '1 hour' where id = (select (v->>'id')::uuid from keep where k = 's2');
+insert into public.gym_announcements (id, gym_id, title, body, audience, recipients, created_at) values
+  ('f2000000-0000-4000-8000-000000000001', pg_temp.gym(1), 'Filler 1', 'x', 'all', 1, now() - interval '4 hours'),
+  ('f2000000-0000-4000-8000-000000000002', pg_temp.gym(1), 'Filler 2', 'x', 'all', 1, now() - interval '3 hours');
 set local role authenticated;
-insert into keep select 's3', public.gym_announce(pg_temp.gym(1), 'Third', 'Too soon', 'all');
+insert into keep select 's5', public.gym_announce(pg_temp.gym(1), 'Fifth', 'Last one', 'all');
+insert into keep select 's6', public.gym_announce(pg_temp.gym(1), 'Sixth', 'Too soon', 'all');
 reset role;
-select is((select v->>'error' from keep where k = 's3'), 'too_many', 'the third in 24 hours is too_many');
-select is((select (v->>'retry_at')::timestamptz from keep where k = 's3'),
+select is((select v->>'ok' from keep where k = 's5'), 'true', 'the fifth in 24 hours is allowed');
+select is((select v->>'error' from keep where k = 's6'), 'too_many', 'the sixth in 24 hours is too_many');
+select is((select (v->>'retry_at')::timestamptz from keep where k = 's6'),
   (select created_at + interval '24 hours' from public.gym_announcements where id = (select (v->>'id')::uuid from keep where k = 's1')),
-  'retry_at is 24 hours after the older of the two');
+  'retry_at is 24 hours after the oldest of the five');
 update public.gym_announcements set created_at = now() - interval '23 hours 59 minutes' where id = (select (v->>'id')::uuid from keep where k = 's1');
 set local role authenticated;
-select is(public.gym_announce(pg_temp.gym(1), 'Third', 'Too soon', 'all')->>'error', 'too_many', 'still too_many at 23 hours 59 minutes');
+select is(public.gym_announce(pg_temp.gym(1), 'Sixth', 'Too soon', 'all')->>'error', 'too_many', 'still too_many at 23 hours 59 minutes');
 reset role;
 update public.gym_announcements set created_at = now() - interval '24 hours 1 minute' where id = (select (v->>'id')::uuid from keep where k = 's1');
 set local role authenticated;
 insert into keep select 's3b', public.gym_announce(pg_temp.gym(1), 'Third', 'Now fine', 'running');
 insert into keep select 's4', public.gym_announce(pg_temp.gym(1), 'Fourth', 'No', 'all');
 reset role;
-select is((select v->>'ok' from keep where k = 's3b'), 'true', 'once the first is older than 24 hours the owner can send again');
+select is((select v->>'ok' from keep where k = 's3b'), 'true', 'once the oldest is older than 24 hours the owner can send again');
 select is((select v->>'recipients' from keep where k = 's3b'), '4', 'running reaches 4');
 select is((select v->>'error' from keep where k = 's4'), 'too_many', 'and then the limit holds again');
 select is((select (v->>'retry_at')::timestamptz from keep where k = 's4'),
-  (select created_at + interval '24 hours' from public.gym_announcements where id = (select (v->>'id')::uuid from keep where k = 's2')),
-  'retry_at follows the second newest');
+  (select created_at + interval '24 hours' from public.gym_announcements where id = 'f2000000-0000-4000-8000-000000000001'),
+  'retry_at follows the fifth newest');
+-- Back to the two sends the rest of the file expects (s1 and s2 plus s3b).
+delete from public.gym_announcements where id = 'f2000000-0000-4000-8000-000000000001' or id = 'f2000000-0000-4000-8000-000000000002'
+  or id = (select (v->>'id')::uuid from keep where k = 's5');
 select pg_temp.login(7);
 set local role authenticated;
 select is(public.gym_announce(pg_temp.gym(2), 'Hours', 'New hours', 'all')->>'ok', 'true', 'the limit is per gym: the other gym can send');
@@ -795,6 +805,78 @@ select throws_ok($$ select public.gym_announce('d1000000-0000-4000-8000-00000000
 select throws_ok($$ select public.announce_reach('d1000000-0000-4000-8000-000000000003') $$, '42501', null, 'a deleted gym has no reach');
 select throws_ok($$ select public.gym_announcements_list('d1000000-0000-4000-8000-000000000003') $$, '42501', null, 'a deleted gym has no list');
 reset role;
+-- The test send (migration 0051): announce_test_tokens, service role only ---------------------------------------------
+insert into public.push_tokens (person_id, platform, token, lang, updated_at) values
+  (pg_temp.pid(1), 'android', 'test-token-android-0001', 'en', now() - interval '2 days'),
+  (pg_temp.pid(1), 'ios', 'test-token-ios-0002', 'ar', now() - interval '1 day');
+select is(
+  (select count(*)::int
+     from unnest(array['public.announce_test_tokens(uuid,uuid)']) as f(sig)
+    where has_function_privilege('anon', f.sig, 'execute')
+       or has_function_privilege('authenticated', f.sig, 'execute')
+       or has_function_privilege('public', f.sig, 'execute')
+       or not has_function_privilege('service_role', f.sig, 'execute')),
+  0, 'announce_test_tokens runs for the service role only');
+select is(
+  (select count(*)::int from pg_proc p
+    where p.oid = 'public.announce_test_tokens(uuid,uuid)'::regprocedure and p.prosecdef and p.proconfig = array['search_path=""']),
+  1, 'announce_test_tokens is a definer with an empty search_path');
+set local role anon;
+set local request.jwt.claims = '{"role":"anon"}';
+select throws_ok($$ select public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001') $$, '42501', null, 'anon cannot run announce_test_tokens');
+reset role;
+select pg_temp.login(1);
+set local role authenticated;
+select throws_ok($$ select public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001') $$, '42501', null, 'the owner cannot run announce_test_tokens from the app');
+reset role;
+
+set local role service_role;
+insert into keep select 't1', public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', pg_temp.gym(1));
+reset role;
+select is((select v->>'result' from keep where k = 't1'), 'ok', 'the owner gets their own tokens');
+select is((select jsonb_array_length(v->'tokens') from keep where k = 't1'), 2, 'both phones of the owner');
+select is((select v->'tokens'->0->>'platform' from keep where k = 't1'), 'ios', 'the newest phone first');
+select is((select v->>'lang' from keep where k = 't1'), 'ar', 'the language of the newest phone');
+select is((select v->>'gym_name' from keep where k = 't1'), 'Announce Gym One', 'the gym name, for the notification title');
+select is((select count(*)::int from public.announce_test_sends where person_id = pg_temp.pid(1)), 1, 'the test send is recorded');
+select is((select count(*)::int from public.gym_announcements where title like 'Test%'), 0, 'a test send is not an announcement');
+
+set local role service_role;
+select is(public.announce_test_tokens('a1000000-0000-4000-8000-000000000004', pg_temp.gym(1))->>'result', 'forbidden', 'a trainee is forbidden');
+select is(public.announce_test_tokens('a1000000-0000-4000-8000-000000000002', pg_temp.gym(1))->>'result', 'forbidden', 'a captain is forbidden');
+select is(public.announce_test_tokens('a1000000-0000-4000-8000-000000000007', pg_temp.gym(1))->>'result', 'forbidden', 'the owner of another gym is forbidden');
+select is(public.announce_test_tokens('a1000000-0000-4000-8000-000000000003', pg_temp.gym(1))->>'result', 'forbidden', 'a guest session is forbidden');
+select is(public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', pg_temp.gym(3))->>'result', 'forbidden', 'the owner of a deleted gym is forbidden');
+select is(public.announce_test_tokens('a1000000-0000-4000-8000-0000000000ff', pg_temp.gym(1))->>'result', 'forbidden', 'an unknown user is forbidden');
+select is(public.announce_test_tokens(null, pg_temp.gym(1))->>'result', 'forbidden', 'a null user is forbidden');
+select is(public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', null)->>'result', 'forbidden', 'a null gym is forbidden');
+select is(public.announce_test_tokens('a1000000-0000-4000-8000-000000000007', pg_temp.gym(2))->>'result', 'no_devices', 'an owner with no phone gets no_devices');
+reset role;
+select is((select count(*)::int from public.announce_test_sends where person_id <> pg_temp.pid(1)), 0, 'refusals and no_devices record nothing');
+
+-- 10 an hour: the first one above is the 1st, nine more fill the hour, the 11th is throttled.
+set local role service_role;
+do $$
+begin
+  for i in 1..9 loop
+    insert into keep select 'loop' || i, public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', pg_temp.gym(1));
+  end loop;
+end
+$$;
+select is((select count(*)::int from keep where k like 'loop%' and v->>'result' = 'ok'), 9, 'ten test sends in an hour are allowed');
+insert into keep select 't11', public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', pg_temp.gym(1));
+reset role;
+select is((select v->>'result' from keep where k = 't11'), 'throttled', 'the eleventh in an hour is throttled');
+select is((select (v->>'retry_at')::timestamptz from keep where k = 't11'), now() + interval '1 hour', 'retry_at is an hour after the tenth newest');
+select is((select count(*)::int from public.announce_test_sends where person_id = pg_temp.pid(1)), 10, 'the throttled one is not recorded');
+select is((select count(*)::int from public.gym_announcements where gym_id = pg_temp.gym(1) and title not like 'Too old%'), 3, 'test sends add no announcement and use no part of the daily limit');
+
+insert into public.announce_test_sends (person_id, gym_id, at) values (pg_temp.pid(7), pg_temp.gym(2), now() - interval '2 days');
+set local role service_role;
+select is(public.announce_test_tokens('a1000000-0000-4000-8000-000000000007', pg_temp.gym(2))->>'result', 'no_devices', 'the other owner is not throttled by the first');
+reset role;
+select is((select count(*)::int from public.announce_test_sends where person_id = pg_temp.pid(7)), 0, 'rows older than a day are deleted');
+
 
 -- Retention (A6) ------------------------------------------------------------------------------------------------------------------
 select ok(private.desk_purge() >= 3, 'the purge reports its work');

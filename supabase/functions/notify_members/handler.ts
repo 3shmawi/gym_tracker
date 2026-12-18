@@ -14,6 +14,10 @@
 //
 // It never logs an id, a token, a text or a key: only a fixed word.
 import { MAX_BODY_BYTES, readJsonBody } from "../_shared/read_json_body.ts";
+import { isTestBody, testRequestOf } from "./test_send.ts";
+
+/** A test send carries a title and a message, so its body may be bigger (3 bytes a letter, escapes up to 6). */
+export const MAX_TEST_BODY_BYTES = 4096;
 
 export type Caller = {
   userId: string;
@@ -34,7 +38,22 @@ export type Deps = {
   drain(): Promise<unknown>;
   /** `EdgeRuntime.waitUntil` when the runtime has it. */
   waitUntil?(work: Promise<unknown>): void;
+  /** public.announce_test_tokens: the owner check, the throttle and the owner's own tokens. */
+  testTokens?(userId: string, gymId: string): Promise<TestTokens>;
+  /** Sends the test to the owner's own phones; counts only, may throw. */
+  sendTest?(
+    gym: { id: string; name: string },
+    title: string,
+    body: string,
+    tokens: unknown,
+  ): Promise<{ devices: number; sent: number }>;
 };
+
+export type TestTokens =
+  | { result: "ok"; tokens: unknown; gymName: string }
+  | { result: "forbidden" }
+  | { result: "throttled"; retryAt: string }
+  | { result: "no_devices" };
 
 const HEADERS = {
   "content-type": "application/json",
@@ -148,11 +167,18 @@ export async function handleNotify(
   const caller = await deps.authenticate(req);
   if (caller === null) return fail("unauthorized", 401);
 
-  const body = await readJsonBody(req, MAX_BODY_BYTES);
+  const body = await readJsonBody(req, MAX_TEST_BODY_BYTES);
   if (!body.ok) {
     return body.reason === "too_large"
       ? fail("payload_too_large", 413)
       : fail("invalid_request", 400);
+  }
+  if (isTestBody(body.value)) return await handleTest(body.value, caller, deps);
+  // Every other shape is tiny: its limit stays the old one.
+  if (
+    new TextEncoder().encode(JSON.stringify(body.value)).length > MAX_BODY_BYTES
+  ) {
+    return fail("payload_too_large", 413);
   }
   const announcementId = announcementIdOf(body.value);
   const requestId = announcementId === null ? requestIdOf(body.value) : null;
@@ -195,4 +221,58 @@ export async function handleNotify(
     await work;
   }
   return json({ ok: true }, 202);
+}
+
+/**
+ * `{ test: { gym_id, title, body } }`: the owner's test send. Answers 200
+ * `{ok:true, devices, sent}` or `{ok:false, error}` with `forbidden` (403), `invalid`
+ * (400), `throttled` (+ `retry_at`), `no_devices` and `push_off` (200: they are
+ * answers, not failures).
+ */
+async function handleTest(
+  value: unknown,
+  caller: Caller,
+  deps: Deps,
+): Promise<Response> {
+  const request = testRequestOf(value);
+  if (request === null) return fail("invalid", 400);
+  if (
+    caller.anonymous || deps.testTokens === undefined ||
+    deps.sendTest === undefined
+  ) {
+    return fail("forbidden", 403);
+  }
+  if (!deps.configured()) return fail("push_off", 200);
+  let tokens: TestTokens;
+  try {
+    tokens = await deps.testTokens(caller.userId, request.gymId);
+  } catch {
+    console.error("notify_members: test check failed");
+    return fail("server_error", 500);
+  }
+  switch (tokens.result) {
+    case "forbidden":
+      return fail("forbidden", 403);
+    case "throttled":
+      return json(
+        { ok: false, error: "throttled", retry_at: tokens.retryAt },
+        200,
+      );
+    case "no_devices":
+      return fail("no_devices", 200);
+    case "ok":
+      break;
+  }
+  try {
+    const done = await deps.sendTest(
+      { id: request.gymId, name: tokens.gymName },
+      request.title,
+      request.body,
+      tokens.tokens,
+    );
+    return json({ ok: true, devices: done.devices, sent: done.sent }, 200);
+  } catch {
+    console.error("notify_members: test send failed");
+    return fail("server_error", 500);
+  }
 }

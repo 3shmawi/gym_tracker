@@ -13,6 +13,7 @@ import {
 } from "./handler.ts";
 import { type AnnouncementClaim, drainAnnouncements } from "./drain.ts";
 import { drainMemberRequests, type RequestClaim } from "./requests.ts";
+import { sendTestPush } from "./test_send.ts";
 
 type Admin = SupabaseContext["supabaseAdmin"];
 type EdgeRuntimeLike = { waitUntil?: (work: Promise<unknown>) => void };
@@ -64,6 +65,49 @@ function makeDeps(admin: Admin, caller: Caller): Deps {
     },
     configured: () => (serviceAccount() ?? "").trim() !== "",
     drain: () => drainWith(admin),
+    async testTokens(userId, gymId) {
+      const { data, error } = await admin.rpc("announce_test_tokens", {
+        p_user: userId,
+        p_gym_id: gymId,
+      });
+      if (error || data === null || typeof data !== "object") {
+        throw new Error("test tokens failed");
+      }
+      const r = data as Record<string, unknown>;
+      switch (r.result) {
+        case "ok":
+          return {
+            result: "ok",
+            tokens: r.tokens,
+            gymName: typeof r.gym_name === "string" ? r.gym_name : "",
+          };
+        case "throttled":
+          return { result: "throttled", retryAt: String(r.retry_at) };
+        case "no_devices":
+          return { result: "no_devices" };
+        default:
+          return { result: "forbidden" };
+      }
+    },
+    sendTest: (gym, title, body, tokens) =>
+      sendTestPush(
+        {
+          serviceAccount,
+          now: () => Date.now(),
+          fetch: (url, init) => fetch(url, init),
+          async dropTokens(dead) {
+            const { error } = await admin.from("push_tokens").delete().in(
+              "token",
+              dead,
+            );
+            if (error) throw new Error("drop failed");
+          },
+        },
+        gym,
+        title,
+        body,
+        tokens,
+      ),
   };
   const runtime = (globalThis as { EdgeRuntime?: EdgeRuntimeLike }).EdgeRuntime;
   if (typeof runtime?.waitUntil === "function") {
