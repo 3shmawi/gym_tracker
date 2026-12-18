@@ -13,6 +13,7 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Promo video](brand/promo_video/README.md) — the motion-graphics video of all features for gym owners and captains (source + build script)
 - [Build in public](social/journey_series.md) — the «من الصفر لحد النهارده» series: [timeline with sources](social/journey_timeline.md), episode plan and captions, renderer in `tool/journey_video/`
 - [Designs](designs/) — approved specs for big features, reviewed with EGM
+- [Online coaching](designs/online_coaching.md) (approved 2026-12-18; C1 in progress: a coach with clients and no gym; invite link, plans, weekly check-ins, messages, fees; phases C1–C4)
 - [Real-time updates](designs/realtime.md) (a "something changed" signal over Supabase Realtime; server part: migration 0052)
   ([getting started](getting_started.md) → "Design reviews")
 
