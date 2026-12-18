@@ -856,8 +856,14 @@ select is((select count(*)::int from public.announce_test_sends where person_id 
 
 -- 10 an hour: the first one above is the 1st, nine more fill the hour, the 11th is throttled.
 set local role service_role;
-select is((select count(*)::int from generate_series(1, 9) g, lateral (select public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', pg_temp.gym(1)) as r) x
-           where x.r->>'result' = 'ok'), 9, 'ten test sends in an hour are allowed');
+do $$
+begin
+  for i in 1..9 loop
+    insert into keep select 'loop' || i, public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', pg_temp.gym(1));
+  end loop;
+end
+$$;
+select is((select count(*)::int from keep where k like 'loop%' and v->>'result' = 'ok'), 9, 'ten test sends in an hour are allowed');
 insert into keep select 't11', public.announce_test_tokens('a1000000-0000-4000-8000-000000000001', pg_temp.gym(1));
 reset role;
 select is((select v->>'result' from keep where k = 't11'), 'throttled', 'the eleventh in an hour is throttled');
