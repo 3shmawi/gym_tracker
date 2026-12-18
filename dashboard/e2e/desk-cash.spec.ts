@@ -22,7 +22,8 @@ async function stubPrint(page: Page): Promise<void> {
   });
 }
 
-const money = (lang: Lang, amount: string): string => dk(lang, 'dk.money', { amount });
+const money = (lang: Lang, amount: string): string =>
+  lang === 'ar' ? `\u2068${dk(lang, 'dk.money', { amount: `\u2066${amount}\u2069` })}\u2069` : dk(lang, 'dk.money', { amount });
 
 for (const lang of ['ar', 'en'] as const) {
   test.describe(`desk cash (${lang})`, () => {
