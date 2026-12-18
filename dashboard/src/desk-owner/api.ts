@@ -497,7 +497,7 @@ export function toReportToday(raw: unknown): ReportToday {
     newSubscriptions: { total: int(subs.total, 0, 1_000_000), renewals: int(subs.renewals, 0, 1_000_000), new: int(subs.new, 0, 1_000_000) },
     expiringWeek: int(r.expiring_week, 0, 1_000_000),
     debts: { total: int(debts.total), customers: int(debts.customers, 0, 1_000_000) },
-    attention: list(r.attention).slice(0, 3).map(toAttention),
+    attention: readableRows(list(r.attention).slice(0, 3), toAttention),
   };
 }
 
@@ -675,13 +675,34 @@ export function toGymAlert(raw: unknown): GymAlert {
   return { ...alert, refs: toRefs(row.refs), seen: typeof row.seen === 'boolean' ? row.seen : bad() };
 }
 
+/**
+ * Rows the page can show; a row it cannot read (a kind added on the server before this
+ * page was updated, a field out of range) is left out instead of failing the whole list.
+ * Only the kind is logged, never the row.
+ */
+export function readableRows<T>(rows: readonly unknown[], read: (row: unknown) => T): T[] {
+  const out: T[] = [];
+  for (const row of rows) {
+    try {
+      out.push(read(row));
+    } catch {
+      const kind = typeof row === 'object' && row !== null ? (row as { kind?: unknown }).kind : undefined;
+      console.warn('alert row skipped', typeof kind === 'string' ? kind.slice(0, 40) : typeof kind);
+    }
+  }
+  return out;
+}
+
 export function toAlertsPage(raw: unknown): AlertsPage {
   const r = record(raw);
-  const alerts = list(r.alerts).map(toGymAlert);
-  const last = alerts[alerts.length - 1];
+  const rows = list(r.alerts);
+  const alerts = readableRows(rows, toGymAlert);
+  // The cursor is the last row the server sent, even when the page could not read it.
+  const lastRaw: unknown = rows[rows.length - 1];
+  const lastId = typeof lastRaw === 'object' && lastRaw !== null ? (lastRaw as { id?: unknown }).id : undefined;
   return {
     alerts,
-    next: r.has_more === true && last ? last.id : null,
+    next: r.has_more === true && typeof lastId === 'number' && Number.isSafeInteger(lastId) ? lastId : null,
     unseen: int(r.unseen, 0, 1_000_000_000),
     held: int(r.held, 0, 1_000_000_000),
   };
