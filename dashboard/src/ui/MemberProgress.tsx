@@ -21,7 +21,7 @@ import { ErrorView, LoadingView, StateBlock } from './states';
 
 type Loaded = { readonly state: 'loading' } | { readonly state: 'failed'; readonly failure: Failure } | { readonly state: 'ready'; readonly progress: Progress; readonly plan: Plan | null };
 
-function useProgress(repo: ProgressRepository, plans: PlansRepository, memberId: string, joinedMs: number | null) {
+function useProgress(repo: ProgressRepository, plans: PlansRepository, memberId: string, joinedMs: number | null, refreshKey: number) {
   const [data, setData] = useState<Loaded>({ state: 'loading' });
   const token = useRef(0);
   const reload = useCallback(async () => {
@@ -38,6 +38,17 @@ function useProgress(repo: ProgressRepository, plans: PlansRepository, memberId:
       token.current++;
     };
   }, [reload]);
+  // A background refresh (refreshKey bumped by the page): swap the numbers quietly, keep them on a failure.
+  const first = useRef(refreshKey);
+  useEffect(() => {
+    if (first.current === refreshKey) return;
+    first.current = refreshKey;
+    const mine = ++token.current;
+    void Promise.all([repo.load(memberId, new Date(), joinedMs === null ? null : new Date(joinedMs)), plans.get(memberId)]).then(([p, plan]) => {
+      if (mine !== token.current || !p.ok) return;
+      setData({ state: 'ready', progress: p.value, plan: plan.ok ? plan.value.plan : null });
+    });
+  }, [refreshKey, repo, plans, memberId, joinedMs]);
   return { data, reload };
 }
 
@@ -48,6 +59,8 @@ interface Props {
   readonly plans: PlansRepository;
   readonly media: MediaRepository;
   readonly cloudName: string | null;
+  /** Bumped by the page to reload the numbers quietly. */
+  readonly refreshKey?: number;
 }
 
 export function MemberProgress(props: Props) {
@@ -73,9 +86,9 @@ export function MemberProgress(props: Props) {
   return <ActiveProgress {...props} title={title} />;
 }
 
-function ActiveProgress({ gym, member, progress, plans, media, cloudName, title }: Props & { readonly title: preact.JSX.Element }) {
+function ActiveProgress({ gym, member, progress, plans, media, cloudName, refreshKey = 0, title }: Props & { readonly title: preact.JSX.Element }) {
   const { t, lang } = useI18n();
-  const { data, reload } = useProgress(progress, plans, member.id, member.joinedAt?.getTime() ?? null);
+  const { data, reload } = useProgress(progress, plans, member.id, member.joinedAt?.getTime() ?? null, refreshKey);
   const gymMedia = useGymMedia(media, gym.id);
   const covers = gymMedia.data.state === 'ready' ? gymMedia.data.media.pictures : new Map<string, readonly string[]>();
   const now = useMemo(() => new Date(), [data]);

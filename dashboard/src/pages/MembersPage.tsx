@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useAutoRefresh } from '../desk-owner/useAutoRefresh';
 import type { PlansRepository } from '../plans/plans';
 import { daysSince, IDLE_DAYS, needsTraining, type LastWorkout, type ProgressRepository } from '../progress/progress';
 import { dateLabel } from '../progress/weeks';
@@ -30,7 +31,9 @@ function Link({ route, class: cls, label, children }: { readonly route: Route; r
 
 export function MembersPage({ gym, members, progress, plans, captainInvites }: { readonly gym: ManagedGym; readonly members: MembersRepository; readonly progress?: ProgressRepository; readonly plans?: PlansRepository; readonly captainInvites?: CaptainInvitesRepository }) {
   const { t, lang } = useI18n();
-  const { data, reload } = useMembersList(members, gym.id);
+  const { data, reload, refresh } = useMembersList(members, gym.id);
+  // Bumped by a silent background refresh: the optional side loads below run again without a spinner.
+  const [tick, setTick] = useState(0);
   // D5 (board 10): "Last workout" per member; optional, a failure just hides it.
   const [last, setLast] = useState<ReadonlyMap<string, LastWorkout> | null>(null);
   useEffect(() => {
@@ -39,7 +42,7 @@ export function MembersPage({ gym, members, progress, plans, captainInvites }: {
     return () => {
       alive = false;
     };
-  }, [progress, gym.id]);
+  }, [progress, gym.id, tick]);
   // "What needs you": active people you can manage who have no plan yet. Optional; a failure just hides it.
   const [planned, setPlanned] = useState<ReadonlyMap<string, number> | null>(null);
   const memberIds = data.state === 'ready' ? data.members.filter((m) => m.status === 'active' && canFor(gym, 'members_view', m.role)).map((m) => m.id).join(',') : '';
@@ -49,7 +52,7 @@ export function MembersPage({ gym, members, progress, plans, captainInvites }: {
     return () => {
       alive = false;
     };
-  }, [plans, memberIds]);
+  }, [plans, memberIds, tick]);
   // Owner only: the email invites, to tell "Invite sent", "Invite expired" and "added with a code" apart. A failure just shows the plain status.
   const [invites, setInvites] = useState<ReadonlyMap<string, CaptainInvite> | null>(null);
   useEffect(() => {
@@ -62,9 +65,20 @@ export function MembersPage({ gym, members, progress, plans, captainInvites }: {
     return () => {
       alive = false;
     };
-  }, [captainInvites, gym.id, gym.role]);
+  }, [captainInvites, gym.id, gym.role, tick]);
   const [filter, setFilter] = useState<'noplan' | 'idle' | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  // Every 30 s, on focus and on a signal: reload the list quietly, unless a row menu is open.
+  const live = useRef({ ready: false, menu: false });
+  live.current = { ready: data.state === 'ready', menu: menuFor !== null };
+  useAutoRefresh(
+    () => {
+      if (!live.current.ready || live.current.menu) return undefined;
+      setTick((n) => n + 1);
+      return refresh();
+    },
+    { gymId: gym.id, kinds: ['members', 'plan', 'workouts', 'card'] },
+  );
   const lastText = (m: Member) => {
     const l = last?.get(m.id);
     if (!l || m.status !== 'active') return t('prog.dash');

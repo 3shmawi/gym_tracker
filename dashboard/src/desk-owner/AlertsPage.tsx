@@ -143,7 +143,7 @@ export function AlertsPage({ gym, desk, online, push = null }: { readonly gym: M
   }, []);
 
   busyRef.current = running !== null || markingAll || loadingMore || busyIds.size > 0 || confirm !== null;
-  useAutoRefresh(() => (dataRef.current.state === 'ready' && !pagedMore.current && !busyRef.current ? load(true, true) : undefined));
+  useAutoRefresh(() => (dataRef.current.state === 'ready' && !pagedMore.current && !busyRef.current ? load(true, true) : undefined), { gymId: gym.id, kinds: ['alerts'] });
 
   const groups = useMemo(() => groupHeld(held), [held]);
   const ready = data.state === 'ready' ? data : null;

@@ -3,6 +3,7 @@ import { App } from './App';
 import { AuthService } from '../auth/auth';
 import { TurnstileCaptcha } from '../auth/turnstile';
 import { ConfigError, parseConfig } from '../core/config';
+import { subscribeGymSignals } from '../core/realtime';
 import { makeSupabase } from '../core/supabase';
 import { GymsRepository } from '../gyms/gyms';
 import { loadLogo } from '../invites/logo';
@@ -44,6 +45,7 @@ export function start(): void {
       gymSettings: new GymSettingsRepository(supabase),
       activity: new ActivityRepository(supabase),
       deskOwner,
+      signals: (gymId: string, onKind: (kind: string) => void) => subscribeGymSignals(supabase, gymId, onKind),
       push: config.vapidPublicKey ? new PushService(deskOwner, browserPushEnv(), config.vapidPublicKey) : null,
     };
     render(<App services={services} />, root);

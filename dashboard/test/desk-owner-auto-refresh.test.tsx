@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SignalsContext } from '../src/core/signals';
 import { useAutoRefresh } from '../src/desk-owner/useAutoRefresh';
 
 let host: HTMLElement;
@@ -107,5 +108,111 @@ describe('useAutoRefresh', () => {
     });
     await advance(120_000);
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('useAutoRefresh with real-time signals', () => {
+  let emit: (kind: string) => void = () => undefined;
+  const unsubscribe = vi.fn();
+  const subscribe = vi.fn((_gym: string, on: (kind: string) => void) => {
+    emit = on;
+    return unsubscribe;
+  });
+  function SignalProbe({ reload }: { reload: () => void | Promise<void> }) {
+    useAutoRefresh(reload, { gymId: 'gym-1', kinds: ['desk', 'alerts'] });
+    return null;
+  }
+  const mountSignals = (reload: () => void | Promise<void>) =>
+    act(() => {
+      render(
+        <SignalsContext.Provider value={subscribe}>
+          <SignalProbe reload={reload} />
+        </SignalsContext.Provider>,
+        host,
+      );
+    });
+  const signal = (kind: string) =>
+    act(() => {
+      emit(kind);
+    });
+
+  beforeEach(() => {
+    subscribe.mockClear();
+    unsubscribe.mockClear();
+  });
+
+  it('three quick matching signals reload once, after 1 s', async () => {
+    const reload = vi.fn();
+    await mountSignals(reload);
+    expect(subscribe).toHaveBeenCalledWith('gym-1', expect.any(Function));
+    await signal('desk');
+    await advance(300);
+    await signal('alerts');
+    await advance(300);
+    await signal('desk');
+    await advance(900);
+    expect(reload).not.toHaveBeenCalled();
+    await advance(200);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a kind the page did not ask for does nothing', async () => {
+    const reload = vi.fn();
+    await mountSignals(reload);
+    await signal('members');
+    await signal('bogus');
+    await advance(5_000);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a signal while hidden reloads once when the tab becomes visible', async () => {
+    const reload = vi.fn();
+    await mountSignals(reload);
+    await setVisibility('hidden');
+    await signal('desk');
+    await advance(5_000);
+    expect(reload).not.toHaveBeenCalled();
+    await setVisibility('visible');
+    expect(reload).toHaveBeenCalledTimes(1);
+    await setVisibility('hidden');
+    await setVisibility('visible');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a signal while a reload is running does not start a second one', async () => {
+    let release: () => void = () => undefined;
+    const reload = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
+    await mountSignals(reload);
+    await signal('desk');
+    await advance(1_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await signal('desk');
+    await advance(1_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      release();
+      await Promise.resolve();
+    });
+  });
+
+  it('unsubscribes and drops a pending signal on unmount', async () => {
+    const reload = vi.fn();
+    await mountSignals(reload);
+    await signal('desk');
+    await act(() => {
+      render(null, host);
+    });
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    await advance(5_000);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('without a signals provider only the timer runs', async () => {
+    const reload = vi.fn();
+    await act(() => {
+      render(<SignalProbe reload={reload} />, host);
+    });
+    await advance(30_000);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });

@@ -87,7 +87,7 @@ export function DeskOwnerPage({ gym, desk, online }: { readonly gym: ManagedGym;
   }, [load]);
 
   // The devices list refreshes itself (the quiet reload keeps what is shown and ignores a failure).
-  useAutoRefresh(() => (status.state === 'ready' ? load(true) : undefined));
+  useAutoRefresh(() => (status.state === 'ready' ? load(true) : undefined), { gymId: gym.id, kinds: ['desk'] });
 
   // "2 minutes ago" stays true while the page is open.
   useEffect(() => {

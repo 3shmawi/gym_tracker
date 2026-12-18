@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useAutoRefresh } from '../desk-owner/useAutoRefresh';
 import type { Failure } from '../core/failure';
 import type { ManagedGym } from '../gyms/gyms';
 import { can } from '../gyms/permissions';
@@ -26,21 +27,32 @@ export function useTemplates(repo: TemplatesRepository, gymId: string) {
     if (mine !== token.current) return;
     setData(r.ok ? { state: 'ready', templates: r.value } : { state: 'failed', failure: r.failure });
   }, [repo, gymId]);
+  /** Swaps the list quietly (no spinner); a failure keeps what is shown. */
+  const refresh = useCallback(async () => {
+    const mine = ++token.current;
+    const r = await repo.list(gymId);
+    if (mine !== token.current || !r.ok) return;
+    setData({ state: 'ready', templates: r.value });
+  }, [repo, gymId]);
   useEffect(() => {
     void reload();
     return () => {
       token.current++;
     };
   }, [reload]);
-  return { data, reload };
+  return { data, reload, refresh };
 }
 
 export function TemplatesPage({ gym, templates, online }: { readonly gym: ManagedGym; readonly templates: TemplatesRepository; readonly online: boolean }) {
   const { t, lang } = useI18n();
-  const { data, reload } = useTemplates(templates, gym.id);
+  const { data, reload, refresh } = useTemplates(templates, gym.id);
   const [modal, setModal] = useState<Modal>(null);
   const [note, setNote] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Timer and focus only (no signal for templates); never with a dialog open or a change running.
+  const live = useRef({ ready: false, quiet: false });
+  live.current = { ready: data.state === 'ready', quiet: modal === null && !busy };
+  useAutoRefresh(() => (live.current.ready && live.current.quiet ? refresh() : undefined));
   // A captain who only changes plans may list templates (to apply them), not change them.
   const canChange = can(gym, 'templates_exercises');
 

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { useAutoRefresh } from '../desk-owner/useAutoRefresh';
 import { linkHandler, navigate, pathOf, type Route } from '../app/router';
 import type { Failure } from '../core/failure';
 import { useOnline } from '../core/online';
@@ -70,6 +71,18 @@ export function MemberPage({
   const logo = useRef<Promise<ImageBitmap | null> | null>(null);
   const print = usePrint();
   useLeaveWarning(shown !== null, `${t('add.leaveTitle')} ${t('member.codeOnce')}`);
+  // Background refresh (30 s, focus, signals): never while a save runs, a dialog is open or a code is on screen.
+  const [progressKey, setProgressKey] = useState(0);
+  const live = useRef({ ready: false, quiet: false });
+  live.current = { ready: data.state === 'ready', quiet: busy === null && !confirmEnd && shown === null };
+  useAutoRefresh(
+    () => {
+      if (!live.current.ready || !live.current.quiet) return undefined;
+      setProgressKey((n) => n + 1);
+      return refresh();
+    },
+    { gymId: gym.id, kinds: ['members', 'plan', 'workouts', 'requests'] },
+  );
 
   const listRoute: Route = { name: 'members', gymId: gym.id };
   const back = (
@@ -252,7 +265,7 @@ export function MemberPage({
           </section>
         ) : null}
         {gym.role === 'owner' && member.role === 'trainee' && !ended ? <DeskLinkPanel gym={gym} member={member} members={members} online={online} /> : null}
-        {progressDeps && viewable ? <MemberProgress gym={gym} member={member} {...progressDeps} /> : null}
+        {progressDeps && viewable ? <MemberProgress gym={gym} member={member} {...progressDeps} refreshKey={progressKey} /> : null}
 
         <div class="grid2">
           {!locked && member.status === 'active' && member.role === 'trainee' ? (

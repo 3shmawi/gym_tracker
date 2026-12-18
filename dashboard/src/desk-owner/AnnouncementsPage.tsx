@@ -4,6 +4,7 @@ import type { Failure } from '../core/failure';
 import type { ManagedGym } from '../gyms/gyms';
 import { useI18n, type MessageKey } from '../i18n';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
+import { useAutoRefresh } from './useAutoRefresh';
 import { BODY_MAX, TITLE_MAX } from './announceText';
 import { AnnouncementsView, TIME, whenIn, type ListState, type Notice } from './AnnouncementsView';
 import type { AnnounceReach, AnnouncementItem, AnnounceResult, Audience, DeskOwnerRepository } from './api';
@@ -72,6 +73,7 @@ export function AnnouncementsPage({ gym, desk, online }: { readonly gym: Managed
 
   const loadList = useCallback(async () => {
     const mine = ++token.current;
+    pagedMore.current = false;
     const result = await desk.announcementsList(gym.id);
     if (mine !== token.current) return;
     setList(result.ok ? { state: 'ready', items: result.value.items, more: result.value.more, moreState: 'idle' } : { state: 'failed', failure: result.failure });
@@ -93,11 +95,32 @@ export function AnnouncementsPage({ gym, desk, online }: { readonly gym: Managed
     };
   }, [loadAll]);
 
+  // Background refresh (30 s, focus, `news` signal): swap the reach and the newest announcements
+  // quietly; a failure keeps what is on screen. Not while sending or confirming, nor after "more".
+  const pagedMore = useRef(false);
+  const busyRef = useRef(false);
+  busyRef.current = sending || confirming || testing;
+  const readyRef = useRef(false);
+  readyRef.current = reach.state === 'ready' && list.state === 'ready';
+  useAutoRefresh(
+    async () => {
+      const quiet = () => readyRef.current && !busyRef.current && !pagedMore.current;
+      if (!quiet()) return;
+      const mine = ++token.current;
+      const [r, l] = await Promise.all([desk.announceReach(gym.id), desk.announcementsList(gym.id)]);
+      if (mine !== token.current || !quiet()) return;
+      if (r.ok) setReach({ state: 'ready', reach: r.value });
+      if (l.ok) setList({ state: 'ready', items: l.value.items, more: l.value.more, moreState: 'idle' });
+    },
+    { gymId: gym.id, kinds: ['news'] },
+  );
+
   const more = async () => {
     if (list.state !== 'ready' || !list.more || list.moreState === 'loading') return;
     const last = list.items[list.items.length - 1];
     if (!last) return;
     const mine = token.current;
+    pagedMore.current = true;
     setList({ ...list, moreState: 'loading' });
     const result = await desk.announcementsList(gym.id, { cursor: last.cursor, id: last.id });
     if (mine !== token.current) return;

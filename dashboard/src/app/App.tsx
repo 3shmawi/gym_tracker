@@ -6,6 +6,8 @@ import { useOnline } from '../core/online';
 import { loadPrefs, savePrefs, type Prefs } from '../core/prefs';
 import type { GymsRepository, ManagedGym } from '../gyms/gyms';
 import { I18nContext, makeI18n } from '../i18n';
+import type { SignalSubscriber } from '../core/realtime';
+import { SignalsContext } from '../core/signals';
 import { GymPickerPage } from '../pages/GymPickerPage';
 import type { ActivityRepository } from '../activity/activity';
 import { DeskOwnerPage } from '../desk-owner/DeskOwnerPage';
@@ -74,6 +76,8 @@ export interface AppServices {
   readonly deskOwner: DeskOwnerRepository;
   /** Web Push of the owner's alerts (W7); null when no VAPID public key is configured. */
   readonly push?: PushService | null;
+  /** Real-time signals of a gym (docs/designs/realtime.md); absent means the 30 s timer only. */
+  readonly signals?: SignalSubscriber;
 }
 
 type Session =
@@ -416,5 +420,9 @@ export function App({ services }: { readonly services: AppServices }) {
     }
   })();
 
-  return <I18nContext.Provider value={i18n}>{content}</I18nContext.Provider>;
+  return (
+    <I18nContext.Provider value={i18n}>
+      <SignalsContext.Provider value={services.signals ?? null}>{content}</SignalsContext.Provider>
+    </I18nContext.Provider>
+  );
 }

@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useAutoRefresh } from '../desk-owner/useAutoRefresh';
 import { linkHandler, pathOf, type PlanAction, type Route } from '../app/router';
 import type { Failure } from '../core/failure';
 import type { MediaRepository } from '../exercises/media';
@@ -80,7 +81,14 @@ function useStoredPlan(plans: PlansRepository, memberId: string) {
       token.current++;
     };
   }, [reload]);
-  return { data, reload, set: (stored: StoredPlan) => { setData({ state: 'ready', stored }); } };
+  /** Loads again without a spinner; swaps the plan only when its version changed. A failure keeps what is shown. */
+  const refresh = useCallback(async () => {
+    const mine = ++token.current;
+    const r = await plans.get(memberId);
+    if (mine !== token.current || !r.ok) return;
+    setData((current) => (current.state === 'ready' && current.stored.version === r.value.version ? current : { state: 'ready', stored: r.value }));
+  }, [plans, memberId]);
+  return { data, reload, refresh, set: (stored: StoredPlan) => { setData({ state: 'ready', stored }); } };
 }
 
 export function PlanPage(props: Props) {
@@ -90,6 +98,18 @@ export function PlanPage(props: Props) {
   const stored = useStoredPlan(props.plans, memberId);
   const [justSaved, setJustSaved] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  // Set by the editor while it holds unsaved edits, an open dialog or a running save: the
+  // background refresh then leaves the plan alone (a save still meets `plan_changed`).
+  const editorBusy = useRef(false);
+  const readyRef = useRef(false);
+  readyRef.current = list.data.state === 'ready' && stored.data.state === 'ready';
+  useAutoRefresh(
+    () => {
+      if (!readyRef.current) return undefined;
+      return Promise.all([list.refresh(), editorBusy.current ? undefined : stored.refresh()]).then(() => undefined);
+    },
+    { gymId: gym.id, kinds: ['plan'] },
+  );
   const memberRoute: Route = { name: 'member', gymId: gym.id, memberId };
 
   const member = list.data.state === 'ready' ? list.data.members.find((m) => m.id === memberId) : undefined;
@@ -135,6 +155,7 @@ export function PlanPage(props: Props) {
       everyone={list.data.members}
       stored={stored.data.stored}
       back={back}
+      onBusy={(busy) => { editorBusy.current = busy; }}
       justSaved={justSaved}
       flash={flash}
       onReload={(message) => {
@@ -156,6 +177,8 @@ interface EditorProps extends Props {
   readonly everyone: readonly Member[];
   readonly stored: StoredPlan;
   readonly back: ComponentChildren;
+  /** True while the editor must not be replaced by a background refresh. */
+  readonly onBusy: (busy: boolean) => void;
   readonly justSaved: boolean;
   /** A message kept across the reload that follows (after a template was applied). */
   readonly flash: string | null;
@@ -165,7 +188,7 @@ interface EditorProps extends Props {
   readonly onStored: (stored: StoredPlan, saved: boolean) => void;
 }
 
-function PlanEditor({ open, gym, member, everyone, stored, plans, templates, media, sections, cloudName, online, back, justSaved, flash, onReload, onStored }: EditorProps) {
+function PlanEditor({ open, gym, member, everyone, stored, plans, templates, media, sections, cloudName, online, back, onBusy, justSaved, flash, onReload, onStored }: EditorProps) {
   const { t, lang } = useI18n();
   const [draft, setDraft] = useState<Plan | null>(stored.plan);
   const [dayId, setDayId] = useState<string | null>(stored.plan?.days[0]?.id ?? null);
@@ -205,6 +228,11 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
   const canSaveTemplate = editable && can(gym, 'templates_exercises');
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(stored.plan);
   useLeaveWarning(dirty, t('plan.leave'));
+  const holding = dirty || modal !== null || saving || tplBusy || conflict !== null;
+  useEffect(() => {
+    onBusy(holding);
+  }, [holding]);
+  useEffect(() => () => { onBusy(false); }, []);
 
   const newId = (prefix: 'day' | 'ex') => {
     const taken = new Set([...(draft ? planIds(draft) : []), ...(stored.plan ? planIds(stored.plan) : []), ...issued.current]);
