@@ -165,14 +165,12 @@ export function SalesView(props: SalesViewProps) {
             {shown.map((p, index) => {
               const stock = stockText(p);
               const inBill = lines.find((l) => l.productId === p.id)?.qty ?? 0;
-              const price = formatMoney(lang, p.price);
               return (
                 <li key={p.id}>
                   <button
                     type="button"
                     class={`dk-tile${inBill > 0 ? ' sel' : ''}`}
                     disabled={readOnly || busy}
-                    aria-label={t(inBill > 0 ? 'dk.sale.tile.labelIn' : 'dk.sale.tile.label', { name: p.name, price, n: inBill })}
                     onClick={() => { props.onAdd(p.id); }}
                   >
                     <span class="dk-tile-top">
@@ -183,6 +181,7 @@ export function SalesView(props: SalesViewProps) {
                         {inBill > 0 ? <span class="num">×{inBill}</span> : <Icon name="plus" />}
                       </span>
                     </span>
+                    <span class="sr-only">{t('dk.sale.tile.add')} </span>
                     <span class="dk-tile-name">
                       <bdi>{p.name}</bdi>
                     </span>
@@ -190,6 +189,7 @@ export function SalesView(props: SalesViewProps) {
                       <Money lang={lang} piastres={p.price} />
                       <span class={`dk-stock ${stock.tone}`}>{t(stock.key, { n: stock.n })}</span>
                     </span>
+                    {inBill > 0 ? <span class="sr-only">{`, ${t('dk.sale.tile.inBill', { n: inBill })}`}</span> : null}
                   </button>
                 </li>
               );

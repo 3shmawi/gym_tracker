@@ -549,7 +549,10 @@ describe('names keep the page direction (Arabic page, Latin name)', () => {
     await click(tile('Water'));
     expect(tile('Water').querySelector('.dk-tile-add')?.textContent).toBe('×1');
     expect(tile('Water').className).toContain('sel');
-    expect(tile('Water').getAttribute('aria-label')).toContain('Water');
+    // The visible name is the start of the accessible name (label in name), with the hints read around it.
+    expect(tile('Water').textContent).toContain('أضف للفاتورة:');
+    expect(tile('Water').textContent).toContain('في الفاتورة 1');
+    expect(tile('Water').getAttribute('aria-label')).toBeNull();
     await click(button('الإعدادات'));
     const cells = Array.from(q('#dk-set-products table').querySelectorAll('th, td'));
     expect(cells.length).toBeGreaterThan(0);
