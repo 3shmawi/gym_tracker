@@ -328,16 +328,16 @@ reset role;
 
 -- the same card again for the same member (a second phone): ok, nothing new written (0053)
 set local role service_role;
-insert into keep select 'a4', public.desk_link_code_create('d2000000-0000-4000-8000-000000000001', 'cust-a');
+insert into keep select 'same', public.desk_link_code_create('d2000000-0000-4000-8000-000000000001', 'cust-a');
 reset role;
 select pg_temp.login(4);
 set local role authenticated;
-select is(public.link_gym_card((select v->>'code' from keep where k = 'a4'))->>'ok', 'true',
+select is(public.link_gym_card((select v->>'code' from keep where k = 'same'))->>'ok', 'true',
   'linking your own card again answers ok');
 reset role;
 select is((select count(*)::int from public.desk_customer_links where customer_id = 'cust-a'), 1,
   'linking your own card again writes no second link');
-select ok((select used_at is not null from public.desk_link_codes where code_hash = private.hash_invite_code((select v->>'code' from keep where k = 'a4'))),
+select ok((select used_at is not null from public.desk_link_codes where code_hash = private.hash_invite_code((select v->>'code' from keep where k = 'same'))),
   'the code for the same card is used up');
 
 -- a code past its time
