@@ -36,7 +36,7 @@ describe('alert kind texts', () => {
   it('the weekly summary line has the money, the change, the new ones and the ones who stopped coming', () => {
     const weekly = (refs: Record<string, string | number | boolean>, amount: number | null = 1_250_000) => ({ kind: 'weekly_summary' as const, staffName: null, amount, reason: null, refs });
     expect(alertDetail(en.t, 'en', weekly({ week_start: '2026-11-07', change_pct: 12, new: 4, inactive: 7 }))).toBe('12,500 EGP · +12% · 4 new · 7 stopped coming');
-    expect(alertDetail(ar.t, 'ar', weekly({ change_pct: -8, new: 0, inactive: 2 }))).toBe('12,500 ج.م · -8% · 0 جديد · 2 بطّلوا ييجوا');
+    expect(alertDetail(ar.t, 'ar', weekly({ change_pct: -8, new: 0, inactive: 2 }))).toBe('\u2068\u206612,500\u2069 ج.م\u2069 · -8% · 0 جديد · 2 بطّلوا ييجوا');
     // A null change is not in the refs: the percentage is left out.
     expect(alertDetail(en.t, 'en', weekly({ new: 1, inactive: 0 }))).toBe('12,500 EGP · 1 new · 0 stopped coming');
     expect(alertDetail(en.t, 'en', weekly({}, null))).toBe('');
@@ -53,7 +53,7 @@ describe('alert kind texts', () => {
   it('the detail line is staff, amount, reason; the amount of a cash difference has no sign', () => {
     expect(alertDetail(en.t, 'en', alert({ staffName: 'Sara', amount: 7_500, reason: 'closing' }))).toBe('Sara · 75 EGP · closing');
     expect(alertDetail(en.t, 'en', { ...alert({ staffName: 'Sara', amount: -7_500 }), kind: 'cash_difference' })).toBe('Sara · 75 EGP');
-    expect(alertDetail(ar.t, 'ar', alert({ amount: 12_550 }))).toBe('125.50 ج.م');
+    expect(alertDetail(ar.t, 'ar', alert({ amount: 12_550 }))).toBe('\u2068\u2066125.50\u2069 ج.م\u2069');
     expect(alertDetail(en.t, 'en', alert())).toBe('');
     // The pending app check-ins keep a count in `amount`: never shown as money.
     expect(alertDetail(en.t, 'en', { ...alert({ amount: 3 }), kind: 'app_checkin_pending' })).toBe('3 waiting');

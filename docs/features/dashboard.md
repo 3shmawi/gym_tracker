@@ -763,6 +763,15 @@ fixed layer (works on phones), and the charts measure their width so axis text
 is 11 px. `e2e/phone-layout.spec.ts` checks `scrollWidth <= innerWidth` on every
 screen in Arabic and English (and at 320 px for members, a member and the plan).
 
+The app bar on a phone is 56 px plus the top safe area: the menu button at the
+inline start, the gym name in the middle, the logo at the inline end. The menu
+is a side drawer `min(84vw, 320px)` wide (from the right in Arabic) over a dim
+scrim: tap outside or press Escape to close, Tab stays inside, the page behind
+doesn't scroll, and a wider window closes it. Amounts use the shared `Money`
+(`src/desk/Money.tsx`) and `egp()` isolates the number in Arabic, so "885 ج.م"
+never mixes with the text around it; closed shifts show expected, counted and
+the signed difference as a label/amount grid.
+
 ### Gym settings (`/g/<gym>/settings`, menu "Settings")
 `src/pages/SettingsPage.tsx`, `src/gyms/settings.ts`.
 - **Name:** 1–60 characters, cleaned like other names (control and direction

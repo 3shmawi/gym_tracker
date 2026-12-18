@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { linkHandler, pathOf, type Route } from '../app/router';
 import type { Prefs } from '../core/prefs';
 import { initials, maskEmail } from '../core/text';
@@ -8,6 +8,8 @@ import { can, canReports, canSeeTemplates } from '../gyms/permissions';
 import { useI18n } from '../i18n';
 import { Icon } from './icons';
 import { CONTACT_EMAIL } from './rich';
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export interface ShellProps {
   readonly prefs: Prefs;
@@ -40,17 +42,51 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
 
-  useEffect(() => {
+  // The drawer: focus moves in, Tab stays inside, Escape closes and gives the focus back to the menu
+  // button, the page behind does not scroll, and a wider window (no drawer there) closes it.
+  // A layout effect: the keys work from the first frame the drawer is on screen.
+  useLayoutEffect(() => {
     if (!open) return;
+    const items = () => [...(panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+    items()[0]?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      menuButton.current?.focus();
+      if (event.key === 'Escape') {
+        setOpen(false);
+        menuButton.current?.focus();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const all = items();
+      const first = all[0];
+      const last = all[all.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!panel.current?.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
+    // Not in every browser engine (or test DOM): without it the drawer just stays open.
+    const wide = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width:721px)') : null;
+    const onWide = () => {
+      if (wide?.matches) setOpen(false);
+    };
+    wide?.addEventListener('change', onWide);
+    const before = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
+      wide?.removeEventListener('change', onWide);
+      document.body.style.overflow = before;
     };
   }, [open]);
 
@@ -150,9 +186,10 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
         >
           <Icon name={open ? 'close' : 'menu'} />
         </button>
+        <span class="hdr-ctx">{gym ? <bdi>{gym.name}</bdi> : null}</span>
         <a class="brand" href={pathOf({ name: 'home' })} onClick={linkHandler({ name: 'home' })}>
           <img src="/logo-96.png" alt="" width="36" height="36" />
-          {t('app.name')}
+          <span class="brand-name">{t('app.name')}</span>
         </a>
         <div class="hdr-tools">
           {gymSwitch(false)}
@@ -170,8 +207,9 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
         </div>
       </header>
 
+      {open ? <div class="drawer-scrim" data-testid="menu-scrim" onClick={closeMenu} /> : null}
       {open ? (
-        <nav id="menu-panel" class="nav menu-panel" aria-label={t('app.mainNav')}>
+        <nav ref={panel} id="menu-panel" class="nav menu-panel" aria-label={t('app.mainNav')}>
           {gymSwitch(true)}
           {nav ? navLinks : null}
           <div class="rule" />

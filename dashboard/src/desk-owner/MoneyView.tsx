@@ -511,8 +511,8 @@ function Sessions({ report, lang, owner }: { readonly report: ReportRange; reado
   const rows = report.cashSessions;
   const shift = (s: CashSession) => `${shortDay(lang, s.businessDate)} · ${timeIn(lang, s.openedAt, report.timeZone)}`;
   const diff = (s: CashSession) => (
-    <span class={s.flagged ? 'rng-neg' : ''}>
-      <Money lang={lang} piastres={s.difference} />
+    <span class={s.difference < 0 || (s.flagged && s.difference === 0) ? 'rng-neg' : s.difference > 0 ? 'rng-over' : ''}>
+      <Money lang={lang} piastres={s.difference} signed />
       {s.flagged ? (
         <>
           <span aria-hidden="true"> ⚑</span>
@@ -560,9 +560,15 @@ function Sessions({ report, lang, owner }: { readonly report: ReportRange; reado
             {rows.map((s) => (
               <li key={`${s.closedAt.getTime()}${shift(s)}`} class="rng-row">
                 <b>{shift(s)}</b>
-                <span class="cap">{s.staffName ? <bdi>{clip(s.staffName)}</bdi> : '—'}</span>
-                <span class="cap">{t('rng.colExpected')} <Money lang={lang} piastres={s.expected} /> · {t('rng.colCounted')} <Money lang={lang} piastres={s.counted} /></span>
-                {diff(s)}
+                <span class="cap rng-staff">{s.staffName ? <bdi>{clip(s.staffName)}</bdi> : '—'}</span>
+                <dl class="rng-shift-grid">
+                  <dt>{t('rng.colExpected')}</dt>
+                  <dd><Money lang={lang} piastres={s.expected} /></dd>
+                  <dt>{t('rng.colCounted')}</dt>
+                  <dd><Money lang={lang} piastres={s.counted} /></dd>
+                  <dt>{t('rng.colDifference')}</dt>
+                  <dd>{diff(s)}</dd>
+                </dl>
                 {note(s)}
               </li>
             ))}
