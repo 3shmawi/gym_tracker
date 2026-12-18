@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SignalsContext } from '../src/core/signals';
 import { failed, ok } from '../src/core/result';
 import type { MediaRepository } from '../src/exercises/media';
 import type { ManagedGym } from '../src/gyms/gyms';
@@ -41,9 +42,9 @@ afterEach(async () => {
   host.remove();
 });
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
-async function mount(s: ReturnType<typeof setup>, memberId = id(1)) {
+async function mount(s: ReturnType<typeof setup>, memberId = id(1), signals: ((gym: string, on: (kind: string) => void) => () => void) | null = null) {
   await act(() => {
-    render(<I18nContext.Provider value={makeI18n('en')}><PlanPage gym={gym} memberId={memberId} members={s.members} plans={s.plans as unknown as PlansRepository} templates={s.templates} media={s.media} sections={s.sections} cloudName={null} online /></I18nContext.Provider>, host);
+    render(<SignalsContext.Provider value={signals}><I18nContext.Provider value={makeI18n('en')}><PlanPage gym={gym} memberId={memberId} members={s.members} plans={s.plans as unknown as PlansRepository} templates={s.templates} media={s.media} sections={s.sections} cloudName={null} online /></I18nContext.Provider></SignalsContext.Provider>, host);
   });
   await flush();
 }
@@ -60,6 +61,40 @@ async function setNumber(label: string, value: string) {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
 }
+
+describe('PlanPage live updates', () => {
+  const theirs: Plan = { days: [{ id: 'day-1', name: { ar: 'صدر', en: 'Push' }, exercises: plan.days[0]?.exercises ?? [] }] };
+  async function withSignal(over: Partial<Record<keyof PlansRepository, unknown>>, edit: boolean) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      let emit: (kind: string) => void = () => undefined;
+      const s = setup(over);
+      await mount(s, id(1), (_gym, on) => { emit = on; return () => undefined; });
+      if (edit) await setNumber(en('plan.setsFor', { name: 'Abs' }), '6');
+      await act(() => { emit('plan'); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_100); });
+      await flush();
+      return s;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it('a plan signal with unsaved edits keeps the edits', async () => {
+    const get = vi.fn().mockResolvedValueOnce(ok(stored(plan, 2))).mockResolvedValue(ok(stored(theirs, 3)));
+    const s = await withSignal({ get }, true);
+    expect(s.plans.get).toHaveBeenCalledTimes(1);
+    expect(host.querySelector<HTMLInputElement>(`input[aria-label="${en('plan.setsFor', { name: 'Abs' })}"]`)?.value).toBe('6');
+    expect(host.textContent).toContain(en('plan.unsaved'));
+  });
+
+  it('a plan signal with no edits swaps in the newest plan quietly', async () => {
+    const get = vi.fn().mockResolvedValueOnce(ok(stored(plan, 2))).mockResolvedValue(ok(stored(theirs, 3)));
+    const s = await withSignal({ get }, false);
+    expect(s.plans.get).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('h2')?.textContent).toBe('Push');
+  });
+});
 
 describe('PlanPage state', () => {
   it('edit → dirty → save with the version it loaded → saved', async () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ACTIVITY_GROUPS, KIND_GROUPS, type ActivityCursor, type ActivityGroup, type ActivityQuery, type ActivityRepository, type ActivityRow } from '../activity/activity';
+import { useAutoRefresh } from '../desk-owner/useAutoRefresh';
 import type { Failure } from '../core/failure';
 import type { ManagedGym } from '../gyms/gyms';
 import { useI18n, type MessageKey } from '../i18n';
@@ -63,10 +64,17 @@ export function ActivityPage({ gym, activity, members, online }: { readonly gym:
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState<Page>({ state: 'loading' });
   const token = useRef(0);
+  // For the background refresh: the newest page is swapped only while "Show more" was not used.
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const pagedMore = useRef(false);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
 
   const load = useCallback(
     async (next: Filters) => {
       const mine = ++token.current;
+      pagedMore.current = false;
       setPage({ state: 'loading' });
       const result = await activity.page(gym.id, queryOf(next));
       if (mine !== token.current) return;
@@ -84,9 +92,23 @@ export function ActivityPage({ gym, activity, members, online }: { readonly gym:
     };
   }, [filters, load]);
 
+  useAutoRefresh(
+    async () => {
+      const current = pageRef.current;
+      const paged = () => pagedMore.current;
+      if (current.state !== 'ready' || current.busy || paged()) return;
+      const mine = ++token.current;
+      const [result] = await Promise.all([activity.page(gym.id, queryOf(filtersRef.current)), list.refresh()]);
+      if (mine !== token.current || paged()) return;
+      if (result.ok && result.value) setPage({ state: 'ready', rows: result.value.rows, next: result.value.next, busy: false, moreFailed: false });
+    },
+    { gymId: gym.id, kinds: ['workouts', 'members'] },
+  );
+
   const loadMore = async () => {
     if (page.state !== 'ready' || page.next === null || page.busy) return;
     const mine = ++token.current;
+    pagedMore.current = true;
     setPage({ ...page, busy: true, moreFailed: false });
     const result = await activity.page(gym.id, { ...queryOf(filters), before: page.next });
     if (mine !== token.current) return;

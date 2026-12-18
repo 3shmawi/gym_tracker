@@ -123,7 +123,7 @@ export function TodayPage({ gym, desk, online }: { readonly gym: ManagedGym; rea
   }, []);
 
   // Reloads itself every 30 s while the tab is visible and online (and when it comes back).
-  useAutoRefresh(() => (hasData.current ? load(true, true) : undefined));
+  useAutoRefresh(() => (hasData.current ? load(true, true) : undefined), { gymId: gym.id, kinds: ['desk', 'alerts', 'requests', 'members', 'workouts'] });
 
   const head = (
     <div class="page-head">

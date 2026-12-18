@@ -132,7 +132,7 @@ export function MoneyPage({
     };
   }, []);
 
-  useAutoRefresh(() => (hasData.current ? load('background') : undefined));
+  useAutoRefresh(() => (hasData.current ? load('background') : undefined), { gymId: gym.id, kinds: ['desk'] });
 
   const choose = (next: DateRange) => {
     setCustomOpen(false);

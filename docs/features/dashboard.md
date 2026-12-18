@@ -1059,6 +1059,44 @@ with a code before the migration stay; pending ones can be revoked.
   (sentences in English and Arabic). Tests: `test/activity.test.ts`,
   `test/activity-ui.test.tsx`, `e2e/activity.spec.ts` (with axe).
 
+## Live updates (real-time, owner web)
+
+Owner pages refresh themselves in the background: no spinner, scroll kept, and never while
+the person is editing, a dialog is open or a save is running
+(`dashboard/src/desk-owner/useAutoRefresh.ts`). Three triggers, all with the same guards
+(tab visible, online, no reload already running):
+
+- **Timer:** every 30 s.
+- **Visibility / online:** when the tab comes back, it reloads at once if it is stale.
+- **Signals:** the database sends `{ kind }` (and nothing else) on the private Realtime
+  Broadcast channel `gym:<gym id>`, event `changed` (migration 0052,
+  `docs/designs/realtime.md`). `src/core/realtime.ts` keeps one channel per gym for the
+  whole page, ignores any payload that is not one of the 8 known kinds, and never throws:
+  a refused or failed join just means no signals and the timer carries on. A matching
+  signal reloads after a 1 s debounce (several in a second give one reload); while the tab
+  is hidden it only marks the page stale and the reload runs when it is visible again.
+  The auth token is set before joining and again when the session refreshes.
+
+| Page | Signals it reloads on |
+|---|---|
+| Today | `desk`, `alerts`, `requests`, `members`, `workouts` |
+| Money, Desk | `desk` |
+| Follow-up | `desk`, `members` |
+| Requests | `requests` |
+| Alerts | `alerts` |
+| Members | `members`, `plan`, `workouts`, `card` |
+| Member | `members`, `plan`, `workouts`, `requests` |
+| Activity | `workouts`, `members` (only while "Show more" was not used) |
+| Announcements | `news` (not while sending or confirming) |
+| Templates | none: timer and visibility only |
+| Plan | `plan`; the plan is **never** replaced while it has unsaved edits, an open dialog or a running save (a save still meets `plan_changed`) |
+
+CSP: `connect-src` already lists `wss://<project>.supabase.co` next to the https origin
+(`build/headers.ts`, `test/headers.test.ts`); the desk does not use Realtime. In the e2e
+fixtures the websocket to the fake project is routed to nobody, so nothing connects.
+Tests: `test/realtime.test.ts`, `test/desk-owner-auto-refresh.test.tsx`,
+`test/plan-ui.test.tsx`.
+
 ## Sign-in flow and session
 1. **Ask for a code.** `signInWithOtp({ email, options: { shouldCreateUser: true } })`
    (since migration 0030: a captain invited by email has no account yet). The

@@ -867,6 +867,10 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
   const wanted = (url: URL, name: string) => (url.searchParams.get(name) ?? '').replace(/^eq\./, '');
   const error = (route: Route, status: number, code: string, message: string) => json(route, status, { code, message, details: null, hint: null });
 
+  // Realtime (docs/designs/realtime.md): the websocket to the fake project is answered by nobody, so the
+  // channel never joins and the pages keep to their 30 s timer. It must never reach a real server.
+  await page.routeWebSocket(`wss://${new URL(SUPABASE).host}/**`, () => undefined);
+
   // Nothing leaves the machine except the local preview server and the fake project.
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());

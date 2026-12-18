@@ -122,7 +122,7 @@ export function RequestsPage({ gym, desk, online, onCount }: { readonly gym: Man
   useAutoRefresh(() => {
     if (listRef.current.state !== 'ready' || listRef.current.moreState === 'loading' || pagedMore.current || !idleRef.current) return undefined;
     return Promise.all([load(filter, true), refreshCount()]).then(() => undefined);
-  });
+  }, { gymId: gym.id, kinds: ['requests'] });
 
   const close = () => {
     if (busy) return;

@@ -97,7 +97,7 @@ export function FollowupPage({ gym, desk, online, initialList }: { readonly gym:
 
   const askingRef = useRef(asking);
   askingRef.current = asking;
-  useAutoRefresh(() => (hasData.current && !askingRef.current ? load(list, true, true) : undefined));
+  useAutoRefresh(() => (hasData.current && !askingRef.current ? load(list, true, true) : undefined), { gymId: gym.id, kinds: ['desk', 'members'] });
 
   const pickList = (next: FollowupList) => {
     if (next === list) return;
