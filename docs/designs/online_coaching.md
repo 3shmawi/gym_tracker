@@ -1,7 +1,7 @@
 # Design: online coaching (a coach with clients, no gym needed)
 
-Status: **Draft r2, waiting for the owner's approval** (2026-12-18). Owner:
-Mohamed. No code is written until the owner answers §14 and approves.
+Status: **Approved** (2026-12-18, r2). Owner: Mohamed. The owner accepted
+every recommended answer in §14 on 2026-12-18. C1 is being built first.
 
 - **r1** first draft, written by hand: the EGM plugin was not loaded in the
   session (no `/egm:` commands), so `/egm:egm-brainstorm` → `draft` → `review`
@@ -642,7 +642,7 @@ pilot works for two weeks.
 `gym_announcements` for `kind='coach'`), assistant coaches (reuse captain
 roles), a phone coach mode, online payments, photos in messages.
 
-## 14. Open questions for the owner
+## 14. Open questions for the owner (answered: the recommended answers, 2026-12-18)
 
 | # | Question | Recommended answer |
 |---|---|---|
