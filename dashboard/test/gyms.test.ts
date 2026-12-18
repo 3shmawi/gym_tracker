@@ -27,8 +27,8 @@ describe('GymsRepository', () => {
     expect(result).toEqual({
       ok: true,
       value: [
-        { id: A, name: 'Alpha', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, memberCount: 7, logoPath: null, historyAfterEnd: 'readable', brandColor: '#facc15' },
-        { id: B, name: 'Zed Gym', role: 'captain', permissions: ALL_PERMISSIONS, allTrainees: true, memberCount: 7, logoPath: null, historyAfterEnd: 'readable', brandColor: null },
+        { id: A, name: 'Alpha', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, memberCount: 7, logoPath: null, historyAfterEnd: 'readable', brandColor: '#facc15', kind: 'gym' },
+        { id: B, name: 'Zed Gym', role: 'captain', permissions: ALL_PERMISSIONS, allTrainees: true, memberCount: 7, logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym' },
       ],
     });
   });
@@ -59,17 +59,52 @@ describe('GymsRepository', () => {
             select: (cols: string, o?: { head?: boolean }) => {
               if (o?.head) return chain({ count: 2, error: null });
               asked.push(cols);
-              return chain(asked.length === 1 ? { data: null, error: { code, message: 'no column' } } : { data: [{ role: 'captain', gym: { id: A, name: 'Alpha' } }], error: null });
+              return chain(asked.length <= 2 ? { data: null, error: { code, message: 'no column' } } : { data: [{ role: 'captain', gym: { id: A, name: 'Alpha' } }], error: null });
             },
           };
         },
       } as unknown as SupabaseClient;
       const result = await new GymsRepository(client).managedGyms('u1');
       expect(asked[0]).toContain('staff_permissions, all_trainees');
-      expect(asked[1]).not.toContain('staff_permissions');
+      expect(asked[0]).toContain('kind');
+      expect(asked[1]).toContain('staff_permissions');
+      expect(asked[1]).not.toContain('kind');
+      expect(asked[2]).not.toContain('staff_permissions');
       expect(result.ok && result.value[0]?.permissions).toBe(ALL_PERMISSIONS);
       expect(result.ok && result.value[0]?.allTrainees).toBe(true);
     }
+  });
+
+  it('keeps a captain\'s permissions when only the kind column is missing (server before migration 0054)', async () => {
+    const asked: string[] = [];
+    const client = {
+      from: (table: string) => {
+        if (table === 'people') return chain({ data: { id: 'p1' }, error: null });
+        return {
+          select: (cols: string, o?: { head?: boolean }) => {
+            if (o?.head) return chain({ count: 2, error: null });
+            asked.push(cols);
+            return chain(asked.length === 1 ? { data: null, error: { code: '42703', message: 'no column' } } : { data: [{ role: 'captain', staff_permissions: ['members_view'], all_trainees: false, gym: { id: A, name: 'Alpha' } }], error: null });
+          },
+        };
+      },
+    } as unknown as SupabaseClient;
+    const result = await new GymsRepository(client).managedGyms('u1');
+    expect(result.ok && [...(result.value[0]?.permissions ?? [])]).toEqual(['members_view']);
+    expect(result.ok && result.value[0]?.kind).toBe('gym');
+  });
+
+  it('reads the kind: only "coach" is a coaching space; missing, null or anything else is a gym', async () => {
+    const C = '2b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
+    const D = '3b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
+    const rows = [
+      { role: 'owner', gym: { id: A, name: 'A', kind: 'coach' } },
+      { role: 'owner', gym: { id: B, name: 'B', kind: 'Coach' } },
+      { role: 'owner', gym: { id: C, name: 'C', kind: null } },
+      { role: 'owner', gym: { id: D, name: 'D' } },
+    ];
+    const result = await new GymsRepository(fakeDataClient({ person: { id: 'p1' }, rows })).managedGyms('u1');
+    expect(result.ok && result.value.map((g) => [g.name, g.kind])).toEqual([['A', 'coach'], ['B', 'gym'], ['C', 'gym'], ['D', 'gym']]);
   });
 
   it('does not hide other errors behind the fallback', async () => {

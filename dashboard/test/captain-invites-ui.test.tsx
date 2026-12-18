@@ -20,7 +20,7 @@ const NOW = new Date();
 const DAY = 86_400_000;
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
 const id = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const gym = (role: 'owner' | 'captain' = 'owner'): ManagedGym => ({ id: GYM_ID, name: 'Power Gym', role, permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 });
+const gym = (role: 'owner' | 'captain' = 'owner'): ManagedGym => ({ id: GYM_ID, name: 'Power Gym', role, permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym', memberCount: 5 });
 const noFlags = { editTargets: false, editPlan: false, buildOwnPlan: false };
 
 function member(n: number, over: Partial<Member> = {}): Member {
@@ -257,7 +257,7 @@ describe('AddCaptainPage', () => {
   });
 });
 
-const mineInvite = (n: number, gymName: string, inviter: string | null = 'Mohamed'): MyCaptainInvite => ({ membershipId: id(n), gymId: GYM_ID, gymName, inviterName: inviter, expiresAt: new Date(NOW.getTime() + 5 * DAY) });
+const mineInvite = (n: number, gymName: string, inviter: string | null = 'Mohamed', kind: 'captain' | 'coach' = 'captain'): MyCaptainInvite => ({ kind, membershipId: id(n), gymId: GYM_ID, gymName, inviterName: inviter, expiresAt: new Date(NOW.getTime() + 5 * DAY) });
 
 describe('CaptainInvitesPage', () => {
   const page = (inv: FakeInvites, list: MyCaptainInvite[], over: { hasGym?: boolean; onAnswered?: Mock; onNotNow?: Mock } = {}) => (
@@ -272,6 +272,28 @@ describe('CaptainInvitesPage', () => {
     expect(text()).not.toContain('Invited by Iron');
     expect(text()).toContain('Answer by');
     expect(host.querySelectorAll('[data-testid=invite-accept]')).toHaveLength(2);
+  });
+
+  it('words a coaching invite as coaching, in English and Arabic, and the page as a coaching one when only those wait', async () => {
+    await mount(page(fakeInvites(), [mineInvite(1, 'Coach Space', null, 'coach')]));
+    expect(q('h1')?.textContent).toBe('Coaching invite');
+    expect(q('h2')?.textContent).toBe('Coach Space: Azm invited you to coach your own clients.');
+    expect(host.querySelectorAll('[data-testid=invite-accept]')).toHaveLength(1);
+    await click(m('[data-testid=invite-decline]'));
+    expect(m('[role=dialog]').textContent).toContain("You won't get a coaching space");
+    await mount(page(fakeInvites(), [mineInvite(1, 'مساحة', null, 'coach')]), 'ar');
+    expect(q('h2')?.textContent).toBe('مساحة: Azm دعاك تدرّب عملاءك بنفسك.');
+    // A captain invite beside it keeps the captain wording for the page.
+    await mount(page(fakeInvites(), [mineInvite(1, 'Coach Space', null, 'coach'), mineInvite(2, 'Power Gym')]));
+    expect(q('h1')?.textContent).toBe('Captain invites');
+    expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Coach Space: Azm invited you to coach your own clients.', 'Power Gym added you as a captain']);
+  });
+
+  it('says "You already have a coaching space." when accepting is refused with already_coach', async () => {
+    const inv = fakeInvites({ answer: vi.fn(() => Promise.resolve(failed({ kind: 'conflict', reason: 'already_coach' }))) });
+    await mount(page(inv, [mineInvite(1, 'Coach Space', null, 'coach')]));
+    await click(m('[data-testid=invite-accept]'));
+    expect(q('[role=alert]')?.textContent).toContain('You already have a coaching space.');
   });
 
   it('accepts: asks the server, then tells the app', async () => {

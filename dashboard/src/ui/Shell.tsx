@@ -20,7 +20,7 @@ export interface ShellProps {
   readonly gym?: ManagedGym;
   readonly gyms?: readonly ManagedGym[];
   /** The page that is open; 'none' shows the menu with nothing marked (a page the person may not open). */
-  readonly nav?: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'followup' | 'money' | 'alerts' | 'announcements' | 'requests' | 'none';
+  readonly nav?: 'members' | 'coach_week' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'followup' | 'money' | 'alerts' | 'announcements' | 'requests' | 'none';
   /** Requests waiting for the owner (the number on the Requests link); null or 0 shows nothing. */
   readonly requestsOpen?: number | null;
   readonly children: ComponentChildren;
@@ -129,7 +129,7 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
       </a>
     ) : null;
 
-  const navLink = (key: 'members' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'followup' | 'money' | 'alerts' | 'announcements' | 'requests') => {
+  const navLink = (key: 'members' | 'coach_week' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'followup' | 'money' | 'alerts' | 'announcements' | 'requests') => {
     const route: Route = gym ? { name: key, gymId: gym.id } : { name: 'home' };
     const on = nav === key;
     return (
@@ -142,8 +142,8 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
           if (gym) linkHandler(route)(event);
         }}
       >
-        <Icon name={key === 'today' || key === 'money' ? 'today' : key === 'followup' ? 'members' : key === 'alerts' ? 'bell' : key === 'announcements' ? 'megaphone' : key === 'requests' ? 'swap' : key === 'members' ? 'members' : key === 'exercises' ? 'dumbbell' : key === 'templates' ? 'copy' : key === 'activity' ? 'clock' : key === 'desk' ? 'monitor' : 'gear'} />
-        {key === 'today' ? t('nav.today') : key === 'followup' ? t('nav.followup') : key === 'money' ? t('nav.money') : key === 'alerts' ? t('nav.alerts') : key === 'announcements' ? t('nav.announcements') : key === 'requests' ? t('nav.requests') : key === 'members' ? t('nav.members') : key === 'exercises' ? t('nav.exercises') : key === 'templates' ? t('nav.templates') : key === 'activity' ? t('nav.activity') : key === 'desk' ? t('nav.desk') : t('nav.settings')}
+        <Icon name={key === 'today' || key === 'money' || key === 'coach_week' ? 'today' : key === 'followup' ? 'members' : key === 'alerts' ? 'bell' : key === 'announcements' ? 'megaphone' : key === 'requests' ? 'swap' : key === 'members' ? 'members' : key === 'exercises' ? 'dumbbell' : key === 'templates' ? 'copy' : key === 'activity' ? 'clock' : key === 'desk' ? 'monitor' : 'gear'} />
+        {key === 'coach_week' ? t('nav.week') : key === 'members' && gym?.kind === 'coach' ? t('nav.clients') : key === 'today' ? t('nav.today') : key === 'followup' ? t('nav.followup') : key === 'money' ? t('nav.money') : key === 'alerts' ? t('nav.alerts') : key === 'announcements' ? t('nav.announcements') : key === 'requests' ? t('nav.requests') : key === 'members' ? t('nav.members') : key === 'exercises' ? t('nav.exercises') : key === 'templates' ? t('nav.templates') : key === 'activity' ? t('nav.activity') : key === 'desk' ? t('nav.desk') : t('nav.settings')}
         {key === 'requests' && requestsOpen ? (
           <span class="badge warn nav-count" data-testid="nav-requests-count">
             {requestsOpen}
@@ -152,7 +152,17 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
       </a>
     );
   };
-  const navLinks = (
+  // A coaching space (migration 0054): clients, the week, templates, exercises, activity, settings. No desk, no money.
+  const navLinks = gym?.kind === 'coach' ? (
+    <>
+      {navLink('members')}
+      {gym.role === 'owner' ? navLink('coach_week') : null}
+      {canSeeTemplates(gym) ? navLink('templates') : null}
+      {can(gym, 'templates_exercises') ? navLink('exercises') : null}
+      {gym.role === 'owner' ? navLink('activity') : null}
+      {navLink('settings')}
+    </>
+  ) : (
     <>
       {gym && canReports(gym) ? navLink('today') : null}
       {gym && canReports(gym) ? navLink('followup') : null}

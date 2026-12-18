@@ -17,7 +17,10 @@ describe('joinUrl', () => {
   it('builds the path link the apps claim', () => {
     expect(joinUrl('K7QM3D')).toBe('https://azmm.pages.dev/join/K7QM3D');
   });
-  it.each(['', 'k7qm3d', 'K7QM3', 'K7QM3DD', 'K7QM0D', 'K7QMID', 'https://evil.example', '<script>', '../../x'])(
+  it('builds the link of a coach\'s 8-character code', () => {
+    expect(joinUrl('K7QM3D2X')).toBe('https://azmm.pages.dev/join/K7QM3D2X');
+  });
+  it.each(['', 'k7qm3d', 'K7QM3', 'K7QM3DD', 'K7QM3D2X9', 'K7QM3D0X', 'K7QM0D', 'K7QMID', 'https://evil.example', '<script>', '../../x'])(
     'refuses %j',
     (bad) => {
       expect(() => joinUrl(bad)).toThrow(RangeError);

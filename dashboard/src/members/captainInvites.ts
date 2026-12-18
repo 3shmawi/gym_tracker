@@ -29,6 +29,8 @@ export interface MyCaptainInvite {
   /** The inviter's name in that gym, or null when unknown. */
   readonly inviterName: string | null;
   readonly expiresAt: Date;
+  /** `coach`: Azm invited the person to run their own coaching space (migration 0054). A missing or unknown kind is `captain`. */
+  readonly kind: 'captain' | 'coach';
 }
 
 const asRecord = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {});
@@ -58,7 +60,7 @@ export function toMyCaptainInvite(raw: unknown): MyCaptainInvite | null {
   const expiresAt = when(row.expires_at);
   if (!membershipId || !gymId || gymName === '' || !expiresAt) return null;
   const inviter = cleanName(row.inviter_name);
-  return { membershipId, gymId, gymName, inviterName: inviter === '' ? null : inviter, expiresAt };
+  return { membershipId, gymId, gymName, inviterName: inviter === '' ? null : inviter, expiresAt, kind: row.kind === 'coach' ? 'coach' : 'captain' };
 }
 
 function rows(data: unknown): unknown[] {

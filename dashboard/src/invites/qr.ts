@@ -14,8 +14,11 @@ export const LOGO_SIDE_DEFAULT = 0.18;
 /** Quiet zone in modules (the QR spec asks for 4). */
 export const QUIET = 4;
 
+/** A coach's invite link code: 8 characters of the same alphabet (migration 0054). */
+export const COACH_CODE_RE = /^[A-HJKMNP-Z2-9]{8}$/;
+
 export function joinUrl(code: string): string {
-  if (!CODE_RE.test(code)) throw new RangeError('not a valid invite code');
+  if (!CODE_RE.test(code) && !COACH_CODE_RE.test(code)) throw new RangeError('not a valid invite code');
   return JOIN_URL_BASE + code;
 }
 

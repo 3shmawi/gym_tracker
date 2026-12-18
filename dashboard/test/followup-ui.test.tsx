@@ -13,7 +13,7 @@ import { I18nContext, makeI18n, messageTables } from '../src/i18n';
 
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
 const NOW = new Date('2026-12-14T10:00:00Z');
-const owner: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 };
+const owner: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym', memberCount: 5 };
 const captain: ManagedGym = { ...owner, role: 'captain', permissions: new Set(['desk_reports' as const]) };
 
 const item = (id: string, over: Partial<FollowupItem> = {}): FollowupItem => ({

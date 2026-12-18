@@ -17,7 +17,7 @@ import { I18nContext, makeI18n, messageTables } from '../src/i18n';
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
 const ID = '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c11';
 const AT = '2026-12-13T10:15:00.123456+00:00';
-const owner: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 };
+const owner: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym', memberCount: 5 };
 
 const raw = (over: Record<string, unknown> = {}) => ({ id: ID, kind: 'renew', status: 'pending', created_at: AT, name: 'Sara Ali', phone: '01012345678', package_name: 'Monthly', price: 50000, method: 'transfer', payer: 'Sara', reference: 'ABC-1', ...over });
 const req = (over: Record<string, unknown> = {}): MemberRequest => toMemberRequest(raw(over));

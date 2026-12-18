@@ -52,10 +52,12 @@ export function CaptainInvitesPage({
     });
   };
 
+  // Only coaching invites waiting: the page speaks of coaching, not of captains.
+  const onlyCoach = invites.every((i) => i.kind === 'coach');
   return (
     <section class="stack narrow" data-testid="captain-invites">
-      <h1 class="h1">{t('invites.title')}</h1>
-      <p class="sub">{t('invites.intro')}</p>
+      <h1 class="h1">{t(onlyCoach ? 'invites.titleCoach' : 'invites.title')}</h1>
+      <p class="sub">{t(onlyCoach ? 'invites.introCoach' : 'invites.intro')}</p>
       <ul class="stack plain-list" aria-label={t('invites.list')}>
         {invites.map((invite) => {
           const problem = problems.get(invite.membershipId);
@@ -63,7 +65,7 @@ export function CaptainInvitesPage({
           return (
             <li key={invite.membershipId}>
               <section class="panel" aria-labelledby={`invite-${invite.membershipId}`}>
-                <h2 class="h2 plain" id={`invite-${invite.membershipId}`}>{t('invites.card', { gym: invite.gymName })}</h2>
+                <h2 class="h2 plain" id={`invite-${invite.membershipId}`}>{t(invite.kind === 'coach' ? 'invites.cardCoach' : 'invites.card', { gym: invite.gymName })}</h2>
                 {invite.inviterName ? <p class="sub plain-text">{t('invites.by', { name: invite.inviterName })}</p> : null}
                 <span class="cap">{t('invites.answerBy', { date: formatDate(lang, invite.expiresAt) })}</span>
                 <div class="live" role="alert">
@@ -95,7 +97,7 @@ export function CaptainInvitesPage({
       {declining ? (
         <Dialog titleId="decline-invite-title" onClose={() => { setDeclining(null); }}>
           <h2 class="h2 plain" id="decline-invite-title">{t('invites.declineTitle', { gym: declining.gymName })}</h2>
-          <p class="sub">{t('invites.declineBody')}</p>
+          <p class="sub">{t(declining.kind === 'coach' ? 'invites.declineBodyCoach' : 'invites.declineBody')}</p>
           <div class="acts">
             <button type="button" class="btn" onClick={() => { setDeclining(null); }}>{t('member.cancel')}</button>
             <button
