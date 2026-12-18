@@ -108,13 +108,18 @@ describe('parsing the replies', () => {
     ['a negative total', report({ debts: { total: -1, customers: 0 } })],
     ['an unknown desk state', report({ desk: { state: 'retired', device_name: null, last_seen_at: null } })],
     ['a date that is not a date', report({ date: '13/12/2026' })],
-    ['an unknown alert kind', report({ attention: [{ id: 1, kind: 'rm_rf', at: AT, staff_name: null, amount: null, reason: null }] })],
     ['cash.open as text', report({ cash: { open: 'yes', expected: null, opened_at: null, staff_name: null } })],
     ['an array instead of an object', []],
     ['a string', 'ok'],
     ['null', null],
   ])('refuses a report with %s', (_name, raw) => {
     expect(() => toReportToday(raw)).toThrow();
+  });
+
+  it('shows Today without an attention alert it cannot read (a kind from a newer server)', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const today = toReportToday(report({ attention: [{ id: 1, kind: 'rm_rf', at: AT, staff_name: null, amount: null, reason: null }] }));
+    expect(today.attention).toEqual([]);
   });
 
   it('parses an alerts page and keeps only plain refs', () => {
@@ -127,9 +132,24 @@ describe('parsing the replies', () => {
     expect(page.alerts[1]?.seen).toBe(true);
     expect(toAlertsPage({ alerts: [alert(1)], has_more: false, unseen: 0, held: 0 }).next).toBeNull();
     expect(toAlertsPage({ alerts: [], has_more: true, unseen: 0, held: 0 }).next).toBeNull();
-    for (const bad of [{ alerts: 'x', unseen: 0, held: 0 }, { alerts: [alert(1, { seen: 'no' })], unseen: 0, held: 0 }, { alerts: [], unseen: -1, held: 0 }, { alerts: [{ id: 1 }], unseen: 0, held: 0 }, null]) {
+    for (const bad of [{ alerts: 'x', unseen: 0, held: 0 }, { alerts: [], unseen: -1, held: 0 }, null]) {
       expect(() => toAlertsPage(bad)).toThrow();
     }
+  });
+
+  it('leaves out an alert it cannot read instead of failing the whole page', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const alert = (id: number, over: Record<string, unknown> = {}) => ({ id, kind: 'void', at: AT, staff_name: null, amount: 100, reason: null, refs: {}, seen: false, ...over });
+    const page = toAlertsPage({
+      alerts: [alert(9), alert(8, { kind: 'a_kind_from_a_newer_server' }), alert(7, { seen: 'no' }), { id: 6 }, alert(5)],
+      has_more: true,
+      unseen: 5,
+      held: 0,
+    });
+    expect(page.alerts.map((a) => a.id)).toEqual([9, 5]);
+    expect(page.next).toBe(5);
+    // When the last row is the unreadable one, the cursor is still its id, so "Show more" goes on from there.
+    expect(toAlertsPage({ alerts: [alert(4), alert(3, { kind: 'new_kind' })], has_more: true, unseen: 0, held: 0 }).next).toBe(3);
   });
 });
 
