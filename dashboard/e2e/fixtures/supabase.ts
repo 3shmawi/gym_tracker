@@ -643,6 +643,8 @@ export interface MockOptions {
     sendFails?: boolean;
     /** W8b: notify_members answers 500 (the owner must not notice). */
     pushFails?: boolean;
+    /** The owner's test send (`{ test }` body of notify_members): what it answers (default `ok`, 2 devices). */
+    testSend?: 'ok' | 'no_devices' | 'throttled' | 'fails';
     sendError?: 'no_recipients' | 'too_many' | 'too_many_recipients';
     retryAt?: string;
   };
@@ -1269,6 +1271,18 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     }
     // ---- W8b: the push after an announcement (recorded in `requests`; the answer never matters to the page) ----
     if (path === '/functions/v1/notify_members') {
+      if (record.test !== undefined) {
+        switch (options.announcements?.testSend ?? 'ok') {
+          case 'no_devices':
+            return json(route, 200, { ok: false, error: 'no_devices' });
+          case 'throttled':
+            return json(route, 200, { ok: false, error: 'throttled', retry_at: new Date(Date.now() + 3_600_000).toISOString() });
+          case 'fails':
+            return json(route, 500, { ok: false, error: 'server_error' });
+          default:
+            return json(route, 200, { ok: true, devices: 2, sent: 2 });
+        }
+      }
       return json(route, options.announcements?.pushFails ? 500 : 202, { ok: true });
     }
     // ---- Migration 0044: announcements (owner only) ----

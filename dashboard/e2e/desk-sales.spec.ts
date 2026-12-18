@@ -65,7 +65,8 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(scan).toBeFocused();
       await scan.fill('6221234');
       await page.keyboard.press('Enter');
-      await scan.fill('6221234');
+      // The same code typed with Arabic-Indic digits (an Arabic keyboard) is still found.
+      await scan.fill('٦٢٢١٢٣٤');
       await page.keyboard.press('Enter');
       await expect(page.locator('.dk-bill-lines li')).toHaveCount(1);
       await expect(page.locator('.dk-bill-sums .grand dd')).toHaveText(money(lang, '20'));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DeskError } from '../../src/desksync/errors';
-import { cleanInt, cleanPhone, cleanText, normalizeBarcode, searchKey, toLatinDigits } from '../../src/desksync/text';
+import { barcodeCandidates, cleanInt, cleanPhone, cleanText, fromArabicKeyboard, normalizeBarcode, searchKey, toLatinDigits } from '../../src/desksync/text';
 
 const code = (fn: () => unknown): string | undefined => {
   try {
@@ -80,5 +80,23 @@ describe('digits, phone, barcode, search key', () => {
     expect(searchKey('مصطفى')).toBe(searchKey('مصطفي'));
     expect(searchKey('كــريم')).toBe('كريم');
     expect(searchKey('ABC ١٢٣')).toBe('abc 123');
+  });
+});
+
+describe('barcode typed on an Arabic keyboard', () => {
+  it('folds Arabic-Indic digits', () => {
+    expect(barcodeCandidates('١٢٢')).toEqual(['122']);
+    expect(barcodeCandidates('۱۲۳')).toEqual(['123']);
+  });
+
+  it('maps the Arabic layout back to the Latin keys a scanner pressed', () => {
+    expect(fromArabicKeyboard('شلا12')).toBe('ab12');
+    expect(barcodeCandidates('شف١')).toEqual(['شف1', 'AT1']);
+  });
+
+  it('gives nothing for empty or blank input and never throws on hostile text', () => {
+    expect(barcodeCandidates('')).toEqual([]);
+    expect(barcodeCandidates('   ')).toEqual([]);
+    expect(() => barcodeCandidates("'; DROP TABLE products; --".repeat(50))).not.toThrow();
   });
 });

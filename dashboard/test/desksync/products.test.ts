@@ -110,3 +110,23 @@ describe('listProducts / findProductByBarcode / adjustStock', () => {
     await expectValidChain(desk);
   });
 });
+
+describe('findProductByBarcode with Arabic input', () => {
+  it('finds a product from Arabic digits, any case, or a scanner on the Arabic layout', async () => {
+    const desk = await makeDesk();
+    await addProduct(desk.ctx, desk.owner, { name: 'Soda', barcode: '122', price: 1_500 });
+    await addProduct(desk.ctx, desk.owner, { name: 'Bar', barcode: 'ab12', price: 500 });
+    expect((await findProductByBarcode(desk.store, '١٢٢'))?.name).toBe('Soda');
+    expect((await findProductByBarcode(desk.store, 'AB12'))?.name).toBe('Bar');
+    expect((await findProductByBarcode(desk.store, 'شلا١٢'))?.name).toBe('Bar');
+    expect(await findProductByBarcode(desk.store, '٩٩٩')).toBeNull();
+    expect(await findProductByBarcode(desk.store, '')).toBeNull();
+  });
+
+  it('saves a barcode typed with Arabic digits as 0-9', async () => {
+    const desk = await makeDesk();
+    await addProduct(desk.ctx, desk.owner, { name: 'Water', barcode: '٦٢٢١', price: 1_000 });
+    const rows = await desk.store.read<{ barcode: string }>('SELECT barcode FROM products');
+    expect(rows[0]?.barcode).toBe('6221');
+  });
+});

@@ -15,6 +15,8 @@ import type { AnnounceReach, AnnouncementItem, AnnounceResult, Audience, DeskOwn
 // announceText.ts does).
 
 const HOUR_MS = 3_600_000;
+/** Announcements a gym may send in a rolling 24 hours (public.gym_announce). */
+const DAILY_LIMIT = 5;
 
 type Reach = { readonly state: 'loading' } | { readonly state: 'failed'; readonly failure: Failure } | { readonly state: 'ready'; readonly reach: AnnounceReach };
 
@@ -53,10 +55,13 @@ export function AnnouncementsPage({ gym, desk, online }: { readonly gym: Managed
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testNotice, setTestNotice] = useState<Notice | null>(null);
   // The server said "too many": no send before this time.
   const [serverBlock, setServerBlock] = useState<Date | null>(null);
   const token = useRef(0);
   const sendToken = useRef(0);
+  const testToken = useRef(0);
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -84,6 +89,7 @@ export function AnnouncementsPage({ gym, desk, online }: { readonly gym: Managed
     return () => {
       token.current++;
       sendToken.current++;
+      testToken.current++;
     };
   }, [loadAll]);
 
@@ -136,6 +142,40 @@ export function AnnouncementsPage({ gym, desk, online }: { readonly gym: Managed
     setNotice({ tone: 'err', text: tRef.current(refusalKey(answer), { max: answer.error === 'invalid_text' && answer.field === 'body' ? BODY_MAX : TITLE_MAX }) });
   };
 
+  // The test send: the same title and message, to the owner's own phones only. It is not an
+  // announcement (nothing is stored, no daily limit used), so it never touches `notice`.
+  const sendTest = async () => {
+    if (reach.state !== 'ready' || testing || sending) return;
+    const mine = ++testToken.current;
+    setTesting(true);
+    setTestNotice(null);
+    const result = await desk.testAnnouncement(gym.id, title, body);
+    if (mine !== testToken.current) return;
+    setTesting(false);
+    if (!result.ok) {
+      setTestNotice({ tone: 'err', text: tRef.current('ann.testError') });
+      return;
+    }
+    const answer = result.value;
+    if (answer.ok) {
+      setTestNotice({ tone: 'ok', text: tRef.current('ann.testOk', { n: answer.devices }) });
+      return;
+    }
+    switch (answer.error) {
+      case 'no_devices':
+        setTestNotice({ tone: 'err', text: tRef.current('ann.testNoDevices') });
+        return;
+      case 'throttled':
+        setTestNotice({ tone: 'err', text: tRef.current('ann.testThrottled', { time: whenIn(lang, answer.retryAt, reach.reach.timeZone, TIME) }) });
+        return;
+      case 'forbidden':
+        setTestNotice({ tone: 'err', text: tRef.current('ann.errForbidden') });
+        return;
+      default:
+        setTestNotice({ tone: 'err', text: tRef.current('ann.testError') });
+    }
+  };
+
   const head = (
     <div class="page-head">
       <div class="stack-sm">
@@ -168,11 +208,11 @@ export function AnnouncementsPage({ gym, desk, online }: { readonly gym: Managed
     return shell(<ErrorView failure={reach.failure} onRetry={loadAll} />);
   }
 
-  // Two in a day, seen from the list: when the second newest is less than 24 hours old, wait until it is.
+  // Five in a day, seen from the list: when the fifth newest is less than 24 hours old, wait until it is.
   const now = new Date();
   const items = list.state === 'ready' ? list.items : [];
-  const second = items[1];
-  const fromList = second ? new Date(second.createdAt.getTime() + 24 * HOUR_MS) : null;
+  const fifth = items[DAILY_LIMIT - 1];
+  const fromList = fifth ? new Date(fifth.createdAt.getTime() + 24 * HOUR_MS) : null;
   const candidates = [serverBlock, fromList].filter((d): d is Date => d !== null && d.getTime() > now.getTime());
   const blockedUntil = candidates.length > 0 ? new Date(Math.max(...candidates.map((d) => d.getTime()))) : null;
 
@@ -189,13 +229,18 @@ export function AnnouncementsPage({ gym, desk, online }: { readonly gym: Managed
       confirming={confirming}
       notice={notice}
       blockedUntil={blockedUntil}
+      testing={testing}
+      testNotice={testNotice}
+      onTest={() => void sendTest()}
       onTitle={(v) => {
         setTitle(v);
         setNotice(null);
+        setTestNotice(null);
       }}
       onBody={(v) => {
         setBody(v);
         setNotice(null);
+        setTestNotice(null);
       }}
       onAudience={(v) => {
         setAudience(v);

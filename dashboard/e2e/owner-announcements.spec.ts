@@ -112,11 +112,54 @@ test.describe('owner: Announcements', () => {
     await expect(page.getByTestId('ann-title')).toHaveValue('Closed Friday');
   });
 
-  test('knows the limit from the list before the owner tries', async ({ page }) => {
-    await open(page, { path: PATH, announcements: { items: [past(0, { created_at: new Date(Date.now() - 3_600_000).toISOString() }), past(1, { created_at: new Date(Date.now() - 2 * 3_600_000).toISOString() })] } });
+  test('knows the limit from the list before the owner tries: five in the last day', async ({ page }) => {
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    const four = [1, 2, 3, 4].map((h) => past(h, { created_at: hoursAgo(h) }));
+    await open(page, { path: PATH, announcements: { items: four } });
+    await write(page);
+    await expect(page.getByTestId('ann-limit')).toHaveCount(0);
+    await expect(page.getByTestId('ann-send')).toBeEnabled();
+    await open(page, { path: PATH, announcements: { items: [...four, past(5, { created_at: hoursAgo(5) })] } });
     await write(page);
     await expect(page.getByTestId('ann-limit')).toBeVisible();
     await expect(page.getByTestId('ann-send')).toBeDisabled();
+    // the test send is not an announcement: it still works
+    await expect(page.getByTestId('ann-test')).toBeEnabled();
+  });
+
+  test('a test send goes to the owner\'s own phone: no announcement, no daily limit used', async ({ page }) => {
+    const mock = await open(page, { path: PATH, announcements: { items: [past(1)] } });
+    await expect(page.getByTestId('ann-test')).toBeDisabled();
+    await write(page);
+    await expect(page.getByTestId('ann-test')).toBeEnabled();
+    await page.getByTestId('ann-test').click();
+    await expect(page.getByTestId('ann-test-ok')).toContainText('devices: 2');
+    const asked = mock.requests.filter((r) => r.path === '/functions/v1/notify_members');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.body).toEqual({ test: { gym_id: GYM_A.id, title: 'Closed Friday', body: 'AC repair.\nBack on Saturday.' } });
+    expect(calls(mock, 'gym_announce')).toHaveLength(0);
+    await expect(page.getByTestId('ann-items').getByRole('listitem')).toHaveCount(1);
+    await expect(page.getByTestId('ann-sent')).toHaveCount(0);
+    await expect(page.getByTestId('ann-title')).toHaveValue('Closed Friday');
+    await expect(page.getByTestId('ann-send')).toBeEnabled();
+  });
+
+  test('a test send with no phone says so', async ({ page }) => {
+    await open(page, { path: PATH, announcements: { testSend: 'no_devices' } });
+    await write(page);
+    await page.getByTestId('ann-test').click();
+    await expect(page.getByTestId('ann-test-error')).toHaveText(en('ann.testNoDevices'));
+  });
+
+  test('a test send that fails or is throttled says what to do', async ({ page }) => {
+    await open(page, { path: PATH, announcements: { testSend: 'fails' } });
+    await write(page);
+    await page.getByTestId('ann-test').click();
+    await expect(page.getByTestId('ann-test-error')).toHaveText(en('ann.testError'));
+    await open(page, { path: PATH, announcements: { testSend: 'throttled' } });
+    await write(page);
+    await page.getByTestId('ann-test').click();
+    await expect(page.getByTestId('ann-test-error')).toContainText('You can try again at');
   });
 
   test('a group with no one in it cannot be sent to', async ({ page }) => {

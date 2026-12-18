@@ -9,7 +9,7 @@ import type { SaleMethod, SaleSummary } from '../desksync/sales';
 import { formatMoney, timeOf } from './format';
 import { Money } from './Money';
 import { initialOf } from './memberText';
-import { searchKey } from '../desksync/text';
+import { barcodeCandidates, searchKey } from '../desksync/text';
 
 export interface BasketLine {
   productId: string;
@@ -79,7 +79,12 @@ export function stockText(product: Pick<ProductStock, 'stock' | 'low'>): { key: 
 export function filterProducts(products: readonly ProductStock[], query: string): ProductStock[] {
   const key = searchKey(query);
   if (key === '') return [...products];
-  return products.filter((p) => searchKey(p.name).includes(key) || (p.barcode !== null && p.barcode.toLowerCase().includes(query.trim().toLowerCase())));
+  const codes = barcodeCandidates(query);
+  return products.filter((p) => {
+    if (searchKey(p.name).includes(key)) return true;
+    const barcode = p.barcode?.toUpperCase();
+    return barcode !== undefined && codes.some((code) => barcode.includes(code));
+  });
 }
 
 /** Board Sales: the product grid on the start side, the bill on the end side. */
