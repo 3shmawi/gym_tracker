@@ -8,14 +8,16 @@
 > EGM review. To get one: `/egm:egm-review docs/designs/body_progress.md`,
 > then `/egm:egm-resolve`.
 >
-> **Official docs not checked yet.** The writing session's network did not
-> allow `supabase.com` or `support.google.com`. Before PR 1, the builder
-> session must read and date (CLAUDE.md rule 1): Supabase Storage (access
-> control, signed URLs, deleting objects; direct SQL deletes on
-> `storage.objects` are blocked), Supabase Realtime Authorization, Google
-> Play "Health apps declaration" and Data safety "Photos", Apple App Privacy
-> "Health & Fitness" and "Photos or Videos", `image_picker` / `image` package
-> changelogs. Anything below that those docs contradict is changed first.
+> **Official docs.** Supabase docs read **2026-12-18** from their source
+> (`raw.githubusercontent.com/supabase/supabase/master/apps/docs/content/guides/…`,
+> since `supabase.com` is blocked in the writing session): Storage
+> `security/access-control`, `security/permissions`, `schema/helper-functions`,
+> `management/delete-objects`, `serving/downloads`, `buckets/fundamentals`;
+> Realtime `authorization`. What they changed is in §3.4.
+> **To verify before PR 4** (Google and Apple pages blocked here): Google Play
+> "Health apps declaration" categories and Data safety "Photos"; Apple App
+> Privacy "Health & Fitness" and "Photos or Videos"; `image_picker` / `image`
+> changelogs (pin exact versions).
 
 ## 1. Goal
 1. A member records body measurements over time: weight, body fat %, muscle
@@ -193,13 +195,26 @@ Errors: `forbidden` (42501), `invalid_body_entry` / `invalid_body_items`
   A test checks the output has no EXIF block.
 - Bucket **`body-photos`**: private, `image/jpeg` only, 2 MB limit. Path
   `<person_id>/<photo_id>.jpg` only (policy checks the regex).
-  Storage policies on `storage.objects`:
-  - insert / delete: `bucket_id = 'body-photos'` and the first folder is the
-    caller's `current_person_id()` and a live `body_photos` row with that id
-    exists (so the row is written first, then the file).
-  - select: `private.can_see_body(<folder>::uuid, true)`.
-  - no update, no list for anyone else.
-- **Viewing:** `createSignedUrl` with **120 s** expiry, kept in memory only,
+  Storage policies on `storage.objects` (docs 2026-12-18: one `SELECT`
+  policy covers list **and** download unless narrowed with
+  `storage.allow_any_operation()`; `remove()` needs `SELECT` + `DELETE`;
+  `createSignedUrl()` needs `SELECT`, operation `storage.object.sign`):
+  - insert / delete: `bucket_id = 'body-photos'`, first folder
+    (`storage.foldername(name)[1]`) is the caller's `current_person_id()`,
+    name matches `^<uuid>/<uuid>\.jpg$`, and a live `body_photos` row with
+    that id exists (so the row is written first, then the file).
+  - select, **the person**: own folder, every operation (list, download,
+    sign, and the `SELECT` half of delete).
+  - select, **staff**: `private.can_see_body(<folder>::uuid, true)` **and**
+    `storage.allow_any_operation(array['storage.object.sign',
+    'storage.object.sign_many', 'storage.object.get_authenticated'])`: they
+    can open a photo they were told about (from `body_photos`), never list
+    a member's folder.
+  - no update policy (no upsert, no overwrite); nobody lists another folder.
+  - Deleting only through the Storage API, never `delete from
+    storage.objects` (docs: a SQL delete leaves the file orphaned).
+- **Viewing:** `createSignedUrl` with **120 s** expiry (a signed URL skips
+  the policy check until it expires, so it stays short), kept in memory only,
   never logged, never sent to Sentry or analytics (the URL holds a token).
   Downloaded bytes are cached in a private temp folder and cleared on sign-out.
 - **Deleting a photo:** the app deletes the file through the Storage API,
