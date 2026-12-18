@@ -152,6 +152,9 @@ describe('update, archive, anonymize, find', () => {
     const desk = await makeDesk();
     const { id, barcode } = await addCustomer(desk);
     expect(await findByBarcode(desk.store, barcode)).not.toBeNull();
+    // The same card typed with Arabic-Indic digits.
+    const arabic = barcode.replace(/[0-9]/g, (d) => String.fromCharCode(0x0660 + Number(d)));
+    expect(await findByBarcode(desk.store, arabic)).not.toBeNull();
     await archiveCustomer(desk.ctx, desk.owner, id);
     expect((await getCustomer(desk.store, id))?.archived_at).not.toBeNull();
     expect(await findByBarcode(desk.store, barcode)).toBeNull();

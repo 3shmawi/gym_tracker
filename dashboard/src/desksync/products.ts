@@ -4,7 +4,7 @@
 import { requireOwner, requirePermission, storedRow, type Actor, type DeskCtx } from './ctx';
 import { DeskError } from './errors';
 import type { DeskStore } from './store';
-import { cleanInt, cleanText, isRecord } from './text';
+import { barcodeCandidates, cleanInt, cleanText, isRecord, toLatinDigits } from './text';
 
 export const MAX_PRICE = 50_000_000;
 export const MAX_STOCK = 1_000_000;
@@ -68,12 +68,16 @@ export async function getProduct(store: Pick<DeskStore, 'read'>, id: string): Pr
 
 /** The active product whose barcode is exactly [code], or null. */
 export async function findProductByBarcode(store: Pick<DeskStore, 'read'>, code: string): Promise<ProductStock | null> {
-  const rows = await store.read<RawProduct & { stock: number }>(
-    `SELECT ${COLUMNS}, COALESCE((SELECT sum(m.qty) FROM stock_moves m WHERE m.product_id = p.id), 0) AS stock FROM products p WHERE p.active = 1 AND p.barcode = ?`,
-    [code],
-  );
-  const row = rows[0];
-  return row === undefined ? null : parse(row);
+  // Arabic digits, letter case and a scanner typing on the Arabic keyboard layout all still match.
+  for (const candidate of barcodeCandidates(code)) {
+    const rows = await store.read<RawProduct & { stock: number }>(
+      `SELECT ${COLUMNS}, COALESCE((SELECT sum(m.qty) FROM stock_moves m WHERE m.product_id = p.id), 0) AS stock FROM products p WHERE p.active = 1 AND upper(p.barcode) = ?`,
+      [candidate],
+    );
+    const row = rows[0];
+    if (row !== undefined) return parse(row);
+  }
+  return null;
 }
 
 /** Fields are `unknown`: they come from a form, and are checked here. */
@@ -92,7 +96,8 @@ const MAX_BARCODE = 40;
 function cleanBarcode(input: unknown): string | null {
   if (input === undefined || input === null) return null;
   if (typeof input !== 'string') throw new DeskError('invalid', 'barcode');
-  const code = input.trim();
+  // Arabic-Indic digits typed on an Arabic keyboard are saved as 0-9.
+  const code = toLatinDigits(input).trim();
   if (code === '') return null;
   if (code.length > MAX_BARCODE) throw new DeskError('too_long', 'barcode');
   if (!/^[\x20-\x7E]+$/.test(code)) throw new DeskError('invalid', 'barcode');
