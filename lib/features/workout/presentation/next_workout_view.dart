@@ -41,8 +41,13 @@ class NextWorkoutView extends StatelessWidget {
     this.onOpenNotes,
     this.covers = const {},
     this.latestNotes = const {},
+    this.onRefresh,
     super.key,
   });
+
+  /// Pull down to ask the gym for the plan again (members of a gym). Null:
+  /// no pull-to-refresh.
+  final Future<void> Function()? onRefresh;
 
   /// Each exercise's newest note (by id), one line under it.
   final Map<String, String> latestNotes;
@@ -206,6 +211,7 @@ class NextWorkoutView extends StatelessWidget {
               : () => onOpenMove!(fromCard: true),
           covers: covers,
           latestNotes: latestNotes,
+          onRefresh: onRefresh,
         ),
         AsyncData() => EmptyView(
           icon: Icons.fitness_center,
@@ -258,8 +264,10 @@ class _Workout extends StatelessWidget {
     this.onOpenMove,
     this.covers = const {},
     this.latestNotes = const {},
+    this.onRefresh,
   });
 
+  final Future<void> Function()? onRefresh;
   final NextWorkout next;
 
   /// The Move card (null: flag off, or a workout in progress).
@@ -345,138 +353,142 @@ class _Workout extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: ListView(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              AppDimens.md,
-              AppDimens.md,
-              AppDimens.md,
-              AppDimens.md + (dock ? 0 : context.bottomInset),
-            ),
-            children: [
-              if (waitingSince != null) ...[
-                AppCard(
-                  child: Row(
-                    spacing: AppDimens.sm2,
-                    children: [
-                      Icon(Icons.schedule, color: palette.trendDown),
-                      Expanded(
-                        child: Text(
-                          l10n.todayWaiting(
-                            DateFormat.EEEE(l10n.localeName)
-                                .format(waitingSince),
-                          ),
-                          style: AppTextStyles.body.copyWith(
-                            color: palette.textPrimary,
+          child: AppRefreshable(
+            onRefresh: onRefresh,
+            child: ListView(
+              physics: AppRefreshable.physics,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.md,
+                AppDimens.md,
+                AppDimens.md,
+                AppDimens.md + (dock ? 0 : context.bottomInset),
+              ),
+              children: [
+                if (waitingSince != null) ...[
+                  AppCard(
+                    child: Row(
+                      spacing: AppDimens.sm2,
+                      children: [
+                        Icon(Icons.schedule, color: palette.trendDown),
+                        Expanded(
+                          child: Text(
+                            l10n.todayWaiting(
+                              DateFormat.EEEE(l10n.localeName)
+                                  .format(waitingSince),
+                            ),
+                            style: AppTextStyles.body.copyWith(
+                              color: palette.textPrimary,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: AppDimens.md),
-              ],
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      dayOf,
-                      style: AppTextStyles.label.copyWith(
-                        color: palette.textSecondary,
-                      ),
+                      ],
                     ),
                   ),
-                  TextButton.icon(
-                    key: const Key('change_day_button'),
-                    onPressed: () => _pickDay(context),
-                    icon: const Icon(Icons.swap_horiz),
-                    label: Text(l10n.todayChangeDay),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(
-                        AppDimens.minTouchTarget,
-                        AppDimens.minTouchTarget,
-                      ),
-                      textStyle: AppTextStyles.label,
-                    ),
-                  ),
+                  SizedBox(height: AppDimens.md),
                 ],
-              ),
-              Semantics(
-                header: true,
-                child: Text(
-                  next.day.name.of(lang),
-                  style: AppTextStyles.display.copyWith(
-                    color: palette.textPrimary,
-                  ),
-                ),
-              ),
-              SizedBox(height: AppDimens.xs),
-              Text(
-                l10n.todaySummary(next.exercises.length, next.day.totalSets),
-                style: AppTextStyles.caption.copyWith(
-                  color: palette.textSecondary,
-                ),
-              ),
-              SizedBox(height: AppDimens.sm2),
-              AppSegmentedProgress(
-                total: next.totalDays,
-                current: next.dayIndex + 1,
-                semanticLabel: dayOf,
-              ),
-              SizedBox(height: AppDimens.md),
-              if (empty)
-                AppCard(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppDimens.sm),
-                    child: Column(
-                      spacing: AppDimens.xs,
-                      children: [
-                        Icon(
-                          Icons.format_list_bulleted,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        dayOf,
+                        style: AppTextStyles.label.copyWith(
                           color: palette.textSecondary,
                         ),
-                        Text(
-                          l10n.todayDayEmptyTitle,
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.title.copyWith(
-                            color: palette.textPrimary,
-                          ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      key: const Key('change_day_button'),
+                      onPressed: () => _pickDay(context),
+                      icon: const Icon(Icons.swap_horiz),
+                      label: Text(l10n.todayChangeDay),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(
+                          AppDimens.minTouchTarget,
+                          AppDimens.minTouchTarget,
                         ),
-                        Text(
-                          l10n.todayDayEmptyBody,
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.caption.copyWith(
+                        textStyle: AppTextStyles.label,
+                      ),
+                    ),
+                  ],
+                ),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    next.day.name.of(lang),
+                    style: AppTextStyles.display.copyWith(
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                ),
+                SizedBox(height: AppDimens.xs),
+                Text(
+                  l10n.todaySummary(next.exercises.length, next.day.totalSets),
+                  style: AppTextStyles.caption.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+                SizedBox(height: AppDimens.sm2),
+                AppSegmentedProgress(
+                  total: next.totalDays,
+                  current: next.dayIndex + 1,
+                  semanticLabel: dayOf,
+                ),
+                SizedBox(height: AppDimens.md),
+                if (empty)
+                  AppCard(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppDimens.sm),
+                      child: Column(
+                        spacing: AppDimens.xs,
+                        children: [
+                          Icon(
+                            Icons.format_list_bulleted,
                             color: palette.textSecondary,
                           ),
-                        ),
+                          Text(
+                            l10n.todayDayEmptyTitle,
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.title.copyWith(
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            l10n.todayDayEmptyBody,
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.caption.copyWith(
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  AppCard(
+                    child: Column(
+                      children: [
+                        for (final (i, preview) in next.exercises.indexed) ...[
+                          if (i > 0)
+                            Divider(height: 1, color: palette.fillSubtle),
+                          ExercisePreviewRow(
+                            number: i + 1,
+                            preview: preview,
+                            cover: covers[preview.exercise.id],
+                            note: latestNotes[preview.exercise.id],
+                            onTap: onOpenExercise == null
+                                ? null
+                                : () => onOpenExercise!(preview.exercise.id),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                )
-              else
-                AppCard(
-                  child: Column(
-                    children: [
-                      for (final (i, preview) in next.exercises.indexed) ...[
-                        if (i > 0)
-                          Divider(height: 1, color: palette.fillSubtle),
-                        ExercisePreviewRow(
-                          number: i + 1,
-                          preview: preview,
-                          cover: covers[preview.exercise.id],
-                          note: latestNotes[preview.exercise.id],
-                          onTap: onOpenExercise == null
-                              ? null
-                              : () => onOpenExercise!(preview.exercise.id),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              if (onOpenMove != null) ...[
-                SizedBox(height: AppDimens.md),
-                _MoveCard(onTap: onOpenMove!),
+                if (onOpenMove != null) ...[
+                  SizedBox(height: AppDimens.md),
+                  _MoveCard(onTap: onOpenMove!),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         if (empty && onEditDay != null)

@@ -8,6 +8,7 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/link_guard.dart';
 import 'package:gym_tracker/core/router/not_found_page.dart';
+import 'package:gym_tracker/core/router/route_return.dart';
 import 'package:gym_tracker/core/router/router_refresh.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_page.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_page.dart';
@@ -132,6 +133,8 @@ final appRouter = GoRouter(
   // Root navigator only. Tabs added later (StatefulShellBranch) need their
   // own `observers: Analytics.navigatorObservers` to be tracked.
   observers: [
+    // Screens that read again when the one above them closes.
+    appRouteObserver,
     ...Monitoring.navigatorObservers,
     ...Analytics.navigatorObservers,
   ],

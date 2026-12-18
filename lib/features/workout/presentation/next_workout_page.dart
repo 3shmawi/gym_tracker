@@ -40,6 +40,10 @@ class NextWorkoutPage extends ConsumerWidget {
             key: value.body,
         },
         onRetry: () => unawaited(controller.retry()),
+        // A member of a gym can pull down to ask for the plan again.
+        onRefresh: ref.watch(activeMembershipProvider) != null
+            ? ref.read(gymSyncProvider).syncPlan
+            : null,
         // Three ready plans to choose from (full body, upper/lower, 5 days).
         onUseTemplate: () async {
           final picked = await showPlanTemplateSheet(context);

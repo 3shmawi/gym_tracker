@@ -306,6 +306,49 @@ extension on AppScaffold {
   }
 }
 
+/// Pull down to read again. Wraps a scrolling [child] (a `ListView` with
+/// [physics], so a short list can be pulled too); with [fill] a child that
+/// does not scroll (an empty state) is made pullable and keeps its place in
+/// the middle. The spinner follows the platform. Null [onRefresh]: [child]
+/// as it is. The screen keeps showing its data while it reloads.
+class AppRefreshable extends StatelessWidget {
+  const new({
+    required this.onRefresh,
+    required this.child,
+    this.fill = false,
+    super.key,
+  });
+
+  final Future<void> Function()? onRefresh;
+  final Widget child;
+
+  /// [child] is not a scroll view: make it one, as tall as the space.
+  final bool fill;
+
+  /// For the `ListView` inside: pullable even when the content is short.
+  static const physics = AlwaysScrollableScrollPhysics();
+
+  @override
+  Widget build(BuildContext context) {
+    final refresh = onRefresh;
+    if (refresh == null) return child;
+    return RefreshIndicator.adaptive(
+      onRefresh: refresh,
+      child: fill
+          ? LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: physics,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Center(child: child),
+                ),
+              ),
+            )
+          : child,
+    );
+  }
+}
+
 class AppCard extends StatelessWidget {
   const new({required this.child, this.tall = false, this.padding, super.key});
 

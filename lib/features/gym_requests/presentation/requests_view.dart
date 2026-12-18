@@ -23,10 +23,14 @@ class RequestsView extends StatelessWidget {
     required this.now,
     required this.onRetry,
     required this.onCancel,
+    this.onRefresh,
     super.key,
   });
 
   final AsyncValue<RequestsLoad> state;
+
+  /// Pull down to read the list again. Null: no pull-to-refresh.
+  final Future<void> Function()? onRefresh;
   final DateTime now;
   final VoidCallback onRetry;
   final ValueChanged<MemberRequest> onCancel;
@@ -43,16 +47,19 @@ class RequestsView extends StatelessWidget {
           failure: AppFailure.from(error),
           onRetry: onRetry,
         ),
-        AsyncData(:final value) when value.items.isEmpty => EmptyView(
-          key: const Key('requests_empty'),
-          icon: AdaptiveIcons.requests(context),
-          message: l10n.reqEmptyTitle,
-          detail: l10n.reqEmptyBody,
+        AsyncData(:final value) when value.items.isEmpty => AppRefreshable(
+          onRefresh: onRefresh,
+          fill: true,
+          child: EmptyView(
+            key: const Key('requests_empty'),
+            icon: AdaptiveIcons.requests(context),
+            message: l10n.reqEmptyTitle,
+            detail: l10n.reqEmptyBody,
+          ),
         ),
-        AsyncData(:final value) => _List(
-          load: value,
-          now: now,
-          onCancel: onCancel,
+        AsyncData(:final value) => AppRefreshable(
+          onRefresh: onRefresh,
+          child: _List(load: value, now: now, onCancel: onCancel),
         ),
       },
     );
@@ -70,6 +77,7 @@ class _List extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return ListView(
+      physics: AppRefreshable.physics,
       padding: EdgeInsetsDirectional.symmetric(horizontal: AppDimens.md),
       children: [
         if (load.fromMemory) ...[

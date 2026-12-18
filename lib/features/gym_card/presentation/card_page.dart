@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/link_guard.dart';
+import 'package:gym_tracker/core/router/route_return.dart';
 import 'package:gym_tracker/core/screen_brightness/screen_brightness_control.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
@@ -35,7 +36,7 @@ class GymCardPage extends ConsumerStatefulWidget {
 }
 
 class _GymCardPageState extends ConsumerState<GymCardPage>
-    with WidgetsBindingObserver, IgnoresLinks {
+    with WidgetsBindingObserver, IgnoresLinks, RefreshOnReturn {
   late final ScreenBrightnessControl _brightness;
 
   /// A card is on screen (and nothing covers it).
@@ -56,6 +57,12 @@ class _GymCardPageState extends ConsumerState<GymCardPage>
     _apply();
     super.dispose();
   }
+
+  /// Back from the renew, freeze, requests, link or check-in screen: the
+  /// card may have changed. Silent: the card stays until the answer.
+  @override
+  void onReturned() =>
+      unawaited(ref.read(gymCardControllerProvider.notifier).refresh());
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -119,6 +126,7 @@ class _GymCardPageState extends ConsumerState<GymCardPage>
       needsEmail: session.isAnonymous,
       onOpenAccount: () => context.go(AppRoutes.profile),
       onRetry: () => unawaited(controller.refresh()),
+      onRefresh: controller.refresh,
       onLink: () => unawaited(
         context.push<void>(
           AppRoutes.gymCardLink,

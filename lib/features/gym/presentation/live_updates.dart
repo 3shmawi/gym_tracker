@@ -1,0 +1,248 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderBase;
+import 'package:gym_tracker/core/di/dependencies.dart';
+import 'package:gym_tracker/core/router/link_guard.dart';
+import 'package:gym_tracker/features/announcements/presentation/announcements_controller.dart';
+import 'package:gym_tracker/features/announcements/presentation/announcements_providers.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym_signal.dart';
+import 'package:gym_tracker/features/gym/domain/repositories/signal_source.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
+import 'package:gym_tracker/features/gym_card/presentation/card_controller.dart';
+import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
+import 'package:gym_tracker/features/gym_requests/presentation/requests_controller.dart';
+
+/// Override in tests: `signalSourceProvider.overrideWithValue(fake)`.
+final signalSourceProvider = Provider<SignalSource>(
+  (ref) => Dependencies.signalSource,
+);
+
+/// Several signals of one kind within this time make one refresh.
+final liveRefreshDebounceProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 1),
+);
+
+final liveRefreshProvider = Provider<LiveRefresh>((ref) {
+  final refresh = LiveRefresh(
+    ref,
+    debounce: ref.watch(liveRefreshDebounceProvider),
+  );
+  ref.onDispose(refresh.dispose);
+  return refresh;
+});
+
+/// What each signal refreshes (docs/designs/realtime.md). Every refresh is
+/// silent: the screen keeps what it shows until the answer arrives, and a
+/// failure keeps it. A screen that is not open is not built for it: the
+/// next time it opens it loads anyway.
+class LiveRefresh {
+  new(this._ref, {required this.debounce});
+
+  final Ref _ref;
+  final Duration debounce;
+  final _timers = <GymSignal, Timer>{};
+
+  void dispose() {
+    for (final timer in _timers.values) {
+      timer.cancel();
+    }
+    _timers.clear();
+  }
+
+  /// A signal arrived: refresh once [debounce] after the last of its kind.
+  void onSignal(GymSignal signal) {
+    _timers[signal]?.cancel();
+    _timers[signal] = Timer(debounce, () {
+      _timers.remove(signal);
+      _run(signal);
+    });
+  }
+
+  void _run(GymSignal signal) {
+    if (!_ref.mounted) return;
+    switch (signal) {
+      case GymSignal.card:
+        _card();
+      case GymSignal.requests:
+        _requests();
+      case GymSignal.news:
+        _news();
+        // The dot on Profile.
+        if (_alive(unreadAnnouncementsProvider)) {
+          _ref.invalidate(unreadAnnouncementsProvider);
+        }
+      case GymSignal.plan:
+        // Queued with the member's own edits: never over one being saved.
+        unawaited(_ref.read(gymSyncProvider).syncPlan());
+      case GymSignal.members:
+        if (_ref.read(accountSessionProvider).isSignedIn) {
+          unawaited(_ref.read(gymControllerProvider.notifier).refresh());
+        }
+    }
+  }
+
+  /// The app came back to the front, or a screen came back on top: the
+  /// gym screens that are open ask again.
+  void refreshScreens() {
+    if (!_ref.mounted) return;
+    _card();
+    _requests();
+    _news();
+  }
+
+  // `Ref.exists` is the only way in this Riverpod to ask "is it open" without
+  // building it; its replacement (`provider.exist`) is not released yet.
+  // ignore: deprecated_member_use
+  bool _alive(ProviderBase<Object?> provider) => _ref.exists(provider);
+
+  void _card() {
+    if (_alive(gymCardControllerProvider)) {
+      unawaited(_ref.read(gymCardControllerProvider.notifier).refresh());
+    }
+  }
+
+  void _requests() {
+    if (_alive(myRequestsControllerProvider)) {
+      unawaited(_ref.read(myRequestsControllerProvider.notifier).refresh());
+    }
+  }
+
+  void _news() {
+    if (_alive(announcementsControllerProvider)) {
+      unawaited(_ref.read(announcementsControllerProvider.notifier).refresh());
+    }
+  }
+}
+
+/// Listens to the server's signals while the app is in front and someone is
+/// signed in; leaves in the background and on sign-out.
+class LiveUpdates {
+  new(this._source, LiveRefresh refresh) {
+    _subscription = _source.signals.listen(refresh.onSignal);
+  }
+
+  final SignalSource _source;
+  late final StreamSubscription<GymSignal> _subscription;
+
+  bool _joined = false;
+  Set<String> _gyms = const {};
+
+  /// Joins when someone is signed in and the app is [foreground], leaves
+  /// when not, and joins again when the gyms change. The same state twice
+  /// does nothing.
+  void update({
+    required bool signedIn,
+    required bool foreground,
+    required Set<String> gymIds,
+  }) {
+    if (!signedIn || !foreground) {
+      if (_joined) {
+        _joined = false;
+        _gyms = const {};
+        unawaited(_source.leave());
+      }
+      return;
+    }
+    if (_joined && _gyms.length == gymIds.length && _gyms.containsAll(gymIds)) {
+      return;
+    }
+    _joined = true;
+    _gyms = Set.of(gymIds);
+    unawaited(_source.join(gymIds: _gyms));
+  }
+
+  void dispose() {
+    unawaited(_subscription.cancel());
+    if (_joined) unawaited(_source.leave());
+    _joined = false;
+  }
+}
+
+final liveUpdatesProvider = Provider<LiveUpdates>((ref) {
+  final updates = LiveUpdates(
+    ref.watch(signalSourceProvider),
+    ref.watch(liveRefreshProvider),
+  );
+  ref.onDispose(updates.dispose);
+  return updates;
+});
+
+/// The gyms whose news signals matter: where the member trains now and
+/// where their card is (the same one unless they are in several). Sorted and
+/// joined so the provider only changes when the gyms do.
+final liveGymKeyProvider = Provider<String>((ref) {
+  final ids = <String>{
+    ?ref.watch(activeMembershipProvider)?.gym.id,
+    ?ref.watch(cardGymProvider)?.id,
+  }.toList()..sort();
+  return ids.join(',');
+});
+
+/// Starts [LiveUpdates] with the app's state: signed in, in front, the gyms.
+/// Also refreshes the open gym screens when the app comes back.
+class LiveUpdatesHost extends ConsumerStatefulWidget {
+  const new({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  ConsumerState<LiveUpdatesHost> createState() => _LiveUpdatesHostState();
+}
+
+class _LiveUpdatesHostState extends ConsumerState<LiveUpdatesHost>
+    with WidgetsBindingObserver, IgnoresLinks {
+  var _foreground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    _foreground = state == null || _isForeground(state);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _apply());
+  }
+
+  static bool _isForeground(AppLifecycleState state) =>
+      state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+
+  void _apply() {
+    if (!mounted) return;
+    final key = ref.read(liveGymKeyProvider);
+    ref
+        .read(liveUpdatesProvider)
+        .update(
+          signedIn: ref.read(accountSessionProvider).isSignedIn,
+          foreground: _foreground,
+          gymIds: key.isEmpty ? const {} : key.split(',').toSet(),
+        );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasForeground = _foreground;
+    _foreground = _isForeground(state);
+    _apply();
+    if (_foreground && !wasForeground) {
+      ref.read(liveRefreshProvider).refreshScreens();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref
+      ..listen(accountSessionProvider.select((s) => s.isSignedIn), (_, _) {
+        _apply();
+      })
+      ..listen(liveGymKeyProvider, (_, _) => _apply());
+    return widget.child;
+  }
+}
