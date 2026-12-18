@@ -98,6 +98,11 @@ exact-alarm permission.
   code"); a different card while you already have one answers
   `you_have_card`. Old apps still get a message for both.
 
+- **A new phone on the same account.** The Profile row reads the phone's copy
+  first; with no copy (a second phone, a fresh install) it asks the server
+  once and saves the copy, so a linked card shows "My gym card" there too.
+  Offline with no copy it still offers to link.
+
 ## Rollout
 Off by default. The owner turns the `gym_card` flag on in PostHog for the
 pilot gym's members first, then for everyone. With the flag off the Profile

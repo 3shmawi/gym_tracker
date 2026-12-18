@@ -70,7 +70,8 @@ void main() {
   );
 
   group('the Profile row', () {
-    testWidgets('asks to link when the phone has no card', (tester) async {
+    testWidgets('asks to link when the server has no card', (tester) async {
+      server.fetchResult = const Success(null);
       await open(tester);
       expect(find.byKey(const Key('profile_gym_card')), findsOneWidget);
       expect(find.text(l10nEn.cardProfileLink), findsOneWidget);
@@ -84,6 +85,24 @@ void main() {
       );
       await open(tester);
       expect(find.text(l10nEn.cardProfileOpen), findsOneWidget);
+    });
+
+    testWidgets('a new phone with no copy asks the server and opens the card', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(server.fetched, ['g-m1']);
+      expect(find.text(l10nEn.cardProfileOpen), findsOneWidget);
+      expect(await cache.read('g-m1'), isNotNull);
+      await tester.tap(find.byKey(const Key('profile_gym_card')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('card_name')), findsOneWidget);
+    });
+
+    testWidgets('a new phone offline: still offers to link', (tester) async {
+      server.fetchResult = const Failed(NetworkFailure());
+      await open(tester);
+      expect(find.text(l10nEn.cardProfileLink), findsOneWidget);
     });
 
     testWidgets('is not there while the flag is off', (tester) async {
@@ -100,6 +119,7 @@ void main() {
 
   group('linking', () {
     testWidgets('type the code, then the card shows', (tester) async {
+      server.fetchResult = const Success(null);
       await open(tester, at: '/');
       // Home, then the profile on top of it, as the member gets there.
       unawaited(appRouter.push<void>('/profile'));
@@ -110,6 +130,9 @@ void main() {
 
       await tester.enterText(codeField(), 'k7m2qx');
       await tester.pump();
+      server
+        ..fetchResult = Success(sampleCard())
+        ..fetched.clear();
       await tester.tap(find.byKey(const Key('link_submit')));
       await tester.pumpAndSettle();
 
