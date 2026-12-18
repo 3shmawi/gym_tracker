@@ -38,6 +38,8 @@ export interface DetailPart {
   readonly type: 'staff' | 'amount' | 'count' | 'reason' | 'summary';
   /** Plain text. Staff and reason are server text: show them inside <bdi>. */
   readonly text: string;
+  /** For an amount: the money itself (integer piastres), so the page can show it as a <Money>. */
+  readonly piastres?: number;
 }
 
 /** "+12%" / "-8%" / "0%"; ASCII sign and digits, so the line reads the same in both languages. */
@@ -48,7 +50,7 @@ export function alertParts(lang: Lang, alert: AlertLike, t?: T): DetailPart[] {
   const parts: DetailPart[] = [];
   if (alert.kind === 'weekly_summary') {
     // Money in, the change against the week before, new subscriptions, members who stopped coming.
-    if (alert.amount !== null) parts.push({ type: 'amount', text: egp(lang, alert.amount) });
+    if (alert.amount !== null) parts.push({ type: 'amount', text: egp(lang, alert.amount), piastres: alert.amount });
     const refs = alert.refs ?? {};
     const num = (key: string): number | null => {
       const value = refs[key];
@@ -67,7 +69,10 @@ export function alertParts(lang: Lang, alert: AlertLike, t?: T): DetailPart[] {
   if (alert.staffName) parts.push({ type: 'staff', text: clip(alert.staffName) });
   // The pending app check-ins keep their number in `amount`: a count, not money.
   if (alert.kind === 'app_checkin_pending' && alert.amount !== null && t) parts.push({ type: 'count', text: t('owa.pendingCount', { n: alert.amount }) });
-  else if (alert.amount !== null) parts.push({ type: 'amount', text: egp(lang, alert.kind === 'cash_difference' ? Math.abs(alert.amount) : alert.amount) });
+  else if (alert.amount !== null) {
+    const piastres = alert.kind === 'cash_difference' ? Math.abs(alert.amount) : alert.amount;
+    parts.push({ type: 'amount', text: egp(lang, piastres), piastres });
+  }
   if (alert.reason) parts.push({ type: 'reason', text: clip(alert.reason) });
   if (alert.kind === 'member_request' && t) {
     // Renewal or freeze, and "still waiting" once the server says the request sat for hours. Ids are never shown.

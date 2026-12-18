@@ -11,8 +11,16 @@ export function egpNumber(lang: Lang, piastres: number): string {
   return new Intl.NumberFormat(numberLocale(lang), { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
 }
 
-/** "1,250 EGP" / "1,250 ج.م". A negative amount keeps its minus. */
-export const egp = (lang: Lang, piastres: number): string => translate(lang, 'dk.money', { amount: egpNumber(lang, piastres) });
+/**
+ * "1,250 EGP" / "1,250 ج.م" as text (for a sentence or a label; on a page prefer the desk's <Money>).
+ * In Arabic the whole amount is an isolate and its number a left-to-right island, so a minus stays on the
+ * number and the words around it keep their order.
+ */
+export const egp = (lang: Lang, piastres: number): string => {
+  const number = egpNumber(lang, piastres);
+  if (lang !== 'ar') return translate(lang, 'dk.money', { amount: number });
+  return `\u2068${translate(lang, 'dk.money', { amount: `\u2066${number}\u2069` })}\u2069`;
+};
 
 /** "-320 EGP" for an amount that went out (always shown with a minus, never for zero). */
 export const egpOut = (lang: Lang, piastres: number): string => egp(lang, piastres > 0 ? -piastres : piastres);

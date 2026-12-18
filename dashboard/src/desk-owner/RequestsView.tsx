@@ -9,7 +9,7 @@ import type { MemberRequest, RequestFilter, RequestStatus } from './api';
 import { REQUEST_TEXT_MAX } from './api';
 import { DATE_TIME, type Notice } from './AnnouncementsView';
 import { cleanRequestText } from './requestText';
-import { egp } from './money';
+import { Money } from '../desk/Money';
 
 // The owner's Requests page, the part that only draws (docs/designs/member_requests.md 6.3): the
 // members' renewal and freeze requests, open or closed, with Accept / Decline / Checking and a
@@ -114,7 +114,7 @@ function Row({ item, props }: { readonly item: MemberRequest; readonly props: Re
             <Fact label={t('dk.req.f.package')}>
               <bdi>{item.packageName ?? '—'}</bdi>
             </Fact>
-            <Fact label={t('dk.req.f.price')}>{item.price === null ? '—' : egp(lang, item.price)}</Fact>
+            <Fact label={t('dk.req.f.price')}>{item.price === null ? '—' : <Money lang={lang} piastres={item.price} />}</Fact>
             <Fact label={t('dk.req.f.method')}>{item.method === null ? '—' : t(item.method === 'wallet' ? 'dk.req.method.wallet' : 'dk.req.method.transfer')}</Fact>
             {item.payer === null ? null : (
               <Fact label={t('dk.req.f.payer')}>

@@ -12,8 +12,8 @@ describe('owner money (piastres to pounds)', () => {
   });
   it('writes the unit in each language, with Western digits in Arabic', () => {
     expect(egp('en', 745_000)).toBe('7,450 EGP');
-    expect(egp('ar', 745_000)).toBe('7,450 ج.م');
-    expect(egp('ar', 12_550)).toBe('125.50 ج.م');
+    expect(egp('ar', 745_000)).toBe('\u2068\u20667,450\u2069 ج.م\u2069');
+    expect(egp('ar', 12_550)).toBe('\u2068\u2066125.50\u2069 ج.م\u2069');
     expect(egp('ar', 12_550)).not.toMatch(/[٠-٩]/);
   });
   it('keeps the minus of a negative amount', () => {
