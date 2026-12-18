@@ -20,9 +20,16 @@ export interface ManagedGym {
   readonly historyAfterEnd: 'readable' | 'locked';
   /** The colour the owner chose for the app (`#rrggbb`), or null for Azm's colours (gyms.brand_color, migration 0021). */
   readonly brandColor: string | null;
+  /** `coach`: an online coaching space (migration 0054): clients, no desk. Anything the server says that is not `coach` is a normal gym. */
+  readonly kind: GymKind;
   /** Members that are active or waiting to join. */
   readonly memberCount: number;
 }
+
+export type GymKind = 'gym' | 'coach';
+
+/** Only the exact value `coach` makes a coaching space; a missing or unknown kind is a gym. */
+export const parseKind = (value: unknown): GymKind => (value === 'coach' ? 'coach' : 'gym');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -55,9 +62,12 @@ export class GymsRepository {
         .in('role', ['owner', 'captain'])
         .overrideTypes<MembershipRow[], { merge: false }>();
     const gym = 'gym:gyms(id, name, logo_path, history_after_end, brand_color)';
-    const first = await ask(`role, staff_permissions, all_trainees, ${gym}`);
-    if (first.error && isMissingColumn(first.error)) return unwrap(await ask(`role, ${gym}`));
-    return unwrap(first);
+    // The newest columns first; each missing column (the server is older than this page) falls back to the select before it.
+    const first = await ask(`role, staff_permissions, all_trainees, gym:gyms(id, name, logo_path, history_after_end, brand_color, kind)`);
+    if (!first.error || !isMissingColumn(first.error)) return unwrap(first);
+    const second = await ask(`role, staff_permissions, all_trainees, ${gym}`);
+    if (!second.error || !isMissingColumn(second.error)) return unwrap(second);
+    return unwrap(await ask(`role, ${gym}`));
   }
 
   async managedGyms(userId: string): Promise<Result<ManagedGym[]>> {
@@ -76,7 +86,7 @@ export class GymsRepository {
         const logoPath = typeof gym.logo_path === 'string' && LOGO_PATH.test(gym.logo_path) && gym.logo_path.startsWith(`${gym.id}/`) ? gym.logo_path : null;
         const historyAfterEnd = gym.history_after_end === 'locked' ? 'locked' : 'readable';
         const staff = staffOf(role, row);
-        return [{ id: gym.id, name: cleanName(gym.name), role, ...staff, logoPath, historyAfterEnd, brandColor: parseBrandColor(gym.brand_color) }];
+        return [{ id: gym.id, name: cleanName(gym.name), role, ...staff, logoPath, historyAfterEnd, brandColor: parseBrandColor(gym.brand_color), kind: parseKind(gym.kind) }];
       });
 
       const counted = await Promise.all(
@@ -122,4 +132,5 @@ interface GymRow {
   logo_path?: unknown;
   history_after_end?: unknown;
   brand_color?: unknown;
+  kind?: unknown;
 }

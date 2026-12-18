@@ -8,7 +8,7 @@ import type { GymSettingsRepository, ReviewSignInStatus } from '../src/gyms/sett
 import { I18nContext, makeI18n, translate, type MessageKey } from '../src/i18n';
 import { ReviewSignInPanel } from '../src/ui/ReviewSignInPanel';
 
-const gym: ManagedGym = { id: 'b0000000-0000-4000-8000-000000000001', name: 'Azm Demo Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 };
+const gym: ManagedGym = { id: 'b0000000-0000-4000-8000-000000000001', name: 'Azm Demo Gym', role: 'owner', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym', memberCount: 5 };
 const en = (key: MessageKey) => translate('en', key);
 // Not a real code: the shape only.
 const CODE = 'TESTCODE1234';

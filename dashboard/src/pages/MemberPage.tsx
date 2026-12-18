@@ -8,6 +8,8 @@ import type { ManagedGym } from '../gyms/gyms';
 import { can, canFor } from '../gyms/permissions';
 import { useI18n } from '../i18n';
 import type { CaptainInvitesRepository } from '../members/captainInvites';
+import { CoachPhonePanel } from '../coaching/CoachPhonePanel';
+import type { CoachingRepository } from '../coaching/coaching';
 import { NAME_MAX, normalizePermissions, validName, type Member, type MembersRepository, type NewCode, type Permissions, type Role } from '../members/members';
 import { CaptainInvitePanel } from '../ui/CaptainInvitePanel';
 import { DeskLinkPanel } from '../ui/DeskLinkPanel';
@@ -51,6 +53,7 @@ export function MemberPage({
   loadLogo,
   progressDeps,
   captainInvites,
+  coaching,
 }: {
   readonly gym: ManagedGym;
   readonly memberId: string;
@@ -59,9 +62,12 @@ export function MemberPage({
   readonly progressDeps?: ProgressDeps;
   /** Owner only: the invite panel of a pending captain (migration 0030). */
   readonly captainInvites?: CaptainInvitesRepository;
+  /** A coaching space's owner: the client's phone for WhatsApp (migration 0054). */
+  readonly coaching?: CoachingRepository;
 }) {
   const { t, lang } = useI18n();
   const online = useOnline();
+  const coach = gym.kind === 'coach';
   const { data, reload, refresh } = useMembersList(members, gym.id);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -264,7 +270,8 @@ export function MemberPage({
             </div>
           </section>
         ) : null}
-        {gym.role === 'owner' && member.role === 'trainee' && !ended ? <DeskLinkPanel gym={gym} member={member} members={members} online={online} /> : null}
+        {coach && coaching && gym.role === 'owner' && member.role === 'trainee' && !ended ? <CoachPhonePanel gym={gym} membershipId={member.id} coaching={coaching} online={online} /> : null}
+        {!coach && gym.role === 'owner' && member.role === 'trainee' && !ended ? <DeskLinkPanel gym={gym} member={member} members={members} online={online} /> : null}
         {progressDeps && viewable ? <MemberProgress gym={gym} member={member} {...progressDeps} refreshKey={progressKey} /> : null}
 
         <div class="grid2">
@@ -353,7 +360,7 @@ export function MemberPage({
             onSaved={refresh}
           />
         ) : null}
-        {gym.role === 'owner' && member.role === 'trainee' && !ended ? (
+        {!coach && gym.role === 'owner' && member.role === 'trainee' && !ended ? (
           <TraineeCaptainsPanel gym={gym} trainee={member} captains={data.members} members={members} online={online} />
         ) : null}
 
@@ -362,6 +369,7 @@ export function MemberPage({
           key={formKey(member)}
           member={member}
           isOwner={gym.role === 'owner'}
+          fixedRole={coach}
           locked={locked}
           busy={busy !== null}
           online={online}
@@ -392,6 +400,7 @@ const formKey = (m: Member) =>
 function MemberForm({
   member,
   isOwner,
+  fixedRole = false,
   locked,
   busy,
   online,
@@ -399,6 +408,8 @@ function MemberForm({
 }: {
   readonly member: Member;
   readonly isOwner: boolean;
+  /** A coaching space has no captains (online coaching, C1): the role never changes there. */
+  readonly fixedRole?: boolean;
   readonly locked: boolean;
   readonly busy: boolean;
   readonly online: boolean;
@@ -421,12 +432,12 @@ function MemberForm({
     if (locked || !dirty || clean === null || !online || busy) return;
     onSave({
       ...(nameChanged ? { name: clean } : {}),
-      ...(roleChanged && isOwner ? { role } : {}),
+      ...(roleChanged && isOwner && !fixedRole ? { role } : {}),
       ...(role === 'trainee' && (permsChanged || roleChanged) ? { permissions: normalizePermissions(perms) } : {}),
     });
   };
-  const roleDisabled = locked || !isOwner;
-  const roles: readonly Role[] = ['owner', 'captain', 'trainee'];
+  const roleDisabled = locked || !isOwner || fixedRole;
+  const roles: readonly Role[] = fixedRole ? [member.role] : ['owner', 'captain', 'trainee'];
 
   return (
     <form class="grid2" onSubmit={submit} noValidate>

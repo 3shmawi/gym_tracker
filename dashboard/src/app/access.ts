@@ -1,13 +1,27 @@
 import { canSeeTemplates, can, canReports, landingOf, type Access } from '../gyms/permissions';
+import type { GymKind } from '../gyms/gyms';
 import type { Route } from './router';
+
+/** What the person may do in a gym, and what kind of gym it is (absent = a normal gym). */
+export type GymAccess = Access & { readonly kind?: GymKind };
+
+/** Pages that need a front desk, money or member requests: a coaching space has none of them. */
+const DESK_ONLY: ReadonlySet<Route['name']> = new Set<Route['name']>(['desk', 'today', 'followup', 'alerts', 'money', 'requests', 'announcements']);
 
 /**
  * May this person open this page of a gym? A page they may not open is "not
  * found" (the same page as a wrong address), never an error. Mirrors the
  * database (migration 0028); the database still decides every read and write.
  */
-export function routeAllowed(route: Route, gym: Access): boolean {
+export function routeAllowed(route: Route, gym: GymAccess): boolean {
+  const coach = gym.kind === 'coach';
+  // A coaching space (migration 0054) has no desk, no money, no member requests and no captains.
+  if (coach && DESK_ONLY.has(route.name)) return false;
+  if (coach && route.name === 'add_members' && route.role === 'captain') return false;
   switch (route.name) {
+    // The weekly "who didn't train" page: the coach (owner) of a coaching space only.
+    case 'coach_week':
+      return coach && gym.role === 'owner';
     case 'members':
     case 'member':
     case 'member_plan':
@@ -46,7 +60,7 @@ export function routeAllowed(route: Route, gym: Access): boolean {
 }
 
 /** The page a person lands on in a gym. With no access at all it is Members, which shows "No access yet". */
-export function landingRoute(gym: Access & { readonly id: string }): Route {
+export function landingRoute(gym: GymAccess & { readonly id: string }): Route {
   const landing = landingOf(gym);
   if (landing === 'exercises') return { name: 'exercises', gymId: gym.id };
   if (landing === 'today') return { name: 'today', gymId: gym.id };
