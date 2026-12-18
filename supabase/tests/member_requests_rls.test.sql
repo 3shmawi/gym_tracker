@@ -30,7 +30,7 @@ set local role service_role;
 select lives_ok($$ select count(*) from public.member_requests $$, 'the service role keeps its own access (BYPASSRLS)');
 reset role;
 
-select is((select count(*)::int from pg_trigger where tgrelid = 'public.member_requests'::regclass and not tgisinternal), 2, 'two server_seq triggers (insert, and update of desk-visible columns)');
+select is((select count(*)::int from pg_trigger where tgrelid = 'public.member_requests'::regclass and not tgisinternal), 3, 'two server_seq triggers (insert, and update of desk-visible columns) and the real-time signal (0052)');
 select is((select count(*)::int from pg_indexes where tablename = 'member_requests' and schemaname = 'public'), 6, 'the primary key and five indexes');
 
 select * from finish();
