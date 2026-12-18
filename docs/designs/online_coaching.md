@@ -1,6 +1,7 @@
 # Design: online coaching (a coach with clients, no gym needed)
 
-Status: **Approved** (2026-12-18, r2). Owner: Mohamed. The owner accepted
+Status: **Approved** (2026-12-18, r2). C1a (server) built: migration 0054,
+[`../features/online_coaching.md`](../features/online_coaching.md). Owner: Mohamed. The owner accepted
 every recommended answer in §14 on 2026-12-18. C1 is being built first.
 
 - **r1** first draft, written by hand: the EGM plugin was not loaded in the
@@ -134,9 +135,11 @@ and is useful on its own. Migration numbers are the next free ones at merge.
 
 **Server**
 
-- `gyms.kind` (D2) and `gyms.coach_settings jsonb` (week start, check-in day
-  default, switches) — owner-only update, members read only what the app needs
-  through RPCs.
+- `gyms.kind` (D2) and a table **`coach_spaces`** (one row per coaching
+  space: `coach_person_id`, `invited_email`, `time_zone`, `max_clients`,
+  `link_paused`; RLS on, functions only). *Built in 0054 instead of the
+  `gyms.coach_settings` jsonb and `gyms.coach_person_id` of r2: typed columns
+  and no new grants on `gyms`.*
 - `admin_create_coach_space(p_email, p_name)` (secret key): a `gyms` row with
   `kind='coach'` and a **pending owner** row with `invited_email`. Today the
   0030 invite columns allow only pending **captains**
@@ -147,17 +150,17 @@ and is useful on its own. Migration numbers are the next free ones at merge.
   the owner row (shown as "Coaching invite"). pgTAP: a pending owner sees
   nothing until they accept; a pending owner is impossible in a `kind='gym'`
   gym.
-- `gyms.coach_person_id uuid unique` (set for `kind='coach'` only, check) is
-  the "one coaching space per person" rule, enforced by the index, not only
-  by the function.
-- `coach_settings` changes only through `set_coach_settings(gym, …)` (owner,
-  checked keys and ranges); the column is in no update grant (like 0020).
+- `coach_spaces.coach_person_id` (unique where not null, set when the coach
+  accepts) is the "one coaching space per person" rule, enforced by the
+  index, not only by the function.
+- Coaching-space settings change only through owner functions (later:
+  `set_coach_settings`); nobody has a grant on `coach_spaces`.
 - **The coach can't leave their own space**: `leave_gym` refuses the owner of
   a coach space (`owner_cannot_leave`); they use "Close my coaching" (§9.3).
 - `create_coach_space(p_name)` (later, D4): permanent confirmed-email session,
   `coach_signup_open` on, at most one coaching space per person, at most 5
   creations a day across the project while the pilot runs. Returns the gym id.
-- **Client limit** per space: `coach_settings.max_clients` (default 30,
+- **Client limit** per space: `coach_spaces.max_clients` (default 30,
   set by the developer; raised by the pricing plan, §12). Counted under
   `private.lock_gym` when a request is accepted or a client is added.
 - **Coach link** (D5): `create_coach_link(p_gym)` returns the code once (like
@@ -284,8 +287,8 @@ to the previous check-in's photos.
   client can remove the body snapshot or a photo from a sent check-in at any
   time ("Stop sharing").
 - **Due day** per client: `memberships.checkin_weekday` (0–6, coach sets it,
-  default `coach_settings.checkin_day`, default Friday). The week is
-  Saturday–Friday in the space's time zone (`coach_settings.time_zone`,
+  default `coach_spaces.checkin_day` (added in C2), default Friday). The week is
+  Saturday–Friday in the space's time zone (`coach_spaces.time_zone`,
   default `Africa/Cairo`; `private.desk_zone` needs a desk, so a coach space
   has its own, read by `private.coach_zone(gym)`), the same Saturday–Friday
   week as the weekly summary (0047). Open from the due day 00:00 to due day + 2 days

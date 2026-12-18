@@ -1,9 +1,10 @@
 // Pure input checks for redeem_invite. Everything a caller sends is hostile
 // until proven otherwise: types, sizes, characters, extra fields.
 
-/** The 6-character code alphabet (no 0 O 1 I L). Keep in sync with the SQL
- * generator and website/assets/join.js. */
-export const CODE_PATTERN = /^[A-HJKMNP-Z2-9]{6}$/;
+/** The code alphabet (no 0 O 1 I L): 6 characters for one-time codes, 8 for a
+ * coach's reusable link. Keep in sync with the SQL generators, the regex in
+ * redeem_invite_core and website/assets/join.js. */
+export const CODE_PATTERN = /^[A-HJKMNP-Z2-9]{6}(?:[A-HJKMNP-Z2-9]{2})?$/;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

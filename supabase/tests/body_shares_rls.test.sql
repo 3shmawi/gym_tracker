@@ -1,4 +1,4 @@
--- Body progress: RLS of body_shares and set_body_share (migration 0054, docs/designs/body_progress.md §3.3).
+-- Body progress: RLS of body_shares and set_body_share (migration 0055, docs/designs/body_progress.md §3.3).
 -- Run: supabase test db   (pgTAP; docs/security.md)
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -109,7 +109,7 @@ end;
 $$;
 grant execute on function pg_temp.affected(text) to public;
 
-select plan(35);
+select plan(38);
 
 select is((select relrowsecurity from pg_class where oid = 'public.body_shares'::regclass), true, 'RLS is enabled on body_shares');
 select is((select not has_table_privilege('anon', 'public.body_shares', 'select')
@@ -193,6 +193,14 @@ update public.memberships set person_id = 'c9000000-0000-4000-8000-000000000011'
 select pg_temp.login(1);
 select is((select count(*)::int from public.body_entries where person_id = 'c9000000-0000-4000-8000-000000000006'), 0, 'a share whose membership now belongs to someone else shows nothing');
 select pg_temp.back();
+
+-- a share ends with its membership (0055 trigger): coming back needs a new yes
+update public.memberships set status = 'active' where id = 'e9000000-0000-4000-8000-000000000010';
+select is((select count(*)::int from public.body_shares where membership_id = 'e9000000-0000-4000-8000-000000000010'), 1, 'an update that keeps the member active keeps the share');
+update public.memberships set status = 'ended' where id = 'e9000000-0000-4000-8000-000000000010';
+select is((select count(*)::int from public.body_shares where membership_id = 'e9000000-0000-4000-8000-000000000010'), 0, 'ending the membership deletes its share');
+update public.memberships set status = 'active' where id = 'e9000000-0000-4000-8000-000000000010';
+select is((select count(*)::int from public.body_shares where membership_id = 'e9000000-0000-4000-8000-000000000010'), 0, 'coming back does not bring the share back');
 
 select * from finish();
 rollback;

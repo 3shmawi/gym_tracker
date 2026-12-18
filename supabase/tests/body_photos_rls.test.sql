@@ -1,4 +1,4 @@
--- Body progress: RLS of body_photos and the body-photos storage policies (migration 0054, docs/designs/body_progress.md §3.3, §3.4).
+-- Body progress: RLS of body_photos and the body-photos storage policies (migration 0055, docs/designs/body_progress.md §3.3, §3.4).
 -- Run: supabase test db   (pgTAP; docs/security.md)
 begin;
 create extension if not exists pgtap with schema extensions;

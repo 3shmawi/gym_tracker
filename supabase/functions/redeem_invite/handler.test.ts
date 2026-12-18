@@ -134,6 +134,8 @@ Deno.test("each failure reason has its own fixed status", async () => {
     conflict: 409,
     throttled: 429,
     invalid: 400,
+    requests_full: 409,
+    too_many_requests: 429,
   };
   for (const [reason, status] of Object.entries(expected)) {
     const { deps } = setup(() =>
@@ -354,4 +356,74 @@ Deno.test("nothing secret is ever logged: not the code, install id, token or add
       `the log must not contain ${secret}`,
     );
   }
+});
+
+const REQUEST_ID = "9b2f4c1e-5d6a-4f70-8a3b-0c1d2e3f4a5b";
+const REQUESTED_ROW = {
+  ok: true,
+  requested: true,
+  request_id: REQUEST_ID,
+  coach: { id: UUID, name: "Coach Sara", logo_path: null, brand_color: null },
+  secret_internal: "never",
+};
+
+Deno.test("a coach link answers 202 with only the whitelisted fields", async () => {
+  const { deps } = setup(() =>
+    Promise.resolve({ data: REQUESTED_ROW, errorCode: null })
+  );
+  const res = await handleRedeem(
+    post({ code: "abcd2345", install_id: UUID }),
+    deps,
+  );
+  assertEquals(res.status, 202);
+  const json = await res.json();
+  assertEquals(Object.keys(json).sort(), [
+    "coach",
+    "ok",
+    "request_id",
+    "requested",
+  ]);
+  assertEquals(json.ok, true);
+  assertEquals(json.requested, true);
+  assertEquals(json.request_id, REQUEST_ID);
+  assertEquals(json.coach.name, "Coach Sara");
+  assertEquals("secret_internal" in json, false);
+});
+
+Deno.test("a malformed join-request answer is a 500", async () => {
+  for (
+    const patch of [
+      { request_id: undefined },
+      { request_id: 7 },
+      { request_id: "not-a-uuid" },
+      { request_id: REQUEST_ID.toUpperCase() },
+      { coach: undefined },
+      { coach: null },
+      { coach: "Coach" },
+      { coach: [] },
+    ]
+  ) {
+    const { deps } = setup(() =>
+      Promise.resolve({ data: { ...REQUESTED_ROW, ...patch }, errorCode: null })
+    );
+    const res = await handleRedeem(post(GOOD), deps);
+    assertEquals(res.status, 500, JSON.stringify(patch));
+    assertEquals((await res.json()).error, "server_error");
+  }
+});
+
+Deno.test("the join-request path logs nothing", async () => {
+  const log = await captureConsole(async () => {
+    const { deps } = setup(() =>
+      Promise.resolve({ data: REQUESTED_ROW, errorCode: null })
+    );
+    await (await handleRedeem(post(GOOD), deps)).text();
+    for (const reason of ["requests_full", "too_many_requests"]) {
+      const f = setup(() =>
+        Promise.resolve({ data: { ok: false, reason }, errorCode: null })
+      );
+      await (await handleRedeem(post(GOOD), f.deps)).text();
+    }
+  });
+  assertEquals(log, "");
 });

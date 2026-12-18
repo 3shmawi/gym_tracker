@@ -1263,7 +1263,23 @@ The old program's Access file is read on this PC only: a Worker parses it, it is
 - Clients cannot send: no insert policy. `public.realtime_signal` is executable by no client role, and never breaks the write that triggered it.
 - Owner step: Supabase, Realtime, Settings, turn off "Allow public access". Tests: `supabase/tests/realtime_signals.test.sql`.
 
-## Body progress (migration 0054)
+## Online coaching (migration 0054, C1a)
+- **Isolation**: a coaching space is a gym with `kind = 'coach'`, so every existing gym rule keeps one coach out of
+  another coach's clients. New tables `coach_spaces` and `coach_join_requests`: RLS on, no policy, every privilege
+  revoked from `anon` and `authenticated`; definer functions only (`coach_spaces_rls`, `coach_join_requests_rls`).
+- **A coach reads a client only while the client is active** (`private.coach_can_read`; `can_for` alone does not check
+  the target's status) and only workouts of the current stay (a restrictive policy on `workout_sessions`). Solo
+  workouts only after the client turns sharing on. pgTAP: `online_coaching.test.sql` (two coaches, a client of both,
+  a gym whose staff train the same client, a client who leaves and comes back).
+- **Coach link**: an 8-letter reusable code, stored as an HMAC like every invite, shown once, rotatable and pausable.
+  A code only creates a join request (≤ 50 open per space, ≤ 3 a day per person); failed guesses count in the same
+  `invite_attempts` throttles and breaker. The `redeem_invite` function whitelists the `202` answer's fields.
+- **The client's phone** (`memberships.contact_phone`) is in no grant; only the coach's `coach_clients` returns it.
+  Activity rows say `client_phone_set` and never hold the number.
+- **Real-time fix**: `realtime_signal`'s dedupe setting name could start with a digit after `azm.rt.`, which Postgres
+  refuses, so many signals were dropped silently; now `azm.rt.k<md5>`.
+
+## Body progress (migration 0055)
 Body weight, body fat, InBody numbers, tape measurements and progress photos are the most sensitive data in the app (health data; photos of a body). Spec: `docs/designs/body_progress.md`. Docs read 2026-12-18: Supabase Storage access-control, permissions, helper-functions, delete-objects; Realtime authorization.
 - **Whose data:** the person's (`person_id`), never a gym's. Staff see it only through a share the member made (`body_shares`, one row per own active trainee membership, photos are a separate yes) and only while the membership is active and the staff member has `members_body` on that trainee (owners always; a captain also needs the trainee in scope). Not shared, ended, out of scope, other gym, or no `members_body` (even with `members_view`) = nothing, in the tables, the RPCs and Storage. `private.can_see_body(person, photos)` is the one rule (security definer, null-safe, never raises) used by the select policies and the storage policy.
 - **Tables:** `body_entries`, `body_photos`, `body_shares`: RLS on, `anon` and `authenticated` lose every grant except `select` for `authenticated`; no insert, update or delete policy. All writes go through security-definer RPCs (`search_path = ''`, not for `anon`): `save_body_entries`, `save_body_photos`, `set_body_share`, `save_body_entry_for` (staff), `get_body_entries_for` (staff), `delete_my_body_data`. `server_seq` (the phones' pull cursor) is set by a trigger from a private sequence; a client can never send it.
@@ -1273,6 +1289,7 @@ Body weight, body fat, InBody numbers, tape measurements and progress photos are
 - **Signed URLs** last 120 seconds (they skip the policy check until they expire), live in memory only and are never logged or sent to Sentry or analytics (PR 4).
 - **Deletion:** `delete_my_body_data()` and `delete_my_backup()` erase entries, photo rows and shares (the app removes the files first). `delete-account` removes the person's `body-photos` folder through the Storage API in pages of 100 **after** the last-owner check and **before** `deleteUser`; if that fails it answers `photos_failed` (500) and deletes nothing, so the member can retry. It logs only fixed texts and an error code. Rows go by cascade from `people`.
 - **Tombstones** (deleted rows keep id, times and source; numbers and note are erased) are purged after 180 days by `private.purge_body_tombstones()` in the daily `schedule_maintenance()`; nobody can call it.
+- **A share ends with its membership:** when a membership stops being an active trainee (ended, left, role or person changed), a trigger deletes its `body_shares` row; coming back needs a new share.
 - **Real-time:** kind `body`, payload only `{kind}` (`docs/designs/realtime.md`).
 - **Tests:** `supabase/tests/body_entries_rls.test.sql`, `body_photos_rls.test.sql` (including the storage policies), `body_shares_rls.test.sql`, `body_progress.test.sql` (RPCs, hostile input, caps, purge, permission shape), `account_deletion.test.sql`; `supabase/functions/delete-account/handler.test.ts` (order: blockers, photos, delete).
 - **Open (later PRs):** the weekly check for photo folders of people who no longer exist (PR 4), the privacy policy, the delete-account page and the store forms (PR 4).

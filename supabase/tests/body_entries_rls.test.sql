@@ -1,4 +1,4 @@
--- Body progress: RLS of body_entries (migration 0054, docs/designs/body_progress.md §3.3).
+-- Body progress: RLS of body_entries (migration 0055, docs/designs/body_progress.md §3.3).
 -- Run: supabase test db   (pgTAP; docs/security.md)
 begin;
 create extension if not exists pgtap with schema extensions;

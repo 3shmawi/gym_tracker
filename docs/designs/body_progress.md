@@ -83,7 +83,7 @@ An entry belongs to the **person** (`person_id`), never to a gym. It keeps
 gym, joining another, and a later online coach. Access by anyone else is a
 **grant from the person** (§3.3), never implied by a membership alone.
 
-### 3.2 Server tables (migration `0054_body_progress.sql`)
+### 3.2 Server tables (migration `0055_body_progress.sql`)
 ```sql
 create table public.body_entries (
   id               uuid primary key,              -- made on the phone / web
@@ -108,7 +108,7 @@ create table public.body_entries (
   updated_at  timestamptz not null,
   deleted_at  timestamptz,                         -- tombstone, so phones learn of deletes
   server_seq  bigint not null,                     -- set by trigger from a sequence: pull cursor
-  check (source = 'gym' or gym_id is null),   -- built in 0054: a deleted gym nulls gym_id, the entry stays 'gym'
+  check (source = 'gym' or gym_id is null),   -- built in 0055: a deleted gym nulls gym_id, the entry stays 'gym'
   check (num_nonnulls(weight_kg, body_fat_pct, muscle_kg, waist_cm, chest_cm, hips_cm,
          arm_cm, thigh_cm, neck_cm, body_water_kg, visceral_fat, bmr_kcal, inbody_score) >= 1
          or deleted_at is not null)
@@ -207,7 +207,7 @@ Errors: `forbidden` (42501), `invalid_body_entry` / `invalid_body_items`
   policy covers list **and** download unless narrowed with
   `storage.allow_any_operation()`; `remove()` needs `SELECT` + `DELETE`;
   `createSignedUrl()` needs `SELECT`, operation `storage.object.sign`):
-  - delete: own folder and the strict name only (built in 0054: no live
+  - delete: own folder and the strict name only (built in 0055: no live
     row needed, so a retry after the row was tombstoned still works).
   - insert: `bucket_id = 'body-photos'`, first folder
     (`storage.foldername(name)[1]`) is the caller's `current_person_id()`,
@@ -282,11 +282,11 @@ Errors: `forbidden` (42501), `invalid_body_entry` / `invalid_body_items`
   photos files and the cursor; the "what you lose" list gets a line.
 
 ### 3.7 Real-time signals
-Migration 0054 adds kind **`body`** (payload stays `{kind}` only, no ids or numbers):
+Migration 0055 adds kind **`body`** (payload stays `{kind}` only, no ids or numbers):
 | Source | Topics |
 |---|---|
 | `body_entries` / `body_photos` insert/update by **staff** (`source = 'gym'`) | `person:<person_id>` |
-| every `body_entries` / `body_photos` change while a share exists (built in 0054: also a member deleting a gym entry) | `gym:<gym_id>` of each shared membership |
+| every `body_entries` / `body_photos` change while a share exists (built in 0055: also a member deleting a gym entry) | `gym:<gym_id>` of each shared membership |
 | `body_shares` insert/update/delete | `gym:<gym_id>` and `person:<person_id>` |
 Dedupe and the never-break-the-write rule are 0052's. The phone listens on
 `person:` (already open) and runs `SyncBody`; the owner web reloads the
@@ -369,8 +369,10 @@ board for the four screens is made **before PR 3** and shown to the owner.
 
 ## 4. Edge cases
 - Member leaves the gym / membership ends → share stops working at once
-  (active check), rows stay the member's. Re-joining is a new membership:
-  new share needed.
+  (active check) and the share row is deleted (0055 trigger on
+  `memberships`), rows stay the member's. Coming back (same or new
+  membership) needs a new share. This also holds for an online coaching
+  space (`gyms.kind = 'coach'`, 0054), where the coach is the space's owner.
 - Captain loses `members_body` or the trainee leaves their scope → no access.
 - Coach edits an entry while the member deletes it offline → delete wins.
 - Two entries the same day → both kept; the chart uses each one's time.
@@ -388,7 +390,7 @@ board for the four screens is made **before PR 3** and shown to the owner.
   in photo ids → refused on both phone and server, tested.
 
 ## 5. PR split (each safe alone; flag off until PR 4)
-1. `feat(gym): body progress backend` — 0054 (tables, RLS, RPCs,
+1. `feat(gym): body progress backend` — 0055 (tables, RLS, RPCs,
    `members_body`, realtime kind, tombstone purge, bucket + storage
    policies), pgTAP `body_entries_rls`, `body_photos_rls`, `body_shares_rls`,
    `body_progress.test.sql`, `delete-account` photo cleanup + test,

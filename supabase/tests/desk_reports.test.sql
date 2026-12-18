@@ -414,7 +414,7 @@ select is((select staff_permissions from public.memberships where id = 'e0000000
 select is((select staff_permissions from public.memberships where id = 'e0000000-0000-4000-8000-000000000002'),
   array['desk_reports'], 'desk_reports can stand alone');
 select throws_ok($$ update public.memberships set staff_permissions = array['templates_exercises', 'members_view', 'members_plans', 'members_manage', 'desk_reports', 'members_view', 'members_view'] where id = 'e0000000-0000-4000-8000-000000000003' $$,
-  '23514', null, 'seven entries break the shape check (six fit since 0054 added members_body)');
+  '23514', null, 'seven entries break the shape check (six fit since 0055 added members_body)');
 select throws_ok($$ update public.memberships set staff_permissions = array['desk_report'] where id = 'e0000000-0000-4000-8000-000000000003' $$,
   '23514', null, 'an unknown permission breaks the shape check');
 select lives_ok($$ update public.memberships set staff_permissions = array['templates_exercises', 'members_view', 'members_plans', 'members_manage', 'desk_reports'] where id = 'e0000000-0000-4000-8000-000000000003' $$,

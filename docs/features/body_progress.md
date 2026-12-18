@@ -12,7 +12,7 @@ A member records body measurements over time: weight, body fat %, muscle mass, t
 3. (PR 3) The member turns on "Let my gym see and add my measurements", and separately "Include photos".
 4. (PR 5) The owner or a permitted captain opens the member's Body tab on the owner web, reads the chart and adds a measurement.
 
-## Server part (this PR: migration `0054_body_progress.sql`)
+## Server part (this PR: migration `0055_body_progress.sql`)
 - **Permission** `members_body`: the 6th captain permission, implies `members_view`, in no default and not backfilled (the owner turns it on per captain). It is in the shape check, `private.can`, `can_for`, `visible_trainees`, `clean_staff_permissions` and `set_staff_access`.
 - **Tables** (RLS on; `select` only for `authenticated`; writes only through RPCs): `body_entries` (typed columns with range checks, `source` self|gym, `kind` manual|inbody, tombstones with `deleted_at`, `server_seq` set by a trigger), `body_photos` (pose, tombstone, same cursor), `body_shares` (one per own trainee membership, `photos` flag).
 - **Rule:** `private.can_see_body(person, photos)`: the person, or staff with `members_body` on an active trainee membership of that person that has a share (and `photos = true` for photos).

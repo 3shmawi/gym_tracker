@@ -279,7 +279,7 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 2. Activity kinds for staff entries (0035 list + three body kinds)
+-- 2. Activity kinds for staff entries (0054 list + three body kinds)
 -- ---------------------------------------------------------------------------
 alter table public.gym_activity drop constraint gym_activity_kind_check;
 alter table public.gym_activity add constraint gym_activity_kind_check check (kind in (
@@ -294,6 +294,9 @@ alter table public.gym_activity add constraint gym_activity_kind_check check (ki
   'invite_created', 'invite_revoked',
   'gym_settings_changed',
   'desk_pairing_created', 'desk_revoked',
+  'coach_link_created', 'coach_link_paused',
+  'client_request_accepted', 'client_request_declined',
+  'client_phone_set', 'coaching_closed',
   'body_entry_added', 'body_entry_edited', 'body_entry_deleted'
 ));
 
@@ -1151,6 +1154,31 @@ revoke all on function public.delete_my_backup() from public, anon;
 grant execute on function public.delete_my_backup() to authenticated;
 
 -- ---------------------------------------------------------------------------
+-- 12b. A share ends with its membership: when a membership stops being an
+--      active trainee (ended, left a gym or a coaching space, role changed),
+--      its share row goes, so coming back needs a new yes from the member.
+-- ---------------------------------------------------------------------------
+create function private.body_shares_end_with_membership()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.status <> 'active' or new.role <> 'trainee' or new.person_id is distinct from old.person_id then
+    delete from public.body_shares where membership_id = new.id;
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function private.body_shares_end_with_membership() from public, anon, authenticated;
+
+create trigger body_shares_end_with_membership
+  after update of status, role, person_id on public.memberships
+  for each row execute function private.body_shares_end_with_membership();
+
+-- ---------------------------------------------------------------------------
 -- 13. Real-time signals (kind `body`; payload is only {kind}; a signal never
 --     breaks the write, 0052 rules)
 --     entries / photos with source 'gym'        -> person:<person>
@@ -1298,7 +1326,8 @@ begin
   perform cron.schedule('purge-gym-activity', '29 3 * * *', 'select public.purge_gym_activity()');
   perform cron.schedule('desk-silent-check', '17 * * * *', 'select private.desk_silent_check()');
   perform cron.schedule('desk-purge', '41 3 * * *', 'select private.desk_purge()');
-  perform cron.schedule('purge-body-tombstones', '53 3 * * *', 'select private.purge_body_tombstones()');
+  perform cron.schedule('purge-coach-requests', '53 3 * * *', 'select public.purge_coach_requests()');
+  perform cron.schedule('purge-body-tombstones', '59 3 * * *', 'select private.purge_body_tombstones()');
   return 'scheduled';
 end;
 $$;

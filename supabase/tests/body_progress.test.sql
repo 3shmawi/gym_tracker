@@ -1,4 +1,4 @@
--- Body progress: the RPCs, validation, caps, purge and the members_body permission (migration 0054, docs/designs/body_progress.md §3.2, §3.3, §3.7).
+-- Body progress: the RPCs, validation, caps, purge and the members_body permission (migration 0055, docs/designs/body_progress.md §3.2, §3.3, §3.7).
 -- Run: supabase test db   (pgTAP; docs/security.md)
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -491,7 +491,7 @@ select is((select count(*)::int from public.body_photos where id = 'b9000000-000
 select is((select count(*)::int from public.body_entries where id = 'f9000000-0000-4000-8000-000000000008' and deleted_at is not null), 1, 'a recent entry tombstone stays');
 select is((select count(*)::int from public.body_entries where id = 'f9000000-0000-4000-8000-000000000001'), 1, 'live entries stay');
 select ok((select prosrc like '%purge_body_tombstones%' from pg_proc where oid = 'public.schedule_maintenance()'::regprocedure), 'schedule_maintenance runs the purge daily');
-select ok((select prosrc like '%desk-purge%' and prosrc like '%wipe-demo-data%' and prosrc like '%purge-gym-activity%' and prosrc like '%purge-invite-attempts%' and prosrc like '%desk-silent-check%' from pg_proc where oid = 'public.schedule_maintenance()'::regprocedure), 'and still every older job');
+select ok((select prosrc like '%desk-purge%' and prosrc like '%wipe-demo-data%' and prosrc like '%purge-gym-activity%' and prosrc like '%purge-invite-attempts%' and prosrc like '%desk-silent-check%' and prosrc like '%purge-coach-requests%' from pg_proc where oid = 'public.schedule_maintenance()'::regprocedure), 'and still every older job');
 
 -- ============ 9. Erasing ===================================================================
 create temp table pre_delete as

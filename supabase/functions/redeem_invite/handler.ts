@@ -37,7 +37,12 @@ const FAILURES: Record<string, number> = {
   used: 409,
   conflict: 409,
   throttled: 429,
+  requests_full: 409,
+  too_many_requests: 429,
 };
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const HEADERS = {
   "content-type": "application/json",
@@ -113,6 +118,24 @@ export async function handleRedeem(
     return fail("server_error", 500);
   }
   const row = data as Record<string, unknown>;
+
+  if (row.ok === true && row.requested === true) {
+    // A coach's reusable link: a join request, not a membership (202).
+    if (
+      typeof row.request_id !== "string" ||
+      !UUID_PATTERN.test(row.request_id) ||
+      row.coach === null || typeof row.coach !== "object" ||
+      Array.isArray(row.coach)
+    ) {
+      return fail("server_error", 500);
+    }
+    return json({
+      ok: true,
+      requested: true,
+      request_id: row.request_id,
+      coach: row.coach,
+    }, 202);
+  }
 
   if (row.ok === true) {
     // Pass on only the fields the app needs, nothing the database may add later.
