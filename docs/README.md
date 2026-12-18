@@ -35,6 +35,7 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Gym brand colours](features/gym_brand_colours.md) (a gym's members see the colour its owner chose; the contrast rule, the flag, how it reaches the phone)
 - [Backup and restore of your training](features/backup.md) (the whole history on the phone, backing up to your account, restoring on a new phone; built in five steps)
 - [Notes](features/notes.md) (quick notes and per-exercise notes, written offline first; spec: [designs/notes.md](designs/notes.md))
+- [Body progress](features/body_progress.md) (weight, body fat, InBody, tape measurements and progress photos; shared with the gym only when the member agrees; server part done, PR 1 of 5; spec: [designs/body_progress.md](designs/body_progress.md))
 - Azm Desk guides (Arabic): [install and set up (owner)](guides/desk_install_ar.md), [pilot checklist for the reception PC](guides/desk_pilot_checklist_ar.md)
 - [Gym card](features/gym_card.md) (link the gym card with a desk code, show the barcode, check in at the door, local reminders; W6b; spec: [designs/gym_desk.md](designs/gym_desk.md) §6.14)
 - [Move games](features/move_games.md) (camera rep games: on-device push-up counting, the diagnostic screen; spec: [designs/move_games.md](designs/move_games.md), plank: [designs/plank_hold.md](designs/plank_hold.md))

@@ -108,7 +108,7 @@ create table public.body_entries (
   updated_at  timestamptz not null,
   deleted_at  timestamptz,                         -- tombstone, so phones learn of deletes
   server_seq  bigint not null,                     -- set by trigger from a sequence: pull cursor
-  check ((source = 'gym') = (gym_id is not null)),
+  check (source = 'gym' or gym_id is null),   -- built in 0054: a deleted gym nulls gym_id, the entry stays 'gym'
   check (num_nonnulls(weight_kg, body_fat_pct, muscle_kg, waist_cm, chest_cm, hips_cm,
          arm_cm, thigh_cm, neck_cm, body_water_kg, visceral_fat, bmr_kcal, inbody_score) >= 1
          or deleted_at is not null)
@@ -207,7 +207,9 @@ Errors: `forbidden` (42501), `invalid_body_entry` / `invalid_body_items`
   policy covers list **and** download unless narrowed with
   `storage.allow_any_operation()`; `remove()` needs `SELECT` + `DELETE`;
   `createSignedUrl()` needs `SELECT`, operation `storage.object.sign`):
-  - insert / delete: `bucket_id = 'body-photos'`, first folder
+  - delete: own folder and the strict name only (built in 0054: no live
+    row needed, so a retry after the row was tombstoned still works).
+  - insert: `bucket_id = 'body-photos'`, first folder
     (`storage.foldername(name)[1]`) is the caller's `current_person_id()`,
     name matches `^<uuid>/<uuid>\.jpg$`, and a live `body_photos` row with
     that id exists (so the row is written first, then the file).
@@ -284,7 +286,7 @@ Migration 0054 adds kind **`body`** (payload stays `{kind}` only, no ids or numb
 | Source | Topics |
 |---|---|
 | `body_entries` / `body_photos` insert/update by **staff** (`source = 'gym'`) | `person:<person_id>` |
-| `body_entries` / `body_photos` change by the **member** while a share exists | `gym:<gym_id>` of each shared membership |
+| every `body_entries` / `body_photos` change while a share exists (built in 0054: also a member deleting a gym entry) | `gym:<gym_id>` of each shared membership |
 | `body_shares` insert/update/delete | `gym:<gym_id>` and `person:<person_id>` |
 Dedupe and the never-break-the-write rule are 0052's. The phone listens on
 `person:` (already open) and runs `SyncBody`; the owner web reloads the

@@ -39,7 +39,7 @@ insert into public.memberships (id, gym_id, person_id, display_name, role, statu
 insert into public.memberships (id, gym_id, display_name, role, status) values
   ('e0000000-0000-4000-8000-000000000007', 'd0000000-0000-4000-8000-00000000000a', 'Pending Trainee', 'trainee', 'pending');
 
-select plan(24);
+select plan(28);
 
 
 -- gym B: owner = captain B promoted? Use a fresh single-owner gym C with one other member.
@@ -107,6 +107,13 @@ insert into public.personal_plans (person_id, body) values ('c0000000-0000-4000-
 insert into public.personal_notes (person_id, client_id, body, created_at, updated_at) values
   ('c0000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000003', 'my knee hurt', now(), now()),
   ('c0000000-0000-4000-8000-000000000004', 'f0000000-0000-4000-8000-000000000004', 'seat on 4', now(), now());
+insert into public.body_entries (id, person_id, measured_at, source, created_at, updated_at, weight_kg) values
+  ('f0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000003', now(), 'self', now(), now(), 80),
+  ('f0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000004', now(), 'self', now(), now(), 90);
+insert into public.body_photos (id, person_id, entry_id, pose, created_at) values
+  ('b0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000003', 'front', now());
+insert into public.body_shares (person_id, grantee_kind, membership_id, photos) values
+  ('c0000000-0000-4000-8000-000000000003', 'gym', 'e0000000-0000-4000-8000-000000000003', true);
 insert into public.plans (membership_id, body, updated_by) values ('e0000000-0000-4000-8000-000000000003', '{"days":[]}', 'e0000000-0000-4000-8000-000000000002');
 insert into public.invites (gym_id, membership_id, kind, code_hmac, expires_at, created_by)
   values ('d0000000-0000-4000-8000-00000000000a', 'e0000000-0000-4000-8000-000000000007', 'join', private.hash_invite_code('ABCDEF'), now() + interval '1 day', 'c0000000-0000-4000-8000-000000000002');
@@ -119,6 +126,10 @@ select is((select count(*)::int from public.workout_sessions where person_id = '
 select is((select count(*)::int from public.personal_plans where person_id = 'c0000000-0000-4000-8000-000000000003'), 0, 'their personal plan is gone');
 select is((select count(*)::int from public.personal_notes where person_id = 'c0000000-0000-4000-8000-000000000003'), 0, 'their notes are gone (0026)');
 select is((select count(*)::int from public.plans where membership_id = 'e0000000-0000-4000-8000-000000000003'), 0, 'their gym plan is gone');
+select is((select count(*)::int from public.body_entries where person_id = 'c0000000-0000-4000-8000-000000000003'), 0, 'their body entries are gone (0054)');
+select is((select count(*)::int from public.body_photos where person_id = 'c0000000-0000-4000-8000-000000000003'), 0, 'their body photo rows are gone (0054)');
+select is((select count(*)::int from public.body_shares where person_id = 'c0000000-0000-4000-8000-000000000003'), 0, 'their body share is gone (0054)');
+select is((select count(*)::int from public.body_entries where person_id = 'c0000000-0000-4000-8000-000000000004'), 1, 'another person''s body entries stay');
 select is((select count(*)::int from public.workout_sessions where person_id = 'c0000000-0000-4000-8000-000000000004'), 1, 'another trainee''s session stays');
 select is((select count(*)::int from public.personal_plans where person_id = 'c0000000-0000-4000-8000-000000000004'), 1, 'another trainee''s personal plan stays');
 select is((select count(*)::int from public.personal_notes where person_id = 'c0000000-0000-4000-8000-000000000004'), 1, 'another person''s notes stay');
