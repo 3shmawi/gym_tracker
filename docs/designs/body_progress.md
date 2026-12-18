@@ -1,12 +1,20 @@
 # Design: body progress (measurements, InBody, progress photos)
 
-> **Status: DRAFT, waiting for the owner's approval. No code yet.**
-> `CLAUDE.md` asks for an EGM-reviewed spec. The EGM plugin is enabled in
-> `.claude/settings.json`, but its `/egm:` commands were not loaded in the
-> session that wrote this (and they can only be started by a person). So
-> this spec was written by hand with the EGM sections and has **not** had an
-> EGM review. To get one: `/egm:egm-review docs/designs/body_progress.md`,
-> then `/egm:egm-resolve`.
+> **Status: approved by the owner on 2026-12-18 with every recommendation
+> (D1 to D8 as recommended).** Written by hand: the EGM `/egm:` commands
+> were not loaded in the writing session, so there was **no EGM review**. To
+> get one later: `/egm:egm-review docs/designs/body_progress.md`, then
+> `/egm:egm-resolve`. Build order: §5.
+>
+> **Cloudinary for photos? No (owner asked, 2026-12-18).** Progress photos
+> are the most sensitive data in the app. Supabase Storage keeps them under
+> the same access rules as the numbers (`private.can_see_body` in the
+> storage policies), in the same project, deleted by the same
+> `delete-account` call, with no new vendor in the privacy policy and store
+> forms and no new secret (Cloudinary signed uploads need an API secret on
+> a server). Cloudinary's strengths (resizing, CDN, transformations) are not
+> needed: the phone already shrinks each photo to at most 2 MB and photos
+> are opened rarely. Revisit only if storage cost or speed becomes a problem.
 >
 > **Official docs.** Supabase docs read **2026-12-18** from their source
 > (`raw.githubusercontent.com/supabase/supabase/master/apps/docs/content/guides/…`,
@@ -225,7 +233,7 @@ Errors: `forbidden` (42501), `invalid_body_entry` / `invalid_body_items`
   auth user. If that fails, it returns an error and deletes nothing, so the
   member can retry (no orphaned photos after a "deleted" account).
   `delete_my_body_data` follows the same order from the app. A weekly check
-  in the existing maintenance workflow lists folders whose person no longer
+  (PR 4, next to `desk-retention.yml`) lists folders whose person no longer
   exists and removes them (belt and braces). Test in
   `supabase/functions/delete-account/handler.test.ts`.
 - Staff can **view** shared photos; staff **cannot upload** photos in v1.
