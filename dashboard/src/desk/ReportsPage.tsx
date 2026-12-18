@@ -31,7 +31,8 @@ function ReportsBody({ env, zone }: { readonly env: PageEnv; readonly zone: stri
   const [customTo, setCustomTo] = useState(range.to);
   const [customError, setCustomError] = useState<RangeProblem | null>(null);
   const previous = previousRange(range, today);
-  const preset = customOpen ? 'custom' : presetOf(range, today);
+  const [picked, setPicked] = useState<Preset | null>(null);
+  const preset = customOpen ? 'custom' : presetOf(range, today, picked);
 
   // Re-read when the range changes, or when data may have changed (a write here, a sync pull).
   const { state, retry } = useLoad(() => reportRange(ctx, range.from, range.to, previous, owner), [ctx.store, env.refresh, range.from, range.to, previous?.from, previous?.to, owner]);
@@ -48,6 +49,7 @@ function ReportsBody({ env, zone }: { readonly env: PageEnv; readonly zone: stri
       setCustomOpen(true);
       return;
     }
+    setPicked(p);
     const next = presetRange(p, today);
     if (next !== null) choose(next);
   };
