@@ -16,6 +16,15 @@ Deno.test("normalizeCode accepts a well-formed code in any case, trimmed", () =>
   assertEquals(normalizeCode("  hjk2mn \n"), "HJK2MN");
 });
 
+Deno.test("normalizeCode accepts an 8-character coach link code, and only 6 or 8", () => {
+  assertEquals(normalizeCode("ABCD2345"), "ABCD2345");
+  assertEquals(normalizeCode(" abcd2345 "), "ABCD2345");
+  assertEquals(normalizeCode("ABC2345"), null); // 7
+  assertEquals(normalizeCode("ABCD23456"), null); // 9
+  assertEquals(normalizeCode("ABCD234O"), null); // 8 with a letter outside the alphabet
+  assertEquals(normalizeCode("ABCD 234"), null);
+});
+
 Deno.test("normalizeCode refuses everything else", () => {
   const hostile: unknown[] = [
     // wrong types
