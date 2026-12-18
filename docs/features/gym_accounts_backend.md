@@ -89,7 +89,8 @@ token>` (anonymous or permanent), `Content-Type: application/json`:
 { "code": "ABC234", "install_id": "<uuid generated at first launch>" }
 ```
 Exactly these two fields; anything else is `400`. The code is trimmed and
-upper-cased; only the 31-letter alphabet (`A-H J K M N P-Z 2-9`) is accepted.
+upper-cased; only the 31-letter alphabet (`A-H J K M N P-Z 2-9`) is accepted, as 6
+characters (one-time codes) or 8 (a coach's reusable link).
 
 The session is **not** minted here (gym_accounts.md §6): the app calls
 `signInAnonymously()` first (with a CAPTCHA token), keeps that session, and
@@ -99,13 +100,14 @@ reuses the existing one) and activates the membership.
 | Status | Body | Meaning |
 |---|---|---|
 | 200 | `{ok:true, gym:{id,name,logo_path,logo_updated_at,history_after_end,brand_color}, membership_id, role, permissions:{edit_targets,edit_plan,build_own_plan}}` | joined (the same phone retrying gets the same 200) |
+| 202 | `{ok:true, requested:true, request_id, coach:{id,name,logo_path,logo_updated_at,brand_color}}` | a coach's link: a join request was made (or the open one returned), nobody joined yet (C1a, below) |
 | 400 | `invalid_request` | wrong types, extra fields, bad characters or length |
 | 401 | `unauthorized` | no valid session |
 | 404 | `not_found` | unknown code (or deleted gym, or a code that no longer fits its member) |
-| 409 | `used` / `conflict` | already used by another phone / this person is already in this gym or has another identity |
+| 409 | `used` / `conflict` / `requests_full` | already used by another phone / this person is already in this gym or has another identity / the coach has 50 open requests |
 | 410 | `revoked` / `expired` | ask the captain for a new code |
 | 413 / 415 / 405 | | body over 1 KB / not JSON / not POST |
-| 429 | `throttled` + `Retry-After: 600` | too many wrong attempts |
+| 429 | `throttled` + `Retry-After: 600` / `too_many_requests` | too many wrong attempts / 3 join requests in 24 hours (no `Retry-After`) |
 | 500 | `server_error` | nothing else is revealed |
 
 The app shows friendly messages; none says whether a code ever existed beyond
@@ -258,6 +260,89 @@ role) deletes rows older than 365 days; `schedule_maintenance()` schedules it
 daily (run it once more after the migration). Limit: tamper-proof against
 dashboard users, not against the service role. Tests:
 `supabase/tests/gym_activity_rls.test.sql`.
+
+## Online coaching (migration 0054, C1a)
+
+Design: `docs/designs/online_coaching.md` (D1, D2, D5, D6, D9, §6.1); where the
+C1a build spec differs, the spec wins. Server and Edge Function only: no app,
+no dashboard yet. A coach works from a **coaching space**, a `gyms` row with
+`kind = 'coach'`: the coach is its owner, clients are trainee memberships.
+
+**Tables** (both: RLS on, no policies, no grants for anon/authenticated, functions only)
+- `coach_spaces` (`gym_id` pk): `coach_person_id` (null until the coach
+  accepts; unique, so one space per person), `invited_email` (null after
+  accepting), `time_zone` (must exist in `pg_timezone_names`, default
+  `Africa/Cairo`), `max_clients` (1-1000, default 30), `link_paused`.
+- `coach_join_requests`: `gym_id`, `person_id`, `display_name` (1-40),
+  `status` (`pending|accepted|declined|cancelled|expired`), `decided_at`,
+  `membership_id`. One open request per person and space. Expiry is lazy
+  (`private.expire_coach_requests`: pending older than 14 days); the daily job
+  `purge-coach-requests` (`purge_coach_requests()`, service role) expires them
+  everywhere and deletes decided rows older than 90 days. A trigger signals
+  real-time (`gym:` and `person:` topics, kind `requests`).
+- Columns: `gyms.kind` (`gym|coach`, never changes: `22023 kind_fixed`; a
+  coach space is always `history_after_end = 'readable'`),
+  `memberships.contact_phone` (in **no** grant: the coach reads it through
+  `coach_clients`), `memberships.share_solo_since` (select-granted, written
+  only by `set_coach_sharing`). Both only on a trainee row of a coach space.
+  `invites.kind` gains `coach_link`.
+
+**Functions** (answers are `{ok:true,...}` / `{ok:false,error}` unless noted;
+"owner" = active owner of that coach space on a permanent session)
+
+| Function | Who | Does | Errors |
+|---|---|---|---|
+| `admin_create_coach_space(p_email, p_name)` | service role | gym `kind='coach'` + `coach_spaces` + a pending **owner** membership with the e-mail, 7 days | `invalid_name` (1-60), `invalid_email`, `already_coach` (a confirmed user with that e-mail owns a space) |
+| `admin_resend_coach_invite(p_gym)` | service role | another 7 days | `not_found` |
+| `my_captain_invites()` | the invitee | now has a last column `kind` (`captain` or `coach`) | none |
+| `answer_captain_invite(p_membership, p_accept)` | the invitee | also answers the pending owner row; accepting sets `coach_spaces.coach_person_id`; nothing is logged | `23505 already_coach` (row stays pending), plus the old ones |
+| `create_coach_link(p_gym)` | owner | revokes the live link, makes a new one, `link_paused=false`; returns the **8-character code once** | `forbidden`, `rate_limited` (10 a day per space) |
+| `pause_coach_link(p_gym, p_paused)` | owner | sets `link_paused` | `forbidden`, `invalid` |
+| `coach_link_status(p_gym)` | owner | `{has_link, paused, created_at}`, never the code | `forbidden` |
+| `coach_join_requests_list(p_gym)` | owner | open requests, oldest first, max 100 | `42501` (table function raises) |
+| `coach_join_request_decide(p_request, p_accept)` | owner | decline, or accept: a trainee (`can_edit_targets` only), or re-activates the old row (new `joined_at`, sharing off, phone cleared, default flags) | `not_found` (missing or not yours), `already_decided`, `client_limit` (stays pending), `already_member` (request becomes `cancelled`), `invalid` |
+| `my_coach_join_requests()` | the person | their last 20 requests, with the coach name | none |
+| `cancel_coach_join_request(p_request)` | the requester | pending only | `not_found`, `already_decided` |
+| `set_coach_request_name(p_request, p_name)` | the requester | pending only, 1-40, no control characters | `bad_name`, `not_found`, `already_decided` |
+| `coach_clients(p_gym)` | owner | active and pending trainees: phone, `shares_solo`, `last_workout_at`, `has_plan` | `42501` |
+| `set_client_phone(p_membership, p_phone)` | owner | strips spaces, dashes, brackets, converts Arabic digits, `^\+?[0-9]{6,19}$`; empty clears; logs `client_phone_set` without the number | `bad_phone`, `not_found` |
+| `set_coach_sharing(p_membership, p_on)` | the member | `share_solo_since = now()` or null (already on stays on) | `not_found`, `not_coach`, `invalid` |
+| `close_coaching(p_gym)` | owner | revokes the link and pauses it, cancels open requests, ends every client, copies the coach's plan to `personal_plans` for clients with none; logs `coaching_closed {ended}` | `forbidden` |
+
+**The link code.** `invites.kind = 'coach_link'`: 8 characters of the same
+31-letter alphabet (about 39.6 bits), HMAC only (`private.hash_invite_code`),
+no expiry, no membership, never "used"; a new link revokes the old one;
+`redeem_invite_core` accepts 6 or 8 characters. Opening it does **not** join:
+it creates (or returns again) a join request. Order of answers: unknown ->
+`not_found`; revoked or paused -> `revoked`; active member -> `conflict`; open
+request exists -> the same request; 50 open requests in the space ->
+`requests_full`; 3 requests by the person in 24 hours -> `too_many_requests`.
+The client limit is checked when the coach accepts. Every attempt is recorded
+in `invite_attempts` like the 6-letter codes, so the same throttles apply.
+
+**Refused for a coach space.** `gym_desks` and `gym_pay_options` inserts
+(`22023 not_a_gym`: desk, member requests, gym card and door code all need one
+of those rows), `invite_captain` (`22023 not_supported`), `create_invite` on an
+owner row, `leave_gym` for the owner (`22023 owner_cannot_leave`), a pending
+owner outside a coach space (`23514`).
+
+**Workout reads.** A restrictive select policy on `workout_sessions`
+("coach sees the current stay only") hides, from everyone but the client, a
+coach-space session finished before the membership's `joined_at`; sessions of
+normal gyms and solo ones are untouched. A permissive policy ("coach reads
+shared solo sessions") lets the coach read solo sessions finished after
+`share_solo_since` while the client is active (`private.coach_can_read`).
+
+**Also fixed here.** `public.realtime_signal` (0052) built its once-per-
+transaction setting name from a hash that could start with a digit, which
+`set_config` refuses; the error was swallowed, so about 10 in 16 topics never
+sent a signal. 0054 re-creates it with a letter in front of the hash.
+
+**Tests.** `supabase/tests/online_coaching.test.sql` (behaviour, isolation,
+hostile input, real-time), `coach_spaces_rls.test.sql`,
+`coach_join_requests_rls.test.sql`; Deno tests in
+`supabase/functions/redeem_invite/` (8-character codes, the 202 shape, the
+two new reasons).
 
 ## Not done in this step (see the decision doc)
 - The app screens, the dashboard.

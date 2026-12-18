@@ -1263,6 +1263,22 @@ The old program's Access file is read on this PC only: a Worker parses it, it is
 - Clients cannot send: no insert policy. `public.realtime_signal` is executable by no client role, and never breaks the write that triggered it.
 - Owner step: Supabase, Realtime, Settings, turn off "Allow public access". Tests: `supabase/tests/realtime_signals.test.sql`.
 
+## Online coaching (migration 0054, C1a)
+- **Isolation**: a coaching space is a gym with `kind = 'coach'`, so every existing gym rule keeps one coach out of
+  another coach's clients. New tables `coach_spaces` and `coach_join_requests`: RLS on, no policy, every privilege
+  revoked from `anon` and `authenticated`; definer functions only (`coach_spaces_rls`, `coach_join_requests_rls`).
+- **A coach reads a client only while the client is active** (`private.coach_can_read`; `can_for` alone does not check
+  the target's status) and only workouts of the current stay (a restrictive policy on `workout_sessions`). Solo
+  workouts only after the client turns sharing on. pgTAP: `online_coaching.test.sql` (two coaches, a client of both,
+  a gym whose staff train the same client, a client who leaves and comes back).
+- **Coach link**: an 8-letter reusable code, stored as an HMAC like every invite, shown once, rotatable and pausable.
+  A code only creates a join request (≤ 50 open per space, ≤ 3 a day per person); failed guesses count in the same
+  `invite_attempts` throttles and breaker. The `redeem_invite` function whitelists the `202` answer's fields.
+- **The client's phone** (`memberships.contact_phone`) is in no grant; only the coach's `coach_clients` returns it.
+  Activity rows say `client_phone_set` and never hold the number.
+- **Real-time fix**: `realtime_signal`'s dedupe setting name could start with a digit after `azm.rt.`, which Postgres
+  refuses, so many signals were dropped silently; now `azm.rt.k<md5>`.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.
