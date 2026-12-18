@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
+import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/screen_brightness/screen_brightness_control.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
@@ -11,6 +12,7 @@ import 'package:gym_tracker/features/gym_card/domain/entities/gym_card.dart';
 import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_cache.dart';
 import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_reminders.dart';
 import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_repository.dart';
+import 'package:gym_tracker/features/gym_card/domain/usecases/gym_card_usecases.dart';
 import 'package:meta/meta.dart';
 
 /// Override in tests: `gymCardRepositoryProvider.overrideWithValue(fake)`.
@@ -90,16 +92,28 @@ final Provider<CardGym?> cardGymProvider = Provider<CardGym?>((ref) {
   return CardGym(id: pick.gym.id, name: pick.gym.name, membershipId: pick.id);
 });
 
-/// Whether the phone already holds this gym's card, for the Profile row
-/// ("My gym card" or "Link my gym card"). Read from the phone's copy: no
-/// network.
+/// Whether this gym's card is linked, for the Profile row ("My gym card" or
+/// "Link my gym card"). The phone's copy first (no network); a phone with no
+/// copy (a new phone on the same account, a fresh install) asks the server
+/// once, which also saves the copy.
 final FutureProvider<GymCard?> cachedGymCardProvider =
     FutureProvider.autoDispose<GymCard?>((ref) async {
       final gym = ref.watch(cardGymProvider);
       if (gym == null) return null;
+      final cache = ref.read(gymCardCacheProvider);
       try {
-        return (await ref.read(gymCardCacheProvider).read(gym.id))?.card;
+        final saved = (await cache.read(gym.id))?.card;
+        if (saved != null) return saved;
       } on Object {
-        return null;
+        // No copy to read: ask the server below.
       }
+      if (ref.read(accountSessionProvider).isAnonymous) return null;
+      final result = await LoadGymCard(
+        ref.read(gymCardRepositoryProvider),
+        cache,
+      )(gym.id);
+      return switch (result) {
+        Success(:final value) => value.card,
+        Failed() => null,
+      };
     });

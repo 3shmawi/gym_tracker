@@ -42,7 +42,8 @@ Future<void> gymCardFlow(
     redeemResult: Success(joinedGym()),
     memberships: Success([member()]),
   );
-  final server = FakeGymCardRepository();
+  // Not linked yet: the profile asks the server and gets no card.
+  final server = FakeGymCardRepository(fetchResult: const Success(null));
   Dependencies.gymCardRepository = server;
   Dependencies.gymCardCache = InMemoryGymCardCache();
   Dependencies.gymCardReminders = FakeReminders();
@@ -86,6 +87,7 @@ Future<void> gymCardFlow(
   );
   await tester.pump();
   await beat(tester, 1200);
+  server.fetchResult = Success(sampleCard());
   await tester.tap(find.byKey(const Key('link_submit')));
   await tester.pumpAndSettle();
 
