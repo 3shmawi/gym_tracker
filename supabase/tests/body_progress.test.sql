@@ -463,9 +463,11 @@ select has_trigger('public', 'body_shares', 'rt_body_shares', 'body_shares trigg
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'private' and p.proname in ('rt_body_entries', 'rt_body_photos', 'rt_body_shares')
               and p.prosrc like '%''body''%' and p.prosrc not like '%jsonb_build_object%' and p.prosrc like '%exception when others%'), 3, 'the triggers send only kind body, through realtime_signal, and never raise');
-select is((select count(*)::int from realtime.messages where payload ? 'kind' and payload ->> 'kind' = 'body' and payload <> '{"kind": "body"}'::jsonb), 0, 'a body signal carries only {kind} (vacuous where Realtime has no partition)');
+-- Supabase's realtime.send adds the message's own `id` to the stored payload;
+-- everything else must be exactly {kind}.
+select is((select count(*)::int from realtime.messages where payload ? 'kind' and payload ->> 'kind' = 'body' and (payload - 'id') <> '{"kind": "body"}'::jsonb), 0, 'a body signal carries only {kind} (vacuous where Realtime has no partition)');
 select ok((select count(*) from realtime.messages where payload ->> 'kind' = 'body') = 0
-          or exists (select 1 from realtime.messages where topic = 'person:c9000000-0000-4000-8000-000000000005' and payload = '{"kind": "body"}'::jsonb),
+          or exists (select 1 from realtime.messages where topic = 'person:c9000000-0000-4000-8000-000000000005' and (payload - 'id') = '{"kind": "body"}'::jsonb),
   'a staff entry signals the member''s person topic (when Realtime stores signals)');
 
 -- ============ 8. Purge ===================================================================
