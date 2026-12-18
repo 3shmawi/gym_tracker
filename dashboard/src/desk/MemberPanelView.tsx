@@ -83,8 +83,8 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
       <div class="dk-panel-head">
         <PhotoAvatar photoId={deleted ? null : customer.photo_id} name={name} className="dk-ini huge" />
         <div class="dk-panel-who">
-          <h2 id="dk-mp-name" class="dk-pname" dir="auto" title={name}>
-            {name}
+          <h2 id="dk-mp-name" class="dk-pname" title={name}>
+            <bdi>{name}</bdi>
           </h2>
           <div class="dk-cmeta">
             <bdi dir="ltr">{customer.barcode}</bdi>
@@ -106,7 +106,7 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
       <dl class="dk-stats">
         <div>
           <dt>{t('dk.mp.stat.package')}</dt>
-          <dd dir="auto">{currentSub?.name ?? '—'}</dd>
+          <dd><bdi>{currentSub?.name ?? '—'}</bdi></dd>
         </div>
         <div>
           <dt>{t('dk.mp.stat.month')}</dt>
@@ -179,8 +179,8 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
                   <li key={s.id} class={voided || s.view.status === 'expired' ? 'past' : ''}>
                     <span class={`dot ${voided ? 'quiet' : sc.tone}`} aria-hidden="true" />
                     <div class="dk-sub-main">
-                      <b dir="auto">
-                        {s.name} · {formatMoney(lang, s.agreedPrice)}
+                      <b>
+                        <bdi>{s.name} · {formatMoney(lang, s.agreedPrice)}</bdi>
                       </b>
                       <span class="dk-note-s">
                         {shortDay(lang, s.view.startDate)} → {s.view.endDate === null ? '…' : shortDay(lang, s.view.endDate)} · {voided ? t('dk.mp.voided') : subLine(i18n, lang, s.view, today, s.pkgSessions)} · {t('dk.mp.paid', { amount: formatMoney(lang, paid(s.id)) })}
@@ -262,9 +262,9 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
                     <span class={`dot ${rc.tone}`} aria-hidden="true" />
                     <div class="dk-sub-main">
                       <b>{shortDay(lang, v.business_date)}</b>
-                      <span class="dk-note-s" dir="auto">
-                        {t(rc.key)}
-                        {v.overrideReason === null ? '' : ` · «${v.overrideReason}»`} · {timeOf(lang, v.at)}
+                      <span class="dk-note-s">
+                        <bdi>{t(rc.key)}
+                        {v.overrideReason === null ? '' : ` · «${v.overrideReason}»`} · {timeOf(lang, v.at)}</bdi>
                       </span>
                     </div>
                   </li>

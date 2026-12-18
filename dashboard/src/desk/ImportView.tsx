@@ -270,8 +270,8 @@ export function ImportView(props: ImportViewProps) {
       <div class="dk-imp-file">
         <Icon name="receipt" />
         <div class="grow">
-          <b dir="auto" class="dk-ell">
-            {props.file.name}
+          <b class="dk-ell">
+            <bdi>{props.file.name}</bdi>
           </b>
           <div class="cap">{t('dk.imp.file.info', { size: megabytes(lang, props.file.size) })}</div>
         </div>
@@ -346,13 +346,13 @@ export function ImportView(props: ImportViewProps) {
                     {plan.sample.map((row, i) => (
                       <tr key={i}>
                         <th scope="row">
-                          <span class="dk-ell" dir="auto" title={row.name}>
-                            {row.name}
+                          <span class="dk-ell" title={row.name}>
+                            <bdi>{row.name}</bdi>
                           </span>
                         </th>
                         <td>
-                          <span class="dk-ell" dir="auto" title={row.packageName ?? undefined}>
-                            {row.packageName ?? '—'}
+                          <span class="dk-ell" title={row.packageName ?? undefined}>
+                            <bdi>{row.packageName ?? '—'}</bdi>
                           </span>
                         </td>
                         <td>{row.endDate === null ? '—' : <bdi dir="ltr">{row.endDate}</bdi>}</td>

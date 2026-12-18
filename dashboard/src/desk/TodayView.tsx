@@ -147,8 +147,8 @@ export function TodayView({ data, readOnly, onNew, onCheckIn, onFollowup, onRequ
                         {initialOf(name)}
                       </span>
                       <span class="dk-row-main">
-                        <b class="dk-ell" dir="auto" title={name}>
-                          {name}
+                        <b class="dk-ell" title={name}>
+                          <bdi>{name}</bdi>
                         </b>
                         <span class="dk-code-s" dir="ltr">
                           {row.barcode}

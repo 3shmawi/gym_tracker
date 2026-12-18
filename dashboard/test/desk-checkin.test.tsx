@@ -452,7 +452,7 @@ describe('read-only and states', () => {
     expect(card()).toContain('باقي 28 يوم');
     const meta = Array.from(root().querySelectorAll('.dk-cmeta bdi')).map((b) => [b.getAttribute('dir'), b.textContent]);
     expect(meta).toEqual([['ltr', m.barcode], ['ltr', '01000000009']]);
-    expect(q('.dk-cname').getAttribute('dir')).toBe('auto');
+    expect(q('.dk-cname bdi').textContent).not.toBe('');
     expect(root().querySelector('[style]')).toBeNull();
   });
 

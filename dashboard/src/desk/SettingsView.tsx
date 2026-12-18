@@ -192,8 +192,8 @@ function PackagesSection({ packages, readOnly, onAddPackage, onEditPackage }: Se
                 <tr key={p.id} class={p.active ? '' : 'dk-quiet'}>
                   <th scope="row">
                     <button type="button" class="dk-name-btn" disabled={readOnly} onClick={() => { onEditPackage(p.id); }}>
-                      <b dir="auto" class="dk-ell">
-                        {p.name}
+                      <b class="dk-ell">
+                        <bdi>{p.name}</bdi>
                       </b>
                     </button>
                   </th>
@@ -239,8 +239,8 @@ function ProductsSection({ products, readOnly, onAddProduct, onEditProduct, onCo
             <tbody>
               {products.map((p) => (
                 <tr key={p.id} class={p.active ? '' : 'dk-quiet'}>
-                  <th scope="row" dir="auto">
-                    <b class="dk-ell">{p.name}</b>
+                  <th scope="row">
+                    <b class="dk-ell"><bdi>{p.name}</bdi></b>
                   </th>
                   <td>
                     <span class="num" dir="ltr">
@@ -291,8 +291,8 @@ function StaffSection({ staff, readOnly, onAddStaff, onEditStaff, onChangePin }:
                 </span>
                 <div class="dk-staff-who">
                   <button type="button" class="dk-name-btn" disabled={readOnly} onClick={() => { onEditStaff(s.id); }}>
-                    <b dir="auto" class="dk-ell">
-                      {s.name}
+                    <b class="dk-ell">
+                      <bdi>{s.name}</bdi>
                     </b>
                   </button>
                   <span class="cap">

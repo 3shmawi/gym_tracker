@@ -168,7 +168,7 @@ function SellForm(props: SellFormProps) {
             <div class="dk-pkgs">
               {props.packages.map((p) => (
                 <button key={p.id} type="button" class="dk-pkg" aria-pressed={p.id === props.packageId} onClick={() => { props.onPackage(p.id); }}>
-                  <b dir="auto">{p.name}</b>
+                  <b><bdi>{p.name}</bdi></b>
                   <span class="dk-pkg-meta">{p.sessions === null ? t('dk.sub.pkgMetaOpen', { days: p.days }) : t('dk.sub.pkgMeta', { days: p.days, sessions: p.sessions })}</span>
                   <span class="dk-pkg-price">{formatMoney(lang, p.list_price)}</span>
                 </button>
@@ -242,7 +242,7 @@ function SellForm(props: SellFormProps) {
               <>
                 <dl class="dk-sum-rows">
                   <div class="dk-sum-row">
-                    <dt dir="auto">{pkg.name}</dt>
+                    <dt><bdi>{pkg.name}</bdi></dt>
                     <dd>{formatMoney(lang, q.list_price)}</dd>
                   </div>
                   {q.discount > 0 ? (

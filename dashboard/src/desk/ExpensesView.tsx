@@ -139,8 +139,8 @@ export function ExpensesView({ period, list, now, form, drawerHave = null, purch
                   const item = row.note ?? t(categoryLabel(row.category));
                   return (
                     <tr key={row.id} class={row.voided ? 'voided' : ''}>
-                      <th scope="row" dir="auto" class={row.voided ? 'struck' : ''}>
-                        {item}
+                      <th scope="row" class={row.voided ? 'struck' : ''}>
+                        <bdi>{item}</bdi>
                       </th>
                       <td>
                         <span class={`badge ${row.voided ? 'err' : row.category === 'stock_purchase' ? 'keep' : ''}`}>{t(row.voided ? 'dk.exp.voided' : categoryLabel(row.category))}</span>

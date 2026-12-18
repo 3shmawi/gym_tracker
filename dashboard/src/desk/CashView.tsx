@@ -207,7 +207,7 @@ export function CashView({ data, readOnly, countedText, note, error, busy, onCou
                     <th scope="row">
                       {t(PART_LABEL[shift.partOfDay])} · {shortDay(lang, shift.businessDate)}
                     </th>
-                    <td dir="auto">{shift.staffName}</td>
+                    <td><bdi>{shift.staffName}</bdi></td>
                     <td>
                       <Money lang={lang} piastres={shift.expected} />
                     </td>
