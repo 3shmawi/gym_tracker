@@ -277,6 +277,12 @@ export type AnnounceResult =
   | { readonly ok: false; readonly error: 'invalid_audience' | 'no_recipients' | 'too_many_recipients' }
   | { readonly ok: false; readonly error: 'too_many'; readonly retryAt: Date };
 
+/** The answer of the test send (notify_members): sent to the owner's own phones, or a reason it was not. */
+export type TestAnnouncementResult =
+  | { readonly ok: true; readonly devices: number; readonly sent: number }
+  | { readonly ok: false; readonly error: 'forbidden' | 'no_devices' | 'push_off' | 'invalid' }
+  | { readonly ok: false; readonly error: 'throttled'; readonly retryAt: Date };
+
 export type PushState = 'none' | 'sending' | 'sent' | 'failed';
 
 export interface AnnouncementItem {
@@ -782,6 +788,36 @@ export function toAnnounceReach(raw: unknown): AnnounceReach {
   };
 }
 
+export function toTestResult(raw: unknown): TestAnnouncementResult {
+  const r = record(raw);
+  if (r.ok === true) return { ok: true, devices: int(r.devices, 0, 100), sent: int(r.sent, 0, 100) };
+  if (r.ok !== false) return bad();
+  switch (r.error) {
+    case 'forbidden':
+    case 'no_devices':
+    case 'push_off':
+    case 'invalid':
+      return { ok: false, error: r.error };
+    case 'throttled':
+      return { ok: false, error: 'throttled', retryAt: when(r.retry_at) };
+    default:
+      return bad();
+  }
+}
+
+/** The JSON answer of a function that replied with an error status (supabase-js keeps the response in `context`). */
+async function answerOf(error: unknown): Promise<unknown> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (typeof context === 'object' && context !== null && typeof (context as { json?: unknown }).json === 'function') {
+    try {
+      return await (context as { json(): Promise<unknown> }).json();
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 export function toAnnounceResult(raw: unknown): AnnounceResult {
   const r = record(raw);
   if (r.ok === true) {
@@ -956,6 +992,26 @@ export class DeskOwnerRepository {
       const answer = toAnnounceResult(this.data(await this.supabase.rpc('gym_announce', { p_gym_id: gymId, p_title: title, p_body: body, p_audience: audience })));
       if (answer.ok) this.notifyMembers(answer.id);
       return answer;
+    });
+  }
+
+  /**
+   * The test send: pushes the title and message to the owner's own phones only, so they see how members will
+   * get it. It stores nothing and does not count toward the daily limit. A text that is not valid comes back
+   * as `invalid` without a call.
+   */
+  async testAnnouncement(gymId: string, title: string, body: string): Promise<Result<TestAnnouncementResult>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (cleanAnnounce(title, true) === null || cleanAnnounce(body, false) === null) return { ok: true, value: { ok: false, error: 'invalid' } };
+    return guard(async () => {
+      const response = await this.supabase.functions.invoke('notify_members', { body: { test: { gym_id: gymId, title, body } } });
+      if (response.error) {
+        // A refusal (403) or a bad request (400) still carries the function's answer.
+        const answer = await answerOf(response.error);
+        if (answer === undefined) throw response.error;
+        return toTestResult(answer);
+      }
+      return toTestResult(response.data);
     });
   }
 

@@ -35,6 +35,7 @@ const item = (over: Partial<AnnouncementItem> = {}): AnnouncementItem => {
 const page = (items: AnnouncementItem[], more = false): Page => ({ items, more });
 
 interface Over {
+  test?: (...args: never[]) => unknown;
   reach?: () => unknown;
   announce?: (...args: never[]) => unknown;
   list?: (...args: never[]) => unknown;
@@ -43,7 +44,8 @@ function fake(over: Over = {}) {
   const announceReach = vi.fn(over.reach ?? (() => Promise.resolve(ok(REACH))));
   const announce = vi.fn(over.announce ?? (() => Promise.resolve(ok({ ok: true, id: 'x', recipients: 12, createdAt: NOW }))));
   const announcementsList = vi.fn(over.list ?? (() => Promise.resolve(ok(page([item(), item()])))));
-  return { announceReach, announce, announcementsList } as unknown as DeskOwnerRepository & { announceReach: ReturnType<typeof vi.fn>; announce: ReturnType<typeof vi.fn>; announcementsList: ReturnType<typeof vi.fn> };
+  const testAnnouncement = vi.fn(over.test ?? (() => Promise.resolve(ok({ ok: true, devices: 2, sent: 2 }))));
+  return { announceReach, announce, announcementsList, testAnnouncement } as unknown as DeskOwnerRepository & { announceReach: ReturnType<typeof vi.fn>; announce: ReturnType<typeof vi.fn>; announcementsList: ReturnType<typeof vi.fn>; testAnnouncement: ReturnType<typeof vi.fn> };
 }
 
 let host: HTMLElement;
@@ -185,17 +187,24 @@ describe('Announcements page', () => {
     expect(sendBtn().disabled).toBe(true);
   });
 
-  it('knows the limit from the list: two sent in the last 24 hours block sending until the older is a day old', async () => {
-    const recent = [item({ createdAt: new Date('2026-12-15T11:00:00Z') }), item({ createdAt: new Date('2026-12-15T05:00:00Z') })];
+  it('knows the limit from the list: five sent in the last 24 hours block sending until the fifth is a day old', async () => {
+    const at = (iso: string) => item({ createdAt: new Date(iso) });
+    const recent = [at('2026-12-15T11:00:00Z'), at('2026-12-15T10:00:00Z'), at('2026-12-15T09:00:00Z'), at('2026-12-15T08:00:00Z'), at('2026-12-15T05:00:00Z')];
     await mount(view(fake({ list: () => Promise.resolve(ok(page(recent))) })));
     await fill();
     expect(sendBtn().disabled).toBe(true);
-    // second newest sent 05:00 UTC, again at 05:00 UTC the next day = 07:00 in Cairo
+    // fifth newest sent 05:00 UTC, again at 05:00 UTC the next day = 07:00 in Cairo
     expect(q('[data-testid=ann-limit]')?.textContent).toContain('7:00');
-    const old = [item({ createdAt: new Date('2026-12-15T11:00:00Z') }), item({ createdAt: new Date('2026-12-14T05:00:00Z') })];
+    // four in the window and an older fifth: the owner can send
+    const old = [at('2026-12-15T11:00:00Z'), at('2026-12-15T10:00:00Z'), at('2026-12-15T09:00:00Z'), at('2026-12-15T08:00:00Z'), at('2026-12-14T05:00:00Z')];
     await mount(view(fake({ list: () => Promise.resolve(ok(page(old))) })));
     await fill();
     expect(sendBtn().disabled).toBe(false);
+    // two sent is nowhere near the limit any more
+    await mount(view(fake({ list: () => Promise.resolve(ok(page(recent.slice(0, 2)))) })));
+    await fill();
+    expect(sendBtn().disabled).toBe(false);
+    expect(q('[data-testid=ann-limit]')).toBeNull();
   });
 
   it('says why nothing can be sent to an empty group', async () => {
@@ -313,5 +322,99 @@ describe('Announcements page', () => {
     expect(q('h1')?.textContent).toBe(messageTables.ar['ann.title']);
     expect(q('[data-testid=ann-aud-all]')?.parentElement?.textContent).toBe('كل الأعضاء · 12');
     expect(q('[data-testid=ann-sub] bdi')?.textContent).toBe('Power Gym');
+  });
+
+  describe('the test send', () => {
+    const testBtn = () => q('[data-testid=ann-test]') as HTMLButtonElement;
+    const result = () => q('[data-testid=ann-test-live]')?.textContent ?? '';
+
+    it('needs a valid title and message, and is offline-safe', async () => {
+      await mount(view(fake()));
+      expect(testBtn().textContent).toBe(en('ann.test'));
+      expect(testBtn().disabled).toBe(true);
+      await type('[data-testid=ann-title]', 'Closed');
+      expect(testBtn().disabled).toBe(true);
+      await fill();
+      expect(testBtn().disabled).toBe(false);
+      await type('[data-testid=ann-body]', 'y'.repeat(501));
+      expect(testBtn().disabled).toBe(true);
+      await mount(view(fake(), false));
+      await fill();
+      expect(testBtn().disabled).toBe(true);
+    });
+
+    it('sends the written text to the owner\'s phone, says how many devices, and is not an announcement', async () => {
+      const repo = fake();
+      await mount(view(repo));
+      await fill();
+      await click(testBtn());
+      expect(repo.testAnnouncement).toHaveBeenCalledWith(GYM_ID, 'Closed Friday', 'AC repair.\nBack Saturday.');
+      expect(repo.announce).not.toHaveBeenCalled();
+      expect(result()).toContain('devices: 2');
+      expect(q('[data-testid=ann-test-ok]')).not.toBeNull();
+      // the form and the announcement notice are untouched
+      expect((q('[data-testid=ann-title]') as HTMLInputElement).value).toBe('Closed Friday');
+      expect(q('[data-testid=ann-sent]')).toBeNull();
+      // changing the text clears the old result
+      await type('[data-testid=ann-title]', 'Closed Saturday');
+      expect(q('[data-testid=ann-test-ok]')).toBeNull();
+    });
+
+    it('does not use the daily limit: it works while sending is blocked', async () => {
+      const at = (iso: string) => item({ createdAt: new Date(iso) });
+      const recent = ['11', '10', '09', '08', '06'].map((h) => at(`2026-12-15T${h}:00:00Z`));
+      const repo = fake({ list: () => Promise.resolve(ok(page(recent))) });
+      await mount(view(repo));
+      await fill();
+      expect(sendBtn().disabled).toBe(true);
+      expect(testBtn().disabled).toBe(false);
+      await click(testBtn());
+      expect(repo.testAnnouncement).toHaveBeenCalledTimes(1);
+    });
+
+    it('is disabled while it is going, then shows each refusal as text', async () => {
+      let release: (value: unknown) => void = () => undefined;
+      const repo = fake({ test: () => new Promise((r) => { release = r; }) });
+      await mount(view(repo));
+      await fill();
+      await click(testBtn());
+      expect(testBtn().disabled).toBe(true);
+      expect(testBtn().textContent).toBe(en('ann.testing'));
+      await act(() => { release(ok({ ok: true, devices: 1, sent: 1 })); });
+      await settle();
+      expect(testBtn().disabled).toBe(false);
+
+      const cases: [unknown, string][] = [
+        [ok({ ok: false, error: 'no_devices' }), en('ann.testNoDevices')],
+        [ok({ ok: false, error: 'push_off' }), en('ann.testError')],
+        [ok({ ok: false, error: 'invalid' }), en('ann.testError')],
+        [ok({ ok: false, error: 'forbidden' }), en('ann.errForbidden')],
+        [failed({ kind: 'offline' }), en('ann.testError')],
+      ];
+      for (const [answer, text] of cases) {
+        const r = fake({ test: () => Promise.resolve(answer) });
+        await mount(view(r));
+        await fill();
+        await click(testBtn());
+        expect(result()).toBe(text);
+        expect(q('[data-testid=ann-test-error]')).not.toBeNull();
+      }
+    });
+
+    it('says when to try again, in the gym\'s zone', async () => {
+      const repo = fake({ test: () => Promise.resolve(ok({ ok: false, error: 'throttled', retryAt: new Date('2026-12-15T13:30:00Z') })) });
+      await mount(view(repo));
+      await fill();
+      await click(testBtn());
+      expect(result()).toContain('3:30');
+    });
+
+    it('speaks Arabic', async () => {
+      await mount(view(fake()), 'ar');
+      await fill();
+      await click(testBtn());
+      expect(result()).toBe(messageTables.ar['ann.testOk'].replace('{n}', '2'));
+      expect(messageTables.ar['ann.testOk']).toContain('اتبعتت لموبايلك');
+    });
   });
 });

@@ -35,12 +35,17 @@ export interface AnnouncementsViewProps {
   readonly sending: boolean;
   readonly confirming: boolean;
   readonly notice: Notice | null;
-  /** The owner may not send before this time (2 a day); null when nothing blocks. */
+  /** The owner may not send before this time (5 a day); null when nothing blocks. */
   readonly blockedUntil: Date | null;
   readonly onTitle: (value: string) => void;
   readonly onBody: (value: string) => void;
   readonly onAudience: (value: Audience) => void;
   readonly onAsk: () => void;
+  /** The test send to the owner's own phone is going. */
+  readonly testing: boolean;
+  /** What the last test send came to; null when none or the text changed since. */
+  readonly testNotice: Notice | null;
+  readonly onTest: () => void;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   readonly onMore: () => void;
@@ -73,6 +78,7 @@ export function AnnouncementsView(props: AnnouncementsViewProps) {
   const count = reach[audience];
   const blocked = blockedUntil !== null;
   const canSend = props.online && !props.sending && cleanTitle !== null && cleanBody !== null && count > 0 && !blocked;
+  const canTest = props.online && !props.sending && !props.testing && cleanTitle !== null && cleanBody !== null;
   const showPreview = cleanTitle !== null || cleanBody !== null;
 
   const push = (item: AnnouncementItem): string => {
@@ -212,7 +218,18 @@ export function AnnouncementsView(props: AnnouncementsViewProps) {
         <button type="button" class="btn pri ann-send" data-testid="ann-send" disabled={!canSend} onClick={props.onAsk}>
           {props.sending ? t('ann.sending') : t('ann.send')}
         </button>
+        <button type="button" class="btn ann-test" data-testid="ann-test" disabled={!canTest} onClick={props.onTest}>
+          {props.testing ? t('ann.testing') : t('ann.test')}
+        </button>
         {!props.online ? <span class="cap">{t('ann.offlineHint')}</span> : null}
+      </div>
+      <div class="live" role="status" data-testid="ann-test-live">
+        {props.testNotice ? (
+          <div class={`banner ${props.testNotice.tone}`} data-testid={props.testNotice.tone === 'ok' ? 'ann-test-ok' : 'ann-test-error'}>
+            <Icon name={props.testNotice.tone === 'ok' ? 'check' : 'alert'} />
+            {props.testNotice.text}
+          </div>
+        ) : null}
       </div>
 
       {props.confirming ? (

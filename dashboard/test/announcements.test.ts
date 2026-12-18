@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import { BODY_MAX, PREVIEW_MAX, TITLE_MAX, cleanAnnounce, codePoints, previewBody } from '../src/desk-owner/announceText';
-import { DeskOwnerRepository, toAnnounceReach, toAnnounceResult, toAnnouncementItem, toAnnouncementsPage } from '../src/desk-owner/api';
+import { DeskOwnerRepository, toAnnounceReach, toAnnounceResult, toAnnouncementItem, toAnnouncementsPage, toTestResult } from '../src/desk-owner/api';
 
 const GYM = 'b0000000-0000-4000-8000-000000000001';
 const ID = '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
@@ -200,5 +200,49 @@ describe('the repository calls', () => {
     expect(forbidden).toEqual({ ok: false, failure: expect.objectContaining({ kind: 'forbidden' }) as unknown });
     const bad = await fake({ data: { items: 'x', more: false } }).repo.announcementsList(GYM);
     expect(bad).toEqual({ ok: false, failure: expect.objectContaining({ kind: 'server' }) as unknown });
+  });
+});
+
+describe('the test send', () => {
+  const answer = (data: unknown, error: unknown = null) => () => Promise.resolve({ data, error });
+  const httpError = (status: number, json: unknown) => ({ name: 'FunctionsHttpError', context: new Response(JSON.stringify(json), { status }) });
+
+  it('parses the answers of notify_members', () => {
+    expect(toTestResult({ ok: true, devices: 2, sent: 2 })).toEqual({ ok: true, devices: 2, sent: 2 });
+    expect(toTestResult({ ok: false, error: 'no_devices' })).toEqual({ ok: false, error: 'no_devices' });
+    expect(toTestResult({ ok: false, error: 'push_off' })).toEqual({ ok: false, error: 'push_off' });
+    expect(toTestResult({ ok: false, error: 'throttled', retry_at: AT })).toEqual({ ok: false, error: 'throttled', retryAt: new Date(AT) });
+    for (const bad of [null, 'x', [], {}, { ok: 'yes' }, { ok: false, error: 'boom' }, { ok: false, error: 'throttled' }, { ok: true, devices: -1, sent: 0 }, { ok: true, devices: '2', sent: 1 }]) {
+      expect(() => toTestResult(bad)).toThrow();
+    }
+  });
+
+  it('asks notify_members with the test body, as written, and never calls the announcement RPC', async () => {
+    const { rpc, invoke, repo } = fake({ invoke: answer({ ok: true, devices: 2, sent: 1 }) });
+    const r = await repo.testAnnouncement(GYM, '  Closed ', 'Back\n\n\n\nSaturday');
+    expect(r).toEqual({ ok: true, value: { ok: true, devices: 2, sent: 1 } });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith('notify_members', { body: { test: { gym_id: GYM, title: '  Closed ', body: 'Back\n\n\n\nSaturday' } } });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('does not call the server for a text or a gym that is not valid', async () => {
+    const { invoke, repo } = fake();
+    expect(await repo.testAnnouncement(GYM, '', 'Body')).toEqual({ ok: true, value: { ok: false, error: 'invalid' } });
+    expect(await repo.testAnnouncement(GYM, 'T', ' \n ')).toEqual({ ok: true, value: { ok: false, error: 'invalid' } });
+    expect(await repo.testAnnouncement(GYM, 'x'.repeat(61), 'B')).toEqual({ ok: true, value: { ok: false, error: 'invalid' } });
+    expect((await repo.testAnnouncement('nope', 'T', 'B')).ok).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('reads the answer a function sends with an error status, and fails on anything it cannot read', async () => {
+    const forbidden = fake({ invoke: answer(null, httpError(403, { ok: false, error: 'forbidden' })) });
+    expect(await forbidden.repo.testAnnouncement(GYM, 'T', 'B')).toEqual({ ok: true, value: { ok: false, error: 'forbidden' } });
+    const offline = fake({ invoke: answer(null, new Error('Failed to send a request to the Edge Function')) });
+    expect((await offline.repo.testAnnouncement(GYM, 'T', 'B')).ok).toBe(false);
+    const html = fake({ invoke: answer(null, { context: new Response('<html>', { status: 502 }) }) });
+    expect((await html.repo.testAnnouncement(GYM, 'T', 'B')).ok).toBe(false);
+    const odd = fake({ invoke: answer({ nonsense: true }) });
+    expect((await odd.repo.testAnnouncement(GYM, 'T', 'B')).ok).toBe(false);
   });
 });
