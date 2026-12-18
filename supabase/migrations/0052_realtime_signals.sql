@@ -6,7 +6,7 @@
 -- same RPC it uses today, so nothing new is exposed on the data side.
 --
 -- Topics (exact strings):
---   gym:<gym id>      active, signed-in (not anonymous) owner or captain of the gym
+--   gym:<gym id>      private.is_staff: active, signed-in (not anonymous) owner or captain
 --   members:<gym id>  any active membership of the gym
 --   person:<person id> only the auth user that person belongs to
 -- Listening is allowed by an RLS policy on realtime.messages that calls
@@ -50,16 +50,10 @@ begin
   end if;
 
   if v_prefix = 'gym' then
-    -- The same rule as private.i_manage: a permanent session, active owner or captain.
-    return coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false
-      and exists (
-        select 1
-          from public.memberships m
-          join public.people p on p.id = m.person_id
-          join public.gyms g on g.id = m.gym_id
-         where m.gym_id = v_id and p.auth_user_id = v_uid
-           and m.status = 'active' and m.role in ('owner', 'captain')
-           and g.deleted_at is null);
+    -- The staff rule of 0028 (private.is_staff): a permanent session, active owner or captain;
+    -- and the gym is not deleted.
+    return private.is_staff(v_id)
+      and exists (select 1 from public.gyms g where g.id = v_id and g.deleted_at is null);
   end if;
 
   -- members: any active membership (the rule of my_announcements, any role).
