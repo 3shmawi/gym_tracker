@@ -209,7 +209,7 @@ describe('the Cash page', () => {
     expect(text()).toContain('المفروض يكون في الدرج');
     expect(text()).toContain('عدّيت كام؟');
     await fill(input('#dk-cash-counted'), '90');
-    expect(q('.dk-diff').textContent).toContain('ناقص 10 ج.م عن المتوقع.');
+    expect(q('.dk-diff').textContent.replace(/[\u2066-\u2069]/g, '')).toContain('ناقص 10 ج.م عن المتوقع.');
     expect(button('اقفل الوردية واطبع التقرير')).not.toBeNull();
   });
 
@@ -500,7 +500,7 @@ describe('collecting a debt and refunding, in the member panel', () => {
   it('in Arabic the dialogs and the board words are there', async () => {
     const rig = await dina();
     await openPayments(rig, 'Owner', 'ar');
-    expect(q('.dk-debt-bar').textContent).toContain('عليه 400 ج.م');
+    expect(q('.dk-debt-bar').textContent.replace(/[\u2066-\u2069]/g, '')).toContain('عليه 400 ج.م');
     await click(collect());
     expect(dialog()?.textContent).toContain('تحصيل دفعة');
     expect(Array.from(q('[role=dialog]').querySelectorAll('.seg button')).map((b) => b.textContent)).toEqual(['كاش', 'كارت', 'محفظة', 'تحويل']);

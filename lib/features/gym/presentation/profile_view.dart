@@ -32,6 +32,7 @@ class ProfileView extends StatelessWidget {
     this.onGymCard,
     this.gymCardLinked = false,
     this.onGymNews,
+    this.onHome,
     this.gymNewsUnread = false,
     this.logos = const {},
     this.colors = const {},
@@ -61,6 +62,10 @@ class ProfileView extends StatelessWidget {
   /// "Gym news" (any active trainee): null hides the row. [gymNewsUnread]
   /// shows the dot.
   final VoidCallback? onGymNews;
+
+  /// Set when My account is the first page (opened from a notification or
+  /// the gym card): the bar shows a back button to the home screen.
+  final VoidCallback? onHome;
   final bool gymNewsUnread;
   final VoidCallback onSwitch;
   final VoidCallback onSignOut;
@@ -73,8 +78,17 @@ class ProfileView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return AppScaffold(
+    final home = onHome;
+    final scaffold = AppScaffold(
       title: l10n.profileTitle,
+      leading: home == null
+          ? null
+          : AppIconButton(
+              key: const Key('profile_home'),
+              icon: AdaptiveIcons.back(context),
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onPressed: home,
+            ),
       padBottom: false,
       body: switch (state) {
         AsyncLoading() => const LoadingView(),
@@ -99,6 +113,15 @@ class ProfileView extends StatelessWidget {
           colors: colors,
         ),
       },
+    );
+    if (home == null) return scaffold;
+    // The system back (Android) also goes home instead of leaving the app.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) home();
+      },
+      child: scaffold,
     );
   }
 }

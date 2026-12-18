@@ -41,7 +41,11 @@ class ProfilePage extends ConsumerWidget {
     final newsRow = ref.watch(cardGymProvider) != null;
     final newsUnread =
         newsRow && (ref.watch(unreadAnnouncementsProvider).value ?? false);
+    // Opened as the first page (a notification, the gym card's "account"):
+    // nothing to go back to, so back goes home.
+    final isRoot = !(ModalRoute.of(context)?.impliesAppBarDismissal ?? true);
     return ProfileView(
+      onHome: isRoot ? () => context.go(AppRoutes.home) : null,
       session: ref.watch(accountSessionProvider),
       state: ref.watch(gymControllerProvider),
       logos: ref.watch(gymLogoImagesProvider),

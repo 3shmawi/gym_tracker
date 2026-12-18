@@ -194,7 +194,7 @@ class _Packages extends StatelessWidget {
                     for (final package in options.packages)
                       AppChoiceRow(
                         key: Key('renew_package_${package.id}'),
-                        label: package.name,
+                        label: isolateName(package.name),
                         detail: [
                           formatEgp(l10n, package.priceEgp),
                           packageDetail(l10n, package),

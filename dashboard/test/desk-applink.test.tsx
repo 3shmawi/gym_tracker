@@ -45,6 +45,9 @@ describe('the link code on the member page', () => {
     expect(q('[role=dialog]').textContent).toContain(CODE);
     expect(q('[role=dialog]').textContent).toContain('24 hours');
     expect(q('[role=dialog]').textContent).toContain('Link my gym card');
+    // The same code as a QR the member can scan in the app.
+    expect(q('[role=dialog] svg.dk-link-qr').getAttribute('aria-label')).toContain('scan in the app');
+    expect(q('[role=dialog] svg.dk-link-qr path').getAttribute('d')).not.toBe('');
     expect(calls).toHaveLength(1);
     await click(button('Done'));
     expect(root().querySelector('[role=dialog]')).toBeNull();

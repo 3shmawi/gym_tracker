@@ -22,7 +22,8 @@ async function stubPrint(page: Page): Promise<void> {
   });
 }
 
-const money = (lang: Lang, amount: string): string => dk(lang, 'dk.money', { amount });
+const money = (lang: Lang, amount: string): string =>
+  lang === 'ar' ? `\u2068${dk(lang, 'dk.money', { amount: `\u2066${amount}\u2069` })}\u2069` : dk(lang, 'dk.money', { amount });
 
 for (const lang of ['ar', 'en'] as const) {
   test.describe(`desk sales (${lang})`, () => {
@@ -51,7 +52,7 @@ for (const lang of ['ar', 'en'] as const) {
       await page.getByLabel(dk(lang, 'dk.pur.product')).selectOption({ label: 'Water 1.5 L' });
       await page.getByLabel(dk(lang, 'dk.pur.qty')).fill('60');
       await page.getByLabel(dk(lang, 'dk.pur.unit')).fill('4');
-      await expect(page.locator('.dk-pur-foot b')).toHaveText(money(lang, '240'));
+      await expect(page.locator('.dk-pur-foot b')).toHaveText(dk(lang, 'dk.money', { amount: '240' }));
       await page.getByRole('button', { name: dk(lang, 'dk.pur.submit') }).click();
       await expect(page.locator('.dk-notice').last()).toContainText(dk(lang, 'dk.pur.recorded'));
       await expect(page.locator('.dk-table.exp tbody tr')).toHaveCount(1);
@@ -69,12 +70,12 @@ for (const lang of ['ar', 'en'] as const) {
       await scan.fill('٦٢٢١٢٣٤');
       await page.keyboard.press('Enter');
       await expect(page.locator('.dk-bill-lines li')).toHaveCount(1);
-      await expect(page.locator('.dk-bill-sums .grand dd')).toHaveText(money(lang, '20'));
+      await expect(page.locator('.dk-bill-sums .grand dd')).toHaveText(dk(lang, 'dk.money', { amount: '20' }));
       await page.locator('.dk-pay-grid').getByRole('button', { name: new RegExp(`^${dk(lang, 'dk.sale.pay.cash')}`) }).click();
       await expect(page.locator('.dk-notice').last()).toContainText(dk(lang, 'dk.sale.done', { total: money(lang, '20') }));
       await expect(page.locator('.dk-bill-lines')).toHaveCount(0);
       await expect(page.locator('.dk-tile')).toContainText(dk(lang, 'dk.sale.stock.in', { n: 58 }));
-      await expect(page.locator('.dk-last-sale')).toContainText(money(lang, '20'));
+      await expect(page.locator('.dk-last-sale')).toContainText(dk(lang, 'dk.money', { amount: '20' }));
 
       // The receipt goes to the printer (narrow page), and away on afterprint.
       await page.locator('.dk-last-sale').getByRole('button', { name: dk(lang, 'dk.sale.print') }).click();

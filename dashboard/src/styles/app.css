@@ -88,6 +88,9 @@ h1:focus,h2:focus{outline:none}
 /* An amount of money: the number is its own LTR island (<bdi dir="ltr">, see desk/Money.tsx) and
    the unit follows in the page direction, so the box itself keeps the page direction. */
 .money{font-family:"Inter","Cairo",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* An amount keeps the page direction even inside a left-to-right .num cell: "350 ج.م" reads number then unit. */
+.money{unicode-bidi:isolate}
+:root[dir="rtl"] .money{direction:rtl}
 /* A number block outside a table lines up with its caption on the page's start side in Arabic.
    Inside a table header and cells share one rule (text-align:start). */
 :root[dir="rtl"] .num{text-align:right}
