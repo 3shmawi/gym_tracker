@@ -5,6 +5,7 @@ import { latest, pickForCheckIn } from '../desksync/derive';
 import type { PaymentLine } from '../desksync/payments';
 import type { CustomerSale } from '../desksync/sales';
 import { dayOfMoment, dayWhen, formatMoney, shortDay, timeOf } from './format';
+import { Money } from './Money';
 import { resultChip, statusChip, subLine } from './memberText';
 import { PhotoAvatar } from './PhotoAvatar';
 
@@ -180,7 +181,7 @@ export function MemberPanelView({ data, tab, readOnly, onTab, onSell, onCollect,
                     <span class={`dot ${voided ? 'quiet' : sc.tone}`} aria-hidden="true" />
                     <div class="dk-sub-main">
                       <b>
-                        <bdi>{s.name} · {formatMoney(lang, s.agreedPrice)}</bdi>
+                        <bdi>{s.name}</bdi> · <Money lang={lang} piastres={s.agreedPrice} />
                       </b>
                       <span class="dk-note-s">
                         {shortDay(lang, s.view.startDate)} → {s.view.endDate === null ? '…' : shortDay(lang, s.view.endDate)} · {voided ? t('dk.mp.voided') : subLine(i18n, lang, s.view, today, s.pkgSessions)} · {t('dk.mp.paid', { amount: formatMoney(lang, paid(s.id)) })}

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { dk, expect, openDesk, OWNER_PIN, signInReady, test, type DeskFake, type Lang } from './fixtures/desk';
+import { formatMoney } from '../src/desk/format';
 
 /** Ana may sell and renew here (a counter person who cannot give big discounts, freeze past the limit or void). */
 async function anaMaySubscribe(desk: DeskFake): Promise<void> {
@@ -39,11 +40,11 @@ for (const lang of ['ar', 'en'] as const) {
       await expect(page.locator('.dk-approved')).toHaveText(dk(lang, 'dk.sub.discount.approved'));
 
       await page.getByLabel(dk(lang, 'dk.sub.paidNow')).fill('200');
-      await expect(page.locator('.dk-debt-line')).toHaveText(dk(lang, 'dk.sub.debtLine', { amount: dk(lang, 'dk.money', { amount: '200' }) }));
+      await expect(page.locator('.dk-debt-line')).toHaveText(dk(lang, 'dk.sub.debtLine', { amount: formatMoney(lang, 20_000) }));
       await page.keyboard.press('Control+Enter');
 
       await expect(page.locator('.dk-notice')).toContainText(dk(lang, 'dk.sub.sold', { name: packageName }));
-      await expect(page.locator('.dk-panel .dk-stats .debt')).toContainText(dk(lang, 'dk.money', { amount: '200' }));
+      await expect(page.locator('.dk-panel .dk-stats .debt')).toContainText(formatMoney(lang, 20_000));
       await expect(page.locator('.dk-subs li')).toHaveCount(2);
       const subs = await desk.db.query<{ discount: number; agreed_price: number; discount_approved_by: string | null }>('SELECT discount, agreed_price, discount_approved_by FROM subscriptions WHERE customer_id = ? ORDER BY created_at DESC', [mona.id]);
       expect(subs).toHaveLength(2);

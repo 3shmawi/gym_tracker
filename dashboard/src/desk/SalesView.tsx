@@ -6,7 +6,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import type { CustomerSummary } from '../desksync/customers';
 import type { ProductStock } from '../desksync/products';
 import type { SaleMethod, SaleSummary } from '../desksync/sales';
-import { formatMoney, timeOf } from './format';
+import { timeOf } from './format';
 import { Money } from './Money';
 import { initialOf } from './memberText';
 import { barcodeCandidates, searchKey } from '../desksync/text';
@@ -316,7 +316,9 @@ export function SalesView(props: SalesViewProps) {
             <span class="cap">{t('dk.sale.last.none')}</span>
           ) : (
             <>
-              <span class="cap dk-grow">{t('dk.sale.last', { time: timeOf(lang, last.at), total: formatMoney(lang, last.total) })}</span>
+              <span class="cap dk-grow dk-last-text">
+                {t('dk.sale.lastLabel')} · <span class="dk-nw">{timeOf(lang, last.at)}</span> · <Money lang={lang} piastres={last.total} />
+              </span>
               <button type="button" class="btn sm" onClick={props.onPrintLast}>
                 {t('dk.sale.print')}
               </button>

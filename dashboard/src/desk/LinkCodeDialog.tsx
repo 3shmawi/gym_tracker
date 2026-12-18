@@ -3,6 +3,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import { Dialog } from '../ui/Dialog';
 import { LinkCodeError, type IssuedCode, type LinkCodeFailure } from '../desksync/links';
 import { errorKey } from './errorText';
+import { qrPath } from './qrSvg';
 
 const FAILURE: Record<LinkCodeFailure, MessageKey> = {
   offline: 'dk.link.err.offline',
@@ -47,8 +48,11 @@ export function LinkCodeDialog({ name, request, onClose }: { readonly name: stri
         ) : null}
         {state.kind === 'ready' ? (
           <>
-            <div class="dk-linkcode" role="status" aria-label={t('dk.link.code.label')}>
-              {state.code}
+            <div class="dk-linkcode-row">
+              <LinkQr code={state.code} label={t('dk.link.qr.label')} />
+              <div class="dk-linkcode" role="status" aria-label={t('dk.link.code.label')}>
+                {state.code}
+              </div>
             </div>
             <p class="sub">{t('dk.link.body')}</p>
             <p class="dk-note-s">{t('dk.link.valid')}</p>
@@ -77,5 +81,18 @@ export function LinkCodeDialog({ name, request, onClose }: { readonly name: stri
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** The same code as a QR: the member scans it in the app ("Scan the code"), the app reads the bare code. */
+function LinkQr({ code, label }: { readonly code: string; readonly label: string }) {
+  const { size, d } = qrPath(code);
+  const quiet = 4;
+  const side = size + quiet * 2;
+  return (
+    <svg class="dk-link-qr" viewBox={`0 0 ${side} ${side}`} role="img" aria-label={label} shape-rendering="crispEdges">
+      <rect width={side} height={side} fill="#fff" />
+      <path d={d} fill="#000" transform={`translate(${quiet} ${quiet})`} />
+    </svg>
   );
 }

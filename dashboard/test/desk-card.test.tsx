@@ -89,7 +89,7 @@ describe('the print card dialog', () => {
     expect(slotButtons()).toHaveLength(8);
     expect(slotButtons().map((b) => b.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
     expect(pressed()).toBe(1);
-    expect(dialog().textContent).toContain('To finish a sheet you printed from before.');
+    expect(dialog().textContent).toContain('An A4 sheet holds 8 cards.');
     expect(dialog().textContent).not.toContain('are used');
   });
 

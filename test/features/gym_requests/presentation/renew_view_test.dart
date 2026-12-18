@@ -4,6 +4,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/features/gym_requests/domain/entities/pay_options.dart';
 import 'package:gym_tracker/features/gym_requests/presentation/renew_controller.dart';
 import 'package:gym_tracker/features/gym_requests/presentation/renew_view.dart';
+import 'package:gym_tracker/features/gym_requests/presentation/request_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 import '../../../helpers/pump_app.dart';
@@ -91,7 +92,7 @@ void main() {
     ) async {
       await tester.pumpApp(Harness(options: sampleOptions()));
       expect(find.text(l10nEn.reqRenewPickTitle), findsOneWidget);
-      expect(find.text('1 month'), findsOneWidget);
+      expect(find.text(isolateName('1 month')), findsOneWidget);
       expect(find.text('350 EGP · 30 days'), findsOneWidget);
       expect(find.text('900.50 EGP · 90 days · 36 sessions'), findsOneWidget);
     });

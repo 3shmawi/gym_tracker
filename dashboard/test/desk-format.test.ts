@@ -30,7 +30,8 @@ describe('money and days', () => {
   it('writes piastres as EGP, no decimals when whole, digits 0-9', () => {
     expect(formatMoney('en', 20_000)).toBe('200 EGP');
     expect(formatMoney('en', 12_550)).toBe('125.50 EGP');
-    expect(formatMoney('ar', 123_400_000)).toBe('1,234,000 ج.م');
+    // Arabic: the amount is an isolate and its number a left-to-right island, so it always reads number then unit.
+    expect(formatMoney('ar', 123_400_000)).toBe('\u2068\u20661,234,000\u2069 ج.م\u2069');
     expect(formatMoney('en', 0)).toBe('0 EGP');
   });
 

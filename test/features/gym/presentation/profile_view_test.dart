@@ -36,7 +36,9 @@ ProfileView view({
   VoidCallback? onGymNews,
   bool gymNewsUnread = false,
   Map<String, ImageProvider> logos = const {},
+  VoidCallback? onHome,
 }) => ProfileView(
+  onHome: onHome,
   onGymCard: onGymCard,
   gymCardLinked: gymCardLinked,
   logos: logos,
@@ -53,6 +55,17 @@ ProfileView view({
 
 void main() {
   group(ProfileView, () {
+    testWidgets('as the first page it has a back button that goes home', (
+      tester,
+    ) async {
+      await tester.pumpApp(view());
+      expect(find.byKey(const Key('profile_home')), findsNothing);
+      var home = 0;
+      await tester.pumpApp(view(onHome: () => home++));
+      await tester.tap(find.byKey(const Key('profile_home')));
+      expect(home, 1);
+    });
+
     testWidgets('the gym card row is hidden until the page offers it', (
       tester,
     ) async {

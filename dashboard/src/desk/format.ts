@@ -113,11 +113,16 @@ export function chipText(chip: Chip, lastSyncAt: number | null, now: number, i18
   }
 }
 
-/** Piastres as "200 EGP" / "٢٠٠ ج.م" (digits 0-9, no decimals when whole). */
+/**
+ * Piastres as "200 EGP" / "200 ج.م" (digits 0-9, no decimals when whole). In Arabic the whole amount is an
+ * isolate (FSI…PDI) and its number a left-to-right island (LRI…PDI): next to a Latin package name, inside a
+ * `.num` cell or in any sentence it always reads number then "ج.م", and a minus stays on the number.
+ */
 export function formatMoney(lang: Lang, piastres: number): string {
   const value = piastres / 100;
   const amount = new Intl.NumberFormat(numberLocale(lang), { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
-  return translate(lang, 'dk.money', { amount });
+  if (lang !== 'ar') return translate(lang, 'dk.money', { amount });
+  return `\u2068${translate(lang, 'dk.money', { amount: `\u2066${amount}\u2069` })}\u2069`;
 }
 
 /** "27 December" for a `YYYY-MM-DD` day (no zone shifts: the day is read as UTC). */
