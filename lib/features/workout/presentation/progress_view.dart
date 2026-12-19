@@ -20,8 +20,13 @@ class ProgressView extends StatelessWidget {
     required this.onRetry,
     required this.onOpen,
     this.covers = const {},
+    this.bodyCard,
     super.key,
   });
+
+  /// The Body card (`body_progress` flag on), shown above the lifts; null
+  /// hides it.
+  final Widget? bodyCard;
 
   /// The gym's (or the member's) picture per exercise id; others show the
   /// bundled drawing.
@@ -37,20 +42,41 @@ class ProgressView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    // The Body card stays above the empty states too: weight is tracked
+    // without a plan.
+    Widget withCard(Widget child) => bodyCard == null
+        ? child
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  AppDimens.md,
+                  AppDimens.md,
+                  AppDimens.md,
+                  0,
+                ),
+                child: bodyCard,
+              ),
+              Expanded(child: child),
+            ],
+          );
     return AppScaffold(
       title: l10n.progressTitle,
       padBottom: false,
       body: switch (state) {
-        AsyncData(value: null) => EmptyView(
-          icon: Icons.show_chart,
-          message: l10n.progressNoPlan,
+        AsyncData(value: null) => withCard(
+          EmptyView(icon: Icons.show_chart, message: l10n.progressNoPlan),
         ),
         AsyncData(value: final all?) when all.every((p) => !p.started) =>
-          EmptyView(icon: Icons.show_chart, message: l10n.progressEmpty),
+          withCard(
+            EmptyView(icon: Icons.show_chart, message: l10n.progressEmpty),
+          ),
         AsyncData(value: final all?) => _ProgressList(
           all: all,
           onOpen: onOpen,
           covers: covers,
+          bodyCard: bodyCard,
         ),
         AsyncError(:final error) => ErrorView(
           failure: error is AppFailure ? error : UnknownFailure(error),
@@ -65,8 +91,14 @@ class ProgressView extends StatelessWidget {
 /// The day chips (All, Day 1, Day 2 …) and one card per exercise, built as
 /// they scroll in. A plan day's chip shows only that day's exercises.
 class _ProgressList extends StatefulWidget {
-  const new({required this.all, required this.onOpen, required this.covers});
+  const new({
+    required this.all,
+    required this.onOpen,
+    required this.covers,
+    this.bodyCard,
+  });
 
+  final Widget? bodyCard;
   final List<ExerciseProgress> all;
   final ValueChanged<String> onOpen;
   final Map<String, ImageProvider> covers;
@@ -98,6 +130,11 @@ class _ProgressListState extends State<_ProgressList> {
       ),
     );
     final header = <Widget>[
+      if (widget.bodyCard != null)
+        Padding(
+          padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm2),
+          child: widget.bodyCard,
+        ),
       if (days.length > 1)
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,

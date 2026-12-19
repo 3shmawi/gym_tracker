@@ -18,6 +18,8 @@ import 'package:gym_tracker/features/announcements/data/prefs_announcements_seen
 import 'package:gym_tracker/features/announcements/presentation/announcements_providers.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_view.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_view.dart';
+import 'package:gym_tracker/features/body/presentation/body_page.dart';
+import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
@@ -67,6 +69,7 @@ import '../helpers/fake_rest_alarm.dart';
 import '../helpers/fake_rest_timer.dart';
 import '../helpers/gym_app.dart';
 import '../helpers/gym_fakes.dart' show anonymousSession, member;
+import '../helpers/memory_body.dart';
 import '../helpers/memory_notes.dart';
 import '../helpers/pump_app.dart' show l10nEn;
 
@@ -652,6 +655,62 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: path);
         expect(find.byType(NotesPage), findsNothing, reason: path);
+      }
+    });
+  });
+
+  group('/body', () {
+    tearDown(() => FeatureFlags.overrides.remove(Flags.bodyProgress));
+    final hostile = [
+      '/body',
+      '/body?x=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+      "/body?metric=x'%3B%20DROP%20TABLE%20body_entries%3B--",
+      '/body?redirect=https://evil.example.com',
+      '/body?${'a=b&' * 500}',
+      '/body?q=${'x' * 5000}',
+    ];
+
+    testWidgets('flag off (the default): every /body link opens home', (
+      tester,
+    ) async {
+      await pumpRouter(tester);
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NextWorkoutPage), findsOneWidget, reason: path);
+        expect(find.byType(BodyPage), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('flag on: crafted queries only ever show the Body screen', (
+      tester,
+    ) async {
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      await pumpRouter(
+        tester,
+        extraOverrides: [
+          bodyRepositoryProvider.overrideWithValue(MemoryBodyRepository()),
+          bodyQueueProvider.overrideWithValue(MemoryBodyQueue()),
+          bodyRemoteProvider.overrideWithValue(MemoryBodyRemote()),
+        ],
+      );
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(BodyPage), findsOneWidget, reason: path);
+      }
+    });
+
+    testWidgets('look-alike paths are not found', (tester) async {
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      await pumpRouter(tester);
+      for (final path in ['/body/x', '/bodyx', '/body/../settings/x']) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(BodyPage), findsNothing, reason: path);
       }
     });
   });

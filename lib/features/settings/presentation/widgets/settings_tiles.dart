@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -134,6 +136,65 @@ class SettingsRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppDimens.radiusMd),
           child: row,
         ),
+      ),
+    );
+  }
+}
+
+/// "Body units": two choices, `kg · cm` and `lb · in`, with a line saying
+/// it is only for body measurements (lifts keep their own unit).
+class SettingsBodyUnitsRow extends StatelessWidget {
+  const new({required this.system, required this.onChanged, super.key});
+
+  final BodyUnitSystem system;
+  final ValueChanged<BodyUnitSystem> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final scheme = Theme.of(context).colorScheme;
+    Widget choice(BodyUnitSystem value, String label) => AppChoiceChip(
+      key: Key('settings_body_units_${value.name}'),
+      label: label,
+      selected: system == value,
+      onTap: () => onChanged(value),
+    );
+    return Padding(
+      padding: EdgeInsetsDirectional.symmetric(vertical: AppDimens.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppDimens.sm,
+        children: [
+          Row(
+            spacing: AppDimens.sm2,
+            children: [
+              Icon(
+                AdaptiveIcons.scale(context),
+                size: AppDimens.iconMd,
+                color: scheme.primary,
+              ),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.bodyUnitsTitle,
+                    style: AppTextStyles.body.copyWith(
+                      color: palette.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              choice(BodyUnitSystem.metric, l10n.bodyUnitsMetric),
+              choice(BodyUnitSystem.imperial, l10n.bodyUnitsImperial),
+            ],
+          ),
+          Text(
+            l10n.bodyUnitsHelper,
+            style: AppTextStyles.caption.copyWith(color: palette.textSecondary),
+          ),
+        ],
       ),
     );
   }

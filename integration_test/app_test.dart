@@ -50,6 +50,7 @@ import '../test/helpers/gym_fakes.dart';
 import '../test/helpers/gym_logo_fakes.dart';
 import '../test/helpers/plan_sync_fakes.dart';
 import 'flows/announcements_flow.dart';
+import 'flows/body_flow.dart';
 import 'flows/build_plan_flow.dart';
 import 'flows/gym_card_flow.dart';
 import 'flows/gym_pictures_flow.dart';
@@ -1060,6 +1061,28 @@ void main() {
     await beat(tester);
 
     await notesFlow(tester);
+    await beat(tester, 2000);
+  });
+
+  testWidgets('Body progress: log weight and waist, the chart, units', (
+    tester,
+  ) async {
+    await freshInstall(tester);
+    FeatureFlags.overrides[Flags.bodyProgress] = true;
+    addTearDown(FeatureFlags.overrides.clear);
+    await app.main();
+    await tester.pumpAndSettle();
+    await beat(tester);
+
+    await tester.tap(find.byKey(const Key('use_template_button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    await beat(tester);
+
+    await bodyFlow(tester);
     await beat(tester, 2000);
   });
 

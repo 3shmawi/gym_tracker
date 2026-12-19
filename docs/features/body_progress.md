@@ -1,15 +1,15 @@
 # Feature: body progress
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: server (PR 1) and the phone's data layer + sync (PR 2) are in. No screens, flag or photos yet** (PRs 3 to 5, `docs/designs/body_progress.md` §5). Nothing is visible to users yet.
+> **Status: server (PR 1), the phone's data layer + sync (PR 2) and the phone screens (PR 3) are in, behind the `body_progress` flag (off). No photos yet** (PRs 4 and 5, `docs/designs/body_progress.md` §5). Nothing is visible to users until the flag is on.
 
 ## What it does
 A member records body measurements over time: weight, body fat %, muscle mass, tape measurements (waist, chest, hips, arm, thigh, neck), InBody numbers (body water, visceral fat, BMR, score) and optional progress photos, and sees them as charts next to workouts and lifts. The member's coach (gym owner, or a captain with the `members_body` permission) can see and add entries, for example a monthly InBody, **only while the member's membership is active and the member turned sharing on**. The data belongs to the person, so it survives a change of gym and is ready for a later online coach.
 
 ## User flows
-1. (PR 3) The member adds an entry; it is saved on the phone first and works offline.
-2. (PR 2 to 3) With backup or sharing on, entries sync; staff entries and every delete come back with a pull by `server_seq`.
-3. (PR 3) The member turns on "Let my gym see and add my measurements", and separately "Include photos".
+1. The member adds an entry; it is saved on the phone first and works offline.
+2. With backup or sharing on, entries sync; staff entries and every delete come back with a pull by `server_seq`.
+3. The member turns on "Let my gym see and add my measurements", and separately "Include photos".
 4. (PR 5) The owner or a permitted captain opens the member's Body tab on the owner web, reads the chart and adds a measurement.
 
 ## Server part (this PR: migration `0055_body_progress.sql`)
@@ -38,16 +38,27 @@ A member records body measurements over time: weight, body fat %, muscle mass, t
 - **Errors:** database errors are rethrown as `BodyStoreError(step)` (no SQL, values or note); entries' `toString` shows no values; `BodyUnavailableFailure` when the database didn't open.
 - Files: `lib/features/body/` (`domain/entities`, `domain/usecases/` incl. `SyncBody`, `domain/repositories/body_repositories.dart`, `data/sqlite_body_repository.dart`, `sqlite_body_queue.dart`, `supabase_body_remote.dart`, `prefs_body_units_store.dart`, `presentation/body_providers.dart`, `body_sync.dart`).
 
+## Screens (PR 3, phone, flag `body_progress`)
+Design board: https://claude.ai/artifact/CYGeNLKtLo8strrQnt9dnM. Screens use `AppScaffold`, `AppCard`, `showAppSheet`; icons `AdaptiveIcons.body` / `.scale`; every string in both ARB files (`body*` keys).
+- **Body** (`/body`, `BodyPage` → `BodyView`): metric chips (weight first, then the others that have data; "More" and "InBody" groups), a chart card with the latest value, the change over the range and `AppLineChart` (touch a point to read value and date), range chips (1 month, 3 months, year, all), the list of entries (newest first, tap to edit, a gym entry opens a read-only sheet with Delete), the share cards (one per gym the member trains at) and a dock button "Add measurement". Pending sync shows a banner only when the member is signed in and backup or a share is on. States: loading, empty (invitation), error with retry, offline (global banner).
+- **Add / edit sheet** (`AddBodyEntrySheet`): weight field first, then "More measurements" (body fat, muscle, waist, chest, hips, arm, thigh, neck) and "InBody" (body water, visceral fat, BMR, score) groups, a date row (Material or Cupertino picker through `showAdaptiveDatePicker`), a note and Save; units follow the member's choice and an untouched field keeps its exact stored value when editing. Input rules are `BodyEntryRules`; the error shows under the fields.
+- **Body card on Progress** (`BodyCard`): latest weight, the 30-day change (hidden with fewer than two weights in 30 days) and a tiny trend line; with no weight it invites to the first entry. Tap opens `/body`.
+- **Share card** (`BodyShareCard`) on the Body screen and, per gym, on the gym profile (`BodyShareSection`): "Let my gym see and add my measurements" switch, optimistic and reverted with a message when the account call fails. Photos are not part of PR 3.
+- **After joining a gym** (`JoinedPage`): once per membership (`body.share_asked.<membershipId>` in the preferences, marked before the question opens) a trainee is asked "Share your body progress with your coach?" with Share / Not now. Captains and owners are never asked.
+- **Settings → Body units**: `kg · cm` / `lb · in`, only for body measurements (lifts keep their own unit).
+- **Delete account** lists the body measurements among what is lost.
+- **Shared widget:** `AppLineChart` (`lib/core/ui/app_line_chart.dart`, docs/design.md): pure `chartLayout`, grid, selected point, RTL-aware, `compact` mode for cards.
+
 ## Architecture
 - Layers / main files: `lib/features/body/` (layered: `domain/` pure Dart, `data/`, `presentation/` providers and `BodySync`; screens come in PR 3)
 - State: Riverpod (Notifier)
 - Data sources: `body_entries`, `body_photos`, `body_shares`, the RPCs above, Storage bucket `body-photos`
-- Routes / deep links: `/body`, `azm://body` (PR 3; add to `AppRoutes` and `docs/deep_links.md`)
+- Routes / deep links: `/body`, `azm://body` (flag `body_progress`, off: home; `docs/deep_links.md`)
 
-## Analytics events (planned, PR 3 and 4; no values, dates, gym names or ids)
+## Analytics events (no values, dates, gym names or ids; photos in PR 4)
 | Event | When | Properties |
 |---|---|---|
-| `body_entry_added` | an entry is saved | `source` (self\|gym), `kind` (manual\|inbody), `metric_count`, `photo_count` |
+| `body_entry_added` | an entry is saved | `source` (self\|gym), `kind` (manual\|inbody), `metric_count`, `photo_count` (0 until PR 4) |
 | `body_entry_edited` | an entry is edited | same |
 | `body_entry_deleted` | an entry is deleted | |
 | `body_chart_viewed` | a chart is opened | `metric`, `range` |
@@ -56,13 +67,14 @@ A member records body measurements over time: weight, body fat %, muscle mass, t
 | `body_units_changed` | the unit system changes | `system` (metric\|imperial) |
 
 ## Feature flags
-`Flags.bodyProgress` (`body_progress`), PR 3 and later. Off until PR 4.
+`Flags.bodyProgress` (`body_progress`): the `/body` route (off: home), the Body card on Progress, the share card on the gym profile, the units row in Settings and the question after joining. Cached like the notes flag. Off until PR 4.
 
 ## Tests
 - pgTAP: `supabase/tests/body_entries_rls.test.sql`, `body_photos_rls.test.sql` (with the storage policies), `body_shares_rls.test.sql`, `body_progress.test.sql`, and the cascade in `account_deletion.test.sql`.
 - Edge Function: `supabase/functions/delete-account/handler.test.ts` (`deno test`).
 - Unit (PR 2, `test/features/body/`): rules and hostile input, units round trips, repository / queue / merge rules on a real sqflite ffi database, remote mapping, `SyncBody` and `BodySync` with fakes, the schema 1→3 and 2→3 upgrades in `workout_database_test.dart`.
-- Widget and integration tests arrive with PRs 3 and 4.
+- PR 3: controller (`body_controller_test.dart`), view and sheets (`body_view_test.dart`, one `screensUiTests`), add-sheet hostile input (`add_body_entry_sheet_test.dart`), flows over the real router (`body_flows_test.dart`: route flag, Progress card, units row, profile share card, question after joining once), `body_card_test.dart`, `app_line_chart_test.dart`, deep links in `test/security/deep_link_test.dart`, integration demo `integration_test/flows/body_flow.dart`.
+- Photos tests arrive with PR 4.
 
 ## Decisions & edge cases
 - Design, decisions D1 to D8 and why photos stay in Supabase Storage (no Cloudinary): [designs/body_progress.md](../designs/body_progress.md).
@@ -71,8 +83,18 @@ A member records body measurements over time: weight, body fat %, muscle mass, t
 - `body_entries.gym_id` is set to null if the gym is ever removed; the entry keeps `source = 'gym'`.
 - A photo row can only point at the same person's entry (composite foreign key).
 - Staff activity rows for body entries are new `gym_activity` kinds; the owner web's activity list ignores kinds it does not know until PR 5 teaches it.
-- Server only: no analytics events, flag or screens exist yet.
+- On plain (lite) surfaces there is no Material `Scaffold`, so a share-switch failure shows no snackbar there; the switch going back is the signal.
+- Pull to refresh is not needed: the controller listens to repository changes and the realtime signal.
 
 ## Demo & post
-<!-- Filled when the feature is user-facing (PR 3 and 4). -->
-**Hook (first 2 seconds):**
+Demo: `integration_test/flows/body_flow.dart` (add the `demo` label to the PR to record it).
+
+**Hook (first 2 seconds):** your weight, your waist, one line going the right way.
+
+**Scenario:** Progress → the Body card → Add measurement → 82.4 → More measurements → waist 88 → Save → the chart and the entry → a second weight 81.6 and the change → switch the range → Settings → `lb · in` → Body shows pounds.
+
+**Caption (EN):** Weight, waist and InBody in one place, saved on your phone first. Share them with your coach only if you want to. #Azm #GymTracker #BodyProgress #FitnessApp #Flutter #BuildInPublic
+
+**Caption (AR, Egyptian):** وزنك ومقاس وسطك والـ InBody في مكان واحد، بتتسجل على موبايلك الأول. وتشاركها مع المدرب لو انت عايز بس. #عزم #جيم #تمارين #متابعة_الجسم #BuildInPublic
+
+**Design board:** https://claude.ai/artifact/CYGeNLKtLo8strrQnt9dnM

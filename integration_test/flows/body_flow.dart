@@ -1,0 +1,73 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/features/body/presentation/body_view.dart';
+import 'package:gym_tracker/features/workout/presentation/progress_view.dart';
+
+import '../helpers/demo.dart';
+
+/// Body progress (docs/features/body_progress.md): home menu → Progress →
+/// the Body card (empty) → Body → Add measurement → 82.4 kg → More
+/// measurements → waist 88 → Save → the chart and the entry → a second
+/// weight, 81.6 → switch the range → Settings → Body units `lb · in` → back
+/// to Body: the weight is in lb.
+/// Starts on the home screen with the 5-day plan and the `body_progress`
+/// flag on.
+Future<void> bodyFlow(WidgetTester tester) async {
+  Future<void> tap(Finder finder, [int pause = 900]) async {
+    await tester.ensureVisible(finder.first);
+    await tester.pumpAndSettle();
+    await tester.tap(finder.hitTestable().first);
+    await tester.pumpAndSettle();
+    await beat(tester, pause);
+  }
+
+  Future<void> type(String key, String text) async {
+    await tester.enterText(find.byKey(Key(key)), text);
+    await tester.pump();
+    await beat(tester, 1000);
+  }
+
+  // Progress has the Body card; with no weight it invites.
+  await tester.tap(find.byKey(const Key('home_menu_button')));
+  await tester.pumpAndSettle();
+  await tap(find.byKey(const Key('home_progress_button')), 1200);
+  expect(find.byType(ProgressView), findsOneWidget);
+  await tap(find.byKey(const Key('body_card')), 1200);
+  expect(find.byType(BodyView), findsOneWidget);
+
+  // The first weight, and a waist from the "more" group.
+  await tap(find.byKey(const Key('body_add_button')), 1200);
+  await type('body_field_weight', '82.4');
+  await tap(find.byKey(const Key('body_more_toggle')));
+  await type('body_field_waist', '88');
+  await tap(find.byKey(const Key('body_save')), 1500);
+  expect(find.byKey(const Key('body_latest')), findsOneWidget);
+  expect(find.byKey(const Key('body_chart')), findsOneWidget);
+
+  // A second weight: the change shows.
+  await tap(find.byKey(const Key('body_add_button')), 1200);
+  await type('body_field_weight', '81.6');
+  await tap(find.byKey(const Key('body_save')), 1500);
+  expect(find.byKey(const Key('body_change')), findsOneWidget);
+
+  // Another range.
+  await tap(find.byKey(const Key('body_range_month')), 1200);
+  await tap(find.byKey(const Key('body_range_threeMonths')), 1200);
+
+  // Settings: body units to lb · in; Body shows pounds.
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('home_menu_button')));
+  await tester.pumpAndSettle();
+  await tap(find.byKey(const Key('home_settings_button')), 1200);
+  await tap(find.byKey(const Key('settings_body_units_imperial')), 1500);
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('home_menu_button')));
+  await tester.pumpAndSettle();
+  await tap(find.byKey(const Key('home_progress_button')), 1000);
+  await tap(find.byKey(const Key('body_card')), 1500);
+  expect(find.textContaining('lb'), findsWidgets);
+}

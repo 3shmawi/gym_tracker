@@ -96,6 +96,10 @@ abstract final class AppRoutes {
   static String notesFor(String exerciseId) =>
       '$notes?exercise=${Uri.encodeComponent(exerciseId)}';
 
+  /// Body progress: weight and measurements over time (`body_progress`
+  /// flag; off: opens the home screen). Deep link `azm://body`.
+  static const body = '/body';
+
   /// One exercise's history. [exerciseId] is encoded, so any id is safe.
   static String exerciseHistory(String exerciseId) =>
       '$progress/${Uri.encodeComponent(exerciseId)}';

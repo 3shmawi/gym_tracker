@@ -101,6 +101,7 @@ class _DeleteAccountViewState extends State<DeleteAccountView> {
                       _Loss(l10n.deleteItemWorkouts),
                       _Loss(l10n.deleteItemPlans),
                       _Loss(l10n.deleteItemNotes),
+                      _Loss(l10n.deleteItemBody),
                     ],
                   ),
                 ),

@@ -28,6 +28,7 @@ import 'package:gym_tracker/features/backup/data/sqlite_backup_queue.dart';
 import 'package:gym_tracker/features/backup/data/supabase_backup_remote.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/restore_notes.dart';
+import 'package:gym_tracker/features/body/data/body_share_asked_store.dart';
 import 'package:gym_tracker/features/body/data/prefs_body_units_store.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_queue.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_repository.dart';
@@ -141,6 +142,10 @@ abstract final class Dependencies {
   static BodyQueue bodyQueue = const EmptyBodyQueue();
   static BodyRemote bodyRemote = const UnconfiguredBodyRemote();
   static BodyUnitsStore bodyUnitsStore = InMemoryBodyUnitsStore();
+
+  /// Which gym memberships were already asked about sharing body data.
+  static BodyShareAskedStore bodyShareAskedStore =
+      InMemoryBodyShareAskedStore();
 
   /// Move games: a new pose source (front camera + on-device model) per
   /// screen. Tests and the simulator demo replay recorded frames instead.
@@ -288,6 +293,7 @@ abstract final class Dependencies {
         ? const EmptyBodyQueue()
         : SqliteBodyQueue(db.database, prefs);
     bodyUnitsStore = PrefsBodyUnitsStore(prefs);
+    bodyShareAskedStore = PrefsBodyShareAskedStore(prefs);
     // A damaged file was set aside and rebuilt from the old preferences:
     // the workouts came back, the notes did not. With backup on, the next
     // run brings them back from the account (docs/designs/notes.md §2).

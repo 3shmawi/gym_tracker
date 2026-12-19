@@ -12,6 +12,7 @@ import 'package:gym_tracker/core/router/route_return.dart';
 import 'package:gym_tracker/core/router/router_refresh.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_page.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_page.dart';
+import 'package:gym_tracker/features/body/presentation/body_page.dart';
 import 'package:gym_tracker/features/gym/presentation/delete_account_page.dart';
 import 'package:gym_tracker/features/gym/presentation/join_page.dart';
 import 'package:gym_tracker/features/gym/presentation/joined_page.dart';
@@ -109,6 +110,11 @@ Future<String?> _moveGate(BuildContext context, GoRouterState state) async =>
 /// Notes are behind the `notes` flag: off, every /notes link opens home.
 Future<String?> _notesGate(BuildContext context, GoRouterState state) async =>
     await FeatureFlags.isEnabled(Flags.notes) ? null : AppRoutes.home;
+
+/// Body progress is behind the `body_progress` flag: off, every /body link
+/// opens home.
+Future<String?> _bodyGate(BuildContext context, GoRouterState state) async =>
+    await FeatureFlags.isEnabled(Flags.bodyProgress) ? null : AppRoutes.home;
 
 /// An exercise Move games know; anything else (a crafted link) goes to the
 /// hub.
@@ -260,6 +266,12 @@ final appRouter = GoRouter(
       redirect: _notesGate,
       builder: (context, state) =>
           NotesPage.fromQuery(state.uri.queryParameters),
+    ),
+    GoRoute(
+      path: AppRoutes.body,
+      name: 'body',
+      redirect: _bodyGate,
+      builder: (context, state) => const BodyPage(),
     ),
     GoRoute(
       path: AppRoutes.plan,
