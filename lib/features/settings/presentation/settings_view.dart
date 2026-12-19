@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/features/settings/domain/entities/app_settings.dart';
 import 'package:gym_tracker/features/settings/presentation/widgets/settings_tiles.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
@@ -21,8 +22,15 @@ class SettingsView extends StatelessWidget {
     this.onOpenPrivacy,
     this.onOpenTerms,
     this.onOpenMoveCheck,
+    this.bodyUnits,
+    this.onBodyUnitsChanged,
     super.key,
   });
+
+  /// The units body numbers show in (`body_progress` flag on); the Body
+  /// units row is hidden while null.
+  final BodyUnitSystem? bodyUnits;
+  final ValueChanged<BodyUnitSystem>? onBodyUnitsChanged;
 
   final AppSettings settings;
   final ValueChanged<Locale?> onLocaleChanged;
@@ -135,6 +143,15 @@ class SettingsView extends StatelessWidget {
               ),
             ],
           ),
+          if (bodyUnits case final system? when onBodyUnitsChanged != null)
+            SettingsGroup(
+              children: [
+                SettingsBodyUnitsRow(
+                  system: system,
+                  onChanged: onBodyUnitsChanged!,
+                ),
+              ],
+            ),
           if (onOpenAccount != null || onJoinGym != null) ...[
             SettingsSectionHeader(l10n.settingsAccount),
             SettingsGroup(

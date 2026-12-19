@@ -693,12 +693,16 @@ class AppTextField extends StatelessWidget {
     this.textInputAction = TextInputAction.next,
     this.keyboardType,
     this.autofillHints,
+    this.suffix,
     super.key,
   });
 
   final String label;
   final TextEditingController controller;
   final String? helper;
+
+  /// A unit shown at the end inside the field ("kg"); read with the label.
+  final String? suffix;
 
   /// Shown instead of [helper], in the error color, with a red outline.
   final String? error;
@@ -751,6 +755,20 @@ class AppTextField extends StatelessWidget {
             style: AppTextStyles.body.copyWith(color: palette.textPrimary),
             decoration: InputDecoration(
               semanticCounterText: '',
+              // Always shown (suffixText only shows once the field has
+              // focus or text, and the unit matters before typing).
+              suffixIcon: suffix == null
+                  ? null
+                  : Padding(
+                      padding: EdgeInsetsDirectional.only(end: AppDimens.md),
+                      child: Text(
+                        suffix!,
+                        style: AppTextStyles.body.copyWith(
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+              suffixIconConstraints: const BoxConstraints(),
               filled: true,
               fillColor: palette.fillSubtle,
               constraints: BoxConstraints(minHeight: AppDimens.targetLog),
@@ -1027,6 +1045,7 @@ class AppCodeField extends StatefulWidget {
     required this.controller,
     required this.length,
     required this.clean,
+    this.maxLength,
     this.hasError = false,
     this.autofocus = false,
     this.keyboardType,
@@ -1039,7 +1058,13 @@ class AppCodeField extends StatefulWidget {
   /// The field's name for screen readers.
   final String label;
   final TextEditingController controller;
+
+  /// How many boxes are drawn.
   final int length;
+
+  /// How many characters the field takes (default: [length]); more than
+  /// [length] when the boxes grow as the person types.
+  final int? maxLength;
   final String Function(String input) clean;
   final bool hasError;
   final bool autofocus;
@@ -1149,7 +1174,7 @@ class _AppCodeFieldState extends State<AppCodeField> {
                   textInputAction: TextInputAction.done,
                   keyboardType: widget.keyboardType,
                   autofillHints: widget.autofillHints,
-                  maxLength: widget.length,
+                  maxLength: widget.maxLength ?? widget.length,
                   inputFormatters: [_CleanFormatter(widget.clean)],
                   onChanged: widget.onChanged,
                   onSubmitted: widget.onSubmitted,

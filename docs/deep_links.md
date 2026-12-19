@@ -10,6 +10,7 @@ also a deep link.
 | `/progress` | Progress: every exercise, first → latest weight |
 | `/progress/<exerciseId>` | One exercise's history (unknown ids: "not in your plan") |
 | `/notes[?exercise=<id>][&compose=1]` | Notes, behind the `notes` flag (off: home). `exercise`: one exercise's thread (an id not matching `^[A-Za-z0-9_-]{1,64}$` is dropped: the whole thread); `compose=1` only opens the keyboard |
+| `/body` | Body progress (weight, measurements, charts), behind the `body_progress` flag (off: home). Reads no query values (crafted queries are ignored). Look-alikes (`/body/x`, `/bodyx`) are not found. `azm://body` opens the same |
 | `/profile/card` | The gym card, behind the `gym_card` flag (off or signed out: home). Reads no query values. Look-alikes (`/profile/card/x`) are not found |
 | `/profile/card/link` | Link the gym card with a desk code (same gate). The code is typed or scanned, never read from the link |
 | `/profile/card/checkin` | Scan the gym's door QR (`azm-checkin:<code>`, not a link) to check in (same gate) |
@@ -28,6 +29,7 @@ also a deep link.
 | `/move/<exercise>/count[?round=<id>]` | The manual counter (no camera): safe from a link; waits for *Start* |
 | `/welcome` | "How do you want to start?" (join a gym / train alone). Behind the `gym_join` flag |
 | `/join/scan` | The QR scanner. Reads nothing from its address. Behind the flag |
+| `/join/requested` | "Request sent" right after a coach code was accepted for review; opened any other way it goes home. Behind the flag |
 | `/join/joined` | "Welcome to <gym>" right after a code was accepted; opened any other way it goes home. Behind the flag |
 | `/backup` | Back up my training (email, 6-digit code, done). Behind the `training_backup` flag: off → home. The address carries nothing: no email, no code; a link sends nothing |
 | `/profile` | My account. **Signed-in people only**: signed out → `/welcome` (flag off → home) |
@@ -64,10 +66,11 @@ other https path stays in the browser.
 
 | Path | Behaviour |
 |---|---|
-| `/join/<code>` | The enter-code screen with the code filled in. A link **never joins**: the member taps Join. A code that is not 6 characters of `A-H J K M N P-Z 2-9` (any case) shows an empty field and "this link has no valid code". |
+| `/join/<code>` | The enter-code screen with the code filled in. A link **never joins**: the member taps Join. A code that is not 6 characters (a gym) or 8 characters (a coach, only with the `online_coaching` flag on) of `A-H J K M N P-Z 2-9` (any case) shows an empty field and "this link has no valid code". An 8-letter code sends a coach request when the person taps Join. |
+| `/join/requested` | "Request sent" after a coach code; opened any other way it goes home |
 | `/join` (no code) | The same screen, empty (opened by `azm://join` from the web page when it has no code). A query (`?c=…`) is ignored |
 | `/join/<code>/…`, `/joinx/…` | Not found |
-| scanned QR | Not a link: the in-app scanner takes `https://azmm.pages.dev/join/<code>`, `azm://join/<code>` or the bare code, nothing else (`InviteCode.fromScan`), and joins at once |
+| scanned QR | Not a link: the in-app scanner takes `https://azmm.pages.dev/join/<code>` (6 or 8 letters), `azm://join/<code>` or the bare code, nothing else (`InviteCode.fromScan`), and joins at once |
 | gym check-in QR | Not a link either: it holds `azm-checkin:<code>` (no `http` URL), so a phone camera only shows text and no deep link or app-links change is needed; only Azm's in-app scanner reads it (W6b) |
 
 The whole `/join` family is behind the `gym_join` feature flag (PostHog,

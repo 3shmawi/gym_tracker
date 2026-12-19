@@ -2,6 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_repository.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym.dart';
+import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/install_id_store.dart';
 import 'package:mocktail/mocktail.dart';
@@ -56,12 +59,14 @@ void main() {
 
   SupabaseGymRepository repo({
     Future<List<Map<String, Object?>>> Function()? rows,
+    GymRpc? rpc,
     int retries = 0,
   }) => SupabaseGymRepository(
     client,
     _Ids(),
     captchaToken: () async => 'captcha-token',
     membershipRows: rows,
+    rpc: rpc,
     retries: retries,
   );
 
@@ -93,7 +98,8 @@ void main() {
     test('signs in anonymously when there is no session, then joins', () async {
       final result = await repo().redeem(testCode);
 
-      final joined = (result as Success<JoinedGym>).value;
+      final joined =
+          ((result as Success<RedeemOutcome>).value as Joined).joined;
       expect(joined.gym.name, 'Iron House');
       expect(joined.membershipId, 'm1');
       expect(signIns, 1);
@@ -129,7 +135,7 @@ void main() {
             .thenThrow(_http(status, details));
         final result = await repo().redeem(testCode);
         expect(
-          (result as Failed<JoinedGym>).failure,
+          (result as Failed<RedeemOutcome>).failure,
           isA<InviteFailure>().having((f) => f.problem, 'problem', problem),
           reason: '$status $details',
         );
@@ -153,7 +159,7 @@ void main() {
         current = _session(anonymous: false);
         final result = await repo().redeem(testCode);
         expect(
-          (result as Failed<JoinedGym>).failure,
+          (result as Failed<RedeemOutcome>).failure,
           matcher,
           reason: '$status',
         );
@@ -175,7 +181,7 @@ void main() {
         _Ids(),
         retries: 1,
       ).redeem(testCode);
-      expect(result, isA<Success<JoinedGym>>());
+      expect(result, isA<Success<RedeemOutcome>>());
       expect(calls, 2, reason: 'the code is not used until the server accepts');
     });
 
@@ -184,7 +190,7 @@ void main() {
       when(() => functions.invoke(any(), body: any(named: 'body')))
           .thenThrow(const FunctionsFetchException(details: 'down'));
       final result = await repo().redeem(testCode);
-      expect((result as Failed<JoinedGym>).failure, isA<NetworkFailure>());
+      expect((result as Failed<RedeemOutcome>).failure, isA<NetworkFailure>());
     });
 
     test(
@@ -199,7 +205,7 @@ void main() {
               return const FunctionResponse(data: _ok, status: 200);
             });
         final result = await repo().redeem(testCode);
-        expect(result, isA<Success<JoinedGym>>());
+        expect(result, isA<Success<RedeemOutcome>>());
         expect(signIns, 1);
         verify(auth.signOut).called(1);
       },
@@ -210,7 +216,10 @@ void main() {
       when(() => functions.invoke(any(), body: any(named: 'body')))
           .thenThrow(_http(401));
       final result = await repo().redeem(testCode);
-      expect((result as Failed<JoinedGym>).failure, isA<UnauthorizedFailure>());
+      expect(
+        (result as Failed<RedeemOutcome>).failure,
+        isA<UnauthorizedFailure>(),
+      );
       expect(signIns, 1, reason: 'one fresh sign-in, then stop');
     });
 
@@ -236,7 +245,7 @@ void main() {
             .thenAnswer((_) async => FunctionResponse(data: data, status: 200));
         final result = await repo().redeem(testCode);
         expect(
-          (result as Failed<JoinedGym>).failure,
+          (result as Failed<RedeemOutcome>).failure,
           isA<ValidationFailure>(),
           reason: '$data',
         );
@@ -248,7 +257,7 @@ void main() {
         () => auth.signInAnonymously(captchaToken: any(named: 'captchaToken')),
       ).thenThrow(AuthRetryableFetchException());
       final result = await repo().redeem(testCode);
-      expect((result as Failed<JoinedGym>).failure, isA<NetworkFailure>());
+      expect((result as Failed<RedeemOutcome>).failure, isA<NetworkFailure>());
       verifyNever(() => functions.invoke(any(), body: any(named: 'body')));
     });
   });
@@ -311,6 +320,359 @@ void main() {
         (result as Failed<List<Membership>>).failure,
         isA<ValidationFailure>(),
       );
+    });
+  });
+
+  group('coach link (202)', () {
+    const coachAnswer = <String, Object?>{
+      'ok': true,
+      'requested': true,
+      'request_id': 'r1',
+      'coach': {
+        'id': 'a1b2c3d4-0000-4000-8000-000000000001',
+        'name': 'Sara Ali',
+        'logo_path': null,
+        'logo_updated_at': null,
+        'brand_color': '#2563eb',
+      },
+    };
+
+    test('a 202 is a request, and nothing is joined', () async {
+      current = _session();
+      when(() => functions.invoke(any(), body: any(named: 'body'))).thenAnswer(
+        (_) async => const FunctionResponse(data: coachAnswer, status: 202),
+      );
+      final result = await repo().redeem(InviteCode.tryParse('K7M2QXHJ')!);
+      final outcome = (result as Success<RedeemOutcome>).value;
+      expect(outcome, isA<CoachRequested>());
+      final request = (outcome as CoachRequested).request;
+      expect(request.requestId, 'r1');
+      expect(request.coachName, 'Sara Ali');
+      expect(request.brandColor, '#2563eb');
+      verify(
+        () => functions.invoke(
+          'redeem_invite',
+          body: {'code': 'K7M2QXHJ', 'install_id': 'install-1'},
+        ),
+      ).called(1);
+    });
+
+    test('a malformed 202 is a validation failure', () async {
+      current = _session();
+      for (final data in <Object?>[
+        {'ok': true, 'requested': true},
+        {
+          'ok': true,
+          'requested': true,
+          'request_id': 5,
+          'coach': <String, Object?>{},
+        },
+        {
+          'ok': true,
+          'requested': true,
+          'request_id': '',
+          'coach': <String, Object?>{},
+        },
+        {
+          'ok': true,
+          'requested': true,
+          'request_id': 'r1',
+          'coach': {'id': 'c', 'name': ''},
+        },
+        {
+          'ok': true,
+          'requested': true,
+          'request_id': 'r1',
+          'coach': {'id': 7, 'name': 'x'},
+        },
+        {'ok': true, 'requested': true, 'request_id': 'r1', 'coach': 'x'},
+        {
+          'ok': true,
+          'requested': true,
+          'request_id': 'r' * 100,
+          'coach': <String, Object?>{},
+        },
+      ]) {
+        when(() => functions.invoke(any(), body: any(named: 'body')))
+            .thenAnswer((_) async => FunctionResponse(data: data, status: 202));
+        final result = await repo().redeem(testCode);
+        expect(
+          (result as Failed<RedeemOutcome>).failure,
+          isA<ValidationFailure>(),
+          reason: '$data',
+        );
+      }
+    });
+
+    test('hostile logo and colour values are dropped, not trusted', () async {
+      current = _session();
+      when(() => functions.invoke(any(), body: any(named: 'body'))).thenAnswer(
+        (_) async => const FunctionResponse(
+          data: {
+            'ok': true,
+            'requested': true,
+            'request_id': 'r1',
+            'coach': {
+              'id': 'a1b2c3d4-0000-4000-8000-000000000001',
+              'name': 'Sara',
+              'logo_path': '../../etc/passwd',
+              'logo_updated_at': 'not a date',
+              'brand_color': 'red; drop',
+            },
+          },
+          status: 202,
+        ),
+      );
+      final result = await repo().redeem(InviteCode.tryParse('K7M2QXHJ')!);
+      final request =
+          ((result as Success<RedeemOutcome>).value as CoachRequested).request;
+      expect(request.logoPath, isNull);
+      expect(request.logoUpdatedAt, isNull);
+      expect(request.brandColor, isNull);
+    });
+
+    test('requests_full (409) and too_many_requests (429)', () async {
+      current = _session();
+      final cases = <(int, Object?, Matcher)>[
+        (
+          409,
+          {'ok': false, 'error': 'requests_full'},
+          isA<CoachRequestFailure>().having(
+            (f) => f.problem,
+            'problem',
+            CoachRequestProblem.requestsFull,
+          ),
+        ),
+        (
+          429,
+          {'ok': false, 'error': 'too_many_requests'},
+          isA<CoachRequestFailure>().having(
+            (f) => f.problem,
+            'problem',
+            CoachRequestProblem.tooManyRequests,
+          ),
+        ),
+        // the old answers are unchanged
+        (409, {'ok': false, 'error': 'conflict'}, isA<InviteFailure>()),
+        (429, {'ok': false, 'error': 'throttled'}, isA<InviteFailure>()),
+      ];
+      for (final (status, details, matcher) in cases) {
+        when(() => functions.invoke(any(), body: any(named: 'body')))
+            .thenThrow(_http(status, details));
+        final result = await repo().redeem(InviteCode.tryParse('K7M2QXHJ')!);
+        expect(
+          (result as Failed<RedeemOutcome>).failure,
+          matcher,
+          reason: '$status $details',
+        );
+      }
+    });
+  });
+
+  group('coaching RPCs', () {
+    late List<(String, Map<String, Object?>)> calls;
+    late Object? answer;
+
+    GymRpc rpc() => (fn, params) async {
+      calls.add((fn, params));
+      return answer;
+    };
+
+    setUp(() {
+      calls = [];
+      current = _session();
+    });
+
+    test('set_coach_request_name sends the id and the name', () async {
+      answer = {'ok': true};
+      final result = await repo(rpc: rpc()).setCoachRequestName('r1', 'Ali');
+      expect(result, isA<Success<void>>());
+      expect(calls.single.$1, 'set_coach_request_name');
+      expect(calls.single.$2, {'p_request': 'r1', 'p_name': 'Ali'});
+    });
+
+    test('bad_name is a validation failure, not_found a missing one', () async {
+      answer = {'ok': false, 'error': 'bad_name'};
+      expect(
+        (await repo(
+          rpc: rpc(),
+        ).setCoachRequestName('r1', 'x') as Failed).failure,
+        isA<ValidationFailure>(),
+      );
+      answer = {'ok': false, 'error': 'not_found'};
+      expect(
+        (await repo(
+          rpc: rpc(),
+        ).setCoachRequestName('r1', 'x') as Failed).failure,
+        isA<NotFoundFailure>(),
+      );
+    });
+
+    test('an answered request is not an error to cancel or rename', () async {
+      answer = {'ok': false, 'error': 'already_decided'};
+      expect(
+        await repo(rpc: rpc()).cancelCoachRequest('r1'),
+        isA<Success<void>>(),
+      );
+      expect(
+        await repo(rpc: rpc()).setCoachRequestName('r1', 'Ali'),
+        isA<Success<void>>(),
+      );
+    });
+
+    test('an unknown or malformed answer is a validation failure', () async {
+      for (final a in <Object?>[
+        null,
+        'ok',
+        5,
+        {'ok': false, 'error': 'weird'},
+        {'ok': false},
+        <Object?>[],
+      ]) {
+        answer = a;
+        final result = await repo(rpc: rpc()).cancelCoachRequest('r1');
+        expect(
+          (result as Failed).failure,
+          isA<ValidationFailure>(),
+          reason: '$a',
+        );
+      }
+    });
+
+    test('my_coach_join_requests reads the rows, hostile ones fail', () async {
+      answer = [
+        {
+          'id': 'r1',
+          'gym_id': 'g1',
+          'coach_name': 'Sara',
+          'status': 'pending',
+          'created_at': '2026-12-18T10:00:00Z',
+        },
+        {'id': 'r2', 'gym_id': 'g2', 'coach_name': 'Omar', 'status': 'weird'},
+      ];
+      final list =
+          (await repo(rpc: rpc()).loadCoachRequests()
+                  as Success<List<CoachJoinRequest>>)
+              .value;
+      expect(list.map((r) => r.status), [
+        CoachRequestStatus.pending,
+        CoachRequestStatus.expired,
+      ]);
+      expect(calls.single.$1, 'my_coach_join_requests');
+
+      for (final bad in <Object?>[
+        {'id': 'r'},
+        'text',
+        [
+          {'id': 'r1', 'gym_id': 'g', 'coach_name': ''},
+        ],
+        [
+          {'id': 5, 'gym_id': 'g', 'coach_name': 'x'},
+        ],
+      ]) {
+        answer = bad;
+        final result = await repo(rpc: rpc()).loadCoachRequests();
+        expect(
+          (result as Failed).failure,
+          isA<ValidationFailure>(),
+          reason: '$bad',
+        );
+      }
+    });
+
+    test('without a session there are no requests to ask for', () async {
+      current = null;
+      final result = await repo(rpc: rpc()).loadCoachRequests();
+      expect((result as Success<List<CoachJoinRequest>>).value, isEmpty);
+      expect(calls, isEmpty);
+    });
+
+    test('my_coaching reads the sharing time and a safe phone', () async {
+      answer = {
+        'ok': true,
+        'shares_solo_since': '2026-12-01T10:00:00Z',
+        'contact_phone': '+201001234567',
+      };
+      final info = (await repo(
+        rpc: rpc(),
+      ).loadCoaching('m1') as Success<CoachingInfo>).value;
+      expect(info.sharing, isTrue);
+      expect(info.contactPhone, '+201001234567');
+      expect(calls.single.$1, 'my_coaching');
+      expect(calls.single.$2, {'p_membership': 'm1'});
+
+      answer = {
+        'ok': true,
+        'shares_solo_since': null,
+        'contact_phone': '<b>1</b>',
+      };
+      final other = (await repo(
+        rpc: rpc(),
+      ).loadCoaching('m1') as Success<CoachingInfo>).value;
+      expect(other.sharing, isFalse);
+      expect(other.contactPhone, isNull, reason: 'not a phone: dropped');
+
+      answer = {'ok': false, 'error': 'not_found'};
+      expect(
+        (await repo(rpc: rpc()).loadCoaching('m1') as Failed).failure,
+        isA<NotFoundFailure>(),
+      );
+    });
+
+    test('set_coach_sharing and leave_gym send the membership', () async {
+      answer = {'ok': true};
+      expect(
+        await repo(rpc: rpc()).setCoachSharing('m1', on: true),
+        isA<Success<void>>(),
+      );
+      expect(calls.last.$1, 'set_coach_sharing');
+      expect(calls.last.$2, {'p_membership': 'm1', 'p_on': true});
+      answer = null;
+      expect(await repo(rpc: rpc()).leave('m1'), isA<Success<void>>());
+      expect(calls.last.$1, 'leave_gym');
+      expect(calls.last.$2, {'p_membership_id': 'm1'});
+    });
+
+    test('a server error is a failure, never a throw', () async {
+      final result = await repo(
+        rpc: (fn, params) async =>
+            throw const PostgrestException(message: 'boom', code: '22023'),
+      ).leave('m1');
+      expect((result as Failed).failure, isA<ValidationFailure>());
+    });
+  });
+
+  group('memberships with a coach space', () {
+    test('kind comes from the gyms row; unknown is a gym', () async {
+      current = _session();
+      final result = await repo(
+        rows: () async => [
+          {
+            'id': 'm1',
+            'role': 'trainee',
+            'status': 'active',
+            'gyms': {'id': 'g1', 'name': 'Sara', 'kind': 'coach'},
+          },
+          {
+            'id': 'm2',
+            'role': 'trainee',
+            'status': 'active',
+            'gyms': {'id': 'g2', 'name': 'Peak', 'kind': 'spaceship'},
+          },
+          {
+            'id': 'm3',
+            'role': 'trainee',
+            'status': 'active',
+            'gyms': {'id': 'g3', 'name': 'Old', 'kind': 7},
+          },
+        ],
+      ).loadMemberships();
+      final list = (result as Success<List<Membership>>).value;
+      expect(list.map((m) => m.gym.kind), [
+        GymKind.coach,
+        GymKind.gym,
+        GymKind.gym,
+      ]);
     });
   });
 }

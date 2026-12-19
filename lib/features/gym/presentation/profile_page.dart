@@ -6,11 +6,15 @@ import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/core/ui/app_toast.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_providers.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/body/presentation/body_providers.dart';
+import 'package:gym_tracker/features/body/presentation/body_share_gyms.dart';
 import 'package:gym_tracker/features/gym/domain/entities/solo_import.dart';
+import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_brand.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_logos.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
@@ -43,14 +47,40 @@ class ProfilePage extends ConsumerWidget {
         newsRow && (ref.watch(unreadAnnouncementsProvider).value ?? false);
     // Opened as the first page (a notification, the gym card's "account"):
     // nothing to go back to, so back goes home.
+    // Online coaching: "My coaches" and, in a coach's space, the coach card.
+    final coachingOn = ref.watch(onlineCoachingEnabledProvider);
+    final coach = coachingOn ? ref.watch(activeCoachMembershipProvider) : null;
     final isRoot = !(ModalRoute.of(context)?.impliesAppBarDismissal ?? true);
     return ProfileView(
       onHome: isRoot ? () => context.go(AppRoutes.home) : null,
+      bodyShare: ref.watch(bodyEnabledProvider)
+          ? const BodyShareSection()
+          : null,
       session: ref.watch(accountSessionProvider),
       state: ref.watch(gymControllerProvider),
       logos: ref.watch(gymLogoImagesProvider),
       colors: ref.watch(gymTileColorsProvider),
       onRetry: () => ref.invalidate(gymControllerProvider),
+      onRefresh: () async {
+        await ref.read(gymControllerProvider.notifier).refresh();
+        if (!coachingOn) return;
+        await ref.read(coachRequestsControllerProvider.notifier).refresh();
+        if (coach != null) ref.invalidate(coachCardControllerProvider);
+      },
+      coachRequests: coachingOn
+          ? ref.watch(coachRequestsControllerProvider)
+          : null,
+      onRetryCoachRequests: () =>
+          ref.invalidate(coachRequestsControllerProvider),
+      onCancelCoachRequest: (request) =>
+          unawaited(_cancelRequest(context, ref, request.id)),
+      coach: coach,
+      coaching: coach == null
+          ? const AsyncLoading()
+          : ref.watch(coachCardControllerProvider),
+      onCoachSharing: (on) => unawaited(_setSharing(context, ref, on: on)),
+      onRetryCoaching: () => ref.invalidate(coachCardControllerProvider),
+      onLeaveCoach: () => unawaited(_leaveCoach(context, ref)),
       onSwitch: () => unawaited(openWorkspaceSwitcher(context, ref)),
       onDelete: () => unawaited(context.push<void>(AppRoutes.deleteAccount)),
       onSoloImport: offer == null
@@ -100,8 +130,39 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
+  Future<void> _cancelRequest(
+    BuildContext context,
+    WidgetRef ref,
+    String requestId,
+  ) async {
+    final failure = await ref
+        .read(coachRequestsControllerProvider.notifier)
+        .cancel(requestId);
+    if (failure != null && context.mounted) _say(context, failure);
+  }
+
+  Future<void> _setSharing(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool on,
+  }) async {
+    final failure = await ref
+        .read(coachCardControllerProvider.notifier)
+        .setSharing(on: on);
+    if (failure != null && context.mounted) _say(context, failure);
+  }
+
+  Future<void> _leaveCoach(BuildContext context, WidgetRef ref) async {
+    final failure = await ref
+        .read(coachCardControllerProvider.notifier)
+        .leave();
+    if (failure != null && context.mounted) _say(context, failure);
+  }
+
   void _say(BuildContext context, AppFailure failure) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(failure.message(context.l10n))));
+    AppToast.show(
+      failure.message(context.l10n),
+      direction: Directionality.of(context),
+    );
   }
 }

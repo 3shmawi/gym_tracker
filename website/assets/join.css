@@ -71,7 +71,7 @@ html[lang="en"] [data-lang="en"], html[lang="ar"] [data-lang="ar"] { display: re
   border: 1px solid var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-hi), 0 10px 30px -12px #0008; }
 .codecard { border-radius: 28px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px;
   text-align: center; }
-.code6 { font: 800 34px "Inter", sans-serif; letter-spacing: .28em; direction: ltr; padding-inline-start: .28em;
+.code6 { font: 800 clamp(26px, 9vw, 34px) "Inter", sans-serif; letter-spacing: .28em; direction: ltr; padding-inline-start: .28em;
   font-variant-numeric: tabular-nums; user-select: all; -webkit-user-select: all; }
 .small-btn { height: 48px; min-width: 56px; width: 100%; padding: 0 14px; border-radius: 24px; background: var(--chip);
   display: flex; align-items: center; justify-content: center; gap: 8px; font: 700 15px "Inter", "Cairo", sans-serif;

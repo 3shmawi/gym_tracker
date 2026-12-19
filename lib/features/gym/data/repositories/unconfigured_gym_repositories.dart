@@ -1,6 +1,7 @@
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
@@ -12,12 +13,40 @@ class UnconfiguredGymRepository implements GymRepository {
   const new();
 
   @override
-  Future<Result<JoinedGym>> redeem(InviteCode code) async =>
+  Future<Result<RedeemOutcome>> redeem(InviteCode code) async =>
       const Failed(NetworkFailure());
 
   @override
   Future<Result<List<Membership>>> loadMemberships() async =>
       const Success(<Membership>[]);
+
+  @override
+  Future<Result<void>> setCoachRequestName(
+    String requestId,
+    String name,
+  ) async => const Failed(NetworkFailure());
+
+  @override
+  Future<Result<List<CoachJoinRequest>>> loadCoachRequests() async =>
+      const Success(<CoachJoinRequest>[]);
+
+  @override
+  Future<Result<void>> cancelCoachRequest(String requestId) async =>
+      const Failed(NetworkFailure());
+
+  @override
+  Future<Result<CoachingInfo>> loadCoaching(String membershipId) async =>
+      const Failed(NetworkFailure());
+
+  @override
+  Future<Result<void>> setCoachSharing(
+    String membershipId, {
+    required bool on,
+  }) async => const Failed(NetworkFailure());
+
+  @override
+  Future<Result<void>> leave(String membershipId) async =>
+      const Failed(NetworkFailure());
 }
 
 /// Signed out, always; every action fails with a network failure.

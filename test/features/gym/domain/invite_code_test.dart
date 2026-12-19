@@ -28,6 +28,7 @@ void main() {
         ' ',
         'ABC23',
         'ABC2345',
+        'ABC234567',
         'ABC 234',
         'ABC-234',
         'ABC234;',
@@ -45,6 +46,13 @@ void main() {
         'ÄBC234',
         'ı23456',
         'ABC23٤',
+        // the same, 8 long
+        'ſſſſſſſſ',
+        'ßßßßßßßß',
+        'ＡＢＣ２３４５６',
+        'ABC2345٤',
+        'ABC2345O',
+        'ABC2345 ',
         huge,
       ]) {
         expect(
@@ -57,12 +65,50 @@ void main() {
 
     test('clean() keeps only what may be typed', () {
       expect(InviteCode.clean('k7m-2qx '), 'K7M2QX');
-      expect(InviteCode.clean('k7m2qxzzzz'), 'K7M2QX');
+      expect(InviteCode.clean('k7m2qxzzzz'), 'K7M2QXZZ');
       expect(InviteCode.clean('0O1IL'), '');
       expect(InviteCode.clean('<b>k7</b>'), 'BK7B');
       expect(InviteCode.clean('ßſ'), '');
       expect(InviteCode.clean(''), '');
-      expect(InviteCode.clean('A' * 100000), 'AAAAAA');
+      expect(InviteCode.clean('A' * 100000), 'AAAAAAAA');
+      expect(InviteCode.clean('k7m2qxzzzz', maxLength: 6), 'K7M2QX');
+      expect(InviteCode.clean('A' * 100000, maxLength: 6), 'AAAAAA');
+    });
+
+    test('a coach link is 8 characters of the same alphabet', () {
+      final link = InviteCode.tryParse(' k7m2qxhj ')!;
+      expect(link.value, 'K7M2QXHJ');
+      expect(link.isCoachLink, isTrue);
+      expect(InviteCode.tryParse('K7M2QX')!.isCoachLink, isFalse);
+      expect(InviteCode.maxLength, 8);
+      for (final c in InviteCode.alphabet.split('')) {
+        expect(InviteCode.tryParse(c * 8)!.isCoachLink, isTrue, reason: c);
+      }
+      for (final c in '01OIL'.split('')) {
+        expect(InviteCode.tryParse('ABCDEFG$c'), isNull, reason: c);
+      }
+      // 7 and 9 are neither
+      expect(InviteCode.tryParse('K7M2QXH'), isNull);
+      expect(InviteCode.tryParse('K7M2QXHJK'), isNull);
+    });
+
+    test('fromScan reads a coach link in a link or the bare code', () {
+      for (final raw in [
+        'https://azmm.pages.dev/join/K7M2QXHJ',
+        'azm://join/k7m2qxhj',
+        'K7M2QXHJ',
+      ]) {
+        expect(InviteCode.fromScan(raw)?.value, 'K7M2QXHJ', reason: raw);
+      }
+      for (final raw in [
+        'https://azmm.pages.dev/join/K7M2QXH',
+        'https://azmm.pages.dev/join/K7M2QXHJK',
+        'https://azmm.pages.dev/join/K7M2QXHJ?x=1',
+        'https://evil.example/join/K7M2QXHJ',
+        'https://azmm.pages.dev/join/../K7M2QXHJ',
+      ]) {
+        expect(InviteCode.fromScan(raw), isNull, reason: raw);
+      }
     });
 
     test('is a value, and never prints itself', () {

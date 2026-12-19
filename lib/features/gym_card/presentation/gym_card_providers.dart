@@ -76,7 +76,9 @@ class CardGym {
   int get hashCode => Object.hash(id, name, membershipId);
 }
 
-bool _canHaveCard(Membership m) => m.isActive && m.role == GymRole.trainee;
+/// A coach's space has no gym card (nor news, requests or check-in).
+bool _canHaveCard(Membership m) =>
+    m.isActive && m.role == GymRole.trainee && !m.gym.isCoach;
 
 /// The gym whose card the screens show: the active workspace's gym when the
 /// person is a trainee there, else the first gym where they are. Null when

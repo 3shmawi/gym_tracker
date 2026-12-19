@@ -1287,6 +1287,15 @@ The old program's Access file is read on this PC only: a Worker parses it, it is
 - **Real-time fix**: `realtime_signal`'s dedupe setting name could start with a digit after `azm.rt.`, which Postgres
   refuses, so many signals were dropped silently; now `azm.rt.k<md5>`.
 
+### Online coaching, the app (C1c)
+The phone treats an 8-letter coach code like a gym code (never joins by
+itself, same throttles) and only with the `online_coaching` flag on. The
+name typed on a request is cleaned (length, control and direction
+characters) before it leaves, and a phone read from `my_coaching` is shown
+only if it looks like one. No code, name or phone goes to analytics or
+monitoring (`test/security/deep_link_test.dart`, `store_pages_test.dart`).
+Migration 0056 keeps a client's role fixed inside a coach space.
+
 ## Body progress (migration 0055)
 Body weight, body fat, InBody numbers, tape measurements and progress photos are the most sensitive data in the app (health data; photos of a body). Spec: `docs/designs/body_progress.md`. Docs read 2026-12-18: Supabase Storage access-control, permissions, helper-functions, delete-objects; Realtime authorization.
 - **Whose data:** the person's (`person_id`), never a gym's. Staff see it only through a share the member made (`body_shares`, one row per own active trainee membership, photos are a separate yes) and only while the membership is active and the staff member has `members_body` on that trainee (owners always; a captain also needs the trainee in scope). Not shared, ended, out of scope, other gym, or no `members_body` (even with `members_view`) = nothing, in the tables, the RPCs and Storage. `private.can_see_body(person, photos)` is the one rule (security definer, null-safe, never raises) used by the select policies and the storage policy.
