@@ -136,6 +136,14 @@ abstract final class Flags {
   /// (`renew_enabled`, `freeze_enabled`) still apply when this is on.
   static const gymRequests = 'gym_requests';
 
+  /// Body progress: the Body card on Progress, the `/body` screen, the Body
+  /// units row in Settings, the share card and the question after joining a
+  /// gym. Off, and off when the flag service has no value: none of it shows
+  /// and `/body` links open the home screen. Syncing the measurements already
+  /// on the phone keeps running, so turning it off never loses data
+  /// (docs/designs/body_progress.md §3.10).
+  static const bodyProgress = 'body_progress';
+
   /// Online coaching on the phone: an 8-letter coach link sends a join
   /// request, Profile shows "My coaches", and a coach space is a workspace
   /// ("Coach NAME") with the coach card. Off, and off when the flag

@@ -11,6 +11,8 @@ import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_providers.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/body/presentation/body_providers.dart';
+import 'package:gym_tracker/features/body/presentation/body_share_gyms.dart';
 import 'package:gym_tracker/features/gym/domain/entities/solo_import.dart';
 import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_brand.dart';
@@ -51,6 +53,9 @@ class ProfilePage extends ConsumerWidget {
     final isRoot = !(ModalRoute.of(context)?.impliesAppBarDismissal ?? true);
     return ProfileView(
       onHome: isRoot ? () => context.go(AppRoutes.home) : null,
+      bodyShare: ref.watch(bodyEnabledProvider)
+          ? const BodyShareSection()
+          : null,
       session: ref.watch(accountSessionProvider),
       state: ref.watch(gymControllerProvider),
       logos: ref.watch(gymLogoImagesProvider),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/features/settings/domain/entities/app_settings.dart';
 import 'package:gym_tracker/features/settings/presentation/settings_view.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -57,6 +58,28 @@ void main() {
 
       expect(themeMode, ThemeMode.dark);
       expect(locale, const Locale('ar'));
+    });
+
+    testWidgets('the body units row shows only with the flag, and reports', (
+      tester,
+    ) async {
+      BodyUnitSystem? picked;
+      Widget settings({BodyUnitSystem? units}) => SettingsView(
+        settings: const AppSettings(),
+        onLocaleChanged: (_) {},
+        onThemeModeChanged: (_) {},
+        bodyUnits: units,
+        onBodyUnitsChanged: (v) => picked = v,
+      );
+      await tester.pumpApp(settings());
+      await tester.pumpAndSettle();
+      expect(find.text(l10nEn.bodyUnitsTitle), findsNothing);
+
+      await tester.pumpApp(settings(units: BodyUnitSystem.metric));
+      await tester.pumpAndSettle();
+      expect(find.text(l10nEn.bodyUnitsTitle), findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings_body_units_imperial')));
+      expect(picked, BodyUnitSystem.imperial);
     });
 
     testWidgets('closing a choice sheet changes nothing', (tester) async {

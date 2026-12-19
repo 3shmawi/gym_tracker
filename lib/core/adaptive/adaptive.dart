@@ -63,6 +63,55 @@ class AdaptiveDialogAction extends StatelessWidget {
   }
 }
 
+/// Picks a day: the Cupertino wheel in a bottom sheet on iOS, the Material
+/// calendar on Android. Days after [last] and before [first] can't be
+/// chosen. Returns null when dismissed.
+Future<DateTime?> showAdaptiveDatePicker({
+  required BuildContext context,
+  required DateTime initial,
+  required DateTime first,
+  required DateTime last,
+  required String doneLabel,
+}) {
+  if (!context.isCupertino) {
+    return showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
+    );
+  }
+  var picked = initial;
+  return showCupertinoModalPopup<DateTime>(
+    context: context,
+    builder: (sheet) => ColoredBox(
+      color: CupertinoColors.systemBackground.resolveFrom(sheet),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 216,
+              child: CupertinoDatePicker(
+                mode: CupertinoDatePickerMode.date,
+                initialDateTime: initial,
+                minimumDate: first,
+                maximumDate: last,
+                onDateTimeChanged: (value) => picked = value,
+              ),
+            ),
+            CupertinoButton(
+              onPressed: () => Navigator.of(sheet).pop(picked),
+              child: Text(doneLabel),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// Adaptive icons for the few icons that differ between platforms.
 abstract final class AdaptiveIcons {
   static IconData settings(BuildContext context) =>
@@ -208,4 +257,31 @@ abstract final class AdaptiveIcons {
   static IconData sent(BuildContext context) => context.isCupertino
       ? CupertinoIcons.checkmark_circle
       : Icons.check_circle_outline;
+
+  /// Body measurements (the Body card and screen).
+  static IconData body(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.person_crop_circle
+      : Icons.accessibility_new_outlined;
+
+  /// Weight (the scale).
+  static IconData scale(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.gauge
+      : Icons.monitor_weight_outlined;
+
+  /// Open a block of fields ("More measurements").
+  static IconData expand(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.chevron_down : Icons.expand_more;
+
+  /// Close an open block of fields.
+  static IconData collapse(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.chevron_up : Icons.expand_less;
+
+  /// Pick a date.
+  static IconData calendar(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.calendar
+      : Icons.calendar_today_outlined;
+
+  /// Add (a measurement).
+  static IconData add(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.add : Icons.add;
 }

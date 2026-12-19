@@ -17,6 +17,7 @@ built to match. Code never invents its own look.
 | Move games (approved 2026-11-12, concept A · Stack): Move card on Today, hub, form tip, why-camera, denied, unsupported, placement with live checks, three game concepts in play, pause, body lost, results and saving, manual counter (boards 1–6). Bodies are drawn like the exercise pictures, never as stick figures (owner, 2026-11-12). Spec: `docs/designs/move_games.md` | https://claude.ai/artifact/V6dWNvw3rFaUKBtMoaeJ26 |
 | Onboarding: 4 intro pages, choose how to start (en and ar), language sheet (approved Dec 2026) | https://claude.ai/artifact/7Vrnv2SzbzXTzxwYtQZ27x |
 | Azm Desk (Windows front desk, Arabic RTL first) and its mobile boards: Today, check-in, rail, customer, subscription, sales, cash, expenses, backup, import, settings, pairing and restore, shell (staff PIN switch, lockout, owner PIN, sync chip, banners, start/repair/revoked states); owner Today, Alerts, desk setup, announcements (board 9 built in W8a: the owner web page, Profile → Gym news with the unread dot and the news list in the app); the desk Follow-up page (N2a) follows board 4 Customer (list, row actions, member panel) and the Settings card "Receipt and WhatsApp" follows board 11 Settings; Azm card, link, self check-in. Spec: `docs/designs/gym_desk.md` §10 (approved Dec 2026; the shell board approved 2026-12-10; photo capture, print card dialog and the A4 card sheet approved 2026-12-10; the Cash and Expenses boards are built in W3a, the Sales board, the "buy stock" card and the products settings in W3b) | https://claude.ai/artifact/8xCPCumXXyYXidA6qKwLy9 |
+| Body progress (phone): Body screen with chart, ranges, entries and share cards, add / edit sheet, the Body card on Progress, share question after joining, units in Settings, empty / error states (PR 3 of `docs/designs/body_progress.md`; feature doc: `docs/features/body_progress.md`) | https://claude.ai/artifact/CYGeNLKtLo8strrQnt9dnM |
 | App icon (logo directions, 1b chosen) | https://claude.ai/artifact/26UTiBL3xuXEB8pKjCjn3L |
 
 ## Tokens → code
@@ -86,6 +87,16 @@ Screens use `lib/core/ui/app_ui.dart` (`AppScaffold`, `AppCard`,
   the `cupertino_icons` package: without it every iOS icon was a "?" box.
 - When Flutter ships official Cupertino Liquid Glass, swap the
   implementation inside `app_ui.dart` only.
+
+## Line chart: `AppLineChart`
+`lib/core/ui/app_line_chart.dart` (exported from `app_ui.dart`): a line over
+dated points for body measurements (and any later series). Layout is the pure
+`chartLayout(points, size, rtl, inset)`; the widget draws a faint grid
+(`palette.fillSubtle`), the line in the primary colour, a ring on the selected
+point (`palette.surfaceSolid`) and three date labels. Touch or drag selects the
+nearest point and shows its value and date (`formatValue`, `formatDate`).
+RTL mirrors the time axis. `compact: true` is the tiny trend line for cards: no
+grid, labels or touch. It has a `semanticsLabel` summary for screen readers.
 
 ## Fonts
 `AppFonts.latin` + `AppFonts.arabic` (lib/core/theme/app_fonts.dart), bundled

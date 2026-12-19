@@ -693,12 +693,16 @@ class AppTextField extends StatelessWidget {
     this.textInputAction = TextInputAction.next,
     this.keyboardType,
     this.autofillHints,
+    this.suffix,
     super.key,
   });
 
   final String label;
   final TextEditingController controller;
   final String? helper;
+
+  /// A unit shown at the end inside the field ("kg"); read with the label.
+  final String? suffix;
 
   /// Shown instead of [helper], in the error color, with a red outline.
   final String? error;
@@ -751,6 +755,20 @@ class AppTextField extends StatelessWidget {
             style: AppTextStyles.body.copyWith(color: palette.textPrimary),
             decoration: InputDecoration(
               semanticCounterText: '',
+              // Always shown (suffixText only shows once the field has
+              // focus or text, and the unit matters before typing).
+              suffixIcon: suffix == null
+                  ? null
+                  : Padding(
+                      padding: EdgeInsetsDirectional.only(end: AppDimens.md),
+                      child: Text(
+                        suffix!,
+                        style: AppTextStyles.body.copyWith(
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+              suffixIconConstraints: const BoxConstraints(),
               filled: true,
               fillColor: palette.fillSubtle,
               constraints: BoxConstraints(minHeight: AppDimens.targetLog),

@@ -37,6 +37,7 @@ class ProfileView extends StatelessWidget {
     this.gymCardLinked = false,
     this.onGymNews,
     this.onHome,
+    this.bodyShare,
     this.gymNewsUnread = false,
     this.logos = const {},
     this.colors = const {},
@@ -75,6 +76,10 @@ class ProfileView extends StatelessWidget {
   /// Each gym's logo on the phone, by gym id (a gym not in it shows its
   /// letters).
   final Map<String, ImageProvider> logos;
+
+  /// The "share body measurements" cards (`body_progress` flag on); null
+  /// hides them.
+  final Widget? bodyShare;
 
   final AccountSession session;
   final AsyncValue<GymSnapshot> state;
@@ -141,6 +146,7 @@ class ProfileView extends StatelessWidget {
           gymNewsUnread: gymNewsUnread,
           logos: logos,
           colors: colors,
+          bodyShare: bodyShare,
           coachRequests: coachRequests,
           onCancelCoachRequest: onCancelCoachRequest,
           onRetryCoachRequests: onRetryCoachRequests,
@@ -181,6 +187,7 @@ class _Content extends StatelessWidget {
     required this.gymNewsUnread,
     required this.logos,
     required this.colors,
+    required this.bodyShare,
     required this.coachRequests,
     required this.onCancelCoachRequest,
     required this.onRetryCoachRequests,
@@ -201,6 +208,7 @@ class _Content extends StatelessWidget {
   final VoidCallback? onLeaveCoach;
   final VoidCallback? onRetryCoaching;
   final Future<void> Function()? onRefresh;
+  final Widget? bodyShare;
   final Map<String, Color> colors;
 
   final AccountSession session;
@@ -305,6 +313,7 @@ class _Content extends StatelessWidget {
                   ),
                 ),
                 SizedBox(height: AppDimens.sm2),
+                ?bodyShare,
                 if (coachRequests != null)
                   MyCoachesCard(
                     requests: coachRequests!,
