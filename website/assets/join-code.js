@@ -4,12 +4,12 @@
   'use strict';
 
   // Keep in sync with the SQL generator, the Edge Function and the app's
-  // InviteCode: 6 characters from 31 (no 0 O 1 I L).
-  var CODE = /^[A-HJKMNP-Z2-9]{6}$/;
+  // InviteCode: 6 characters (a gym) or 8 (a coach) from 31 (no 0 O 1 I L).
+  var CODE = /^(?:[A-HJKMNP-Z2-9]{6}|[A-HJKMNP-Z2-9]{8})$/;
   // ASCII only BEFORE upper-casing, so "ß" or "ſ" can never fold into a letter.
-  var RAW = /^[A-Za-z0-9]{6}$/;
+  var RAW = /^(?:[A-Za-z0-9]{6}|[A-Za-z0-9]{8})$/;
 
-  // The code in a path like /join/ABC234 (a trailing slash is fine), or null.
+  // The code in a path like /join/ABC234 or /join/ABC23456 (a trailing slash is fine), or null.
   // Nothing else in the address is looked at: no query, no hash, no extra
   // segments.
   function codeFromPath(pathname) {

@@ -136,6 +136,8 @@ void main() {
         '/join',
         '/join/abc',
         '/join/K7M2QX',
+        '/join/K7M2QXHJ',
+        '/join/requested',
         '/join/%3Cscript%3Ealert(1)%3C%2Fscript%3E',
         "/join/'; drop table plans;--",
         '/join/${'x' * 5000}',
@@ -326,6 +328,114 @@ void main() {
       appRouter.go('/join/K7M2QX');
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('join_not_ready')), findsOneWidget);
+    });
+  });
+
+  group('/join/<8 letters> (a coach link)', () {
+    var submits = <InviteCode>[];
+
+    setUp(() {
+      submits = [];
+      Dependencies.flagCache = InMemoryFlagCache();
+      FeatureFlags.overrides[Flags.gymJoin] = true;
+    });
+    tearDown(FeatureFlags.overrides.clear);
+
+    Future<void> pump(WidgetTester tester, {required bool coaching}) async {
+      FeatureFlags.overrides[Flags.onlineCoaching] = coaching;
+      await pumpRouter(
+        tester,
+        extraOverrides: [
+          joinSubmitProvider.overrideWithValue(
+            (code, via) async => submits.add(code),
+          ),
+        ],
+      );
+    }
+
+    String typed(WidgetTester tester) => tester
+        .widget<TextField>(
+          find.descendant(
+            of: find.byKey(const Key('join_code')),
+            matching: find.byType(TextField),
+          ),
+        )
+        .controller!
+        .text;
+
+    testWidgets('with online coaching on a valid link only fills the field', (
+      tester,
+    ) async {
+      await pump(tester, coaching: true);
+      for (final path in [
+        '/join/K7M2QXHJ',
+        '/join/k7m2qxhj',
+        '/join/K7M2QXHJ?redirect=https://evil.example.com',
+        '/join/K7M2QXHJ/',
+      ]) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(JoinPage), findsOneWidget, reason: path);
+        expect(typed(tester), 'K7M2QXHJ', reason: path);
+      }
+      expect(submits, isEmpty, reason: 'a link must never join by itself');
+    });
+
+    testWidgets('with online coaching off it is not a code: empty field', (
+      tester,
+    ) async {
+      await pump(tester, coaching: false);
+      appRouter.go('/join/K7M2QXHJ');
+      await tester.pumpAndSettle();
+      expect(find.byType(JoinPage), findsOneWidget);
+      expect(typed(tester), isEmpty);
+      expect(submits, isEmpty);
+    });
+
+    testWidgets(
+      '7 and 9 letters, look-alikes, traversal and junk are refused',
+      (tester) async {
+        await pump(tester, coaching: true);
+        for (final path in [
+          '/join/K7M2QXH', // 7
+          '/join/K7M2QXHJK', // 9
+          '/join/K7M2QXH0', // 0 is not in the alphabet
+          '/join/K7M2QXHI', // I is not
+          '/join/K7M2QXHO', // O is not
+          '/join/K7M2QXH1', // 1 is not
+          '/join/..%2F..%2Fetc%2Fpasswd',
+          '/join/%2e%2e%2fK7M2QXHJ',
+          '/join/K7M2QXHJ%00',
+          '/join/K7M2QXHJ;drop',
+          '/join/K7M2QXHJ%20K7M2QXHJ',
+          '/join/%EF%BC%AB7M2QXHJ', // fullwidth K
+          '/join/K7M2QXHJ?plan=delete&day=-1',
+        ]) {
+          appRouter.go(path);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: path);
+          if (path.endsWith('plan=delete&day=-1')) {
+            expect(typed(tester), 'K7M2QXHJ', reason: 'junk query is ignored');
+          } else {
+            expect(typed(tester), isEmpty, reason: path);
+          }
+        }
+        expect(submits, isEmpty);
+      },
+    );
+
+    testWidgets('/join/requested without a request goes home, not to a code', (
+      tester,
+    ) async {
+      await pump(tester, coaching: true);
+      for (final path in ['/join/requested', '/join/requested?code=K7M2QXHJ']) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NextWorkoutPage), findsOneWidget, reason: path);
+      }
+      expect(submits, isEmpty);
     });
   });
 

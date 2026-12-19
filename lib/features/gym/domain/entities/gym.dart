@@ -34,6 +34,16 @@ enum HistoryAfterEnd {
       name == 'locked' ? HistoryAfterEnd.locked : HistoryAfterEnd.readable;
 }
 
+/// What a space is: a gym, or an online coach's coaching space
+/// (`gyms.kind`, fixed for life). Anything unknown is a gym.
+enum GymKind {
+  gym,
+  coach;
+
+  static GymKind fromName(Object? name) =>
+      name == 'coach' ? GymKind.coach : GymKind.gym;
+}
+
 /// A gym as the member sees it. Only what the app needs: no owner, no other
 /// members.
 @immutable
@@ -42,6 +52,7 @@ class Gym {
     required this.id,
     required this.name,
     this.historyAfterEnd = HistoryAfterEnd.readable,
+    this.kind = GymKind.gym,
     this.brandColor,
     this.logoPath,
     this.logoVersion,
@@ -59,6 +70,7 @@ class Gym {
       id: id,
       name: name,
       historyAfterEnd: HistoryAfterEnd.fromName(json['history_after_end']),
+      kind: GymKind.fromName(json['kind']),
       brandColor: readBrandColor(json['brand_color']),
       logoPath: readLogoPath(id, json['logo_path']),
       logoVersion: readLogoVersion(json['logo_updated_at']),
@@ -68,6 +80,11 @@ class Gym {
   final String id;
   final String name;
   final HistoryAfterEnd historyAfterEnd;
+
+  /// A gym, or a coach's space. A cache or an answer with no `kind` is a gym.
+  final GymKind kind;
+
+  bool get isCoach => kind == GymKind.coach;
 
   /// The colour the gym's owner chose for the app, as `#rrggbb`, or null for
   /// Azm's colours (docs/designs/gym_brand_colours.md).
@@ -151,8 +168,9 @@ class Gym {
       other is Gym &&
       other.id == id &&
       other.name == name &&
-      other.historyAfterEnd == historyAfterEnd;
+      other.historyAfterEnd == historyAfterEnd &&
+      other.kind == kind;
 
   @override
-  int get hashCode => Object.hash(id, name, historyAfterEnd);
+  int get hashCode => Object.hash(id, name, historyAfterEnd, kind);
 }

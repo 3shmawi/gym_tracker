@@ -13,6 +13,7 @@ import 'package:gym_tracker/core/router/router_refresh.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_page.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_page.dart';
+import 'package:gym_tracker/features/gym/presentation/coach_request_sent_page.dart';
 import 'package:gym_tracker/features/gym/presentation/delete_account_page.dart';
 import 'package:gym_tracker/features/gym/presentation/join_page.dart';
 import 'package:gym_tracker/features/gym/presentation/joined_page.dart';
@@ -231,6 +232,12 @@ final appRouter = GoRouter(
       name: 'join_joined',
       redirect: _joinGate,
       builder: (context, state) => const JoinedPage(),
+    ),
+    GoRoute(
+      path: AppRoutes.joinRequested,
+      name: 'join_requested',
+      redirect: _joinGate,
+      builder: (context, state) => const CoachRequestSentPage(),
     ),
     GoRoute(
       path: '${AppRoutes.join}/:code',

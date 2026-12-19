@@ -52,6 +52,7 @@ import '../test/helpers/plan_sync_fakes.dart';
 import 'flows/announcements_flow.dart';
 import 'flows/body_flow.dart';
 import 'flows/build_plan_flow.dart';
+import 'flows/coach_join_flow.dart';
 import 'flows/gym_card_flow.dart';
 import 'flows/gym_pictures_flow.dart';
 import 'flows/gym_requests_flow.dart';
@@ -957,6 +958,16 @@ void main() {
     tester,
   ) async {
     await gymCardFlow(
+      tester,
+      freshInstall: freshInstall,
+      openHomeMenu: openHomeMenu,
+    );
+  });
+
+  testWidgets('online coaching: type a coach code, wait, then share', (
+    tester,
+  ) async {
+    await coachJoinFlow(
       tester,
       freshInstall: freshInstall,
       openHomeMenu: openHomeMenu,

@@ -8,8 +8,12 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
+import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
+import 'package:gym_tracker/features/gym/presentation/widgets/coach_profile_cards.dart';
 import 'package:gym_tracker/features/gym/presentation/widgets/gym_labels.dart';
+import 'package:gym_tracker/features/gym/presentation/widgets/workspace_tile.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// "My account" (design board 4, third phone): who is signed in, the gyms,
@@ -37,8 +41,34 @@ class ProfileView extends StatelessWidget {
     this.gymNewsUnread = false,
     this.logos = const {},
     this.colors = const {},
+    this.coachRequests,
+    this.onCancelCoachRequest,
+    this.onRetryCoachRequests,
+    this.coach,
+    this.coaching = const AsyncLoading(),
+    this.onCoachSharing,
+    this.onLeaveCoach,
+    this.onRetryCoaching,
+    this.onRefresh,
     super.key,
   });
+
+  /// Pull to refresh (null: not pullable).
+  final Future<void> Function()? onRefresh;
+
+  /// "My coaches" (the `online_coaching` flag): the person's requests to
+  /// coaches. Null hides the section.
+  final AsyncValue<List<CoachJoinRequest>>? coachRequests;
+  final ValueChanged<CoachJoinRequest>? onCancelCoachRequest;
+  final VoidCallback? onRetryCoachRequests;
+
+  /// The coach card: set while the active workspace is a coach's space (and
+  /// the flag is on). [coaching] is what the server says about it.
+  final Membership? coach;
+  final AsyncValue<CoachingInfo> coaching;
+  final ValueChanged<bool>? onCoachSharing;
+  final VoidCallback? onLeaveCoach;
+  final VoidCallback? onRetryCoaching;
 
   /// Each gym's own colour for its letters, by gym id.
   final Map<String, Color> colors;
@@ -117,6 +147,15 @@ class ProfileView extends StatelessWidget {
           logos: logos,
           colors: colors,
           bodyShare: bodyShare,
+          coachRequests: coachRequests,
+          onCancelCoachRequest: onCancelCoachRequest,
+          onRetryCoachRequests: onRetryCoachRequests,
+          coach: coach,
+          coaching: coaching,
+          onCoachSharing: onCoachSharing,
+          onLeaveCoach: onLeaveCoach,
+          onRetryCoaching: onRetryCoaching,
+          onRefresh: onRefresh,
         ),
       },
     );
@@ -149,8 +188,26 @@ class _Content extends StatelessWidget {
     required this.logos,
     required this.colors,
     required this.bodyShare,
+    required this.coachRequests,
+    required this.onCancelCoachRequest,
+    required this.onRetryCoachRequests,
+    required this.coach,
+    required this.coaching,
+    required this.onCoachSharing,
+    required this.onLeaveCoach,
+    required this.onRetryCoaching,
+    required this.onRefresh,
   });
 
+  final AsyncValue<List<CoachJoinRequest>>? coachRequests;
+  final ValueChanged<CoachJoinRequest>? onCancelCoachRequest;
+  final VoidCallback? onRetryCoachRequests;
+  final Membership? coach;
+  final AsyncValue<CoachingInfo> coaching;
+  final ValueChanged<bool>? onCoachSharing;
+  final VoidCallback? onLeaveCoach;
+  final VoidCallback? onRetryCoaching;
+  final Future<void> Function()? onRefresh;
   final Widget? bodyShare;
   final Map<String, Color> colors;
 
@@ -180,164 +237,190 @@ class _Content extends StatelessWidget {
         .firstOrNull;
     final summary = active.isEmpty
         ? l10n.profileNoGym
-        : l10n.profileMemberOf(active.map((m) => m.gym.name).join('، '));
+        : l10n.profileMemberOf(
+            active.map((m) => workspaceTitle(l10n, m.gym)).join('، '),
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: ListView(
-            padding: EdgeInsetsDirectional.symmetric(horizontal: AppDimens.md),
-            children: [
-              // The person in the middle: a big avatar, the name under it,
-              // then the gyms in small text.
-              Padding(
-                key: const Key('profile_header'),
-                padding: EdgeInsetsDirectional.only(
-                  top: AppDimens.sm,
-                  bottom: AppDimens.md,
-                ),
-                child: Column(
-                  children: [
-                    _Avatar(name: name ?? session.email),
-                    SizedBox(height: AppDimens.sm2),
-                    if (name != null)
-                      Text(
-                        name,
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.title.copyWith(
-                          color: palette.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    SizedBox(height: AppDimens.xs),
-                    Text(
-                      summary,
-                      textAlign: TextAlign.center,
-                      style: AppTextStyles.caption.copyWith(
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
+          child: AppRefreshable(
+            onRefresh: onRefresh,
+            child: ListView(
+              physics: onRefresh == null ? null : AppRefreshable.physics,
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: AppDimens.md,
               ),
-              AppCard(
-                child: Column(
-                  children: [
-                    for (final (i, m) in active.indexed)
-                      AppListRow(
-                        key: Key('profile_gym_${m.id}'),
-                        leading: AppLogoTile(
-                          initials: m.gym.initials,
-                          colorIndex: i,
-                          image: logos[m.gym.id],
-                          brandColor: colors[m.gym.id],
+              children: [
+                // The person in the middle: a big avatar, the name under it,
+                // then the gyms in small text.
+                Padding(
+                  key: const Key('profile_header'),
+                  padding: EdgeInsetsDirectional.only(
+                    top: AppDimens.sm,
+                    bottom: AppDimens.md,
+                  ),
+                  child: Column(
+                    children: [
+                      _Avatar(name: name ?? session.email),
+                      SizedBox(height: AppDimens.sm2),
+                      if (name != null)
+                        Text(
+                          name,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.title.copyWith(
+                            color: palette.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                        title: m.gym.name,
-                        detail: roleLabel(l10n, m.role),
+                      SizedBox(height: AppDimens.xs),
+                      Text(
+                        summary,
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.caption.copyWith(
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AppCard(
+                  child: Column(
+                    children: [
+                      for (final (i, m) in active.indexed)
+                        AppListRow(
+                          key: Key('profile_gym_${m.id}'),
+                          leading: WorkspaceTile(
+                            gym: m.gym,
+                            colorIndex: i,
+                            image: logos[m.gym.id],
+                            brandColor: colors[m.gym.id],
+                          ),
+                          title: workspaceTitle(l10n, m.gym),
+                          detail: roleLabel(l10n, m.role),
+                          trailing: const _Chevron(),
+                          onTap: onSwitch,
+                        ),
+                      AppListRow(
+                        key: const Key('profile_switch'),
+                        leading: const AppLogoTile.icon(Icons.swap_horiz),
+                        title: l10n.profileSwitch,
+                        divider: false,
                         trailing: const _Chevron(),
                         onTap: onSwitch,
                       ),
-                    AppListRow(
-                      key: const Key('profile_switch'),
-                      leading: const AppLogoTile.icon(Icons.swap_horiz),
-                      title: l10n.profileSwitch,
+                    ],
+                  ),
+                ),
+                SizedBox(height: AppDimens.sm2),
+                ?bodyShare,
+                if (coachRequests != null)
+                  MyCoachesCard(
+                    requests: coachRequests!,
+                    onCancel: onCancelCoachRequest ?? (_) {},
+                    onRetry: onRetryCoachRequests ?? () {},
+                  ),
+                if (coach != null)
+                  CoachCard(
+                    coach: coach!,
+                    coaching: coaching,
+                    logo: logos[coach!.gym.id],
+                    color: colors[coach!.gym.id],
+                    onSharing: onCoachSharing,
+                    onLeave: onLeaveCoach ?? () {},
+                    onRetry: onRetryCoaching ?? () {},
+                  ),
+                if (onGymCard != null) ...[
+                  AppCard(
+                    child: AppListRow(
+                      key: const Key('profile_gym_card'),
+                      leading: AppLogoTile.icon(AdaptiveIcons.gymCard(context)),
+                      title: gymCardLinked
+                          ? l10n.cardProfileOpen
+                          : l10n.cardProfileLink,
                       divider: false,
                       trailing: const _Chevron(),
-                      onTap: onSwitch,
+                      onTap: onGymCard,
                     ),
-                  ],
-                ),
-              ),
-              SizedBox(height: AppDimens.sm2),
-              ?bodyShare,
-              if (onGymCard != null) ...[
-                AppCard(
-                  child: AppListRow(
-                    key: const Key('profile_gym_card'),
-                    leading: AppLogoTile.icon(AdaptiveIcons.gymCard(context)),
-                    title: gymCardLinked
-                        ? l10n.cardProfileOpen
-                        : l10n.cardProfileLink,
-                    divider: false,
-                    trailing: const _Chevron(),
-                    onTap: onGymCard,
                   ),
-                ),
-                SizedBox(height: AppDimens.sm2),
-              ],
-              if (onGymNews != null) ...[
-                AppCard(
-                  child: AppListRow(
-                    key: const Key('profile_gym_news'),
-                    leading: AppLogoTile.icon(AdaptiveIcons.megaphone(context)),
-                    title: l10n.newsProfileRow,
-                    divider: false,
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: AppDimens.sm,
-                      children: [
-                        if (gymNewsUnread)
-                          Semantics(
-                            label: l10n.newsProfileUnread,
-                            child: Container(
-                              key: const Key('profile_gym_news_dot'),
-                              width: AppDimens.sm,
-                              height: AppDimens.sm,
-                              decoration: BoxDecoration(
-                                color: palette.brand,
-                                shape: BoxShape.circle,
+                  SizedBox(height: AppDimens.sm2),
+                ],
+                if (onGymNews != null) ...[
+                  AppCard(
+                    child: AppListRow(
+                      key: const Key('profile_gym_news'),
+                      leading: AppLogoTile.icon(
+                        AdaptiveIcons.megaphone(context),
+                      ),
+                      title: l10n.newsProfileRow,
+                      divider: false,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: AppDimens.sm,
+                        children: [
+                          if (gymNewsUnread)
+                            Semantics(
+                              label: l10n.newsProfileUnread,
+                              child: Container(
+                                key: const Key('profile_gym_news_dot'),
+                                width: AppDimens.sm,
+                                height: AppDimens.sm,
+                                decoration: BoxDecoration(
+                                  color: palette.brand,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
                             ),
-                          ),
-                        const _Chevron(),
-                      ],
+                          const _Chevron(),
+                        ],
+                      ),
+                      onTap: onGymNews,
                     ),
-                    onTap: onGymNews,
                   ),
-                ),
-                SizedBox(height: AppDimens.sm2),
-              ],
-              if (onSoloImport != null || soloImported) ...[
-                AppCard(
-                  child: soloImported
-                      ? AppListRow(
-                          key: const Key('profile_solo_done'),
-                          leading: const AppLogoTile.icon(Icons.check),
-                          title: l10n.soloProfileDone,
-                          divider: false,
-                        )
-                      : AppListRow(
-                          key: const Key('profile_solo_import'),
-                          leading: const AppLogoTile.icon(
-                            Icons.cloud_upload_outlined,
+                  SizedBox(height: AppDimens.sm2),
+                ],
+                if (onSoloImport != null || soloImported) ...[
+                  AppCard(
+                    child: soloImported
+                        ? AppListRow(
+                            key: const Key('profile_solo_done'),
+                            leading: const AppLogoTile.icon(Icons.check),
+                            title: l10n.soloProfileDone,
+                            divider: false,
+                          )
+                        : AppListRow(
+                            key: const Key('profile_solo_import'),
+                            leading: const AppLogoTile.icon(
+                              Icons.cloud_upload_outlined,
+                            ),
+                            title: l10n.soloProfileRow,
+                            divider: false,
+                            trailing: const _Chevron(),
+                            onTap: onSoloImport,
                           ),
-                          title: l10n.soloProfileRow,
-                          divider: false,
-                          trailing: const _Chevron(),
-                          onTap: onSoloImport,
-                        ),
-                ),
-                SizedBox(height: AppDimens.sm2),
-              ],
-              if (onAddEmail != null && session.isAnonymous) ...[
-                _SecureCard(onAddEmail: onAddEmail!),
-                SizedBox(height: AppDimens.sm2),
-              ],
-              Padding(
-                padding: EdgeInsetsDirectional.symmetric(
-                  horizontal: AppDimens.xs + 2,
-                ),
-                child: Text(
-                  session.email == null
-                      ? l10n.profileNoEmail
-                      : l10n.profileSignedInAs(session.email!),
-                  style: AppTextStyles.caption.copyWith(
-                    color: palette.textSecondary,
-                    height: 1.6,
+                  ),
+                  SizedBox(height: AppDimens.sm2),
+                ],
+                if (onAddEmail != null && session.isAnonymous) ...[
+                  _SecureCard(onAddEmail: onAddEmail!),
+                  SizedBox(height: AppDimens.sm2),
+                ],
+                Padding(
+                  padding: EdgeInsetsDirectional.symmetric(
+                    horizontal: AppDimens.xs + 2,
+                  ),
+                  child: Text(
+                    session.email == null
+                        ? l10n.profileNoEmail
+                        : l10n.profileSignedInAs(session.email!),
+                    style: AppTextStyles.caption.copyWith(
+                      color: palette.textSecondary,
+                      height: 1.6,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         SafeArea(

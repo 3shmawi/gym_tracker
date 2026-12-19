@@ -17,6 +17,12 @@ enum JoinOutcome {
   conflict,
   throttled,
 
+  /// A coach link: the coach has too many open requests.
+  coachFull,
+
+  /// A coach link: this person sent too many requests today.
+  coachTooMany,
+
   /// No connection: the code was not used, trying again is fine.
   offline,
 
@@ -30,6 +36,10 @@ enum JoinOutcome {
       InviteProblem.used => JoinOutcome.used,
       InviteProblem.conflict => JoinOutcome.conflict,
       InviteProblem.throttled => JoinOutcome.throttled,
+    },
+    CoachRequestFailure(:final problem) => switch (problem) {
+      CoachRequestProblem.requestsFull => JoinOutcome.coachFull,
+      CoachRequestProblem.tooManyRequests => JoinOutcome.coachTooMany,
     },
     NetworkFailure() => JoinOutcome.offline,
     _ => JoinOutcome.error,
@@ -87,6 +97,18 @@ class JoinOutcomeSheet extends StatelessWidget {
         l10n.joinThrottledTitle,
         l10n.joinThrottledBody,
       ),
+      JoinOutcome.coachFull => (
+        Icons.hourglass_top,
+        AppOrbTone.warning,
+        l10n.coachJoinFailedTitle,
+        l10n.coachRequestsFull,
+      ),
+      JoinOutcome.coachTooMany => (
+        Icons.hourglass_top,
+        AppOrbTone.warning,
+        l10n.coachJoinFailedTitle,
+        l10n.coachTooManyRequests,
+      ),
       JoinOutcome.offline => (
         Icons.wifi_off,
         AppOrbTone.warning,
@@ -104,7 +126,9 @@ class JoinOutcomeSheet extends StatelessWidget {
     // so they get an "OK" and a way to type another code.
     final (primary, secondary) = switch (outcome) {
       JoinOutcome.invalid => (l10n.joinScanAgain, l10n.joinTypeCode),
-      JoinOutcome.throttled => (l10n.commonOk, null),
+      JoinOutcome.throttled ||
+      JoinOutcome.coachFull ||
+      JoinOutcome.coachTooMany => (l10n.commonOk, null),
       JoinOutcome.offline ||
       JoinOutcome.error => (l10n.retry, l10n.joinTypeCode),
       _ => (l10n.commonOk, l10n.joinTypeOtherCode),

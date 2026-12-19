@@ -99,6 +99,8 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
       switch (next) {
         case JoinDone():
           context.go(AppRoutes.joined);
+        case JoinRequested():
+          context.go(AppRoutes.joinRequested);
         case JoinRefused(:final failure):
           final outcome = JoinOutcome.of(failure);
           if (outcome == JoinOutcome.offline) {
