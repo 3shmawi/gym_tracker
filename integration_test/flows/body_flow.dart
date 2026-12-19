@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/body/presentation/body_view.dart';
+import 'package:gym_tracker/features/body/presentation/widgets/add_body_entry_sheet.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_view.dart';
 
 import '../helpers/demo.dart';
@@ -13,12 +14,40 @@ import '../helpers/demo.dart';
 /// Starts on the home screen with the 5-day plan and the `body_progress`
 /// flag on.
 Future<void> bodyFlow(WidgetTester tester) async {
+  // Waits (up to 10 s) until [finder] can be tapped: a sheet closing and
+  // the keyboard going down are animations the platform drives, so
+  // pumpAndSettle can return before they end. On a timeout it says what
+  // was in the way.
+  Future<void> waitTappable(Finder finder) async {
+    for (var i = 0; i < 100; i++) {
+      if (tester.any(finder.hitTestable())) return;
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final view = tester.view;
+    final size = view.physicalSize / view.devicePixelRatio;
+    final rect = tester.any(finder) ? tester.getRect(finder.first) : null;
+    fail(
+      'Not tappable after 10 s: $finder. On screen: ${tester.any(finder)}, '
+      'rect: $rect, screen: $size, keyboard inset: '
+      '${view.viewInsets.bottom / view.devicePixelRatio}, '
+      'sheet open: ${tester.any(find.byType(AddBodyEntrySheet))}.',
+    );
+  }
+
   Future<void> tap(Finder finder, [int pause = 900]) async {
     await tester.ensureVisible(finder.first);
     await tester.pumpAndSettle();
+    await waitTappable(finder);
     await tester.tap(finder.hitTestable().first);
     await tester.pumpAndSettle();
     await beat(tester, pause);
+  }
+
+  // The sheet is gone and no field keeps the keyboard up.
+  Future<void> closed() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.byType(AddBodyEntrySheet), findsNothing);
   }
 
   Future<void> type(String key, String text) async {
@@ -41,6 +70,7 @@ Future<void> bodyFlow(WidgetTester tester) async {
   await tap(find.byKey(const Key('body_more_toggle')));
   await type('body_field_waist', '88');
   await tap(find.byKey(const Key('body_save')), 1500);
+  await closed();
   expect(find.byKey(const Key('body_latest')), findsOneWidget);
   expect(find.byKey(const Key('body_chart')), findsOneWidget);
 
@@ -48,6 +78,7 @@ Future<void> bodyFlow(WidgetTester tester) async {
   await tap(find.byKey(const Key('body_add_button')), 1200);
   await type('body_field_weight', '81.6');
   await tap(find.byKey(const Key('body_save')), 1500);
+  await closed();
   expect(find.byKey(const Key('body_change')), findsOneWidget);
 
   // Another range.
