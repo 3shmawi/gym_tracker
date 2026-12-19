@@ -1,0 +1,45 @@
+# C2c build spec: weekly check-ins in the app (client)
+
+Repo 3shmawi/gym_tracker. Worktree `/home/user/wt-c2c`, branch `claude/coach-c2c-app`, from the latest `origin/main` (has C1a–d, C2a server migration 0058, body progress screens #263, and C2b web if merged). Read `CLAUDE.md` fully (UI rules, `AppScaffold`/`AppCard`/`showAppSheet` from `lib/core/ui/app_ui.dart`, `AdaptiveIcons`, ARB en+ar, `guard`/`Result`, `screensUiTests`, layered feature structure, analytics rules, integration demo style with `beat`). Read `docs/design.md` before building screens. Do **not** commit or push. Report at the end.
+
+Design: `docs/designs/online_coaching.md` §6.2 (+ "As built (C2a)"), §9.2, §10 (offline, RTL, accessibility). Server contract: `docs/features/online_coaching.md` → "Weekly check-ins (C2a, migration 0058)"; the SQL in `supabase/migrations/0058_coach_checkins.sql` (read `submit_checkin`, `my_checkin_state`, `stop_sharing_checkin` for exact payload/answers/errors). Existing C1c code to extend: `lib/features/gym/` (coaching entities `domain/entities/coaching.dart`, `domain/usecases/coaching_usecases.dart`, `data/supabase_gym_repository.dart`, `presentation/coaching_providers.dart`, `presentation/widgets/coach_profile_cards.dart` → `CoachCard`). Body progress: `lib/features/body/` (`BodyRepository.list()`, `BodyEntry`, `body_format.dart`, units, the sync `body_sync.dart`).
+
+Gate everything on `Flags.onlineCoaching` (already exists) — off means none of this shows.
+
+## 1. Domain + data
+- Entities: `CheckinState {weekStart, due, opens, closes, open, submitted, checkinId?}`; `Checkin {id, weekStart, submittedAt, mood, energy?, sleep?, hunger?, adherence?, notes?, bodyShared (bool), photoCount, coachReply?, repliedAt?}`; `CheckinDraft {mood, energy?, sleep?, hunger?, adherence?, notes?, entryId?}` with validation identical to the server (mood 1–5 required; others 1–5; adherence 0–100 step 10; notes trimmed, ≤1000, no control chars except `\n`, no bidi controls U+200E/F, U+202A–E, U+2066–9). `toString()` never prints notes or numbers.
+- Repository (in the gym data source, via `Backend` only, `guard`): `checkinState(membershipId)` → `my_checkin_state`; `myCheckins(membershipId, limit 12)` → select own `coach_checkins` columns (explicit list) ordered by week desc; `submitCheckin(membershipId, draft)` → `submit_checkin` (payload keys exactly as the server wants; no `photo_ids` key at all in this PR — photos come when body progress photos land); `stopSharing(checkinId, 'body')` → `stop_sharing_checkin`. Map server error words to failures: `closed`, `too_many`, `invalid`, `invalid_entry`, `not_found` → new `AppFailure` kinds where needed + messages in both ARB files.
+- Use cases for each, unit-tested with fakes (`test/helpers/gym_fakes.dart`).
+- Body entry choice: the newest live body entry measured within the last 10 days (`BodyRepository.list()`), offered as "Share my latest measurement (<date>, 81.4 kg)". Before submit with an entry, run the body sync once (`body_sync.dart` / sync use case) so the entry exists on the account; if the server still answers `invalid_entry`, show "Your measurement hasn't reached your account yet. Try again in a moment." and keep the form.
+
+## 2. Screens
+- **Coach card** (`CoachCard`): a "Weekly check-in" row: "Due <weekday>" / "Open now — due by <closes>" (badge when open and not submitted) / "Sent ✓" / "Opens <weekday>". Tap → the check-in page. Loads with `my_checkin_state`; reloads on the real-time `person:` kind `checkins` (see how C1c listens to `requests` in `live_updates.dart`), on resume and on pull-to-refresh.
+- **Check-in page** (new route `AppRoutes.coachCheckin` = `/coach/checkin/:membershipId`; `GoRoute` with a snake_case `name`; add to `docs/deep_links.md`; a case in `test/security/deep_link_test.dart` for bad ids/traversal). Thin page + view. Sections:
+  - "How was your week?" five faces (1–5) with text labels (semantics labels; not emoji alone; ≥48 touch targets) — required.
+  - Energy, sleep, hunger: optional 1–5 segmented controls each with a "skip" (null) state.
+  - "Followed the plan": optional slider 0–100 step 10 with a "Not set" state.
+  - Notes: multi-line, counter /1000.
+  - Measurement: switch "Share my latest measurement" with the entry summary (body format/units), or "No measurement in the last 10 days — add one" linking to the body add sheet if available (else to the body page).
+  - Who sees it: "Only coach <name> will see this check-in."
+  - Submit button pinned at the bottom **that does not cover inputs when the keyboard is up** (use the app's existing pattern for pinned actions with `MediaQuery.viewInsets` / a scroll view with bottom padding; check `docs/design.md`). States: closed (not open yet: "Opens <weekday>"; after: "This week's check-in closed"), submitting, error with retry, offline (submit disabled with the offline message; the form keeps its values in memory — no offline queue for check-ins, by design §10), sent ("Sent. You can still change it until <closes>").
+  - Editing: when this week is already submitted and still open, the form loads the sent values (from `myCheckins`) and submit updates.
+- **Past check-ins**: on the same page under the form (or a section of the coach card that opens a list): week, mood word, "Coach replied" with the reply text (`dir` auto / `TextDirection` from content), "Measurement shared" with a "Stop sharing" action (confirm sheet; `stopSharing`).
+- **Fix from C1c**: on `CoachRequestSentView`, the pinned Done button covers "Save name" when the keyboard is up on a small phone — apply the same non-covering pattern there; keep the integration flow working (it now saves via the keyboard's Done, `integration_test/flows/coach_join_flow.dart`).
+
+## 3. Push tap `checkin_due`
+`PushTapKind.checkinDue` (wire `checkin_due`; `id` is the membership id) in `lib/core/push/push_service.dart`; in `news_push_host.dart` a tap switches to that coach workspace (like `coachJoined`) and opens the check-in page for that membership; missing membership → Profile. Unit + widget tests like C1d's.
+
+## 4. Analytics (list them in `docs/features/online_coaching.md`; no personal data)
+`checkin_opened {source: card|push}`, `checkin_submitted {edited: bool, with_body: bool, fields: <count of optional fields set>}`, `checkin_failed {reason}`, `checkin_body_unshared`. Add them to the analytics allow-list test in `test/security/gym_account_app_test.dart`.
+
+## 5. Tests
+- Unit: validation parity with the server (each rule, hostile notes: 1001 chars, control chars, bidi overrides, `<script>`, SQL-ish strings — they are just text but must pass/fail the same as the server), payload shape (exact keys; nulls omitted or null as the server accepts — read `submit_checkin`), error mapping, use cases, state parsing (bad rows dropped).
+- Widget: the page in every state (open empty, editing, closed-before, closed-after, submitting, error, offline, sent, invalid_entry message, no measurement) and the coach card row variants, each test file ending with one `screensUiTests({...})` listing all states (see existing usage, e.g. `test/features/gym/presentation/coach_profile_test.dart`); goldens generated with `--update-goldens` only for the new directories; look at 2–3 of them (en light, ar dark) and describe them.
+- Integration: `integration_test/flows/coach_checkin_flow.dart` (demo style, wired in `app_test.dart` like `coach_join_flow`): coach workspace → coach card "Open now" → fill faces, sleep, slider, notes → share measurement → submit → "Sent" → coach's reply arrives (fake real-time/refresh) and shows. It can't run here (no simulator): make sure it compiles (`flutter analyze`) and follows the patterns of the other flows exactly (start signed out; skip welcome; then `account.emit(emailSession)` — see `coach_join_flow.dart`).
+- Run: `export PATH=/opt/flutter/bin:$PATH`; `flutter pub get`; `flutter gen-l10n`; `dart format .`; `flutter analyze`; `flutter test` on touched dirs while iterating and then the full `flutter test` once.
+
+## 6. Docs
+`docs/features/online_coaching.md` (C2c section, status row, analytics events), `docs/deep_links.md`, `docs/security.md` (client side: what is sent, nothing cached to disk except what body progress already stores), `docs/decisions/push_notifications.md` (`checkin_due` handled by the app now). Privacy page: check-ins are new data (mood, sleep, notes, shared numbers) sent to the coach — update `website/privacy.html` EN+AR "Online coaching" paragraph and the "Last updated" date (today, 2026-12-19) in both languages, and bump `ConsentStore.current` in `lib/core/legal/legal.dart` to match, with its tests (`test/website/` / store page tests as C1c did). Update `store/play_app_content.json` and `store/privacy_forms.md` if a new data type is collected (health and fitness: "Fitness info" / "Health info" — check how body progress declared it and add check-ins to the same entries).
+
+## Done when
+analyze clean, format no diff, full `flutter test` green, goldens reviewed, docs updated. Report files, counts, deviations.

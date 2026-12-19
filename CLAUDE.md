@@ -29,6 +29,12 @@ this project. Read it fully before changing code. Feature details live in
 | Desk (Windows) | Tauri 2 shell of `dashboard/` (`dashboard/src-tauri/`), SQLite — docs/designs/gym_desk.md |
 | Website | `website/` — landing, privacy policy, terms, delete account (Cloudflare Pages, https://azmm.pages.dev) |
 
+## Work in progress
+Online coaching is mid-build: start from `docs/handoff/online_coaching.md`
+(state, next steps, open owner decisions). A fresh cloud session sets itself
+up with `./scripts/cloud_setup.sh` (Flutter, Deno, local pgTAP:
+`scripts/local_pgtap/run.sh`).
+
 ## Commands
 With FVM installed, prefix with `fvm` (`fvm flutter test`, `fvm dart format .`).
 Upgrade Flutter for the project: `fvm use <version>` → commit `.fvmrc`.
