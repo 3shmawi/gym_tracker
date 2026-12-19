@@ -106,6 +106,8 @@ Future<void> coachJoinFlow(
   await tester.pumpAndSettle();
   expect(find.byKey(const Key('coach_card')), findsOneWidget);
   await beat(tester, 1500);
+  await tester.ensureVisible(find.byKey(const Key('coach_share_solo')));
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('coach_share_solo')));
   await tester.pumpAndSettle();
   expect(gyms.sharingSet, [('cm1', true)]);

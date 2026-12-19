@@ -22,6 +22,7 @@ Future<void> coachCheckinFlow(
   WidgetTester tester, {
   required Future<void> Function(WidgetTester) freshInstall,
 }) async {
+  FeatureFlags.overrides[Flags.gymJoin] = true;
   FeatureFlags.overrides[Flags.onlineCoaching] = true;
   FeatureFlags.overrides[Flags.bodyProgress] = true;
   addTearDown(FeatureFlags.overrides.clear);
