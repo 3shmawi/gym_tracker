@@ -30,7 +30,7 @@ Future<void> coachJoinFlow(
   await freshInstall(tester);
   await app.main();
 
-  final account = FakeAccountRepository(emailSession);
+  final account = FakeAccountRepository();
   Dependencies.accountRepository = account;
   final gyms = FakeGymRepository()
     ..redeemResult = Success(CoachRequested(coachRequest()))
@@ -40,6 +40,8 @@ Future<void> coachJoinFlow(
 
   // The coach's link opens the join screen; the client types the code.
   await tester.tap(find.byKey(const Key('welcome_skip')));
+  await tester.pumpAndSettle();
+  account.emit(emailSession);
   await tester.pumpAndSettle();
   appRouter.go('/join');
   await tester.pumpAndSettle();
