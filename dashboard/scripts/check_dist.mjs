@@ -4,7 +4,7 @@
 // - index.html: no inline script, no inline style, no style attributes;
 // - _headers: the CSP and the other security headers are there, and
 //   connect-src names only 'self' and our Supabase project; img-src only
-//   'self' and the picture library's Cloudinary path;
+//   'self', the body-photos signed-URL path and the picture library's Cloudinary path;
 // - the web build has the manifest and sw.js (no fetch handler, no import, no
 //   remote URL), the desk build has neither;
 // - no secret-looking strings anywhere in dist/.
@@ -96,7 +96,9 @@ if (desk) {
   expect('connect-src', ["'self'", url, url.replace(/^https:/, 'wss:')]);
   // Exercise pictures (D2): only this cloud's upload path, never the whole host.
   const cloud = (process.env.VITE_CLOUDINARY_CLOUD_NAME ?? '').trim();
-  expect('img-src', cloud ? ["'self'", `https://res.cloudinary.com/${cloud}/image/upload/`] : ["'self'"]);
+  // Body photos (body progress): only the signed-URL path of the private body-photos bucket.
+  const bodyPhotos = `${url}/storage/v1/object/sign/body-photos/`;
+  expect('img-src', cloud ? ["'self'", bodyPhotos, `https://res.cloudinary.com/${cloud}/image/upload/`] : ["'self'", bodyPhotos]);
   if (/unsafe-|\*|data:|blob:|http:/.test(csp)) fail('CSP allows unsafe-*, a wildcard, data:, blob: or http:');
   for (const header of [
     'Strict-Transport-Security: max-age=31536000',

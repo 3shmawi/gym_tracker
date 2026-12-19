@@ -74,6 +74,11 @@ describe('ActivityRepository.page: the query', () => {
     expect(beforeFilter({ at: '2026-12-06T17:03:46Z', id: 0 })).toBe('at.lt.2026-12-06T17:03:46Z,and(at.eq.2026-12-06T17:03:46Z,id.lt.0)');
   });
 
+  it('knows the three body measurement kinds, in their own group', () => {
+    expect(KIND_GROUPS.body).toEqual(['body_entry_added', 'body_entry_edited', 'body_entry_deleted']);
+    expect(toActivityRow({ id: 5, at: AT, actor_membership_id: id(1), actor_role: 'captain', kind: 'body_entry_added', target_membership_id: id(3), details: {} })).toMatchObject({ kind: 'body_entry_added', targetId: id(3) });
+  });
+
   it('every kind of every group is a known kind, and each kind is in exactly one group', () => {
     const grouped = ACTIVITY_GROUPS.flatMap((g) => KIND_GROUPS[g]);
     expect([...grouped].sort()).toEqual([...ACTIVITY_KINDS].sort());

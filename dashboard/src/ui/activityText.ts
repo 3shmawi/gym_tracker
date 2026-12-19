@@ -80,6 +80,12 @@ export function activitySentence(t: T, lang: Lang, row: ActivityRow, ctx: Activi
       return t('activity.s.desk_pairing_created');
     case 'desk_revoked':
       return t('activity.s.desk_revoked');
+    case 'body_entry_added':
+      return t('activity.s.body_entry_added', { member });
+    case 'body_entry_edited':
+      return t('activity.s.body_entry_edited', { member });
+    case 'body_entry_deleted':
+      return t('activity.s.body_entry_deleted', { member });
     case 'gym_settings_changed': {
       if (!d.fields || d.fields.length === 0) return t('activity.s.gym_settings_changed');
       return t('activity.s.gym_settings_fields', { fields: d.fields.map((f) => t(FIELD_KEYS[f])).join(lang === 'ar' ? '، ' : ', ') });

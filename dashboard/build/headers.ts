@@ -24,6 +24,14 @@ export function pictureSource(cloudName: string): string {
   return `https://res.cloudinary.com/${cloudName}/image/upload/`;
 }
 
+/**
+ * Body photos (body progress, PR 5): the project's signed-URL path of the private `body-photos` bucket only, never the whole
+ * Storage host. A signed URL lasts 120 s and is used in memory as an `<img src>`, never as a link.
+ */
+export function bodyPhotoSource(supabaseUrl: string): string {
+  return `${supabaseUrl}/storage/v1/object/sign/body-photos/`;
+}
+
 export function contentSecurityPolicy({ supabaseUrl, turnstile = false, cloudinaryCloudName = null }: HeadersOptions): string {
   const ws = supabaseUrl.replace(/^https:/, 'wss:');
   const captcha = turnstile ? ` ${TURNSTILE_ORIGIN}` : '';
@@ -32,7 +40,7 @@ export function contentSecurityPolicy({ supabaseUrl, turnstile = false, cloudina
     "default-src 'self'",
     `script-src 'self'${captcha}`,
     "style-src 'self'",
-    `img-src 'self'${pictures}`,
+    `img-src 'self' ${bodyPhotoSource(supabaseUrl)}${pictures}`,
     "font-src 'self'",
     // REST, Auth and (later) Storage/Realtime of our project only.
     `connect-src 'self' ${supabaseUrl} ${ws}`,

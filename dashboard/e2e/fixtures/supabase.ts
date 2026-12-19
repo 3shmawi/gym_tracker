@@ -458,6 +458,29 @@ export interface FakeProgress {
   points?: Record<string, unknown>[];
 }
 
+/** Migration 0055: a body measurement as get_body_entries_for returns it (nulls are left out). */
+export interface FakeBodyEntry {
+  id: string;
+  measured_at: string;
+  kind?: 'manual' | 'inbody';
+  source: 'self' | 'gym';
+  created_at?: string;
+  updated_at?: string;
+  note?: string;
+  [metric: string]: unknown;
+}
+
+/** Migration 0055: what a member shared with the gym (body_shares) and what the owner may read of it. */
+export interface FakeBody {
+  shared: boolean;
+  photos?: boolean;
+  entries?: FakeBodyEntry[];
+  /** body_photos rows: id, entry_id, pose. The person id is the one of {@link FAKE_BODY_PERSON}. */
+  photoRows?: { id: string; entry_id: string; pose: 'front' | 'side' | 'back' | 'other' }[];
+}
+
+export const FAKE_BODY_PERSON = 'eeeeeeee-0000-4000-8000-000000000001';
+
 export interface FakeUpload {
   path: string;
   contentType: string;
@@ -676,6 +699,8 @@ export interface MockOptions {
    * `decide` is the refusal coach_join_request_decide answers (`client_limit`, `already_member`, `already_decided`);
    * `linkError` the refusal create_coach_link answers; `fails` makes the reads answer 500.
    */
+  /** Migration 0055: the body measurements a member shared, by membership id. */
+  body?: Record<string, FakeBody>;
   coaching?: { requests?: FakeCoachRequest[]; link?: { created_at: string; paused?: boolean }; decide?: string; linkError?: string; fails?: boolean };
 }
 
@@ -738,6 +763,9 @@ export interface Mock {
   /** Migration 0030: the live email invites (owner side) and the ones waiting for the signed-in person. */
   readonly captainInvites: FakeCaptainInvite[];
   readonly myInvites: FakeMyInvite[];
+  /** Migration 0055: the live body data by membership id, and every p_entry the page sent to save_body_entry_for. */
+  readonly body: Record<string, { shared: boolean; photos: boolean; entries: FakeBodyEntry[]; photoRows: NonNullable<FakeBody['photoRows']> }>;
+  readonly bodySaves: Record<string, unknown>[];
   /** Migration 0054: the open join requests, the live link and the codes handed out (the codes are shown once, so the test needs them). */
   readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean };
   /** Changes failure options in the middle of a test. */
@@ -846,6 +874,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     pushSubs: [],
     captainInvites: options.captainInvites ?? [],
     myInvites: options.myInvites ?? [],
+    body: Object.fromEntries(Object.entries(options.body ?? {}).map(([id, b]) => [id, { shared: b.shared, photos: b.photos ?? false, entries: [...(b.entries ?? [])], photoRows: [...(b.photoRows ?? [])] }])),
+    bodySaves: [],
     coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false },
     uploads: [],
     removed: [],
@@ -873,6 +903,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
   const ALL4 = ['templates_exercises', 'members_view', 'members_plans', 'members_manage'];
   // Migration 0036: the fifth permission, money and reports.
   const ALL5 = [...ALL4, 'desk_reports'];
+  // Migration 0055: the sixth, body measurements (off for every captain until the owner turns it on).
+  const ALL6 = [...ALL5, 'members_body'];
   const mine = (gymId: string) => gyms.find((g) => g.id === gymId);
   const can = (gymId: string, perm: string): boolean => {
     const g = mine(gymId);
@@ -1213,6 +1245,50 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       mock.coach.closed = true;
       return json(route, 200, { ok: true, ended });
     }
+    // ---- 0055: body measurements ----
+    if (path === '/rest/v1/rpc/get_body_entries_for' || path === '/rest/v1/rpc/save_body_entry_for') {
+      const save = path.endsWith('save_body_entry_for');
+      mock.rpcs.push({ name: save ? 'save_body_entry_for' : 'get_body_entries_for', body: record });
+      const target = mock.members.find((m) => m.id === record.p_membership_id);
+      if (!canFor('members_body', target) || !target || target.status !== 'active' || target.role !== 'trainee') return error(route, 403, '42501', 'forbidden');
+      const data = mock.body[target.id];
+      if (!save) {
+        if (!data?.shared) return json(route, 200, { shared: false, photos: false, entries: [] });
+        return json(route, 200, { shared: true, photos: data.photos, entries: [...data.entries].sort((a, b) => a.measured_at.localeCompare(b.measured_at)) });
+      }
+      if (!data?.shared) return error(route, 403, '42501', 'not_shared');
+      const entry = record.p_entry as Record<string, unknown>;
+      mock.bodySaves.push(entry);
+      if (typeof entry.id !== 'string' || ('created_at' in entry) || ('updated_at' in entry)) return error(route, 400, '22023', 'invalid_body_entry');
+      const at = data.entries.findIndex((e) => e.id === entry.id);
+      if (at >= 0 && data.entries[at]?.source !== 'gym') return error(route, 403, '42501', 'forbidden');
+      if (entry.deleted === true) {
+        if (at >= 0) data.entries.splice(at, 1);
+        return json(route, 200, { id: entry.id, status: 'deleted' });
+      }
+      const metrics = Object.entries(entry).filter(([k, v]) => !['id', 'measured_at', 'kind', 'note', 'deleted'].includes(k) && typeof v === 'number');
+      if (metrics.length === 0 || typeof entry.measured_at !== 'string' || Number.isNaN(Date.parse(entry.measured_at))) return error(route, 400, '22023', 'invalid_body_entry');
+      const now = new Date().toISOString();
+      const row: FakeBodyEntry = { ...entry, id: entry.id, measured_at: entry.measured_at, kind: entry.kind === 'inbody' ? 'inbody' : 'manual', source: 'gym', created_at: at >= 0 ? (data.entries[at]?.created_at ?? now) : now, updated_at: now };
+      delete row.deleted;
+      if (at >= 0) data.entries[at] = row;
+      else data.entries.push(row);
+      return json(route, 200, { id: entry.id, status: 'stored' });
+    }
+    if (path === '/rest/v1/body_photos' && method === 'GET') {
+      const list = /^in\.\((.*)\)$/.exec(url.searchParams.get('entry_id') ?? '')?.[1]?.split(',') ?? [];
+      const rows = Object.values(mock.body).filter((b) => b.shared && b.photos).flatMap((b) => b.photoRows).filter((r) => list.includes(r.entry_id));
+      return json(route, 200, rows.map((r) => ({ id: r.id, person_id: FAKE_BODY_PERSON, entry_id: r.entry_id, pose: r.pose, created_at: '2026-12-01T10:00:00+00:00' })));
+    }
+    if (path.startsWith('/storage/v1/object/sign/body-photos/') && method === 'POST') {
+      const objectPath = path.replace('/storage/v1/object/sign/body-photos/', '');
+      mock.storage.push(`sign/body-photos/${objectPath}`);
+      return json(route, 200, { signedURL: `/object/sign/body-photos/${objectPath}?token=e2e-token` });
+    }
+    if (path.startsWith('/storage/v1/object/sign/body-photos/') && method === 'GET') {
+      mock.storage.push(`photo/${path.replace('/storage/v1/object/sign/body-photos/', '')}`);
+      return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: LOGO_PNG });
+    }
     // ---- 0028: captain permissions ----
     if (path === '/rest/v1/rpc/set_staff_access') {
       mock.rpcs.push({ name: 'set_staff_access', body: record });
@@ -1223,7 +1299,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (!captain || captain.role !== 'captain') return error(route, 400, '22023', 'invalid_membership');
       if (mine(captain.gym_id)?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
       const wantedPerms = record.p_permissions as string[];
-      captain.staff_permissions = ALL5.filter((p) => wantedPerms.includes(p));
+      captain.staff_permissions = ALL6.filter((p) => wantedPerms.includes(p));
       captain.all_trainees = record.p_all_trainees === true;
       for (let i = mock.scope.length - 1; i >= 0; i--) if (mock.scope[i]?.captain === captain.id) mock.scope.splice(i, 1);
       if (!captain.all_trainees) for (const t of record.p_trainees as string[]) mock.scope.push({ captain: captain.id, trainee: t });
