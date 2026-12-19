@@ -19,7 +19,7 @@ jobs:
   checks:
     name: Format · analyze · test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30  # flutter test alone runs 13-19 min on a busy runner
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
