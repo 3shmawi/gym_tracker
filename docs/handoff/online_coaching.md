@@ -1,4 +1,4 @@
-# Handoff: online coaching (as of 2026-12-19)
+# Handoff: online coaching (as of 2026-12-19, after C2c)
 
 For the next person or Claude session picking up online coaching. Read
 `CLAUDE.md` first, then this page, then the design
@@ -17,7 +17,7 @@ built, step by step).
 | C1d | Push "Coach <name> accepted you" (0057) | merged #264 |
 | C2a | Check-ins server (0058) | merged #266 |
 | C2b | Check-ins on the coach's web | merged #267 |
-| C2c | Check-in screen in the app | **PR #268 open** — see below |
+| C2c | Check-in screen in the app | merged #268 |
 | C2d | Coach's daily Web Push count + coach can read the saved check-in day | not started |
 | C2 photos | Photos in check-ins (app side) | waits for body progress photos (PR 4 of `docs/designs/body_progress.md`) |
 | C3 | Messages | not started (design §6.3) |
@@ -26,22 +26,6 @@ built, step by step).
 Everything is behind the feature flag `online_coaching`, **off**. Coaching
 spaces exist only when the developer runs `admin_create_coach_space(email,
 name)` with the secret key.
-
-### PR #268 (C2c) — finish first
-Branch `claude/coach-c2c-app`. All checks were green except **Integration
-tests (iOS simulator)**, which failed on the demo flows (tests only, not the
-app). Fixed so far: `coach_join_flow.dart` scrolls to `coach_share_solo`
-before tapping it (the new check-in row pushed it down);
-`coach_checkin_flow.dart` turns on `Flags.gymJoin` (the welcome screen only
-shows with it) and opens Profile with `appRouter.go(AppRoutes.profile)`
-(a fresh install without a plan lands on the plan picker, which has no home
-menu), then brings `coach_checkin_row` above the tab bar with
-`ensureVisible` before tapping it. The later steps of `coach_checkin_flow` (form, add a measurement on
-the body page, send, the reply) had not run on a simulator yet when this was
-written. If the PR is still open: read the job log (Actions → the run →
-"Integration tests (iOS simulator)"; the failing line is under "EXCEPTION
-CAUGHT"), fix, push. When every check on the head is green, squash-merge
-(`.claude/skills/ship/`).
 
 ## Owner decisions still open
 - **Legal review** of body photos and health data under Egyptian law
@@ -54,18 +38,17 @@ CAUGHT"), fix, push. When every check on the head is green, squash-merge
   screen asks it once, as Q12 says; add it if it doesn't.
 
 ## Next steps, in order
-1. Merge #268.
-2. **C2d.** (a) A coach-only read of `memberships.checkin_weekday` and
+1. **C2d.** (a) A coach-only read of `memberships.checkin_weekday` and
    `coach_spaces.checkin_day` (they are in no grant today, so the web's day
    selects start empty — add a definer RPC like `my_coaching`, or include
    the day in `coach_week_checkins`). (b) The coach's daily Web Push
    "N check-ins waiting": the owner-alert Web Push (`docs/features/desk.md`
    → "Owner alerts on the phone", migration 0043) is tied to desks; design
    how a coach space (no desk) gets a subscription and one alert a day.
-3. **Photos in check-ins** once body progress photos land: the app sends
+2. **Photos in check-ins** once body progress photos land: the app sends
    `photo_ids` (≤ 3, the client's own live photos) in `submit_checkin`; the
    server (0058) and the coach web (signed URLs, 60 s) already handle them.
-4. **C3 messages**, then **C4a fees**, per the design. Each is a "big
+3. **C3 messages**, then **C4a fees**, per the design. Each is a "big
    feature" by `CLAUDE.md`: check the design section, write a build spec,
    build, test, ship.
 
@@ -95,6 +78,12 @@ CAUGHT"), fix, push. When every check on the head is green, squash-merge
   signed out, turn on the flags the screens need (`gymJoin` for the
   welcome screen), skip welcome, then `account.emit(emailSession)`;
   `ensureVisible` before tapping anything that may be below the fold.
+  Lessons from #268: the tab bar covers the bottom of a list (a tap there
+  lands on the bar, so `ensureVisible` first); pages under the current one
+  stay mounted, so scope finders with `find.descendant(of: <the view>)`;
+  pull to refresh only starts from the very top of the list (drag far down
+  first, then pull); a fresh install without a plan opens the plan picker,
+  so go to a screen with `appRouter.go(...)`.
 
 ## Setting up a cloud session (any account)
 1. The account needs access to `3shmawi/gym_tracker` on GitHub (collaborator
@@ -111,7 +100,7 @@ CAUGHT"), fix, push. When every check on the head is green, squash-merge
    (`./scripts/cloud_setup.sh` from the repo directory).
 
 ## Checks to run before a PR
-- App: `flutter analyze`, `dart format .`, `flutter test` (full run ~20 min).
+- App: `flutter analyze`, `dart format .`, `flutter test` (full run 13–19 min in CI; the job allows 30 since #270).
 - Dashboard: `cd dashboard && npm run typecheck && npm run lint && npm test`
   and `npx playwright test e2e/<spec>.ts --trace off` for the specs you touched
   (if Playwright asks for another Chromium build, use the preinstalled one:
