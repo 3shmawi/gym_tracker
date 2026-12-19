@@ -1,7 +1,7 @@
 # Feature: body progress
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: server (PR 1), the phone's data layer + sync (PR 2) and the phone screens (PR 3) are in, behind the `body_progress` flag (off). No photos yet** (PRs 4 and 5, `docs/designs/body_progress.md` §5). Nothing is visible to users until the flag is on.
+> **Status: server (PR 1), the phone's data layer + sync (PR 2), the phone screens (PR 3) and progress photos with the privacy/store pages (PR 4) are in, behind the `body_progress` flag (off).** The gym-side screens come in PR 5 (`docs/designs/body_progress.md` §5). Nothing is visible to users until the flag is on.
 
 ## What it does
 A member records body measurements over time: weight, body fat %, muscle mass, tape measurements (waist, chest, hips, arm, thigh, neck), InBody numbers (body water, visceral fat, BMR, score) and optional progress photos, and sees them as charts next to workouts and lifts. The member's coach (gym owner, or a captain with the `members_body` permission) can see and add entries, for example a monthly InBody, **only while the member's membership is active and the member turned sharing on**. The data belongs to the person, so it survives a change of gym and is ready for a later online coach.
@@ -43,38 +43,52 @@ Design board: https://claude.ai/artifact/CYGeNLKtLo8strrQnt9dnM. Screens use `Ap
 - **Body** (`/body`, `BodyPage` → `BodyView`): metric chips (weight first, then the others that have data; "More" and "InBody" groups), a chart card with the latest value, the change over the range and `AppLineChart` (touch a point to read value and date), range chips (1 month, 3 months, year, all), the list of entries (newest first, tap to edit, a gym entry opens a read-only sheet with Delete), the share cards (one per gym the member trains at) and a dock button "Add measurement". Pending sync shows a banner only when the member is signed in and backup or a share is on. States: loading, empty (invitation), error with retry, offline (global banner).
 - **Add / edit sheet** (`AddBodyEntrySheet`): weight field first, then "More measurements" (body fat, muscle, waist, chest, hips, arm, thigh, neck) and "InBody" (body water, visceral fat, BMR, score) groups, a date row (Material or Cupertino picker through `showAdaptiveDatePicker`), a note and Save; units follow the member's choice and an untouched field keeps its exact stored value when editing. Input rules are `BodyEntryRules`; the error shows under the fields.
 - **Body card on Progress** (`BodyCard`): latest weight, the 30-day change (hidden with fewer than two weights in 30 days) and a tiny trend line; with no weight it invites to the first entry. Tap opens `/body`.
-- **Share card** (`BodyShareCard`) on the Body screen and, per gym, on the gym profile (`BodyShareSection`): "Let my gym see and add my measurements" switch, optimistic and reverted with a message when the account call fails. Photos are not part of PR 3.
+- **Share card** (`BodyShareCard`) on the Body screen and, per gym, on the gym profile (`BodyShareSection`): "Let my gym see and add my measurements" switch, optimistic and reverted with a message when the account call fails. Since PR 4 a second switch, "Include photos" (`body_share_photos_switch`), decides whether staff with the permission may also open the member's photos; it is only offered once sharing is on.
 - **After joining a gym** (`JoinedPage`): once per membership (`body.share_asked.<membershipId>` in the preferences, marked before the question opens) a trainee is asked "Share your body progress with your coach?" with Share / Not now. Captains and owners are never asked.
 - **Settings → Body units**: `kg · cm` / `lb · in`, only for body measurements (lifts keep their own unit).
 - **Delete account** lists the body measurements among what is lost.
 - **Shared widget:** `AppLineChart` (`lib/core/ui/app_line_chart.dart`, docs/design.md): pure `chartLayout`, grid, selected point, RTL-aware, `compact` mode for cards.
 
+## Progress photos (PR 4)
+Packages (docs read 2026-12-19): `image_picker` 1.2.4 (camera / library, no storage permission on Android, `requestFullMetadata: false`) and `image` 4.13.1 (decode, re-encode in an isolate), both pinned exactly.
+- **Add:** in the add / edit sheet, "Add progress photos · only on this phone" opens an action sheet (Cupertino on iOS, Material sheet on Android): Take photo / Choose from library. Up to 3 per entry (and 300 per person); each shows a pose chip (Front, Side, Back, Other: the next free pose is suggested) and a remove × (48 dp target). A photo is processed before anything is saved.
+- **Processing** (`processBodyPhoto`, `Isolate.run`): refuses empty files, more than 25 MB, anything that does not decode, more than 12,000 px a side or 60 megapixels (read from the header first, so a decompression bomb is never decoded) and truncated JPEGs; applies the EXIF orientation, scales the long side to at most 1600 px, **strips every metadata block (EXIF, GPS, ICC, text)**, writes JPEG quality 80 (retry 1280 px / q70 when over 2 MB). A refusal is `BodyPhotoInvalidFailure` ("This photo can't be used").
+- **Storage on the phone:** `<app support>/body_photos/<photo id>.jpg` (`LocalBodyPhotoFiles`, atomic write, UUID-checked names). The folder is excluded from the iOS iCloud backup (`azm/backup_exclusion` channel, `isExcludedFromBackup`) and from Android Auto Backup / device transfer (`data_extraction_rules.xml`, `backup_rules.xml`). A copy downloaded from the account (another phone) is a cache in the temp folder, cleared on sign-out.
+- **Photos leave the phone only when** (backup on **and** "Back up progress photos" on) **or** a gym share with "Include photos" on. Otherwise rows and files stay local. Order: the row goes first (`save_body_photos`), then the file to the private `body-photos` bucket; on delete the file is removed through the Storage API first, then the tombstone is sent (a failed file delete is kept in a retry list). Deletes are always sent, whatever the switches say.
+- **Photos screen** (`/body/photos`, `BodyPhotosPage` → `BodyPhotosView`; app-bar Photos button on Body): grid grouped by date, tap opens a viewer with pinch zoom and Delete (confirmation); **Compare** picks two dates and one pose (defaults: oldest and newest of the pose with two or more photos) and shows them side by side. States: loading, empty, error with retry; a photo that is only on the account shows "Tap to load" (downloaded on demand) and "On another phone" / "Not on the backup" when it can't be loaded.
+- **Settings → Backup:** "Back up progress photos" switch (off by default, only with the Body flag on). Turning backup off or erasing it removes the photo files from the account first (`BackupSync.disableAndErase`; if that fails nothing is erased and the member can retry).
+- **Entries list** shows a photo icon and count per entry.
+- **Server sweep:** the weekly workflow `body-photos-sweep.yml` calls `desk_api/admin_body_photo_sweep`, which removes the files of people who no longer have a `people` row (belt and braces, docs/security.md → Body progress). Counts only.
+- **Website / stores:** `website/privacy.html` ("Body progress"), `website/delete-account.html`, `store/play_app_content.json` and `store/privacy_forms.md` (Photos collected; Health and Fitness notes name body measurements; Apple: Health + Photos or Videos), checked 2026-12-19.
+
 ## Architecture
 - Layers / main files: `lib/features/body/` (layered: `domain/` pure Dart, `data/`, `presentation/` providers and `BodySync`; screens come in PR 3)
 - State: Riverpod (Notifier)
 - Data sources: `body_entries`, `body_photos`, `body_shares`, the RPCs above, Storage bucket `body-photos`
-- Routes / deep links: `/body`, `azm://body` (flag `body_progress`, off: home; `docs/deep_links.md`)
+- Routes / deep links: `/body`, `/body/photos`, `azm://body` (flag `body_progress`, off: home; `docs/deep_links.md`)
 
-## Analytics events (no values, dates, gym names or ids; photos in PR 4)
+## Analytics events (no values, dates, gym names, paths or ids)
 | Event | When | Properties |
 |---|---|---|
-| `body_entry_added` | an entry is saved | `source` (self\|gym), `kind` (manual\|inbody), `metric_count`, `photo_count` (0 until PR 4) |
+| `body_entry_added` | an entry is saved | `source` (self\|gym), `kind` (manual\|inbody), `metric_count`, `photo_count` (number of photos of the entry) |
 | `body_entry_edited` | an entry is edited | same |
 | `body_entry_deleted` | an entry is deleted | |
 | `body_chart_viewed` | a chart is opened | `metric`, `range` |
-| `body_photos_compared` | two photos are compared | |
+| `body_photo_deleted` | a photo is deleted from the viewer | |
+| `body_photos_compared` | two photos are compared | `pose` |
+| `body_photos_backup_changed` | "Back up progress photos" is switched | `on` |
 | `body_share_changed` | sharing is turned on or off | `on`, `photos` |
 | `body_units_changed` | the unit system changes | `system` (metric\|imperial) |
 
 ## Feature flags
-`Flags.bodyProgress` (`body_progress`): the `/body` route (off: home), the Body card on Progress, the share card on the gym profile, the units row in Settings and the question after joining. Cached like the notes flag. Off until PR 4.
+`Flags.bodyProgress` (`body_progress`): the `/body` route (off: home), the Body card on Progress, the share card on the gym profile, the units row in Settings and the question after joining. Cached like the notes flag. Still off in prod until the owner turns it on.
 
 ## Tests
 - pgTAP: `supabase/tests/body_entries_rls.test.sql`, `body_photos_rls.test.sql` (with the storage policies), `body_shares_rls.test.sql`, `body_progress.test.sql`, and the cascade in `account_deletion.test.sql`.
 - Edge Function: `supabase/functions/delete-account/handler.test.ts` (`deno test`).
 - Unit (PR 2, `test/features/body/`): rules and hostile input, units round trips, repository / queue / merge rules on a real sqflite ffi database, remote mapping, `SyncBody` and `BodySync` with fakes, the schema 1→3 and 2→3 upgrades in `workout_database_test.dart`.
 - PR 3: controller (`body_controller_test.dart`), view and sheets (`body_view_test.dart`, one `screensUiTests`), add-sheet hostile input (`add_body_entry_sheet_test.dart`), flows over the real router (`body_flows_test.dart`: route flag, Progress card, units row, profile share card, question after joining once), `body_card_test.dart`, `app_line_chart_test.dart`, deep links in `test/security/deep_link_test.dart`, integration demo `integration_test/flows/body_flow.dart`.
-- Photos tests arrive with PR 4.
+- PR 4: `body_photo_processor_test.dart` (resize, metadata stripped, bombs, truncated, hostile bytes), `body_photos_store_test.dart` (files, prefs, repository, queue, use cases), `sync_body_photos_test.dart` (switches, order, retry list, pull), `body_photos_controller_test.dart`, the photo group in `add_body_entry_sheet_test.dart`, `body_photos_view_test.dart` (one `screensUiTests`), backup / share card switches, `/body/photos` cases in `test/security/deep_link_test.dart`, backup-rules test in `test/security/platform_config_test.dart`, `supabase/functions/desk_api/body_sweep.test.ts` and the route tests in `handler.test.ts`, the photo part of `integration_test/flows/body_flow.dart`.
 
 ## Decisions & edge cases
 - Design, decisions D1 to D8 and why photos stay in Supabase Storage (no Cloudinary): [designs/body_progress.md](../designs/body_progress.md).
@@ -91,10 +105,10 @@ Demo: `integration_test/flows/body_flow.dart` (add the `demo` label to the PR to
 
 **Hook (first 2 seconds):** your weight, your waist, one line going the right way.
 
-**Scenario:** Progress → the Body card → Add measurement → 82.4 → More measurements → waist 88 → Save → the chart and the entry → a second weight 81.6 and the change → switch the range → Settings → `lb · in` → Body shows pounds.
+**Scenario:** Progress → the Body card → Add measurement → 82.4 → More measurements → waist 88 → Add progress photos → Choose from library → Save → the chart and the entry (photo count) → a second weight 81.6 and the change → switch the range → the Photos button → Compare before / after → Settings → `lb · in` → Body shows pounds.
 
-**Caption (EN):** Weight, waist and InBody in one place, saved on your phone first. Share them with your coach only if you want to. #Azm #GymTracker #BodyProgress #FitnessApp #Flutter #BuildInPublic
+**Caption (EN):** Weight, waist, InBody and progress photos in one place, saved on your phone first (photos stay on your phone unless you turn backup on). Share them with your coach only if you want to. #Azm #GymTracker #BodyProgress #FitnessApp #Flutter #BuildInPublic
 
-**Caption (AR, Egyptian):** وزنك ومقاس وسطك والـ InBody في مكان واحد، بتتسجل على موبايلك الأول. وتشاركها مع المدرب لو انت عايز بس. #عزم #جيم #تمارين #متابعة_الجسم #BuildInPublic
+**Caption (AR, Egyptian):** وزنك ومقاس وسطك والـ InBody وصور التطور في مكان واحد، بتتسجل على موبايلك الأول (والصور مبتسيبش موبايلك غير لو فعّلت النسخ الاحتياطي). وتشاركها مع المدرب لو انت عايز بس. #عزم #جيم #تمارين #متابعة_الجسم #BuildInPublic
 
 **Design board:** https://claude.ai/artifact/CYGeNLKtLo8strrQnt9dnM

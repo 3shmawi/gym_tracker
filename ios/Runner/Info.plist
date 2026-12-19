@@ -25,7 +25,9 @@
 		<key>CFBundleVersion</key>
 		<string>$(FLUTTER_BUILD_NUMBER)</string>
 		<key>NSCameraUsageDescription</key>
-		<string>Azm uses the camera to scan your gym's QR code and, in Move games, to count your reps on your phone. Nothing is recorded, saved or sent.</string>
+		<string>Azm uses the camera to scan your gym's QR code, to count your reps in Move games (nothing is recorded), and to take progress photos that you choose to save.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Azm lets you pick progress photos from your library. They are saved in the app on your phone and only leave it if you turn on photo backup or share them with your gym.</string>
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
 		<key>UIApplicationSceneManifest</key>

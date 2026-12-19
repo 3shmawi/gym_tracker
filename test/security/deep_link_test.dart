@@ -18,7 +18,9 @@ import 'package:gym_tracker/features/announcements/data/prefs_announcements_seen
 import 'package:gym_tracker/features/announcements/presentation/announcements_providers.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_view.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_view.dart';
+import 'package:gym_tracker/features/body/data/in_memory_body_photo_files.dart';
 import 'package:gym_tracker/features/body/presentation/body_page.dart';
+import 'package:gym_tracker/features/body/presentation/body_photos_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
@@ -821,6 +823,71 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: path);
         expect(find.byType(BodyPage), findsNothing, reason: path);
+      }
+    });
+  });
+
+  group('/body/photos', () {
+    tearDown(() => FeatureFlags.overrides.remove(Flags.bodyProgress));
+    final hostile = [
+      '/body/photos',
+      '/body/photos?x=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+      "/body/photos?pose=x'%3B%20DROP%20TABLE%20body_photos%3B--",
+      '/body/photos?redirect=https://evil.example.com',
+      '/body/photos?path=../../../etc/passwd',
+      '/body/photos?id=00000000-0000-0000-0000-000000000000',
+      '/body/photos?${'a=b&' * 500}',
+      '/body/photos?q=${'x' * 5000}',
+    ];
+
+    testWidgets('flag off (the default): every /body/photos link opens home', (
+      tester,
+    ) async {
+      await pumpRouter(tester);
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NextWorkoutPage), findsOneWidget, reason: path);
+        expect(find.byType(BodyPhotosPage), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('flag on: crafted queries only ever show the Photos screen', (
+      tester,
+    ) async {
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      await pumpRouter(
+        tester,
+        extraOverrides: [
+          bodyRepositoryProvider.overrideWithValue(MemoryBodyRepository()),
+          bodyQueueProvider.overrideWithValue(MemoryBodyQueue()),
+          bodyRemoteProvider.overrideWithValue(MemoryBodyRemote()),
+          bodyPhotoFilesProvider.overrideWithValue(InMemoryBodyPhotoFiles()),
+        ],
+      );
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(BodyPhotosPage), findsOneWidget, reason: path);
+      }
+    });
+
+    testWidgets('extra segments and look-alikes are not found', (tester) async {
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      await pumpRouter(tester);
+      for (final path in [
+        '/body/photos/x',
+        '/body/photos/../../settings',
+        '/body/photosx',
+        '/body/photo',
+        '/photos',
+      ]) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(BodyPhotosPage), findsNothing, reason: path);
       }
     });
   });

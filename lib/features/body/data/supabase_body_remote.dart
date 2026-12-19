@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_share.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -22,6 +25,11 @@ class SupabaseBodyRemote implements BodyRemote {
     this.call,
     this.readRows,
     this.readShares,
+    this.readPhotoRows,
+    this.putFile,
+    this.removeFiles,
+    this.getFile,
+    this.listFiles,
   });
 
   final SupabaseClient _client;
@@ -41,6 +49,20 @@ class SupabaseBodyRemote implements BodyRemote {
   )?
   readRows;
   final Future<List<Map<String, Object?>>> Function(String person)? readShares;
+
+  /// Tests pass these too; the defaults use the `body-photos` bucket: a page
+  /// of `body_photos` rows, upload `<path>`, remove paths, download `<path>`,
+  /// list the file names of a folder (a page of 100 from an offset).
+  final Future<List<Map<String, Object?>>> Function(
+    String person,
+    int afterSeq,
+    int limit,
+  )?
+  readPhotoRows;
+  final Future<void> Function(String path, Uint8List bytes)? putFile;
+  final Future<void> Function(List<String> paths)? removeFiles;
+  final Future<Uint8List> Function(String path)? getFile;
+  final Future<List<String>> Function(String folder, int offset)? listFiles;
 
   String? _person;
   String? _user;
@@ -278,8 +300,212 @@ class SupabaseBodyRemote implements BodyRemote {
   }, retries: retries);
 
   @override
-  Future<Result<void>> deleteAll() =>
-      guard(() => _rpc('delete_my_body_data', null), retries: retries);
+  Future<Result<void>> deleteAll() => guard(() async {
+    // The files first: after the rows are gone nothing would list them, and
+    // a failure here must leave the account's data as it was so the member
+    // can try again (docs/designs/body_progress.md §3.4).
+    await _removeAllFiles();
+    await _rpc('delete_my_body_data', null);
+  }, retries: retries);
+
+  // --- Progress photos ---
+
+  static const bucket = 'body-photos';
+
+  /// The Storage API's page size when listing a folder.
+  static const filePage = 100;
+
+  /// The folder listing never goes on for ever.
+  static const maxFilePages = 100;
+
+  static const _photoColumns =
+      'id, entry_id, pose, created_at, deleted_at, server_seq';
+
+  static final _jpgName = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$',
+  );
+
+  /// The JSON of one item of `save_body_photos`.
+  static Map<String, Object?> toPhotoItem(BodyPhotoItem p) {
+    if (p.deleted) return {'id': p.id, 'deleted': true};
+    return {
+      'id': p.id,
+      'entry_id': p.entryId,
+      'pose': p.pose!.name,
+      'created_at': p.createdAt!.toUtc().toIso8601String(),
+    };
+  }
+
+  @override
+  Future<Result<BodySaved>> savePhotoRows(List<BodyPhotoItem> items) =>
+      guard(() async {
+        if (items.isEmpty) return const BodySaved();
+        if (items.length > maxChunk) {
+          throw const FormatException('too many photos');
+        }
+        await _me();
+        final answer = await _rpc('save_body_photos', {
+          'p_items': [for (final p in items) toPhotoItem(p)],
+        });
+        return parseSaved(answer);
+      }, retries: retries);
+
+  /// The path of a photo in the bucket. The caller's own folder only; the id
+  /// must be a UUID (nothing else ever becomes a path).
+  Future<String> _path(String id) async {
+    if (!_uuid.hasMatch(id)) throw const FormatException('photo id');
+    return '${await _me()}/$id.jpg';
+  }
+
+  @override
+  Future<Result<void>> uploadPhoto(String id, Uint8List bytes) =>
+      guard(() async {
+        final path = await _path(id);
+        try {
+          await (putFile ?? _putFile)(path, bytes);
+        } on StorageException catch (e) {
+          // Already there (a retry after the answer was lost): done.
+          if (e.statusCode == '409' || e.error == 'Duplicate') return;
+          rethrow;
+        }
+      }, retries: retries);
+
+  Future<void> _putFile(String path, Uint8List bytes) async {
+    await _client.storage
+        .from(bucket)
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+        );
+  }
+
+  @override
+  Future<Result<void>> deletePhotoFile(String id) => guard(() async {
+    final path = await _path(id);
+    await (removeFiles ?? _removeFiles)([path]);
+  }, retries: retries);
+
+  Future<void> _removeFiles(List<String> paths) async {
+    await _client.storage.from(bucket).remove(paths);
+  }
+
+  @override
+  Future<Result<Uint8List?>> downloadPhoto(String id) => guard(() async {
+    final path = await _path(id);
+    try {
+      return await (getFile ?? _getFile)(path);
+    } on StorageException catch (e) {
+      if (e.statusCode == '404') return null;
+      rethrow;
+    }
+  }, retries: retries);
+
+  Future<Uint8List> _getFile(String path) =>
+      _client.storage.from(bucket).download(path);
+
+  @override
+  Future<Result<BodyPhotoPage>> pullPhotos(int afterSeq, {int limit = 200}) =>
+      guard(() async {
+        final person = await _me();
+        final rows = await (readPhotoRows ?? _readPhotoRows)(
+          person,
+          afterSeq,
+          limit,
+        );
+        return parsePhotoPage(rows, afterSeq);
+      }, retries: retries);
+
+  Future<List<Map<String, Object?>>> _readPhotoRows(
+    String person,
+    int afterSeq,
+    int limit,
+  ) async {
+    final rows = await _client
+        .from('body_photos')
+        .select(_photoColumns)
+        .eq('person_id', person)
+        .gt('server_seq', afterSeq)
+        .order('server_seq')
+        .limit(limit);
+    return [for (final r in rows) Map<String, Object?>.from(r)];
+  }
+
+  /// A page of photo rows as the app reads them; a row it can't read still
+  /// moves the position on.
+  static BodyPhotoPage parsePhotoPage(
+    List<Map<String, Object?>> rows,
+    int afterSeq,
+  ) {
+    final parsed = <RemoteBodyPhotoRow>[];
+    var last = afterSeq;
+    for (final row in rows) {
+      final seq = _int(row['server_seq']);
+      if (seq == null) throw const FormatException('row without a position');
+      if (seq > last) last = seq;
+      if (parsePhotoRow(row) case final item?) parsed.add(item);
+    }
+    return BodyPhotoPage(rows: parsed, lastSeq: last, received: rows.length);
+  }
+
+  /// One `body_photos` row, or null when it breaks the rules.
+  static RemoteBodyPhotoRow? parsePhotoRow(Map<String, Object?> row) {
+    try {
+      final id = row['id'];
+      final seq = _int(row['server_seq']);
+      if (id is! String || !_uuid.hasMatch(id) || seq == null) return null;
+      if (row['deleted_at'] != null) {
+        return RemoteBodyPhotoRow(id: id, seq: seq);
+      }
+      final entry = row['entry_id'];
+      final pose = BodyPose.fromName(row['pose']);
+      if (entry is! String || !_uuid.hasMatch(entry) || pose == null) {
+        return null;
+      }
+      return RemoteBodyPhotoRow(
+        id: id,
+        seq: seq,
+        entryId: entry,
+        pose: pose,
+        createdAt: _date(row['created_at']),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<Result<void>> removeAllPhotoFiles() =>
+      guard(_removeAllFiles, retries: retries);
+
+  /// Lists the member's folder and removes what is in it, a page of 100 at a
+  /// time. Only names that look like our files are removed.
+  Future<void> _removeAllFiles() async {
+    final person = await _me();
+    for (var page = 0; page < maxFilePages; page++) {
+      // Removed files drop out of the listing: always read from the start.
+      final names = await (listFiles ?? _listFiles)(person, 0);
+      final paths = [
+        for (final n in names)
+          if (_jpgName.hasMatch(n)) '$person/$n',
+      ];
+      if (paths.isEmpty) return;
+      await (removeFiles ?? _removeFiles)(paths);
+      if (names.length < filePage) return;
+    }
+    // A folder this big means something is wrong: don't say it was erased.
+    throw const FormatException('too many files');
+  }
+
+  Future<List<String>> _listFiles(String folder, int offset) async {
+    final files = await _client.storage
+        .from(bucket)
+        .list(
+          path: folder,
+          searchOptions: SearchOptions(offset: offset),
+        );
+    return [for (final f in files) f.name];
+  }
 }
 
 /// No account to talk to (no Supabase configured): everything stays local.
@@ -306,4 +532,26 @@ class UnconfiguredBodyRemote implements BodyRemote {
 
   @override
   Future<Result<void>> deleteAll() async => _no;
+
+  @override
+  Future<Result<BodySaved>> savePhotoRows(List<BodyPhotoItem> items) async =>
+      _no;
+
+  @override
+  Future<Result<void>> uploadPhoto(String id, Uint8List bytes) async => _no;
+
+  @override
+  Future<Result<void>> deletePhotoFile(String id) async => _no;
+
+  @override
+  Future<Result<Uint8List?>> downloadPhoto(String id) async => _no;
+
+  @override
+  Future<Result<BodyPhotoPage>> pullPhotos(
+    int afterSeq, {
+    int limit = 200,
+  }) async => _no;
+
+  @override
+  Future<Result<void>> removeAllPhotoFiles() async => _no;
 }

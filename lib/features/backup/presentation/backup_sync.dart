@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
+import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/domain/entities/restore.dart';
@@ -130,6 +131,16 @@ class BackupSync {
   /// (`delete_my_backup`). Backup is only turned off when the erase worked,
   /// so nothing is left behind by mistake; false = nothing changed.
   Future<bool> disableAndErase() async {
+    // The progress photos' files first, through the Storage API: the rows go
+    // with `delete_my_backup`, and nothing would list the files afterwards.
+    // Nothing is erased when this fails, so the member can try again.
+    final photoFiles = await _ref
+        .read(bodyRemoteProvider)
+        .removeAllPhotoFiles();
+    if (photoFiles case Failed(:final failure)
+        when failure is! UnauthorizedFailure) {
+      return false;
+    }
     final result = await _ref.read(backupRemoteProvider).deleteBackup();
     if (result is Failed<void>) return false;
     unawaited(Analytics.capture('backup_erased'));
@@ -156,6 +167,7 @@ class BackupSync {
     await EraseBodyOnPhone(
       _ref.read(bodyRepositoryProvider),
       _ref.read(bodyQueueProvider),
+      _ref.read(bodyPhotoFilesProvider),
     )();
     if (_ref.mounted) _ref.invalidate(nextWorkoutControllerProvider);
   }

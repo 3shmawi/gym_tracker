@@ -19,12 +19,12 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-12-18 (online coaching: the
-    // coach-space phone and join requests); it must equal
+    // The privacy policy last changed 2026-12-19 (body progress: measurements
+    // and progress photos); it must equal
     // ConsentStore.current, so a change asks members to agree again. The
     // terms: 2026-12-18 (the online coaching section).
     for (final (name, date) in [
-      ('privacy.html', '2026-12-18'),
+      ('privacy.html', '2026-12-19'),
       ('terms.html', '2026-12-18'),
     ]) {
       expect(RegExp(date).allMatches(page(name)).length, 2, reason: name);

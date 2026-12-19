@@ -201,6 +201,8 @@ extension AppFailureMessage on AppFailure {
     BodyUnavailableFailure() => l10n.bodyUnavailable,
     BodyLimitFailure() => l10n.bodyLimitReached,
     BodyGymEntryFailure() => l10n.bodyGymEntryLocked,
+    BodyPhotoInvalidFailure() => l10n.bodyPhotoInvalid,
+    BodyPhotoLimitFailure() => l10n.bodyPhotoLimit,
     ServerFailure() || UnknownFailure() => l10n.errorUnknown,
   };
 }

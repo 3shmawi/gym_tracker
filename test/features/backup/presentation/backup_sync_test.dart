@@ -7,6 +7,8 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/backup/data/in_memory_backup.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
+import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
@@ -16,6 +18,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_session.dar
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../helpers/memory_body.dart';
 import '../fakes.dart';
 
 class _SignedIn extends AccountSessionNotifier {
@@ -35,16 +38,32 @@ WorkoutSession workout(int i) => WorkoutSession(
   sets: const [],
 );
 
+class _PhotoRemote extends MemoryBodyRemote {
+  int removed = 0;
+
+  @override
+  Future<Result<void>> removeAllPhotoFiles() async {
+    removed++;
+    final failure = failWith;
+    return failure == null ? const Success(null) : Failed(failure);
+  }
+}
+
 void main() {
   late FakeServer server;
   late FakeQueue queue;
   late InMemoryBackupSettings settings;
 
-  Future<ProviderContainer> app({bool signedIn = true}) async {
+  Future<ProviderContainer> app({
+    bool signedIn = true,
+    BodyRemote? bodyRemote,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final c = ProviderContainer(
       overrides: [
         backupRemoteProvider.overrideWithValue(server.phone()),
+        if (bodyRemote != null)
+          bodyRemoteProvider.overrideWithValue(bodyRemote),
         backupQueueProvider.overrideWithValue(queue),
         backupSettingsProvider.overrideWithValue(settings),
         accountSessionProvider.overrideWith(
@@ -207,6 +226,38 @@ void main() {
       await c.read(backupSyncProvider).disableAndErase();
       await c.read(backupSyncProvider).enable();
       expect(server.sessions, hasLength(1));
+    });
+
+    test('the photo files go first, then the backup', () async {
+      final body = _PhotoRemote();
+      final c = await app(bodyRemote: body);
+      queue.all.add(workout(1));
+      await c.read(backupSyncProvider).enable();
+      expect(await c.read(backupSyncProvider).disableAndErase(), isTrue);
+      expect(body.removed, 1);
+      expect(server.deleteCalls, 1);
+    });
+
+    test('photo files that cannot be removed: nothing is erased', () async {
+      final body = _PhotoRemote()..failWith = const NetworkFailure();
+      final c = await app(bodyRemote: body);
+      queue.all.add(workout(1));
+      await c.read(backupSyncProvider).enable();
+      expect(await c.read(backupSyncProvider).disableAndErase(), isFalse);
+      expect(server.deleteCalls, 0);
+      expect(settings.enabled, isTrue);
+      // The member can try again.
+      body.failWith = null;
+      expect(await c.read(backupSyncProvider).disableAndErase(), isTrue);
+      expect(server.deleteCalls, 1);
+    });
+
+    test('signed out of the account: the erase still goes on', () async {
+      final body = _PhotoRemote()..failWith = const UnauthorizedFailure();
+      final c = await app(bodyRemote: body);
+      queue.all.add(workout(1));
+      await c.read(backupSyncProvider).enable();
+      expect(await c.read(backupSyncProvider).disableAndErase(), isTrue);
     });
 
     test('the erase failing changes nothing', () async {

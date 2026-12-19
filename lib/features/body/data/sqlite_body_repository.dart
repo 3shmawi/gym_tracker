@@ -5,6 +5,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -274,6 +275,235 @@ class SqliteBodyRepository implements BodyRepository {
     }),
     retries: 0,
   );
+
+  // --- Progress photos. `local_path` holds the file's name (`<id>.jpg`),
+  // never a full path (the app's folder moves between installs). Times: the
+  // photo's `created_at` in microseconds, the sync times in milliseconds.
+
+  static BodyPhoto? photoFromRow(Map<String, Object?> row) {
+    final pose = BodyPose.fromName(row['pose']);
+    final id = row['id'];
+    final entryId = row['entry_id'];
+    final created = row['created_at'];
+    if (pose == null ||
+        id is! String ||
+        entryId is! String ||
+        created is! int) {
+      return null;
+    }
+    final uploaded = row['uploaded_at'];
+    return BodyPhoto(
+      id: id,
+      entryId: entryId,
+      pose: pose,
+      createdAt: _time(created),
+      deleted: row['deleted'] == 1,
+      uploadedAt: uploaded is int
+          ? DateTime.fromMillisecondsSinceEpoch(uploaded, isUtc: true)
+          : null,
+      hasLocalFile: row['local_path'] != null,
+      rowSynced: row['synced_at'] != null,
+      onAccount: row['synced_at'] != null || row['server_seq'] != null,
+    );
+  }
+
+  static List<BodyPhoto> _photos(List<Map<String, Object?>> rows) => [
+    for (final row in rows) ?photoFromRow(row),
+  ];
+
+  @override
+  Future<Result<void>> addPhoto(BodyPhoto photo) => guard(
+    () => _step('photo_add', () async {
+      await _db.insert('body_photos', {
+        'id': photo.id,
+        'entry_id': photo.entryId,
+        'pose': photo.pose.name,
+        'local_path': '${photo.id}.jpg',
+        'created_at': photo.createdAt.toUtc().microsecondsSinceEpoch,
+        'deleted': 0,
+      });
+      _changed();
+    }),
+    retries: 0,
+  );
+
+  @override
+  Future<Result<List<BodyPhoto>>> photosOf(String entryId) => guard(
+    () => _step('photos_of', () async {
+      return _photos(
+        await _db.query(
+          'body_photos',
+          where: 'entry_id = ? AND deleted = 0',
+          whereArgs: [entryId],
+          orderBy: 'created_at, id',
+        ),
+      );
+    }),
+    retries: 0,
+  );
+
+  @override
+  Future<Result<List<BodyPhoto>>> allPhotos() => guard(
+    () => _step('photos_all', () async {
+      return _photos(
+        await _db.query(
+          'body_photos',
+          where: 'deleted = 0',
+          orderBy: 'created_at DESC, id',
+        ),
+      );
+    }),
+    retries: 0,
+  );
+
+  @override
+  Future<Result<int>> countLivePhotos() => guard(
+    () => _step('photos_count', () async {
+      return Sqflite.firstIntValue(
+            await _db.rawQuery(
+              'SELECT count(*) FROM body_photos WHERE deleted = 0',
+            ),
+          ) ??
+          0;
+    }),
+    retries: 0,
+  );
+
+  @override
+  Future<Result<void>> markPhotoDeleted(String id) => guard(
+    () => _step('photo_delete', () async {
+      await _db.transaction((txn) async {
+        final rows = await txn.query(
+          'body_photos',
+          columns: ['synced_at', 'server_seq'],
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        if (rows.isEmpty) return;
+        final onAccount =
+            rows.first['synced_at'] != null || rows.first['server_seq'] != null;
+        if (!onAccount) {
+          await txn.delete('body_photos', where: 'id = ?', whereArgs: [id]);
+          return;
+        }
+        await txn.rawUpdate(
+          'UPDATE body_photos SET deleted = 1, local_path = NULL, '
+          'synced_at = NULL, server_seq = COALESCE(server_seq, 0) '
+          'WHERE id = ?',
+          [id],
+        );
+      });
+      _changed();
+    }),
+    retries: 0,
+  );
+
+  @override
+  Future<Result<List<BodyPhoto>>> photosToSync() => guard(
+    () => _step('photos_sync', () async {
+      return _photos(
+        await _db.rawQuery('''
+SELECT p.* FROM body_photos p
+WHERE p.deleted = 1
+   OR (p.deleted = 0 AND p.synced_at IS NULL AND EXISTS (
+         SELECT 1 FROM body_entries e
+         WHERE e.id = p.entry_id AND e.deleted = 0 AND e.synced_at IS NOT NULL))
+   OR (p.deleted = 0 AND p.synced_at IS NOT NULL AND p.uploaded_at IS NULL
+         AND p.local_path IS NOT NULL)
+ORDER BY p.created_at, p.id'''),
+      );
+    }),
+    retries: 0,
+  );
+
+  @override
+  Future<Result<void>> markPhotoSynced(
+    String id, {
+    bool uploaded = false,
+    bool deleted = false,
+    int? seq,
+  }) => guard(
+    () => _step('photo_synced', () async {
+      if (deleted) {
+        await _db.delete(
+          'body_photos',
+          where: 'id = ? AND deleted = 1',
+          whereArgs: [id],
+        );
+        return;
+      }
+      final at = _now().millisecondsSinceEpoch;
+      await _db.rawUpdate(
+        'UPDATE body_photos SET synced_at = ?, '
+        'uploaded_at = CASE WHEN ? = 1 THEN ? ELSE uploaded_at END, '
+        'server_seq = COALESCE(?, server_seq, 0) '
+        'WHERE id = ? AND deleted = 0',
+        [at, if (uploaded) 1 else 0, at, seq, id],
+      );
+    }),
+    retries: 0,
+  );
+
+  @override
+  Future<Result<int>> applyRemotePhotos(List<RemoteBodyPhotoRow> rows) => guard(
+    () => _step('photos_apply', () async {
+      var changed = 0;
+      final at = _now().millisecondsSinceEpoch;
+      await _db.transaction((txn) async {
+        for (final remote in rows) {
+          final local = await txn.query(
+            'body_photos',
+            columns: ['deleted', 'synced_at', 'server_seq'],
+            where: 'id = ?',
+            whereArgs: [remote.id],
+          );
+          final has = local.isNotEmpty;
+          if (remote.deleted) {
+            // The account deleted it: gone here too.
+            if (has) {
+              await txn.delete(
+                'body_photos',
+                where: 'id = ?',
+                whereArgs: [remote.id],
+              );
+              changed++;
+            }
+            continue;
+          }
+          if (has) {
+            // A delete that waits here wins and is sent.
+            if (local.first['deleted'] == 1) continue;
+            final news =
+                local.first['synced_at'] == null ||
+                local.first['server_seq'] == null;
+            await txn.rawUpdate(
+              'UPDATE body_photos SET server_seq = ?, '
+              'synced_at = COALESCE(synced_at, ?) WHERE id = ?',
+              [remote.seq, at, remote.id],
+            );
+            if (news) changed++;
+            continue;
+          }
+          // Another phone's photo: the row only, the picture is downloaded
+          // when it is opened.
+          await txn.insert('body_photos', {
+            'id': remote.id,
+            'entry_id': remote.entryId,
+            'pose': remote.pose!.name,
+            'local_path': null,
+            'created_at': remote.createdAt!.toUtc().microsecondsSinceEpoch,
+            'deleted': 0,
+            'synced_at': at,
+            'server_seq': remote.seq,
+          });
+          changed++;
+        }
+      });
+      if (changed > 0) _changed();
+      return changed;
+    }),
+    retries: 0,
+  );
 }
 
 /// No body store this start (the phone's database didn't open). Every call
@@ -306,4 +536,34 @@ class UnavailableBodyRepository implements BodyRepository {
 
   @override
   Future<Result<void>> clear() async => const Success(null);
+
+  @override
+  Future<Result<void>> addPhoto(BodyPhoto photo) async => _no;
+
+  @override
+  Future<Result<List<BodyPhoto>>> photosOf(String entryId) async => _no;
+
+  @override
+  Future<Result<List<BodyPhoto>>> allPhotos() async => _no;
+
+  @override
+  Future<Result<int>> countLivePhotos() async => _no;
+
+  @override
+  Future<Result<void>> markPhotoDeleted(String id) async => _no;
+
+  @override
+  Future<Result<List<BodyPhoto>>> photosToSync() async => _no;
+
+  @override
+  Future<Result<void>> markPhotoSynced(
+    String id, {
+    bool uploaded = false,
+    bool deleted = false,
+    int? seq,
+  }) async => _no;
+
+  @override
+  Future<Result<int>> applyRemotePhotos(List<RemoteBodyPhotoRow> rows) async =>
+      _no;
 }

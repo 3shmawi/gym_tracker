@@ -10,20 +10,29 @@ abstract final class BodyAnalytics {
   static Map<String, Object> entryAdded({
     required BodyEntryKind kind,
     required int metricCount,
+    int photoCount = 0,
   }) => {
     'source': BodySource.self.name,
     'kind': kind.name,
     'metric_count': metricCount,
-    // Photos arrive in a later change.
-    'photo_count': 0,
+    'photo_count': photoCount,
   };
 
   static Map<String, Object> chartViewed(BodyMetric metric, BodyRange range) =>
       {'metric': metric.name, 'range': range.name};
 
-  static Map<String, Object> shareChanged({required bool on}) => {
+  static Map<String, Object> shareChanged({
+    required bool on,
+    bool photos = false,
+  }) => {'on': on, 'photos': on && photos};
+
+  static Map<String, Object> photosBackupChanged({required bool on}) => {
     'on': on,
-    'photos': false,
+  };
+
+  /// Two photos of the same pose side by side.
+  static Map<String, Object> photosCompared({required String pose}) => {
+    'pose': pose,
   };
 
   static Map<String, Object> unitsChanged(BodyUnitSystem system) => {

@@ -1,10 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/body/data/supabase_body_remote.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_share.dart';
+import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../helpers.dart';
@@ -121,11 +125,18 @@ void main() {
     Object? answer;
     Exception? thrown;
 
+    // The storage side: what was uploaded / removed / listed.
+    late Map<String, Uint8List> uploaded;
+    late List<List<String>> removed;
+    late List<String> folder;
+    Exception? storageThrows;
+
     SupabaseBodyRemote remote({
       String? user = 'u1',
       String? person = 'p1',
       List<Map<String, Object?>> rows = const [],
       List<Map<String, Object?>> shares = const [],
+      List<Map<String, Object?>> photoRows = const [],
     }) => SupabaseBodyRemote(
       SupabaseClient('http://localhost', 'anon'),
       retries: 0,
@@ -144,9 +155,35 @@ void main() {
         expect(p, 'p1');
         return shares;
       },
+      readPhotoRows: (p, after, limit) async {
+        expect(p, 'p1', reason: 'only the caller own rows');
+        return photoRows;
+      },
+      putFile: (path, bytes) async {
+        if (storageThrows != null) throw storageThrows!;
+        uploaded[path] = bytes;
+      },
+      removeFiles: (paths) async {
+        if (storageThrows != null) throw storageThrows!;
+        removed.add(paths);
+        folder.removeWhere((n) => paths.contains('p1/$n'));
+      },
+      getFile: (path) async {
+        if (storageThrows != null) throw storageThrows!;
+        return uploaded[path]!;
+      },
+      listFiles: (f, offset) async {
+        expect(f, 'p1', reason: 'only the callers own folder');
+        if (storageThrows != null) throw storageThrows!;
+        return folder.take(100).toList();
+      },
     );
 
     setUp(() {
+      uploaded = {};
+      removed = [];
+      folder = [];
+      storageThrows = null;
       calls = [];
       answer = null;
       thrown = null;
@@ -246,6 +283,227 @@ void main() {
       });
       ok(await remote().deleteAll());
       expect(calls.last.$1, 'delete_my_body_data');
+    });
+
+    group('photos', () {
+      final photo = BodyPhoto(
+        id: uuid(7),
+        entryId: uuid(1),
+        pose: BodyPose.side,
+        createdAt: DateTime.utc(2026, 12, 3, 8),
+      );
+
+      test(
+        'savePhotoRows sends rows and deletes to save_body_photos',
+        () async {
+          answer = {
+            'stored': [uuid(7)],
+            'deleted': [uuid(8)],
+            'refused': [
+              {'id': uuid(9), 'reason': 'too_many_body_photos'},
+            ],
+          };
+          final saved = ok(
+            await remote().savePhotoRows([
+              BodyPhotoItem.of(photo),
+              BodyPhotoItem.delete(uuid(8)),
+            ]),
+          );
+          expect(calls.single.$1, 'save_body_photos');
+          expect(calls.single.$2!['p_items'], [
+            {
+              'id': uuid(7),
+              'entry_id': uuid(1),
+              'pose': 'side',
+              'created_at': '2026-12-03T08:00:00.000Z',
+            },
+            {'id': uuid(8), 'deleted': true},
+          ]);
+          expect(saved.stored, {uuid(7)});
+          expect(saved.deleted, {uuid(8)});
+          expect(saved.refused, {uuid(9): 'too_many_body_photos'});
+        },
+      );
+
+      test('more than 100 items are refused before any call', () async {
+        final many = [
+          for (var i = 0; i < 101; i++) BodyPhotoItem.delete(uuid(i + 1)),
+        ];
+        expect(
+          (await remote().savePhotoRows(many) as Failed).failure,
+          isA<ValidationFailure>(),
+        );
+        expect(calls, isEmpty);
+      });
+
+      test(
+        'upload goes to the callers folder, named by the photo id',
+        () async {
+          ok(await remote().uploadPhoto(uuid(7), Uint8List.fromList([1, 2])));
+          expect(uploaded.keys.single, 'p1/${uuid(7)}.jpg');
+        },
+      );
+
+      test('a duplicate upload (answer lost) counts as done', () async {
+        storageThrows = const StorageException(
+          'exists',
+          statusCode: '409',
+          error: 'Duplicate',
+        );
+        ok(await remote().uploadPhoto(uuid(7), Uint8List(1)));
+      });
+
+      test('another storage error is a failure without the path', () async {
+        storageThrows = const StorageException('nope', statusCode: '500');
+        final failed = await remote().uploadPhoto(uuid(7), Uint8List(1));
+        expect(failed, isA<Failed<void>>());
+        expect('${(failed as Failed).failure}', isNot(contains('p1/')));
+      });
+
+      test('a name that is not a UUID never becomes a path', () async {
+        final r = remote();
+        for (final bad in [
+          '../x',
+          'p2/${uuid(1)}',
+          '',
+          'a b',
+          '${uuid(1)}.jpg',
+        ]) {
+          expect(
+            (await r.uploadPhoto(bad, Uint8List(1)) as Failed).failure,
+            isA<ValidationFailure>(),
+          );
+          expect(
+            (await r.deletePhotoFile(bad) as Failed).failure,
+            isA<ValidationFailure>(),
+          );
+          expect(
+            (await r.downloadPhoto(bad) as Failed).failure,
+            isA<ValidationFailure>(),
+          );
+        }
+        expect(uploaded, isEmpty);
+        expect(removed, isEmpty);
+      });
+
+      test('deletePhotoFile removes through the Storage API only', () async {
+        ok(await remote().deletePhotoFile(uuid(7)));
+        expect(removed.single, ['p1/${uuid(7)}.jpg']);
+        expect(calls, isEmpty, reason: 'no RPC and no SQL for a file');
+      });
+
+      test('downloadPhoto reads the callers file; 404 is null', () async {
+        uploaded['p1/${uuid(7)}.jpg'] = Uint8List.fromList([9, 8]);
+        expect(ok(await remote().downloadPhoto(uuid(7))), [9, 8]);
+        storageThrows = const StorageException('gone', statusCode: '404');
+        expect(ok(await remote().downloadPhoto(uuid(7))), isNull);
+      });
+
+      test('pullPhotos reads live rows and tombstones', () async {
+        final page = ok(
+          await remote(
+            photoRows: [
+              {
+                'id': uuid(7),
+                'entry_id': uuid(1),
+                'pose': 'front',
+                'created_at': '2026-12-03T08:00:00.5+00:00',
+                'deleted_at': null,
+                'server_seq': 11,
+              },
+              {
+                'id': uuid(8),
+                'entry_id': uuid(1),
+                'pose': 'back',
+                'created_at': '2026-12-03T08:00:00+00:00',
+                'deleted_at': '2026-12-04T00:00:00+00:00',
+                'server_seq': 12,
+              },
+              {
+                'id': uuid(9),
+                'entry_id': 'nope',
+                'pose': 'front',
+                'created_at': '2026-12-03T08:00:00+00:00',
+                'deleted_at': null,
+                'server_seq': 13,
+              },
+            ],
+          ).pullPhotos(10),
+        );
+        expect(page.received, 3);
+        expect(page.lastSeq, 13, reason: 'unreadable rows move the cursor too');
+        expect(page.rows, hasLength(2));
+        expect(page.rows.first.pose, BodyPose.front);
+        expect(page.rows.first.entryId, uuid(1));
+        expect(page.rows.last.deleted, isTrue);
+      });
+
+      test(
+        'removeAllPhotoFiles lists the folder and removes in pages',
+        () async {
+          folder = [for (var i = 1; i <= 230; i++) '${uuid(i)}.jpg'];
+          ok(await remote().removeAllPhotoFiles());
+          expect(removed.map((p) => p.length), [100, 100, 30]);
+          expect(removed.expand((p) => p), everyElement(startsWith('p1/')));
+          expect(folder, isEmpty);
+        },
+      );
+
+      test('removeAllPhotoFiles skips names that are not our files', () async {
+        folder = ['.emptyFolderPlaceholder', '../evil.jpg', '${uuid(1)}.jpg'];
+        ok(await remote().removeAllPhotoFiles());
+        expect(removed.single, ['p1/${uuid(1)}.jpg']);
+      });
+
+      test('deleteAll removes the files BEFORE the RPC, and stops if that '
+          'fails', () async {
+        folder = ['${uuid(1)}.jpg'];
+        final order = <String>[];
+        final r = SupabaseBodyRemote(
+          SupabaseClient('http://localhost', 'anon'),
+          retries: 0,
+          userId: () => 'u1',
+          readPerson: (_) async => 'p1',
+          listFiles: (f, o) async => folder,
+          removeFiles: (paths) async {
+            order.add('files');
+            folder = [];
+          },
+          call: (name, params) async {
+            order.add(name);
+            return null;
+          },
+        );
+        ok(await r.deleteAll());
+        expect(order, ['files', 'delete_my_body_data']);
+
+        // A failing file removal leaves the account's data as it was.
+        calls.clear();
+        folder = ['${uuid(1)}.jpg'];
+        storageThrows = const StorageException('down', statusCode: '500');
+        final failed = await remote().deleteAll();
+        expect(failed, isA<Failed<void>>());
+        expect(calls, isEmpty, reason: 'the RPC must not run');
+      });
+
+      test(
+        'no person or signed out: Unauthorized for every photo call',
+        () async {
+          final r = remote(person: null);
+          expect(
+            (await r.uploadPhoto(uuid(7), Uint8List(1)) as Failed).failure,
+            isA<UnauthorizedFailure>(),
+          );
+          expect(
+            (await r.removeAllPhotoFiles() as Failed).failure,
+            isA<UnauthorizedFailure>(),
+          );
+          expect(
+            (await remote(user: null).pullPhotos(0) as Failed).failure,
+            isA<UnauthorizedFailure>(),
+          );
+        },
+      );
     });
   });
 

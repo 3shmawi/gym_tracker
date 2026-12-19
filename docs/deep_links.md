@@ -11,6 +11,7 @@ also a deep link.
 | `/progress/<exerciseId>` | One exercise's history (unknown ids: "not in your plan") |
 | `/notes[?exercise=<id>][&compose=1]` | Notes, behind the `notes` flag (off: home). `exercise`: one exercise's thread (an id not matching `^[A-Za-z0-9_-]{1,64}$` is dropped: the whole thread); `compose=1` only opens the keyboard |
 | `/body` | Body progress (weight, measurements, charts), behind the `body_progress` flag (off: home). Reads no query values (crafted queries are ignored). Look-alikes (`/body/x`, `/bodyx`) are not found. `azm://body` opens the same |
+| `/body/photos` | Body progress photos (grid, viewer, compare), behind the `body_progress` flag (off: home). Reads no query values. Extra segments (`/body/photos/x`) are not found. Photos are read from the phone, never from the link |
 | `/profile/card` | The gym card, behind the `gym_card` flag (off or signed out: home). Reads no query values. Look-alikes (`/profile/card/x`) are not found |
 | `/profile/card/link` | Link the gym card with a desk code (same gate). The code is typed or scanned, never read from the link |
 | `/profile/card/checkin` | Scan the gym's door QR (`azm-checkin:<code>`, not a link) to check in (same gate) |

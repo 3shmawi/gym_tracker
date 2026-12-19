@@ -1,18 +1,24 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
+import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/body/data/body_photo_processor.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/features/body/domain/usecases/body_entry_rules.dart';
 import 'package:gym_tracker/features/body/presentation/body_format.dart';
+import 'package:gym_tracker/features/body/presentation/body_photo_changes.dart';
+import 'package:gym_tracker/features/body/presentation/body_photo_picker.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/plan_widgets.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -23,6 +29,7 @@ typedef BodyEntrySave = Future<AppFailure?> Function(
   Map<BodyMetric, double> values,
   DateTime measuredAt,
   String? note,
+  BodyPhotoChanges photos,
 );
 
 /// "Add measurement" / "Edit measurement": weight first, "More
@@ -38,6 +45,10 @@ class AddBodyEntrySheet extends StatefulWidget {
     this.initial,
     this.onDelete,
     this.autofocus = true,
+    this.photoPicker,
+    this.existingPhotos = const [],
+    this.loadPhoto,
+    this.processPhoto = processBodyPhotoOnIsolate,
     super.key,
   });
 
@@ -56,6 +67,16 @@ class AddBodyEntrySheet extends StatefulWidget {
   /// Edit only: deletes the entry (after the sheet's own confirmation).
   final Future<AppFailure?> Function()? onDelete;
 
+  /// Where photos come from; null: no photo section (the photos are off).
+  final BodyPhotoPicker? photoPicker;
+
+  /// The photos the entry has already (edit), and how to show them.
+  final List<BodyPhoto> existingPhotos;
+  final Future<Uint8List?> Function(String id)? loadPhoto;
+
+  /// Cleans a picked photo (`processBodyPhoto`, off the UI isolate).
+  final Future<Result<Uint8List>> Function(Uint8List raw) processPhoto;
+
   @override
   State<AddBodyEntrySheet> createState() => _AddBodyEntrySheetState();
 }
@@ -70,6 +91,13 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
   late bool _inbodyOpen;
   bool _busy = false;
   AppFailure? _failure;
+
+  // Photos: what was added in this sheet, what was removed, the progress and
+  // the last problem.
+  final List<PendingBodyPhoto> _added = [];
+  final Set<String> _removed = {};
+  bool _preparing = false;
+  String? _photoError;
 
   /// The text each field started with when editing, so a field left alone
   /// keeps its exact stored value (shown numbers are rounded).
@@ -187,6 +215,169 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
     });
   }
 
+  List<BodyPhoto> get _keptPhotos => [
+    for (final p in widget.existingPhotos)
+      if (!_removed.contains(p.id)) p,
+  ];
+
+  int get _photoCount => _keptPhotos.length + _added.length;
+
+  BodyPose _nextPose() {
+    final used = {
+      for (final p in _keptPhotos) p.pose,
+      for (final p in _added) p.pose,
+    };
+    return [
+      BodyPose.front,
+      BodyPose.side,
+      BodyPose.back,
+    ].firstWhere((p) => !used.contains(p), orElse: () => BodyPose.other);
+  }
+
+  Future<void> _addPhoto() async {
+    final picker = widget.photoPicker;
+    if (picker == null ||
+        _preparing ||
+        _photoCount >= BodyPhotoRules.perEntry) {
+      return;
+    }
+    final l10n = context.l10n;
+    final source = await showAdaptiveActionSheet<BodyPhotoSource>(
+      context: context,
+      title: l10n.bodyPhotoSourceTitle,
+      cancelLabel: l10n.commonCancel,
+      actions: [
+        AdaptiveAction(
+          label: l10n.bodyPhotoTake,
+          value: BodyPhotoSource.camera,
+          icon: AdaptiveIcons.camera(context),
+        ),
+        AdaptiveAction(
+          label: l10n.bodyPhotoChoose,
+          value: BodyPhotoSource.library,
+          icon: AdaptiveIcons.photo(context),
+        ),
+      ],
+    );
+    if (source == null || !mounted) return;
+    setState(() {
+      _preparing = true;
+      _photoError = null;
+    });
+    String? error;
+    PendingBodyPhoto? picked;
+    try {
+      final raw = await picker.pick(source);
+      if (raw != null) {
+        final cleaned = await widget.processPhoto(raw);
+        switch (cleaned) {
+          case Success(:final value):
+            picked = PendingBodyPhoto(value, _nextPose());
+          case Failed(:final failure):
+            error = failure.message(l10n);
+        }
+      }
+    } on BodyPhotoRejected {
+      if (mounted) error = l10n.bodyPhotoInvalid;
+    } on Object {
+      // Permission denied, no camera: the plugin's message is not shown (it
+      // can quote paths).
+      if (mounted) error = l10n.bodyPhotoPickFailed;
+    }
+    if (!mounted) return;
+    setState(() {
+      _preparing = false;
+      _photoError = error;
+      if (picked != null && _photoCount < BodyPhotoRules.perEntry) {
+        _added.add(picked);
+      }
+    });
+  }
+
+  Widget _photosSection(AppLocalizations l10n) {
+    final palette = context.palette;
+    final kept = _keptPhotos;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppDimens.sm,
+      children: [
+        for (final p in kept)
+          _PhotoRow(
+            key: Key('body_photo_existing_${p.id}'),
+            number: kept.indexOf(p) + 1,
+            pose: p.pose,
+            thumb: _Thumb(
+              key: Key('body_photo_thumb_${p.id}'),
+              load: widget.loadPhoto == null
+                  ? null
+                  : () => widget.loadPhoto!(p.id),
+            ),
+            onRemove: () => setState(() => _removed.add(p.id)),
+          ),
+        for (var i = 0; i < _added.length; i++)
+          _PhotoRow(
+            key: Key('body_photo_new_$i'),
+            number: kept.length + i + 1,
+            pose: _added[i].pose,
+            thumb: _Thumb(bytes: _added[i].bytes),
+            onPose: (pose) =>
+                setState(() => _added[i] = _added[i].withPose(pose)),
+            onRemove: () => setState(() => _added.removeAt(i)),
+          ),
+        if (_preparing)
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              key: const Key('body_photo_preparing'),
+              spacing: AppDimens.sm2,
+              children: [
+                SizedBox(
+                  width: AppDimens.iconMd,
+                  height: AppDimens.iconMd,
+                  child: const CircularProgressIndicator.adaptive(),
+                ),
+                Expanded(
+                  child: Text(
+                    l10n.bodyPhotoPreparing,
+                    style: AppTextStyles.body.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (_photoCount < BodyPhotoRules.perEntry)
+          AppDashedButton(
+            key: const Key('body_add_photo'),
+            label: l10n.bodyPhotosAddButton,
+            icon: AdaptiveIcons.photo(context),
+            onPressed: _preparing || _busy
+                ? null
+                : () => unawaited(_addPhoto()),
+          )
+        else
+          Text(
+            l10n.bodyPhotosMost,
+            key: const Key('body_photos_most'),
+            style: AppTextStyles.caption.copyWith(color: palette.textSecondary),
+          ),
+        if (_photoError != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _photoError!,
+              key: const Key('body_photo_error'),
+              style: AppTextStyles.body.copyWith(
+                color: palette.error,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Future<void> _save() async {
     setState(() {
       _busy = true;
@@ -196,6 +387,7 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
       _values,
       _at,
       BodyEntryRules.cleanNote(_note.text),
+      BodyPhotoChanges(add: List.of(_added), removeIds: Set.of(_removed)),
     );
     if (!mounted) return;
     if (failure == null) {
@@ -343,13 +535,20 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
                             ),
                           ),
                         ),
+                        // The value sits at the end of the row: the label and
+                        // the value share the room, and the value's slot
+                        // aligns it to its end edge.
                         Flexible(
-                          child: Text(
-                            date,
-                            key: const Key('body_date_value'),
-                            textAlign: TextAlign.end,
-                            style: AppTextStyles.body.copyWith(
-                              color: palette.textSecondary,
+                          flex: 2,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Text(
+                              date,
+                              key: const Key('body_date_value'),
+                              textAlign: TextAlign.end,
+                              style: AppTextStyles.body.copyWith(
+                                color: palette.textSecondary,
+                              ),
                             ),
                           ),
                         ),
@@ -371,6 +570,7 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
                 textInputAction: TextInputAction.done,
                 onChanged: (_) => setState(() {}),
               ),
+              if (widget.photoPicker != null) _photosSection(l10n),
               if (_failure != null)
                 Semantics(
                   liveRegion: true,
@@ -451,6 +651,116 @@ class _Expander extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// One photo of the entry: a thumbnail, the pose (chips for a new photo, the
+/// name for a saved one) and a remove button (48 × 48).
+class _PhotoRow extends StatelessWidget {
+  const new({
+    required this.number,
+    required this.pose,
+    required this.thumb,
+    required this.onRemove,
+    this.onPose,
+    super.key,
+  });
+
+  final int number;
+  final BodyPose pose;
+  final Widget thumb;
+  final VoidCallback onRemove;
+
+  /// Null: the pose can't be changed (a saved photo).
+  final ValueChanged<BodyPose>? onPose;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    return Semantics(
+      container: true,
+      label: l10n.bodyPhotoThumb(number, BodyFormat.poseName(l10n, pose)),
+      child: Row(
+        spacing: AppDimens.sm2,
+        children: [
+          thumb,
+          Expanded(
+            child: onPose == null
+                ? Text(
+                    BodyFormat.poseName(l10n, pose),
+                    style: AppTextStyles.body.copyWith(
+                      color: palette.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Wrap(
+                    spacing: AppDimens.xs,
+                    runSpacing: AppDimens.xs,
+                    children: [
+                      for (final p in BodyPose.values)
+                        AppChoiceChip(
+                          key: Key('body_photo_${number}_pose_${p.name}'),
+                          label: BodyFormat.poseName(l10n, p),
+                          selected: p == pose,
+                          onTap: () => onPose!(p),
+                        ),
+                    ],
+                  ),
+          ),
+          AppIconButton(
+            key: Key('body_photo_remove_$number'),
+            plain: true,
+            icon: AdaptiveIcons.close(context),
+            tooltip: l10n.bodyPhotoRemove,
+            onPressed: onRemove,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A square thumbnail from bytes, or loaded (a saved photo); a tile with an
+/// icon when there is no picture.
+class _Thumb extends StatelessWidget {
+  const new({this.bytes, this.load, super.key});
+
+  final Uint8List? bytes;
+  final Future<Uint8List?> Function()? load;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final size = AppDimens.exerciseThumbLarge * 0.8;
+    Widget tile(Uint8List? data) => ClipRRect(
+      borderRadius: BorderRadius.circular(AppDimens.radiusSm),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: data == null
+            ? ColoredBox(
+                color: palette.fillSubtle,
+                child: Icon(
+                  AdaptiveIcons.photo(context),
+                  color: palette.textSecondary,
+                ),
+              )
+            : Image.memory(
+                data,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                cacheWidth: 256,
+                excludeFromSemantics: true,
+              ),
+      ),
+    );
+    if (bytes != null) return tile(bytes);
+    if (load == null) return tile(null);
+    return FutureBuilder<Uint8List?>(
+      future: load!(),
+      builder: (context, snapshot) => tile(snapshot.data),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/features/body/domain/usecases/body_series.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
@@ -41,6 +42,14 @@ abstract final class BodyMetricGroups {
 /// Words and numbers for body screens. Numbers use Western digits, like
 /// every number in the app.
 abstract final class BodyFormat {
+  static String poseName(AppLocalizations l10n, BodyPose pose) =>
+      switch (pose) {
+        BodyPose.front => l10n.bodyPoseFront,
+        BodyPose.side => l10n.bodyPoseSide,
+        BodyPose.back => l10n.bodyPoseBack,
+        BodyPose.other => l10n.bodyPoseOther,
+      };
+
   static String metricName(AppLocalizations l10n, BodyMetric metric) =>
       switch (metric) {
         BodyMetric.weight => l10n.bodyMetricWeight,

@@ -20,6 +20,9 @@ class SqliteBodyQueue implements BodyQueue {
 
   static const cursorKey = 'body.pull_cursor';
   static const sharesKey = 'body.shares';
+  static const photoCursorKey = 'body.photo_pull_cursor';
+  static const photoProblemsKey = 'body.photo_problems';
+  static const fileRetriesKey = 'body.photo_file_retries';
 
   /// The gym's live entries are never sent (only the member's own, and any
   /// delete).
@@ -106,6 +109,17 @@ class SqliteBodyQueue implements BodyQueue {
       'server_seq': null,
     });
     await _prefs.remove(cursorKey);
+    // The account erased the photos too: the files that are on this phone
+    // wait to be sent again; pictures that only the account had are gone.
+    await _db.delete('body_photos', where: 'deleted = 1 OR local_path IS NULL');
+    await _db.update('body_photos', {
+      'synced_at': null,
+      'uploaded_at': null,
+      'server_seq': null,
+    });
+    await _prefs.remove(photoCursorKey);
+    await _prefs.remove(photoProblemsKey);
+    await _prefs.remove(fileRetriesKey);
   });
 
   @override
@@ -152,4 +166,44 @@ class SqliteBodyQueue implements BodyQueue {
       ]),
     );
   }
+
+  @override
+  Future<int> photoPullCursor() async => _prefs.getInt(photoCursorKey) ?? 0;
+
+  @override
+  Future<void> setPhotoPullCursor(int? value) async {
+    if (value == null) {
+      await _prefs.remove(photoCursorKey);
+    } else {
+      await _prefs.setInt(photoCursorKey, value);
+    }
+  }
+
+  Set<String> _ids(String key) => {...?_prefs.getStringList(key)};
+
+  Future<void> _setIds(String key, Set<String> ids) async {
+    if (ids.isEmpty) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setStringList(key, ids.toList()..sort());
+    }
+  }
+
+  @override
+  Future<Set<String>> photoProblems() async => _ids(photoProblemsKey);
+
+  @override
+  Future<void> markPhotoProblem(String id) =>
+      _setIds(photoProblemsKey, _ids(photoProblemsKey)..add(id));
+
+  @override
+  Future<Set<String>> fileDeleteRetries() async => _ids(fileRetriesKey);
+
+  @override
+  Future<void> addFileDeleteRetry(String id) =>
+      _setIds(fileRetriesKey, _ids(fileRetriesKey)..add(id));
+
+  @override
+  Future<void> clearFileDeleteRetry(String id) =>
+      _setIds(fileRetriesKey, _ids(fileRetriesKey)..remove(id));
 }

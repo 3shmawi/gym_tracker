@@ -220,13 +220,19 @@
         {
           "q": "Health and fitness → Fitness info",
           "q_ar": "الصحة واللياقة البدنية ← معلومات اللياقة البدنية",
-          "a": "Collected · not shared · not ephemeral · optional · App functionality",
+          "a": "Collected · not shared · not ephemeral · optional · App functionality (logged workouts and body measurements: weight, body fat, tape, InBody)",
           "choice": true
         },
         {
           "q": "Health and fitness → Health info",
           "q_ar": "الصحة واللياقة البدنية ← المعلومات الصحية",
-          "a": "Collected · not shared · not ephemeral · optional · App functionality",
+          "a": "Collected · not shared · not ephemeral · optional · App functionality (notes and body measurements, only with backup or a gym share on)",
+          "choice": true
+        },
+        {
+          "q": "Photos and videos → Photos",
+          "q_ar": "الصور والفيديوهات ← الصور",
+          "a": "Collected · not shared · not ephemeral · optional · App functionality (progress photos: only when the member turns on \"Back up progress photos\" with backup on, or shares photos with a gym; private storage, never public links)",
           "choice": true
         },
         {
@@ -275,7 +281,8 @@
         "Gym card (checked 2026-12-14, the app side of docs/features/gym_card.md): no answer changes. The card's name and card number are the Name and User IDs already declared for gym members; a check-in is the gym's attendance record, covered by Fitness info. The offline copy of the card and the 10:00 reminders stay on the phone and are never sent. No location, no new SDK that sends data (barcode_widget and screen_brightness run on the phone only).",
         "Gym news push (W8b, docs/decisions/push_notifications.md; this form is for the Android app): the Firebase Installation ID used as the push registration ID is \"Device or other IDs\", collected only when a member turns notifications on (optional), not shared (Google's push service only delivers the message, as a service provider), purpose App functionality. The entry above stays \"required\" because the Analytics device ID is not optional. No Firebase Analytics, no advertising ID. Deleted on turning off, sign-out, account deletion and after 60 days.",
         "Renewal request (D1b, docs/features/member_requests.md, checked 2026-12-17): the payer name and the transfer reference a member types are \"Other financial info\", collected only when the member sends a renewal request (optional), not shared (the gym's owner and allowed staff see them, as the gym that runs the service; no analytics, no error report), purpose App functionality. Azm takes no payment, so \"Financial features\" stays \"none\" and no \"Payment info\" is declared. The payer and reference are erased 90 days after the request closes; the request is deleted after 1 year.",
-        "Not collected: location, contacts, photos and videos (the camera image never leaves the phone), audio, files, messages (notes are not messages: nobody else reads them), web history, installed apps."
+        "Body progress (PR 4, checked 2026-12-19, Play Data safety help \"Provide information for Google Play's Data safety section\" and the Health apps declaration form): body measurements (weight, body fat, tape, InBody) are Fitness info and Health info; progress photos are Photos. All optional, not shared, App functionality, sent only with backup (and, for photos, \"Back up progress photos\") or a gym share; location and other metadata are removed on the phone; photos are excluded from Android and iOS cloud device backups. Health apps stays \"Activity and fitness\": the app is not a medical device and gives no medical advice.",
+        "Not collected: location, contacts, videos (the camera image of the QR scanner and Move games never leaves the phone), audio, files, messages (notes are not messages: nobody else reads them), web history, installed apps."
       ]
     },
     {
