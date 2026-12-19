@@ -7,8 +7,10 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_format.dart';
 import 'package:gym_tracker/features/gym/presentation/widgets/gym_labels.dart';
 import 'package:gym_tracker/features/gym/presentation/widgets/workspace_tile.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
@@ -127,7 +129,7 @@ Future<bool> askCancelCoachRequest(
   final l10n = context.l10n;
   final answer = await showAppSheet<bool>(
     context: context,
-    builder: (sheet) => _ConfirmSheet(
+    builder: (sheet) => CoachConfirmSheet(
       title: l10n.coachRequestCancelTitle,
       body: l10n.coachRequestCancelBody(request.coachName),
       confirmKey: const Key('coach_request_cancel_confirm'),
@@ -144,7 +146,7 @@ Future<bool> askLeaveCoach(BuildContext context, Membership coach) async {
   final l10n = context.l10n;
   final answer = await showAppSheet<bool>(
     context: context,
-    builder: (sheet) => _ConfirmSheet(
+    builder: (sheet) => CoachConfirmSheet(
       title: l10n.coachLeaveTitle(coach.gym.name),
       body: l10n.coachLeaveBody,
       confirmKey: const Key('coach_leave_confirm'),
@@ -157,7 +159,7 @@ Future<bool> askLeaveCoach(BuildContext context, Membership coach) async {
 }
 
 /// A question with a safe answer (the primary button) and a destructive one.
-class _ConfirmSheet extends StatelessWidget {
+class CoachConfirmSheet extends StatelessWidget {
   const new({
     required this.title,
     required this.body,
@@ -165,6 +167,7 @@ class _ConfirmSheet extends StatelessWidget {
     required this.confirmLabel,
     required this.stayKey,
     required this.stayLabel,
+    super.key,
   });
 
   final String title;
@@ -235,11 +238,23 @@ class CoachCard extends StatelessWidget {
     required this.onRetry,
     this.logo,
     this.color,
+    this.checkin,
+    this.onCheckin,
+    this.now,
     super.key,
   });
 
   final Membership coach;
   final AsyncValue<CoachingInfo> coaching;
+
+  /// "Weekly check-in" row (the `online_coaching` flag is on): this week's
+  /// window. Null hides the row; while it loads or failed the row says
+  /// nothing about the week but still opens the screen.
+  final AsyncValue<CheckinState>? checkin;
+  final VoidCallback? onCheckin;
+
+  /// The phone's clock, to tell before, inside and after the window.
+  final DateTime? now;
 
   /// null disables the switch (while it is being saved).
   final ValueChanged<bool>? onSharing;
@@ -276,6 +291,12 @@ class CoachCard extends StatelessWidget {
                 title: workspaceTitle(l10n, coach.gym),
                 divider: false,
               ),
+              if (checkin != null)
+                _CheckinRow(
+                  checkin: checkin!,
+                  now: now ?? DateTime.now(),
+                  onTap: onCheckin,
+                ),
               switch (coaching) {
                 AsyncData(:final value) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -323,6 +344,48 @@ class CoachCard extends StatelessWidget {
         ),
         SizedBox(height: AppDimens.sm2),
       ],
+    );
+  }
+}
+
+/// The "Weekly check-in" row of the coach card: what is due, with a badge
+/// while it is open and not sent. Opens the check-in screen.
+class _CheckinRow extends StatelessWidget {
+  const new({required this.checkin, required this.now, required this.onTap});
+
+  final AsyncValue<CheckinState> checkin;
+  final DateTime now;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final state = checkin.value;
+    final needsIt =
+        state != null &&
+        !state.submitted &&
+        state.phaseAt(now) == CheckinPhase.open;
+    return AppListRow(
+      key: const Key('coach_checkin_row'),
+      leading: AppOrb(
+        icon: state?.submitted ?? false
+            ? AdaptiveIcons.check(context)
+            : AdaptiveIcons.calendar(context),
+        size: 40,
+        tone: needsIt ? AppOrbTone.primary : AppOrbTone.muted,
+      ),
+      title: l10n.checkinCardTitle,
+      detail: state == null ? null : CheckinFormat.cardLine(l10n, state, now),
+      trailing: needsIt
+          ? AppBadge(label: l10n.checkinBadgeOpen, tone: AppTone.fresh)
+          : Icon(
+              AdaptiveIcons.forward(context),
+              textDirection: Directionality.of(context),
+              size: AppDimens.iconMd,
+              color: context.palette.textSecondary,
+            ),
+      onTap: onTap,
+      divider: false,
     );
   }
 }

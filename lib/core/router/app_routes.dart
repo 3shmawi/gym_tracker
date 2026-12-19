@@ -56,6 +56,16 @@ abstract final class AppRoutes {
   /// active workspace's: no id in the path.
   static const gymNews = '/profile/news';
 
+  /// This week's check-in with a coach (`online_coaching` flag, signed-in
+  /// people only). The id is one of the person's own coach memberships; a link
+  /// with any other id opens Profile. The id is encoded, so any id is safe.
+  static String coachCheckin(String membershipId) =>
+      '$coachCheckinBase/${Uri.encodeComponent(membershipId)}';
+
+  /// The path of [coachCheckin] without the id (the route is
+  /// `/coach/checkin/:membershipId`).
+  static const coachCheckinBase = '/coach/checkin';
+
   /// The invite link path for a valid code (the code is encoded, so any
   /// text is safe).
   static String joinCode(String code) => '$join/${Uri.encodeComponent(code)}';

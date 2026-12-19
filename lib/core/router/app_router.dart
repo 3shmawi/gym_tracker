@@ -13,6 +13,8 @@ import 'package:gym_tracker/core/router/router_refresh.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_page.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_page.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_analytics.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_page.dart';
 import 'package:gym_tracker/features/gym/presentation/coach_request_sent_page.dart';
 import 'package:gym_tracker/features/gym/presentation/delete_account_page.dart';
 import 'package:gym_tracker/features/gym/presentation/join_page.dart';
@@ -64,6 +66,16 @@ Future<String?> _accountGate(BuildContext context, GoRouterState state) async {
   return Dependencies.accountRepository.session.isSignedIn
       ? null
       : AppRoutes.welcome;
+}
+
+/// The coach screens: signed-in people only (like Profile) and behind the
+/// `online_coaching` flag (off: the home screen).
+Future<String?> _coachGate(BuildContext context, GoRouterState state) async {
+  final gate = await _accountGate(context, state);
+  if (gate != null) return gate;
+  return await FeatureFlags.isEnabled(Flags.onlineCoaching)
+      ? null
+      : AppRoutes.home;
 }
 
 /// `/profile/card/requests` needs the `gym_requests` flag. Off: the gym card.
@@ -208,6 +220,21 @@ final appRouter = GoRouter(
           ],
         ),
       ],
+    ),
+    // This week's check-in with a coach. The id is checked against the
+    // person's own memberships by the page; `extra` only says where the app
+    // opened it from (a link never carries one).
+    GoRoute(
+      path: '${AppRoutes.coachCheckinBase}/:membershipId',
+      name: 'coach_checkin',
+      redirect: _coachGate,
+      builder: (context, state) => CheckinPage(
+        membershipId: state.pathParameters['membershipId']!,
+        source: switch (state.extra) {
+          final CheckinSource source => source,
+          _ => CheckinSource.card,
+        },
+      ),
     ),
     // Each join screen is its own top-level route (not a child of `/join`):
     // a child would stack on top of an empty enter-code screen, and both

@@ -42,7 +42,7 @@ adding Firebase Analytics, config files with keys, or a second backend?
 - **`checkin_due`** (online coaching C2a, migration 0058): title `Coach <coach space name>`, body "Time for your weekly check-in"
   (Arabic "الكوتش <name>" / "وقت المتابعة الأسبوعية"), data `{type: checkin_due, gym_id, id: membership id}`; same channel and
   privacy. Once per week per client at 10:00 local on the due day (claimed in the database, a failed send is not retried), sent by
-  `notify_members` and the `admin_push` sweep. The app ignores the type until C2c (`PushNewsTap.tryParse` returns null).
+  `notify_members` and the `admin_push` sweep. The app handles it since C2c: `PushNewsTap.tryParse` accepts the type (both ids must be UUIDs); a tap switches to that coach space and opens `/coach/checkin/<membership id>`, or Profile when the person is no longer an active client of it. No answers are ever in the push.
 
 ## Limits and deviations
 - Android has no localized "public version" text in FCM or in

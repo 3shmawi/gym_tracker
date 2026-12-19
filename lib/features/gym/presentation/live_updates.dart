@@ -10,6 +10,7 @@ import 'package:gym_tracker/features/announcements/presentation/announcements_pr
 import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_signal.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/signal_source.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
@@ -85,6 +86,8 @@ class LiveRefresh {
         }
       case GymSignal.body:
         unawaited(_ref.read(bodySyncProvider).run());
+      case GymSignal.checkins:
+        _checkins();
     }
   }
 
@@ -95,6 +98,7 @@ class LiveRefresh {
     _card();
     _requests();
     _news();
+    _checkins();
   }
 
   // `Ref.exists` is the only way in this Riverpod to ask "is it open" without
@@ -116,6 +120,19 @@ class LiveRefresh {
     if (_alive(coachRequestsControllerProvider)) {
       unawaited(_ref.read(coachRequestsControllerProvider.notifier).refresh());
     }
+  }
+
+  /// A coach replied, or the window moved: the coach card's row and the
+  /// check-in screen of the coach space the person is in read again.
+  void _checkins() {
+    // The memberships are read only when the person already has them open.
+    if (!_alive(gymControllerProvider)) return;
+    final coach = _ref.read(activeCoachMembershipProvider);
+    if (coach == null) return;
+    final state = checkinStateControllerProvider(coach.id);
+    if (_alive(state)) unawaited(_ref.read(state.notifier).refresh());
+    final page = checkinPageControllerProvider(coach.id);
+    if (_alive(page)) unawaited(_ref.read(page.notifier).refresh());
   }
 
   void _news() {

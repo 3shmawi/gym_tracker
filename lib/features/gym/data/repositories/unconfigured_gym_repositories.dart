@@ -1,6 +1,7 @@
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
+import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
@@ -46,6 +47,26 @@ class UnconfiguredGymRepository implements GymRepository {
 
   @override
   Future<Result<void>> leave(String membershipId) async =>
+      const Failed(NetworkFailure());
+
+  @override
+  Future<Result<CheckinState>> loadCheckinState(String membershipId) async =>
+      const Failed(NetworkFailure());
+
+  @override
+  Future<Result<List<Checkin>>> loadCheckins(
+    String membershipId, {
+    int limit = 12,
+  }) async => const Failed(NetworkFailure());
+
+  @override
+  Future<Result<CheckinReceipt>> submitCheckin(
+    String membershipId,
+    CheckinDraft draft,
+  ) async => const Failed(NetworkFailure());
+
+  @override
+  Future<Result<void>> stopSharingCheckinBody(String checkinId) async =>
       const Failed(NetworkFailure());
 }
 

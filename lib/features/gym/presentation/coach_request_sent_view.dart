@@ -86,122 +86,101 @@ class _CoachRequestSentViewState extends State<CoachRequestSentView> {
     return AppScaffold(
       leading: const SizedBox.shrink(),
       padBottom: false,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: AppPinnedActionBody(
+        action: AppPrimaryButton(
+          key: const Key('coach_sent_done'),
+          label: l10n.commonDone,
+          onPressed: widget.onDone,
+        ),
         children: [
-          Expanded(
-            child: ListView(
-              padding: EdgeInsetsDirectional.symmetric(
-                horizontal: AppDimens.md,
-              ),
-              children: [
-                SizedBox(height: AppDimens.lg),
-                Center(
-                  child: AppLogoTile(
-                    initials: widget.request.initials,
-                    size: 96,
-                    image: widget.logo,
-                    brandColor: widget.color,
-                  ),
-                ),
-                SizedBox(height: AppDimens.sm2),
-                Semantics(
-                  header: true,
-                  liveRegion: true,
-                  child: Text(
-                    l10n.coachRequestSentTitle(widget.request.coachName),
-                    key: const Key('coach_sent_title'),
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.headline.copyWith(
-                      color: palette.textPrimary,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                SizedBox(height: AppDimens.sm),
-                Text(
-                  l10n.coachRequestSentBody,
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.body.copyWith(
-                    color: palette.textSecondary,
-                    height: 1.6,
-                  ),
-                ),
-                SizedBox(height: AppDimens.md),
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AppTextField(
-                        key: const Key('coach_name_field'),
-                        label: l10n.coachNameLabel,
-                        controller: _controller,
-                        maxLength: CoachRequestName.maxLength,
-                        textInputAction: TextInputAction.done,
-                        error: _touched && _clean == null
-                            ? l10n.coachNameInvalid
-                            : null,
-                        onChanged: (_) {
-                          setState(() {});
-                          widget.onEdited?.call();
-                        },
-                        onSubmitted: (_) => _save(),
-                      ),
-                      if (failure != null) ...[
-                        SizedBox(height: AppDimens.sm),
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            failure.message(l10n),
-                            key: const Key('coach_name_failure'),
-                            style: AppTextStyles.body.copyWith(
-                              color: palette.error,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (widget.saved && failure == null) ...[
-                        SizedBox(height: AppDimens.sm),
-                        Semantics(
-                          liveRegion: true,
-                          child: AppBanner(
-                            key: const Key('coach_name_saved'),
-                            icon: AdaptiveIcons.check(context),
-                            text: l10n.coachNameSaved,
-                          ),
-                        ),
-                      ],
-                      SizedBox(height: AppDimens.sm),
-                      AppSecondaryButton(
-                        key: const Key('coach_name_save'),
-                        label: widget.saving
-                            ? l10n.coachNameSaving
-                            : failure != null
-                            ? l10n.retry
-                            : l10n.coachNameSave,
-                        onPressed: widget.saving ? null : _save,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+          SizedBox(height: AppDimens.lg),
+          Center(
+            child: AppLogoTile(
+              initials: widget.request.initials,
+              size: 96,
+              image: widget.logo,
+              brandColor: widget.color,
             ),
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                AppDimens.md,
-                AppDimens.sm,
-                AppDimens.md,
-                AppDimens.md,
+          SizedBox(height: AppDimens.sm2),
+          Semantics(
+            header: true,
+            liveRegion: true,
+            child: Text(
+              l10n.coachRequestSentTitle(widget.request.coachName),
+              key: const Key('coach_sent_title'),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.headline.copyWith(
+                color: palette.textPrimary,
+                fontWeight: FontWeight.w800,
               ),
-              child: AppPrimaryButton(
-                key: const Key('coach_sent_done'),
-                label: l10n.commonDone,
-                onPressed: widget.onDone,
-              ),
+            ),
+          ),
+          SizedBox(height: AppDimens.sm),
+          Text(
+            l10n.coachRequestSentBody,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.body.copyWith(
+              color: palette.textSecondary,
+              height: 1.6,
+            ),
+          ),
+          SizedBox(height: AppDimens.md),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppTextField(
+                  key: const Key('coach_name_field'),
+                  label: l10n.coachNameLabel,
+                  controller: _controller,
+                  maxLength: CoachRequestName.maxLength,
+                  textInputAction: TextInputAction.done,
+                  error: _touched && _clean == null
+                      ? l10n.coachNameInvalid
+                      : null,
+                  onChanged: (_) {
+                    setState(() {});
+                    widget.onEdited?.call();
+                  },
+                  onSubmitted: (_) => _save(),
+                ),
+                if (failure != null) ...[
+                  SizedBox(height: AppDimens.sm),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      failure.message(l10n),
+                      key: const Key('coach_name_failure'),
+                      style: AppTextStyles.body.copyWith(
+                        color: palette.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+                if (widget.saved && failure == null) ...[
+                  SizedBox(height: AppDimens.sm),
+                  Semantics(
+                    liveRegion: true,
+                    child: AppBanner(
+                      key: const Key('coach_name_saved'),
+                      icon: AdaptiveIcons.check(context),
+                      text: l10n.coachNameSaved,
+                    ),
+                  ),
+                ],
+                SizedBox(height: AppDimens.sm),
+                AppSecondaryButton(
+                  key: const Key('coach_name_save'),
+                  label: widget.saving
+                      ? l10n.coachNameSaving
+                      : failure != null
+                      ? l10n.retry
+                      : l10n.coachNameSave,
+                  onPressed: widget.saving ? null : _save,
+                ),
+              ],
             ),
           ),
         ],

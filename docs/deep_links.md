@@ -30,6 +30,7 @@ also a deep link.
 | `/welcome` | "How do you want to start?" (join a gym / train alone). Behind the `gym_join` flag |
 | `/join/scan` | The QR scanner. Reads nothing from its address. Behind the flag |
 | `/join/requested` | "Request sent" right after a coach code was accepted for review; opened any other way it goes home. Behind the flag |
+| `/coach/checkin/<membership id>` | The weekly check-in of that coach (online coaching C2c). Behind the `online_coaching` flag: off → home; signed out → Welcome. An id that is not one of the person's own active coach memberships (unknown, someone else's, traversal, encoded or very long) goes to Profile. Reads no query values. `/coach/checkin` and `/coach/checkin/<id>/x` are not found. The `source` analytics value is passed in the app, never by a link |
 | `/join/joined` | "Welcome to <gym>" right after a code was accepted; opened any other way it goes home. Behind the flag |
 | `/backup` | Back up my training (email, 6-digit code, done). Behind the `training_backup` flag: off → home. The address carries nothing: no email, no code; a link sends nothing |
 | `/profile` | My account. **Signed-in people only**: signed out → `/welcome` (flag off → home) |
