@@ -148,8 +148,15 @@ Future<void> coachCheckinFlow(
       reply: 'Great week. Keep the same plan.',
     ),
   ]);
+  // Profile stays mounted under this page: pull this page's own list, from
+  // its top.
+  await tester.ensureVisible(find.byKey(const Key('checkin_sent')));
+  await tester.pumpAndSettle();
   await tester.drag(
-    find.byType(SingleChildScrollView).first,
+    find.descendant(
+      of: find.byType(CheckinView),
+      matching: find.byType(SingleChildScrollView),
+    ),
     const Offset(0, 500),
   );
   await tester.pumpAndSettle();
