@@ -53,7 +53,16 @@ void main() {
       headers,
       contains(r'https://res.cloudinary.com/${cloudName}/image/upload/'),
     );
-    expect(headers, contains(r"`img-src 'self'${pictures}`"));
+    // Body photos: only the signed-URL path of the private body-photos
+    // bucket, never the Storage host (docs/designs/body_progress.md §3.9).
+    expect(
+      headers,
+      contains(r"`img-src 'self' ${bodyPhotoSource(supabaseUrl)}${pictures}`"),
+    );
+    expect(
+      headers,
+      contains(r'`${supabaseUrl}/storage/v1/object/sign/body-photos/`'),
+    );
     // The build writes _headers and refuses to start without valid config.
     final vite = read('dashboard/vite.config.ts');
     expect(vite, contains("fileName: '_headers'"));
