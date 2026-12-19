@@ -71,6 +71,9 @@ Future<void> coachCheckinFlow(
     find.byKey(const Key('coach_checkin_row')),
     200,
   );
+  // The tab bar covers the bottom of the list: bring the row to the top.
+  await tester.ensureVisible(find.byKey(const Key('coach_checkin_row')));
+  await tester.pumpAndSettle();
   expect(find.textContaining('Open now'), findsOneWidget);
   await beat(tester, 1500);
   await tester.tap(find.byKey(const Key('coach_checkin_row')));
