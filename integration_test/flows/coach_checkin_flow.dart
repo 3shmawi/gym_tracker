@@ -148,17 +148,15 @@ Future<void> coachCheckinFlow(
       reply: 'Great week. Keep the same plan.',
     ),
   ]);
-  // Profile stays mounted under this page: pull this page's own list, from
-  // its top.
-  await tester.ensureVisible(find.byKey(const Key('checkin_sent')));
-  await tester.pumpAndSettle();
-  await tester.drag(
-    find.descendant(
-      of: find.byType(CheckinView),
-      matching: find.byType(SingleChildScrollView),
-    ),
-    const Offset(0, 500),
+  // Profile stays mounted under this page: pull this page's own list. The
+  // pull only refreshes when it starts at the very top, so get there first.
+  final list = find.descendant(
+    of: find.byType(CheckinView),
+    matching: find.byType(SingleChildScrollView),
   );
+  await tester.drag(list, const Offset(0, 3000));
+  await tester.pumpAndSettle();
+  await tester.drag(list, const Offset(0, 500));
   await tester.pumpAndSettle();
   // The page has more than one scrollable: scroll the reply's own one.
   await tester.ensureVisible(find.text('Great week. Keep the same plan.'));
