@@ -1,5 +1,6 @@
 import type { MessageKey } from './en';
 import { bodyAr } from './bodyAr';
+import { checkinsAr } from './checkinsAr';
 import { importAr } from './importAr';
 import { updateAr } from './updateAr';
 
@@ -2707,4 +2708,4 @@ const base = {
 // Desk-only strings: see en.ts.
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 const webBuild = import.meta.env?.VITE_SHELL === 'web';
-export const ar: Record<MessageKey, string> = { ...base, ...bodyAr, ...((webBuild ? {} : importAr) as typeof importAr), ...((webBuild ? {} : updateAr) as typeof updateAr) };
+export const ar: Record<MessageKey, string> = { ...base, ...bodyAr, ...checkinsAr, ...((webBuild ? {} : importAr) as typeof importAr), ...((webBuild ? {} : updateAr) as typeof updateAr) };

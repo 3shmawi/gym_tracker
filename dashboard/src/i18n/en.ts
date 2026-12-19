@@ -1,6 +1,7 @@
 // English strings (the template). Every key must exist in ar.ts with the
 // same {placeholders}: test/i18n.test.ts checks it. Tone: the app's.
 import { bodyEn } from './bodyEn';
+import { checkinsEn } from './checkinsEn';
 import { importEn } from './importEn';
 import { updateEn } from './updateEn';
 
@@ -2708,6 +2709,6 @@ const base = {
 // VITE_SHELL). Tests and Node tools have no `import.meta.env` or another shell, and get them.
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 const webBuild = import.meta.env?.VITE_SHELL === 'web';
-export const en = { ...base, ...bodyEn, ...((webBuild ? {} : importEn) as typeof importEn), ...((webBuild ? {} : updateEn) as typeof updateEn) } as const;
+export const en = { ...base, ...bodyEn, ...checkinsEn, ...((webBuild ? {} : importEn) as typeof importEn), ...((webBuild ? {} : updateEn) as typeof updateEn) } as const;
 
 export type MessageKey = keyof typeof en;

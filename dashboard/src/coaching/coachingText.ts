@@ -14,6 +14,7 @@ const ERROR_KEYS: Readonly<Record<CoachingError, MessageKey>> = {
   already_member: 'coach.err.alreadyMember',
   rate_limited: 'coach.err.rateLimited',
   bad_phone: 'coach.err.badPhone',
+  invalid: 'coach.err.invalid',
   unknown: 'fail.server',
 };
 

@@ -13,8 +13,9 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C1b | Owner web (dashboard): coach menu, Clients, client page (phone for WhatsApp), invite link card, This week, Settings "Close my coaching", coach wording on the invite page. See [`dashboard.md`](dashboard.md) → "Coaching spaces (C1b)" | done |
 | C1c | App: join by coach link (8-letter codes also on `website/assets/join-code.js`), request sent, My coaches, "Coach <name>" workspace, coach card, leave, sharing switch; migration 0056 (`my_coaching`, role lock) | done |
 | C1d | `coach_joined` push to the client when the coach accepts (migration 0057, `notify_members/coach_joins.ts`) | done |
-| C2a | Check-ins, the server: `coach_checkins`, submit / stop sharing / reply / seen / weekday RPCs, the coach's access to the photos of a check-in, the `checkin_due` reminder push (migration 0058, `notify_members/checkin_reminders.ts`) | this PR |
-| C2b | Check-ins on the web (dashboard): This week, client page tab, reply, the coach's daily Web Push | next |
+| C2a | Check-ins, the server: `coach_checkins`, submit / stop sharing / reply / seen / weekday RPCs, the coach's access to the photos of a check-in, the `checkin_due` reminder push (migration 0058, `notify_members/checkin_reminders.ts`) | done |
+| C2b | Check-ins on the web (dashboard): This week counts and states, client page Check-ins tab (photos, planned vs logged, reply), check-in day selects. See [`dashboard.md`](dashboard.md) → "Check-ins (C2b)". **Without** the coach's daily Web Push | this PR |
+| C2d | The coach's daily Web Push ("3 check-ins waiting"): needs the owner-alert machinery, which is tied to desks | after C2b |
 | C2c | Check-ins in the app: the form, the list with replies, `checkin_due` taps | after C2b |
 | C3–C4 | Messages, fees | after C2 (spec §16) |
 
@@ -115,7 +116,7 @@ columns, no new grants on `gyms`).
   `desk_api/handler.test.ts`, dashboard `test/coaching.test.ts`, app `test/core/push`, `news_push_host_test.dart`.
 
 ## Weekly check-ins (C2a, migration 0058)
-The flag `online_coaching` stays off until the lawyer review (spec Q13). Server only so far; the screens are C2b/C2c.
+The flag `online_coaching` stays off until the lawyer review (spec Q13). Server (C2a) and the coach's web screens (C2b) are built; the app's screens are C2c.
 - **Window**: the due day (`set_checkin_day` per client, `set_space_checkin_day` default, Friday) and the two days after it, in the coach's zone (Saturday–Friday weeks).
 - **Client RPCs**: `my_checkin_state(membership)` (due, opens, closes, open, submitted), `submit_checkin(membership, payload)`
   (`mood` 1–5 required; `energy`, `sleep`, `hunger` 1–5; `adherence` 0–100 step 10; `notes` ≤ 1000; `entry_id`; `photo_ids` ≤ 3; any other key or a wrong type is `invalid`),
