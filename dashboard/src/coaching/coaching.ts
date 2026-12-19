@@ -132,7 +132,24 @@ export class CoachingRepository {
   /** Accept or decline one request. `client_limit`, `already_member` and `already_decided` are answers, not failures. */
   async decide(requestId: string, accept: boolean): Promise<Result<CoachingAnswer>> {
     if (!isGymId(requestId)) return failed({ kind: 'invalid' });
-    return guard(async () => plain(unwrap(await this.supabase.rpc('coach_join_request_decide', { p_request: requestId, p_accept: accept }))));
+    return guard(async () => {
+      const answer = plain(unwrap(await this.supabase.rpc('coach_join_request_decide', { p_request: requestId, p_accept: accept })));
+      if (accept && answer.ok) this.notifyAccepted(requestId);
+      return answer;
+    });
+  }
+
+  /**
+   * Asks the `notify_members` function to send the "Coach <name> accepted you" push. Fire and forget:
+   * the acceptance is already saved and the `admin_push` sweep sends it anyway, so a failure here
+   * (offline, function not deployed, push not set up) never reaches the coach.
+   */
+  private notifyAccepted(requestId: string): void {
+    try {
+      void Promise.resolve(this.supabase.functions.invoke('notify_members', { body: { coach_request_id: requestId } })).catch(() => undefined);
+    } catch {
+      // Nothing to do: see above.
+    }
   }
 
   /** Makes a new link (the old one stops). The 8-character code comes back once. */

@@ -46,6 +46,34 @@ void main() {
       }
     });
 
+    test('accepts a coach joined message, with the same id checks', () {
+      final tap = PushNewsTap.tryParse({
+        'type': 'coach_joined',
+        'gym_id': gymA,
+        'id': annA,
+      });
+      expect(
+        tap,
+        const PushNewsTap(
+          gymId: gymA,
+          announcementId: annA,
+          kind: PushTapKind.coachJoined,
+        ),
+      );
+      expect(tap!.wireType, 'coach_joined');
+      for (final id in ['x', '../../etc', '$annA\n', '']) {
+        expect(
+          PushNewsTap.tryParse({
+            'type': 'coach_joined',
+            'gym_id': gymA,
+            'id': id,
+          }),
+          isNull,
+          reason: id,
+        );
+      }
+    });
+
     test('refuses everything else', () {
       for (final data in <Map<String, Object?>>[
         {},

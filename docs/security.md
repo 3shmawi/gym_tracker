@@ -1288,6 +1288,14 @@ only if it looks like one. No code, name or phone goes to analytics or
 monitoring (`test/security/deep_link_test.dart`, `store_pages_test.dart`).
 Migration 0056 keeps a client's role fixed inside a coach space.
 
+### Online coaching push (C1d, migration 0057)
+- The "Coach <name> accepted you" push carries the coach space name and a fixed sentence only: no phone, e-mail or
+  person name, and nothing in analytics. Logs are counts only (`coach_joins joins=.. sent=.. dead=.. failed=..`).
+- `coach_join_claim` and `coach_join_result` are `service_role` only (pgTAP: `coach_joined_push.test.sql`);
+  `notify_pending` and `notify_claimed_at` are on a table no client can read or write.
+- The `notify_members` handler accepts `{ coach_request_id }` only from the active owner of that coaching space;
+  an unknown id, a non-owner and a guest get the same 403, and extra keys are a 400.
+
 ## Body progress (migration 0055)
 Body weight, body fat, InBody numbers, tape measurements and progress photos are the most sensitive data in the app (health data; photos of a body). Spec: `docs/designs/body_progress.md`. Docs read 2026-12-18: Supabase Storage access-control, permissions, helper-functions, delete-objects; Realtime authorization.
 - **Whose data:** the person's (`person_id`), never a gym's. Staff see it only through a share the member made (`body_shares`, one row per own active trainee membership, photos are a separate yes) and only while the membership is active and the staff member has `members_body` on that trainee (owners always; a captain also needs the trainee in scope). Not shared, ended, out of scope, other gym, or no `members_body` (even with `members_view`) = nothing, in the tables, the RPCs and Storage. `private.can_see_body(person, photos)` is the one rule (security definer, null-safe, never raises) used by the select policies and the storage policy.

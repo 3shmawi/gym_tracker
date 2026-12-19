@@ -356,6 +356,14 @@ two new reasons).
   own phone.
 - Tests: `supabase/tests/coaching_app.test.sql`.
 
+## Online coaching push (migration 0057, C1d)
+- `coach_join_requests.notify_pending boolean` and `notify_claimed_at timestamptz` (server-only: the table has no
+  client grant). `coach_join_request_decide` (0054 body) queues the push on an accept.
+- `public.coach_join_claim(p_limit)` (definer, `service_role` only): the queue, a 10-minute claim, rows older than a
+  day or not accepted dropped; returns `(id, gym_id, coach_name, tokens)`, tokens only while the person is an active
+  trainee of the space. `public.coach_join_result(p_id, p_dead_tokens)` clears the row and deletes dead tokens.
+- Tests: `supabase/tests/coach_joined_push.test.sql`.
+
 ## Not done in this step (see the decision doc)
 - The app screens, the dashboard.
 - A CAPTCHA fallback for the global breaker (needs Cloudflare Turnstile keys).

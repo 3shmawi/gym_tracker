@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/core/push/push_service.dart';
+import 'package:gym_tracker/core/router/app_router.dart';
+import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/announcements/presentation/news_push_host.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
+import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
+import '../../../helpers/gym_app.dart';
 import '../../../helpers/gym_fakes.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/push_fakes.dart';
@@ -74,6 +80,76 @@ void main() {
         newsTargetFor(gymA, currentGymId: null, memberships: const []).open,
         NewsOpen.profile,
       );
+    });
+  });
+
+  group('coachJoinedMembershipFor', () {
+    final coach = member(id: 'mc', gymId: gymA);
+
+    test('the active trainee membership of that space', () {
+      expect(coachJoinedMembershipFor(gymA, [coach]), 'mc');
+    });
+
+    test('left, ended, another role or another space: null', () {
+      final ended = member(
+        id: 'm3',
+        gymId: gymA,
+        status: MembershipStatus.ended,
+      );
+      final captain = member(id: 'm4', gymId: gymA, role: GymRole.captain);
+      expect(coachJoinedMembershipFor(gymA, [ended, captain]), isNull);
+      expect(
+        coachJoinedMembershipFor('44444444-4444-4444-8444-444444444444', [
+          coach,
+        ]),
+        isNull,
+      );
+      expect(coachJoinedMembershipFor(gymA, const []), isNull);
+    });
+  });
+
+  group('a coach_joined tap', () {
+    const tap = PushNewsTap(
+      gymId: gymA,
+      announcementId: annA,
+      kind: PushTapKind.coachJoined,
+    );
+
+    Future<GymApp> open(
+      WidgetTester tester,
+      FakePushService push,
+      List<Membership> memberships,
+    ) async {
+      final app = GymApp(session: emailSession);
+      // The phone does not know the acceptance yet: it comes with the refresh.
+      app.gyms.membershipsResult = Success(memberships);
+      await app.pump(
+        tester,
+        at: AppRoutes.gymNews,
+        overrides: [pushServiceProvider.overrideWithValue(push)],
+        appBuilder: (context, child) => NewsPushHost(child: child!),
+      );
+      push.tapController.add(tap);
+      await tester.pumpAndSettle();
+      return app;
+    }
+
+    String path() => appRouter.routeInformationProvider.value.uri.path;
+
+    testWidgets('refreshes, switches to the coach space and opens home', (
+      tester,
+    ) async {
+      final push = FakePushService();
+      final app = await open(tester, push, [member(gymId: gymA)]);
+      expect(app.local.workspace, const GymWorkspace('m1'));
+      expect(path(), AppRoutes.home);
+    });
+
+    testWidgets('no such membership: Profile', (tester) async {
+      final push = FakePushService();
+      final app = await open(tester, push, const []);
+      expect(app.local.workspace, isNot(isA<GymWorkspace>()));
+      expect(path(), AppRoutes.profile);
     });
   });
 

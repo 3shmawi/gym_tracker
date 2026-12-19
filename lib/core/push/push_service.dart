@@ -81,6 +81,11 @@ enum PushTapKind {
   /// The gym answered a request of the member (`type: member_request`): My
   /// requests (docs/designs/member_requests.md R10).
   memberRequest,
+
+  /// A coach accepted the person (`type: coach_joined`): the coach's space,
+  /// on its home screen (docs/designs/online_coaching.md 6.1). The id is the
+  /// join request's.
+  coachJoined,
 }
 
 /// What a notification opens: the gym and the announcement or request it
@@ -97,7 +102,7 @@ class PushNewsTap {
   final String gymId;
 
   /// The announcement's id, or the request's id for
-  /// [PushTapKind.memberRequest].
+  /// [PushTapKind.memberRequest] and [PushTapKind.coachJoined].
   final String announcementId;
   final PushTapKind kind;
 
@@ -110,6 +115,7 @@ class PushNewsTap {
     final kind = switch (data['type']) {
       'announcement' => PushTapKind.announcement,
       'member_request' => PushTapKind.memberRequest,
+      'coach_joined' => PushTapKind.coachJoined,
       _ => null,
     };
     if (kind == null) return null;
@@ -128,6 +134,7 @@ class PushNewsTap {
   String get wireType => switch (kind) {
     PushTapKind.announcement => 'announcement',
     PushTapKind.memberRequest => 'member_request',
+    PushTapKind.coachJoined => 'coach_joined',
   };
 
   @override

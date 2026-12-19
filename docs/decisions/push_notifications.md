@@ -36,6 +36,9 @@ adding Firebase Analytics, config files with keys, or a second backend?
   notification message (the system shows it while the app is closed or in the
   background); data `{type, gym_id, id}`; channel `gym_news`; private on the
   lock screen. Nothing else leaves the server except through FCM.
+- **`coach_joined`** (online coaching C1d, migration 0057): title `Coach <coach space name>`, body a fixed
+  sentence ("accepted you as a client. Tap to open."), data `{type: coach_joined, id, gym_id}`; same channel and
+  privacy. It carries no phone, e-mail or person name. Tap: refresh the memberships, switch to the space, open home.
 
 ## Limits and deviations
 - Android has no localized "public version" text in FCM or in

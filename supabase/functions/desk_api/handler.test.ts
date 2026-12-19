@@ -59,6 +59,7 @@ type Opts = {
   feed?: UpdateFeed;
   request?: RequestResult;
   members?: () => Promise<unknown>;
+  coachJoins?: () => Promise<unknown>;
 };
 
 function setup(opts: Opts = {}) {
@@ -91,6 +92,7 @@ function setup(opts: Opts = {}) {
     }[],
     failedReq: [] as { deskId: string; requestId: string; code: string }[],
     members: 0,
+    coachJoins: 0,
     record: [] as { deskId: string; version: string }[],
     feed: 0,
     drained: 0,
@@ -197,6 +199,10 @@ function setup(opts: Opts = {}) {
     drainMemberRequests: opts.members === undefined ? undefined : () => {
       calls.members++;
       return opts.members!();
+    },
+    drainCoachJoins: opts.coachJoins === undefined ? undefined : () => {
+      calls.coachJoins++;
+      return opts.coachJoins!();
     },
     updateFeed: () => {
       boom("updateFeed");
@@ -1356,6 +1362,48 @@ Deno.test("admin_push also sends the member push, and a failure there changes no
   );
   assertEquals(failing.res.status, 200);
   assertEquals(failing.json.members, undefined);
+  assert(!JSON.stringify(failing.json).includes(KEY));
+});
+
+Deno.test("admin_push also sends the coach join push, and a failure there changes nothing", async () => {
+  const ok = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      drain: () => Promise.resolve({ sent: 1 }),
+      coachJoins: () => Promise.resolve({ joins: 1, sent: 2 }),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(ok.res.status, 200);
+  assertEquals(ok.calls.coachJoins, 1);
+  assertEquals(ok.json.coachJoins, { joins: 1, sent: 2 });
+  assertEquals(ok.json.sent, 1);
+  const only = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      coachJoins: () => Promise.resolve({ joins: 0 }),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(only.res.status, 200);
+  assertEquals(only.json.skipped, "not_configured");
+  assertEquals(only.json.coachJoins, { joins: 0 });
+  const failing = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      drain: () => Promise.resolve({ sent: 1 }),
+      coachJoins: () => Promise.reject(new Error("secret " + KEY)),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(failing.res.status, 200);
+  assertEquals(failing.json.coachJoins, undefined);
   assert(!JSON.stringify(failing.json).includes(KEY));
 });
 
