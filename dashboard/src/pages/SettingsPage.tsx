@@ -7,6 +7,8 @@ import { cleanName } from '../core/text';
 import { BrandColourPanel } from '../ui/BrandColour';
 import { ReviewSignInPanel } from '../ui/ReviewSignInPanel';
 import { Icon } from '../ui/icons';
+import { CloseCoachingPanel } from '../coaching/CloseCoachingPanel';
+import type { CoachingRepository } from '../coaching/coaching';
 
 // Gym settings (D5, design board 12): name, logo, what a former member can
 // still read. Owners change them; captains see them read-only, as board 12
@@ -33,15 +35,19 @@ function LogoCanvas({ bitmap, label }: { readonly bitmap: ImageBitmap; readonly 
   return <canvas ref={ref} role="img" aria-label={label} />;
 }
 
-export function SettingsPage({ gym, settings, loadLogo, online, onChanged }: {
+export function SettingsPage({ gym, settings, loadLogo, online, onChanged, coaching }: {
   readonly gym: ManagedGym;
   readonly settings: GymSettingsRepository;
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
   readonly online: boolean;
   /** The gym changed on the server: reload the gyms list (header, switcher). */
   readonly onChanged: () => void;
+  /** A coaching space's owner: "Close my coaching" (migration 0054). */
+  readonly coaching?: CoachingRepository;
 }) {
   const { t } = useI18n();
+  // A coaching space is always readable by its clients' history: the choice is not offered.
+  const coach = gym.kind === 'coach';
   const [name, setName] = useState(gym.name);
   const [busy, setBusy] = useState<'name' | 'logo' | 'history' | null>(null);
   const [note, setNote] = useState<{ part: 'name' | 'logo' | 'history'; note: Note }>({ part: 'name', note: null });
@@ -166,12 +172,14 @@ export function SettingsPage({ gym, settings, loadLogo, online, onChanged }: {
               </dd>
             </dl>
           </section>
+          {coach ? null : (
           <section class="panel" aria-labelledby="s-history">
             <h2 class="h2" id="s-history">{t('set.historyTitle')}</h2>
             <p><b>{history === 'readable' ? t('set.readable') : t('set.locked')}</b></p>
             <p class="cap">{history === 'readable' ? t('set.readableBody') : t('set.lockedBody')}</p>
             <p class="cap">{t('set.historyBody')}</p>
           </section>
+          )}
           <BrandColourPanel gym={gym} settings={settings} online={online} onChanged={onChanged} />
         </div>
       </section>
@@ -219,6 +227,7 @@ export function SettingsPage({ gym, settings, loadLogo, online, onChanged }: {
           {shown('logo')}
         </section>
 
+        {coach ? null : (
         <section class="panel" aria-labelledby="s-history">
           <h2 class="h2" id="s-history">{t('set.historyTitle')}</h2>
           <fieldset class="perms bare">
@@ -236,8 +245,10 @@ export function SettingsPage({ gym, settings, loadLogo, online, onChanged }: {
           <p class="cap">{t('set.historyBody')}</p>
           {shown('history')}
         </section>
+        )}
         <BrandColourPanel gym={gym} settings={settings} online={online} onChanged={onChanged} />
         <ReviewSignInPanel gym={gym} settings={settings} online={online} />
+        {coach && coaching ? <CloseCoachingPanel gym={gym} coaching={coaching} online={online} onClosed={onChanged} /> : null}
       </div>
     </section>
   );

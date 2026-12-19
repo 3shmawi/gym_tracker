@@ -39,6 +39,19 @@ export interface FakeMember {
   all_trainees?: boolean | null;
   /** The person signs in with an email, not an anonymous account (create_invite 'recover' is refused). */
   has_email?: boolean;
+  /** Migration 0054, a trainee of a coaching space: what coach_clients reads (the phone is in no table grant). */
+  contact_phone?: string | null;
+  shares_solo?: boolean;
+  last_workout_at?: string | null;
+  has_plan?: boolean;
+}
+
+/** Migration 0054: a join request of a coaching space, as coach_join_requests_list returns it. */
+export interface FakeCoachRequest {
+  id: string;
+  gym_id: string;
+  display_name: string;
+  created_at: string;
 }
 
 export interface FakeInvite {
@@ -70,6 +83,8 @@ export interface FakeMyInvite {
   /** What the new captain gets on accepting (default: all four, all trainees). */
   permissions?: string[];
   allTrainees?: boolean;
+  /** Migration 0054: `coach` = a coaching invite (the pending owner row of a coaching space). */
+  kind?: 'captain' | 'coach';
 }
 
 /** Migration 0031: a row of the owner's activity log (ids and counts only). */
@@ -530,7 +545,7 @@ export function seedMembers(gymId: string = GYM_A.id, now = Date.now()): { membe
 
 export interface MockOptions {
   /** Gyms the person manages, with role. Default: both gyms. */
-  gyms?: { id: string; name: string; role: 'owner' | 'captain'; logo?: boolean; historyAfterEnd?: 'readable' | 'locked'; brandColor?: string | null; permissions?: string[]; allTrainees?: boolean }[];
+  gyms?: { id: string; name: string; role: 'owner' | 'captain'; logo?: boolean; historyAfterEnd?: 'readable' | 'locked'; brandColor?: string | null; permissions?: string[]; allTrainees?: boolean; /** Migration 0054: a coaching space. */ kind?: 'coach' }[];
   /** Migration 0028: the captains' lists (captain_trainees rows of gym A). The signed-in captain is M.captain. */
   scope?: { captain: string; trainee: string }[];
   /** Answer as before migration 0028 (no staff columns, no add_trainee, set_staff_access, gym_custom_exercises, captain_trainees). */
@@ -656,6 +671,12 @@ export interface MockOptions {
   deskOwner?: { pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' };
   /** Migration 0034: the review sign-in of the demo gym. Absent = the caller may not see it (null). */
   review?: { email: string; rotated_at: string | null; enabled: boolean };
+  /**
+   * Migration 0054, online coaching: the open join requests, the link (default: none) and what the answers are.
+   * `decide` is the refusal coach_join_request_decide answers (`client_limit`, `already_member`, `already_decided`);
+   * `linkError` the refusal create_coach_link answers; `fails` makes the reads answer 500.
+   */
+  coaching?: { requests?: FakeCoachRequest[]; link?: { created_at: string; paused?: boolean }; decide?: string; linkError?: string; fails?: boolean };
 }
 
 export interface Mock {
@@ -695,7 +716,7 @@ export interface Mock {
   /** D4: the live plan_templates table. */
   readonly templates: FakeTemplate[];
   /** D5: the gyms as the server holds them now, uploads and removals in gym-logos. */
-  readonly gymRows: Record<string, { name: string; logo_path: string | null; history_after_end: string; brand_color: string | null }>;
+  readonly gymRows: Record<string, { name: string; logo_path: string | null; history_after_end: string; brand_color: string | null; kind?: 'coach' }>;
   readonly uploads: FakeUpload[];
   readonly removed: string[];
   /** Migration 0031: the activity rows (read only; the page never writes). */
@@ -717,6 +738,8 @@ export interface Mock {
   /** Migration 0030: the live email invites (owner side) and the ones waiting for the signed-in person. */
   readonly captainInvites: FakeCaptainInvite[];
   readonly myInvites: FakeMyInvite[];
+  /** Migration 0054: the open join requests, the live link and the codes handed out (the codes are shown once, so the test needs them). */
+  readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean };
   /** Changes failure options in the middle of a test. */
   set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pushSetWeeklyFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
@@ -811,7 +834,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     gx: { sections: options.gymSections?.sections ?? [], exercises: options.gymSections?.exercises ?? [], placements: options.gymSections?.placements ?? [] },
     plans: options.plans ?? {},
     templates: options.templates ?? [],
-    gymRows: Object.fromEntries(gyms.map((g) => [g.id, { name: g.name, logo_path: g.logo ? `${g.id}/logo.png` : null, history_after_end: g.historyAfterEnd ?? 'readable', brand_color: g.brandColor ?? null }])),
+    gymRows: Object.fromEntries(gyms.map((g) => [g.id, { name: g.name, logo_path: g.logo ? `${g.id}/logo.png` : null, history_after_end: g.historyAfterEnd ?? 'readable', brand_color: g.brandColor ?? null, ...(g.kind === 'coach' ? { kind: 'coach' as const } : {}) }])),
     activity: options.activity ?? [],
     desks: options.desks ?? [],
     alerts: options.alerts ?? [],
@@ -823,6 +846,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     pushSubs: [],
     captainInvites: options.captainInvites ?? [],
     myInvites: options.myInvites ?? [],
+    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false },
     uploads: [],
     removed: [],
     set: (change) => {
@@ -956,7 +980,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
           route,
           200,
           seen.map((m) => {
-            const rest = Object.fromEntries(Object.entries(m).filter(([key]) => !['staff_permissions', 'all_trainees', 'has_email'].includes(key)));
+            const rest = Object.fromEntries(Object.entries(m).filter(([key]) => !['staff_permissions', 'all_trainees', 'has_email', 'contact_phone', 'shares_solo', 'last_workout_at', 'has_plan'].includes(key)));
             return { ...rest, ...staffColumns(m) };
           }),
         );
@@ -1092,7 +1116,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         return json(
           route,
           200,
-          mock.myInvites.filter((i) => new Date(i.expires_at).getTime() > Date.now()).map((i) => ({ membership_id: i.membership_id, gym_id: i.gym.id, gym_name: i.gym.name, inviter_name: i.inviter_name, expires_at: i.expires_at })),
+          mock.myInvites.filter((i) => new Date(i.expires_at).getTime() > Date.now()).map((i) => ({ membership_id: i.membership_id, gym_id: i.gym.id, gym_name: i.gym.name, inviter_name: i.inviter_name, expires_at: i.expires_at, kind: i.kind ?? 'captain' })),
         );
       }
       // answer_captain_invite
@@ -1107,6 +1131,87 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         mock.gymRows[found.gym.id] = { name: found.gym.name, logo_path: null, history_after_end: 'readable', brand_color: null };
       }
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    // ---- Migration 0054: online coaching (the coach's side) ----
+    if (path.startsWith('/rest/v1/rpc/') && ['coach_join_requests_list', 'coach_join_request_decide', 'create_coach_link', 'pause_coach_link', 'coach_link_status', 'coach_clients', 'set_client_phone', 'close_coaching'].includes(path.slice('/rest/v1/rpc/'.length))) {
+      const name = path.slice('/rest/v1/rpc/'.length);
+      // Reads are not recorded: `rpcs` is what the page wrote.
+      if (!['coach_join_requests_list', 'coach_link_status', 'coach_clients'].includes(name)) mock.rpcs.push({ name, body: record });
+      const coaching = options.coaching ?? {};
+      const coachOf = (gymId: unknown): boolean => {
+        const g = mine(String(gymId));
+        return g?.role === 'owner' && g.kind === 'coach';
+      };
+      const refused = { ok: false, error: 'forbidden' };
+      const live = (m: FakeMember) => m.role === 'trainee' && (m.status === 'active' || m.status === 'pending');
+      const readsFail = coaching.fails === true && ['coach_join_requests_list', 'coach_link_status', 'coach_clients'].includes(name);
+      if (readsFail) return error(route, 500, 'XX000', 'boom');
+      if (name === 'coach_join_requests_list') {
+        if (!coachOf(record.p_gym)) return error(route, 403, '42501', 'forbidden');
+        return json(route, 200, mock.coach.requests.filter((r) => r.gym_id === record.p_gym).map((r) => ({ id: r.id, display_name: r.display_name, created_at: r.created_at })));
+      }
+      if (name === 'coach_clients') {
+        if (!coachOf(record.p_gym)) return error(route, 403, '42501', 'forbidden');
+        return json(
+          route,
+          200,
+          mock.members
+            .filter((m) => m.gym_id === record.p_gym && live(m))
+            .map((m) => ({ membership_id: m.id, display_name: m.display_name, status: m.status, joined_at: m.joined_at, contact_phone: m.contact_phone ?? null, shares_solo: m.shares_solo ?? false, last_workout_at: m.last_workout_at ?? null, has_plan: m.has_plan ?? false })),
+        );
+      }
+      if (name === 'coach_link_status') {
+        if (!coachOf(record.p_gym)) return json(route, 200, refused);
+        return json(route, 200, { ok: true, has_link: mock.coach.link !== null, paused: mock.coach.link?.paused ?? false, created_at: mock.coach.link?.created_at ?? null });
+      }
+      if (name === 'create_coach_link') {
+        if (!coachOf(record.p_gym)) return json(route, 200, refused);
+        if (coaching.linkError) return json(route, 200, { ok: false, error: coaching.linkError });
+        let code = '';
+        for (let i = 0; i < 8; i++) code += CODE_ALPHABET.charAt((mock.coach.codes.length * 7 + i * 5 + 3) % CODE_ALPHABET.length);
+        mock.coach.codes.push(code);
+        mock.coach.link = { created_at: new Date().toISOString(), paused: false };
+        return json(route, 200, { ok: true, code, invite_id: uid(++idCounter) });
+      }
+      if (name === 'pause_coach_link') {
+        if (!coachOf(record.p_gym)) return json(route, 200, refused);
+        if (mock.coach.link) mock.coach.link.paused = record.p_paused === true;
+        return json(route, 200, { ok: true });
+      }
+      if (name === 'coach_join_request_decide') {
+        const request = mock.coach.requests.find((r) => r.id === record.p_request);
+        if (!request || !coachOf(request.gym_id)) return json(route, 200, { ok: false, error: 'not_found' });
+        if (record.p_accept === true && coaching.decide) return json(route, 200, { ok: false, error: coaching.decide });
+        mock.coach.requests.splice(mock.coach.requests.indexOf(request), 1);
+        if (record.p_accept === true) {
+          mock.members.push({ id: uid(++idCounter), gym_id: request.gym_id, display_name: request.display_name, role: 'trainee', status: 'active', can_edit_targets: true, can_edit_plan: false, can_build_own_plan: false, joined_at: new Date().toISOString(), ended_at: null, created_at: new Date().toISOString(), contact_phone: null, shares_solo: false, last_workout_at: null, has_plan: false });
+        }
+        return json(route, 200, { ok: true });
+      }
+      if (name === 'set_client_phone') {
+        const member = mock.members.find((m) => m.id === record.p_membership);
+        if (!member || !coachOf(member.gym_id) || !live(member)) return json(route, 200, { ok: false, error: 'not_found' });
+        const raw = typeof record.p_phone === 'string' ? record.p_phone : '';
+        if (raw.length > 64) return json(route, 200, { ok: false, error: 'bad_phone' });
+        const digits = raw.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[\s\-()]/g, '');
+        if (digits !== '' && !/^\+?[0-9]{6,19}$/.test(digits)) return json(route, 200, { ok: false, error: 'bad_phone' });
+        member.contact_phone = digits === '' ? null : digits;
+        return json(route, 200, { ok: true });
+      }
+      // close_coaching
+      if (!coachOf(record.p_gym)) return json(route, 200, refused);
+      let ended = 0;
+      for (const m of mock.members) {
+        if (m.gym_id === record.p_gym && m.role !== 'owner' && (m.status === 'active' || m.status === 'pending')) {
+          m.status = 'ended';
+          m.ended_at = new Date().toISOString();
+          ended++;
+        }
+      }
+      mock.coach.requests.splice(0, mock.coach.requests.length);
+      if (mock.coach.link) mock.coach.link.paused = true;
+      mock.coach.closed = true;
+      return json(route, 200, { ok: true, ended });
     }
     // ---- 0028: captain permissions ----
     if (path === '/rest/v1/rpc/set_staff_access') {

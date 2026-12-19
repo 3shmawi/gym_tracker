@@ -50,7 +50,8 @@ export function MoneyPage({
   const tRef = useRef(t);
   tRef.current = t;
   const previous = previousRange(range, today);
-  const preset = customOpen ? 'custom' : presetOf(range, today);
+  const [picked, setPicked] = useState<Preset | null>(null);
+  const preset = customOpen ? 'custom' : presetOf(range, today, picked);
 
   // The gym's zone arrives with the first reply. Near midnight its date can differ from
   // the browser's, so a preset worked out on the browser's date is moved to the gym's
@@ -148,6 +149,7 @@ export function MoneyPage({
       setCustomOpen(true);
       return;
     }
+    setPicked(p);
     const next = presetRange(p, today);
     if (next) choose(next);
   };

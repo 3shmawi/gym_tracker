@@ -122,8 +122,16 @@ export function previousRange(range: DateRange, today: string): DateRange | null
   return prev.from < RANGE_MIN_DATE ? { from: RANGE_MIN_DATE, to: prev.to } : prev;
 }
 
-/** Which preset chip a range is: the first preset whose range it equals, else custom. */
-export function presetOf(range: DateRange, today: string): Preset {
+/**
+ * Which preset chip a range is: [prefer] (the chip the owner tapped) when its range is this
+ * one, else the first preset whose range it equals, else custom. Two presets can share a
+ * range (on the first day of a week or month, "This week" is "Today").
+ */
+export function presetOf(range: DateRange, today: string, prefer: Preset | null = null): Preset {
+  if (prefer !== null && prefer !== 'custom') {
+    const r = presetRange(prefer, today);
+    if (r !== null && r.from === range.from && r.to === range.to) return prefer;
+  }
   return (
     PRESETS.find((p) => {
       const r = presetRange(p, today);

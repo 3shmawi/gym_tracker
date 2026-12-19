@@ -926,7 +926,7 @@ Migration `0028_staff_permissions.sql`. Docs read 2026-12-06 (Supabase RLS and
 column privileges, PostgREST error codes).
 
 An owner decides what each captain can do, and for which trainees. Owners
-always can everything. A captain's permissions are four switches and a scope.
+always can everything. A captain's permissions are a few switches (`members_body` is server only until PR 5) and a scope.
 
 | Permission | What it allows | Implies |
 |---|---|---|
@@ -934,6 +934,7 @@ always can everything. A captain's permissions are four switches and a scope.
 | `members_view` | The Members list, a trainee's page, plan and progress, read only. | |
 | `members_plans` | Edit a plan, apply or save a template, copy a plan, quick plan actions. | `members_view` |
 | `members_manage` | Add trainees (RPC `add_trainee`), join and recovery codes, change names and what a trainee may edit, end a membership. | `members_view` |
+| `members_body` | Read and add body measurements (and read shared photos) of the trainees in scope, only for members who turned on sharing with their gym (migration 0055, [designs/body_progress.md](../designs/body_progress.md)). Off by default for every captain, never backfilled. Server only so far: the staff screen switch and the member's Body tab come in PR 5. | `members_view` |
 
 - **Scope.** "All trainees" (also the ones added later) or "Only these" (rows
   in `captain_trainees`). A trainee not on the list does not exist for that
@@ -1310,6 +1311,47 @@ values (
 - **Caption (AR, Egyptian):** "لوحة الكابتن بتاعة Azm وصلت! تدخل بكود على
   إيميلك من غير باسورد، وتشوف جيماتك، وقريب تدعو الأعضاء بكارت QR."
 - **Hashtags:** #Azm #GymApp #BuildInPublic #Supabase #Preact #Egypt
+
+## Coaching spaces (C1b)
+Spec: [`../designs/online_coaching.md`](../designs/online_coaching.md);
+overview: [`online_coaching.md`](online_coaching.md). A gym with
+`kind = 'coach'` (`ManagedGym.kind`, read by `GymsRepository`; a missing
+column means `'gym'`) gets a coach version of the dashboard. Gyms with
+`kind = 'gym'` behave exactly as before.
+
+- **Menu (coach owner):** Clients, This week, Templates, Exercises,
+  Activity, Settings. Desk, Today, Follow-up, Alerts, Money, Requests and
+  Announcements are not offered and their paths show "not found"
+  (`routeAllowed`); adding a captain is not offered either.
+- **Clients** (`/g/<id>/members`, `src/pages/ClientsPage.tsx`): join
+  requests (accept / decline with a confirm; RPCs `coach_join_requests_list`,
+  `coach_join_request_decide`), the invite-link card (`create_coach_link`,
+  `pause_coach_link`, `coach_link_status`): the 8-letter code and link are
+  shown **once** with a QR, Copy and a WhatsApp share, then only "link is
+  on" with Make a new link (confirm), Pause / Resume; the clients list
+  (`coach_clients`) with last workout and plan state. Errors `client_limit`,
+  `rate_limited`, `already_member`, `forbidden`, `not_found`,
+  `already_decided` have their own messages.
+- **This week** (`/g/<id>/week`, `src/pages/CoachWeekPage.tsx`): how many
+  active clients trained since Saturday 00:00 (Africa/Cairo, `weekStart` in
+  `src/coaching/week.ts`) and who has not, with a WhatsApp link to the
+  client's phone.
+- **Client page:** a "Phone for WhatsApp" card (`set_client_phone`, up to
+  64 characters; empty clears it). Desk-link and trainee-captains panels are
+  hidden in a coach space.
+- **Settings:** the "keep history" choice is hidden; a "Close my coaching"
+  danger card (`close_coaching`, confirm) ends the space.
+- **Invite page:** an invite with `kind = 'coach'` (`my_captain_invites`)
+  says "coach"; accepting when the person already coaches shows
+  `already_coach`.
+- **Real time:** `requests`, `members`, `workouts`, `plan` refresh the
+  Clients page; `workouts`, `members` the This week page.
+- **Privacy:** phones and codes are never logged; the code is kept only in
+  page state and a leave warning shows while it is on screen. No analytics.
+- **Files:** `src/coaching/` (repository, week maths, views, panels, texts),
+  `src/pages/ClientsPage.tsx`, `CoachWeekPage.tsx`.
+- **Tests:** `test/coaching*.test.ts(x)` and `e2e/coaching.spec.ts`
+  (flow, errors, Arabic RTL, axe, hidden routes, normal gym unchanged).
 
 ## What's next
 All planned phases (D0–D6) are built. Open items are listed in each phase's

@@ -6,8 +6,10 @@
 // verified JWT, never from the body, and the body is exactly
 // `{ "confirm": "delete" }`. A sole owner of a gym that still has members is
 // refused (409 last_owner, with the gym names) until they hand the gym over or
-// remove its members. Deleting the auth user cascades to everything of that
-// person (supabase/migrations/0011_account_deletion.sql).
+// remove its members. The order is: blockers, then the body photo files
+// (Storage), then the auth user. Deleting the auth user cascades to everything
+// of that person (supabase/migrations/0011_account_deletion.sql) but not to
+// Storage files, so they go first; if that fails nothing is deleted.
 //
 // It never logs an id, a token or a gym name: only a fixed text and the error's
 // *code* when the database or Auth call itself fails.
@@ -19,6 +21,12 @@ export type Caller = {
   userId: string;
   /** account_deletion_blockers(), called with the secret key. */
   blockers(): Promise<{ data: unknown; errorCode: string | null }>;
+  /**
+   * Removes every file of the caller in the `body-photos` bucket (the person's
+   * folder). Runs after the blockers check and BEFORE deleteUser, so a failure
+   * leaves the account intact and the member can retry.
+   */
+  removeBodyPhotos(): Promise<{ errorCode: string | null }>;
   /** auth.admin.deleteUser(userId): a hard delete. `notFound` = already gone. */
   deleteUser(): Promise<{ errorCode: string | null; notFound: boolean }>;
 };
@@ -120,6 +128,18 @@ export async function handleDelete(
   }
   if (blockers.blocked) {
     return json({ ok: false, error: "last_owner", gyms: blockers.gyms }, 409);
+  }
+
+  let photos: Awaited<ReturnType<Caller["removeBodyPhotos"]>>;
+  try {
+    photos = await caller.removeBodyPhotos();
+  } catch {
+    console.error("delete-account: photos threw");
+    return fail("photos_failed", 500);
+  }
+  if (photos.errorCode !== null) {
+    console.error("delete-account: photos failed", photos.errorCode);
+    return fail("photos_failed", 500);
   }
 
   let result: Awaited<ReturnType<Caller["deleteUser"]>>;

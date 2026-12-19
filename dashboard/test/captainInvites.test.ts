@@ -205,6 +205,12 @@ describe('CaptainInvitesRepository.mine and answer', () => {
     expect(result.ok && result.value.map((i) => [i.gymName, i.inviterName])).toEqual([['Gym 1', 'Mohamed'], ['Gym 2', null]]);
   });
 
+  it('reads the kind: coach is a coaching invite; missing, null or anything else is a captain invite', async () => {
+    const data = [row(1, { kind: 'coach' }), row(2, { kind: 'captain' }), row(3), row(4, { kind: null }), row(5, { kind: 'Coach' }), row(6, { kind: 7 })];
+    const result = await repo(() => ({ data, error: null })).repo.mine();
+    expect(result.ok && result.value.map((i) => i.kind)).toEqual(['coach', 'captain', 'captain', 'captain', 'captain', 'captain']);
+  });
+
   it('cleans names and drops rows that do not parse', async () => {
     const data = [row(1, { gym_name: 'Power\u202e Gym' }), row(2, { gym_id: 'x' }), row(3, { gym_name: '' }), row(4, { expires_at: 'x' }), row(5, { membership_id: 5 })];
     const result = await repo(() => ({ data, error: null })).repo.mine();

@@ -7,6 +7,8 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/push/push_service.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/body/domain/usecases/set_body_share.dart';
+import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
@@ -174,6 +176,10 @@ class AccountActions {
       _ref.read(gymLocalRepositoryProvider),
       _ref.read(workoutRepositoryProvider),
       notes: _ref.read(notesRepositoryProvider),
+      eraseBody: EraseBodyOnPhone(
+        _ref.read(bodyRepositoryProvider),
+        _ref.read(bodyQueueProvider),
+      ).call,
       push: _ref.read(pushServiceProvider),
     )(eraseLocalWorkouts: eraseLocalWorkouts);
     if (result is Success<void>) {

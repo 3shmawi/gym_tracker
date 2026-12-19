@@ -260,7 +260,7 @@ const gym = (n: number, role: 'owner' | 'captain', name: string): ManagedGym => 
   permissions: ALL_PERMISSIONS,
   allTrainees: true,
   memberCount: n * 10,
-  logoPath: null, historyAfterEnd: 'readable', brandColor: null,
+  logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym',
 });
 
 describe('GymPickerPage', () => {

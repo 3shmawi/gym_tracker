@@ -198,6 +198,9 @@ extension AppFailureMessage on AppFailure {
       NotesProblem.unavailable => l10n.notesUnavailable,
       NotesProblem.limitReached => l10n.notesLimitReached,
     },
+    BodyUnavailableFailure() => l10n.bodyUnavailable,
+    BodyLimitFailure() => l10n.bodyLimitReached,
+    BodyGymEntryFailure() => l10n.bodyGymEntryLocked,
     ServerFailure() || UnknownFailure() => l10n.errorUnknown,
   };
 }

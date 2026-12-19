@@ -17,7 +17,7 @@ import { ExercisePicker } from '../src/ui/PlanDialogs';
 import { fakeSections, gymEx, placement, sampleData, SEC, section } from './fakeSections';
 
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
-const gym: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'captain', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, memberCount: 5 };
+const gym: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'captain', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym', memberCount: 5 };
 const noPermission: ManagedGym = { ...gym, permissions: new Set(['members_view']) };
 const en = (key: MessageKey, params?: Record<string, string | number>) => translate('en', key, params);
 

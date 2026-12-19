@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_controller.dart';
+import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 import 'package:gym_tracker/features/gym/data/repositories/in_memory_gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_signal.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
@@ -71,6 +72,17 @@ class _CountingSync extends GymSync {
   Future<void> syncPlan() async => plans++;
 }
 
+class _CountingBody extends BodySync {
+  // The base class names its parameter `_ref`; a private name can not be used.
+  // ignore: matching_super_parameters
+  new(super.ref);
+
+  static int runs = 0;
+
+  @override
+  Future<void> run() async => runs++;
+}
+
 class _FakeSource implements SignalSource {
   final controller = StreamController<GymSignal>.broadcast();
   final calls = <String>[];
@@ -105,6 +117,7 @@ void main() {
         myRequestsControllerProvider.overrideWith(_CountingRequests.new),
         announcementsControllerProvider.overrideWith(_CountingNews.new),
         gymSyncProvider.overrideWith(_CountingSync.new),
+        bodySyncProvider.overrideWith(_CountingBody.new),
         accountRepositoryProvider.overrideWithValue(
           FakeAccountRepository(emailSession),
         ),
@@ -128,6 +141,7 @@ void main() {
     _CountingRequests.refreshes = _CountingRequests.builds = 0;
     _CountingNews.refreshes = _CountingNews.builds = 0;
     _CountingSync.plans = 0;
+    _CountingBody.runs = 0;
   });
 
   Future<void> settle([int ms = 200]) =>
@@ -205,6 +219,16 @@ void main() {
       c.read(liveRefreshProvider).onSignal(GymSignal.members);
       await settle(50);
       expect(gyms.loads, before + 1);
+    });
+
+    test('body: three quick signals run the body sync once', () async {
+      final c = container(debounce: quick);
+      c.read(liveRefreshProvider)
+        ..onSignal(GymSignal.body)
+        ..onSignal(GymSignal.body)
+        ..onSignal(GymSignal.body);
+      await settle();
+      expect(_CountingBody.runs, 1);
     });
 
     test('resume or return: the open screens ask again, no others', () {

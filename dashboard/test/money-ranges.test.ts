@@ -80,6 +80,16 @@ describe('presets and their previous period', () => {
     expect(presetOf({ from: '2026-12-01', to: TODAY }, TODAY)).toBe('this_month');
     expect(presetOf({ from: TODAY, to: TODAY }, TODAY)).toBe('today');
     expect(presetOf({ from: '2026-11-02', to: '2026-11-20' }, TODAY)).toBe('custom');
+    // Two presets with one range (the first day of a week): the tapped chip stays on.
+    const first = presetRange('this_week', TODAY);
+    if (first) {
+      const week = presetRange('this_week', first.from);
+      expect(week).toEqual({ from: first.from, to: first.from });
+      expect(presetOf({ from: first.from, to: first.from }, first.from)).toBe('today');
+      expect(presetOf({ from: first.from, to: first.from }, first.from, 'this_week')).toBe('this_week');
+      expect(presetOf({ from: first.from, to: first.from }, first.from, 'yesterday')).toBe('today');
+      expect(presetOf({ from: first.from, to: first.from }, first.from, 'custom')).toBe('today');
+    }
   });
 });
 

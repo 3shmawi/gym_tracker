@@ -429,11 +429,11 @@ void main() {
       await raw.close();
     }
 
-    test('a new install has the notes table at version 2', () async {
+    test('a new install has the notes table at version 3', () async {
       final db = await open(await prefsWith({}), path: path);
       expect(await tables(db.database), contains('notes'));
       await db.close();
-      expect(await userVersion(path), 2);
+      expect(await userVersion(path), 3);
     });
 
     test('a version 1 file is upgraded and keeps every workout', () async {
@@ -464,7 +464,7 @@ void main() {
         hasLength(3),
       );
       await db.close();
-      expect(await userVersion(path), 2);
+      expect(await userVersion(path), 3);
     });
 
     test(
@@ -491,7 +491,7 @@ void main() {
         expect(again.report.repaired, isFalse);
         expect(await again.database.query('notes'), hasLength(1));
         await again.close();
-        expect(await userVersion(path), 2);
+        expect(await userVersion(path), 3);
       },
     );
 
@@ -539,6 +539,113 @@ void main() {
       final check = await databaseFactoryFfi.openDatabase(path);
       expect(await check.query('sessions'), hasLength(2));
       await check.close();
+    });
+  });
+
+  group('schema version 3 (body)', () {
+    Future<List<String>> tables(Database db) async => [
+      for (final r in await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      ))
+        r['name']! as String,
+    ];
+
+    Future<int> userVersion(String path) async {
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      final v = (await raw.rawQuery('PRAGMA user_version')).first.values.first;
+      await raw.close();
+      return v! as int;
+    }
+
+    /// Makes [path] look like a file of [version] (1 or 2): no body tables
+    /// (and no notes table for 1).
+    Future<void> backTo(String path, int version) async {
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      await raw.execute('DROP TABLE body_entries');
+      await raw.execute('DROP TABLE body_photos');
+      if (version < 2) await raw.execute('DROP TABLE notes');
+      await raw.execute('PRAGMA user_version = $version');
+      await raw.close();
+    }
+
+    test('a new install has both body tables at version 3', () async {
+      final db = await open(await prefsWith({}), path: path);
+      expect(
+        await tables(db.database),
+        containsAll(['body_entries', 'body_photos']),
+      );
+      await db.close();
+      expect(await userVersion(path), 3);
+    });
+
+    for (final from in [1, 2]) {
+      test('a version $from file is upgraded and keeps its rows', () async {
+        final prefs = await prefsWith({
+          LocalWorkoutRepository.historyKey: historyJson([workout(1)]),
+        });
+        final first = await open(prefs, path: path);
+        await first.database.insert('notes', {
+          'id': 'n1',
+          'body': 'seat on 4',
+          'created_at': 1,
+          'updated_at': 1,
+        });
+        await first.close();
+        await backTo(path, from);
+        if (from == 2) {
+          final raw = await databaseFactoryFfi.openDatabase(path);
+          await raw.insert('notes', {
+            'id': 'n2',
+            'body': 'x',
+            'created_at': 1,
+            'updated_at': 1,
+          });
+          await raw.close();
+        }
+        expect(await userVersion(path), from);
+
+        final db = await open(prefs, path: path);
+        expect(db.report.repaired, isFalse);
+        expect(
+          await tables(db.database),
+          containsAll(['body_entries', 'body_photos', 'notes']),
+        );
+        expect(await db.database.query('sessions'), hasLength(1));
+        if (from == 2) {
+          expect(await db.database.query('notes'), hasLength(2));
+        }
+        await db.close();
+        expect(await userVersion(path), 3);
+      });
+    }
+
+    test('a failed upgrade keeps the file and reports no data', () async {
+      final prefs = await prefsWith({});
+      final first = await open(prefs, path: path);
+      await first.database.insert('body_entries', {
+        'id': 'e1',
+        'measured_at': 1,
+        'source': 'self',
+        'kind': 'manual',
+        'weight_kg': 81.5,
+        'created_at': 1,
+        'updated_at': 1,
+      });
+      await first.close();
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      await raw.execute('DROP TABLE body_entries');
+      await raw.execute('DROP TABLE body_photos');
+      // Something named "body_entries" that is not a table: the upgrade fails.
+      await raw.execute('CREATE VIEW body_entries AS SELECT 1 AS id');
+      await raw.execute('PRAGMA user_version = 2');
+      await raw.close();
+
+      await expectLater(
+        open(prefs, path: path),
+        throwsA(isA<DatabaseUpgradeException>()),
+      );
+      expect(dir.listSync().any((f) => f.path.contains('.corrupt-')), isFalse);
+      expect(await userVersion(path), 2);
     });
   });
 

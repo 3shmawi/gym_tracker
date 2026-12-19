@@ -81,6 +81,9 @@ Anything malformed, null, longer than 80 characters or with an unknown prefix is
 | `card` | `desk_customer_links` insert/update | `person:` of the linked membership |
 | `card` | `desk_subscriptions` insert/update (statement; bulk desk sync) | `members:` (each member re-reads their own card) |
 | `workouts` | `workout_sessions` insert (gym workouts only) | `gym:` |
+| `body` | `body_entries` / `body_photos` insert/update with `source = 'gym'` (staff wrote it; photos: the entry's source) | `person:` of the member |
+| `body` | every `body_entries` / `body_photos` insert/update (also a member deleting a gym entry) | `gym:` of each active membership the person shared with |
+| `body` | `body_shares` insert/update/delete | `gym:` of the membership, `person:` of the sharer |
 
 **Dedupe** (fixed in 0054: the setting name was `azm.rt.<md5>`, and a
 name part that starts with a digit is refused by Postgres, so about 10 of 16
