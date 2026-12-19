@@ -198,6 +198,11 @@ export type Deps = {
    * request routes call it. Counts only; may throw.
    */
   drainMemberRequests?(): Promise<unknown>;
+  /**
+   * Sends the "Coach <name> accepted you" push (FCM, notify_members/coach_joins.ts).
+   * Absent: off. Only the `admin_push` sweep calls it. Counts only; may throw.
+   */
+  drainCoachJoins?(): Promise<unknown>;
   /** `EdgeRuntime.waitUntil` when the runtime has it: the drain outlives the response. */
   waitUntil?(work: Promise<unknown>): void;
 };
@@ -434,7 +439,7 @@ async function adminPush(
   if (stop !== null) return stop;
   if (
     deps.drainPush === undefined && deps.drainAnnouncements === undefined &&
-    deps.drainMemberRequests === undefined
+    deps.drainMemberRequests === undefined && deps.drainCoachJoins === undefined
   ) {
     return reply(env, { ok: true, skipped: "not_configured" }, 200);
   }
@@ -456,6 +461,14 @@ async function adminPush(
       console.log("member_drain_failed");
     }
   }
+  let coachJoins: unknown;
+  if (deps.drainCoachJoins !== undefined) {
+    try {
+      coachJoins = await deps.drainCoachJoins();
+    } catch {
+      console.log("coach_join_drain_failed");
+    }
+  }
   const result = deps.drainPush === undefined
     ? { skipped: "not_configured" }
     : await deps.drainPush();
@@ -466,6 +479,7 @@ async function adminPush(
       ...(result as Record<string, unknown>),
       ...(announcements === undefined ? {} : { announcements }),
       ...(members === undefined ? {} : { members }),
+      ...(coachJoins === undefined ? {} : { coachJoins }),
     },
     200,
   );

@@ -12,7 +12,7 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C1a | Server: `gyms.kind`, `coach_spaces`, the coach link (`invites.kind = 'coach_link'`, 8 letters), join requests, `coach_clients`, client phone, solo sharing, `coach_can_read` and the "current stay" rule on workouts, `close_coaching`, `redeem_invite` answers `202` for a request (migration 0054) | done |
 | C1b | Owner web (dashboard): coach menu, Clients, client page (phone for WhatsApp), invite link card, This week, Settings "Close my coaching", coach wording on the invite page. See [`dashboard.md`](dashboard.md) → "Coaching spaces (C1b)" | done |
 | C1c | App: join by coach link (8-letter codes also on `website/assets/join-code.js`), request sent, My coaches, "Coach <name>" workspace, coach card, leave, sharing switch; migration 0056 (`my_coaching`, role lock) | done |
-| C1d | `coach_joined` push to the client when the coach accepts | next |
+| C1d | `coach_joined` push to the client when the coach accepts (migration 0057, `notify_members/coach_joins.ts`) | done |
 | C2–C4 | Check-ins, messages, fees | after C1 (spec §16) |
 
 Nothing is visible to anyone yet: coaching spaces exist only when the
@@ -91,6 +91,25 @@ In short:
 See the spec, §5 (D1–D14), §8 (access table) and §15 (review log).
 `coach_spaces` replaced the spec r2's `gyms.coach_settings` jsonb (typed
 columns, no new grants on `gyms`).
+
+## Push "Coach <name> accepted you" (C1d)
+- **Text**: title `Coach <name>` (Arabic `الكوتش <name>`, name = the coach space name, cut to 60
+  characters), body `accepted you as a client. Tap to open.` (Arabic `قبلك كعميل. دوس عشان تفتح.`), in the language
+  of each device token. Nothing else: no phone, e-mail or person name. Private on the lock screen, channel `gym_news`.
+- **When**: `coach_join_request_decide` with accept sets `coach_join_requests.notify_pending`
+  (a decline sets nothing). The push is sent once; a claim is held 10 minutes, a row decided more than a day ago
+  or not accepted is dropped, and tokens are only those of a person who is an active trainee of the space.
+- **Who sends it**: the dashboard calls `notify_members` with `{ coach_request_id }` right after a successful
+  accept (fire and forget; the handler accepts only the active owner of that coaching space), and the
+  `admin_push` sweep (`desk_api`) sends what was missed. One drain sends everything waiting (news, member requests,
+  coach joins).
+- **Data**: `{ type: "coach_joined", id: <request id>, gym_id: <space id> }`.
+- **Opens**: the app refreshes the memberships (the acceptance is newer than the cached list), switches to that
+  space and opens the home screen; when the person is no longer an active client of it, Profile. A push that
+  arrives while the app is open is shown like the others (`PushNewsTap.tryParse` knows the type). The
+  `coach_joined` analytics event stays where C1c sends it (the request list sees the acceptance), not on the tap.
+- **Tests**: `supabase/tests/coach_joined_push.test.sql`, `notify_members/coach_joins.test.ts` and `handler.test.ts`,
+  `desk_api/handler.test.ts`, dashboard `test/coaching.test.ts`, app `test/core/push`, `news_push_host_test.dart`.
 
 ## Analytics events
 No personal data, no codes, names or phones.

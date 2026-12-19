@@ -55,6 +55,17 @@ NewsTarget newsTargetFor(
   return NewsTarget(NewsOpen.switchThenNews, membershipId: other.id);
 }
 
+/// The membership a `coach_joined` tap switches to: the active trainee
+/// membership of the coaching space [gymId], or null (left, ended, not there)
+/// when the tap goes to Profile.
+String? coachJoinedMembershipFor(String gymId, List<Membership> memberships) =>
+    memberships
+        .where(
+          (m) => m.isActive && m.role == GymRole.trainee && m.gym.id == gymId,
+        )
+        .firstOrNull
+        ?.id;
+
 /// Starts the gym news push when the app starts (registers again when it was
 /// on; listens for taps) and opens the right screen on a tap. Nothing happens
 /// on a phone without push.
@@ -100,6 +111,10 @@ class _NewsPushHostState extends ConsumerState<NewsPushHost> {
   Future<void> _open(PushNewsTap tap) async {
     if (!mounted) return;
     final gyms = ref.read(gymControllerProvider.notifier);
+    if (tap.kind == PushTapKind.coachJoined) {
+      await _openCoachJoined(tap, gyms);
+      return;
+    }
     final snapshot = await ref.read(gymControllerProvider.future);
     if (!mounted) return;
     final target = newsTargetFor(
@@ -126,6 +141,29 @@ class _NewsPushHostState extends ConsumerState<NewsPushHost> {
     }
     // The screen it opened may already have been open: read it again (a
     // screen that opens now loads by itself).
+    ref.read(liveRefreshProvider).refreshScreens();
+  }
+
+  /// "Coach X accepted you": the acceptance is newer than the memberships this
+  /// phone has, so read them again, switch to the coach's space and open its
+  /// home. (The `coach_joined` analytics event is sent by the join request
+  /// list when it sees the acceptance, not from here.)
+  Future<void> _openCoachJoined(PushNewsTap tap, GymController gyms) async {
+    await gyms.refresh();
+    if (!mounted) return;
+    final snapshot = await ref.read(gymControllerProvider.future);
+    if (!mounted) return;
+    final membershipId = coachJoinedMembershipFor(
+      tap.gymId,
+      snapshot.memberships,
+    );
+    if (membershipId == null) {
+      appRouter.go(AppRoutes.profile);
+      return;
+    }
+    final switched = await gyms.switchTo(GymWorkspace(membershipId));
+    if (!mounted) return;
+    appRouter.go(switched ? AppRoutes.home : AppRoutes.profile);
     ref.read(liveRefreshProvider).refreshScreens();
   }
 
