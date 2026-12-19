@@ -35,7 +35,8 @@ before tapping it (the new check-in row pushed it down);
 `coach_checkin_flow.dart` turns on `Flags.gymJoin` (the welcome screen only
 shows with it) and opens Profile with `appRouter.go(AppRoutes.profile)`
 (a fresh install without a plan lands on the plan picker, which has no home
-menu). The later steps of `coach_checkin_flow` (form, add a measurement on
+menu), then brings `coach_checkin_row` above the tab bar with
+`ensureVisible` before tapping it. The later steps of `coach_checkin_flow` (form, add a measurement on
 the body page, send, the reply) had not run on a simulator yet when this was
 written. If the PR is still open: read the job log (Actions → the run →
 "Integration tests (iOS simulator)"; the failing line is under "EXCEPTION
