@@ -60,6 +60,7 @@ type Opts = {
   request?: RequestResult;
   members?: () => Promise<unknown>;
   coachJoins?: () => Promise<unknown>;
+  checkinReminders?: () => Promise<unknown>;
 };
 
 function setup(opts: Opts = {}) {
@@ -93,6 +94,7 @@ function setup(opts: Opts = {}) {
     failedReq: [] as { deskId: string; requestId: string; code: string }[],
     members: 0,
     coachJoins: 0,
+    checkinReminders: 0,
     record: [] as { deskId: string; version: string }[],
     feed: 0,
     drained: 0,
@@ -204,6 +206,12 @@ function setup(opts: Opts = {}) {
       calls.coachJoins++;
       return opts.coachJoins!();
     },
+    drainCheckinReminders: opts.checkinReminders === undefined
+      ? undefined
+      : () => {
+        calls.checkinReminders++;
+        return opts.checkinReminders!();
+      },
     updateFeed: () => {
       boom("updateFeed");
       calls.feed++;
@@ -1404,6 +1412,48 @@ Deno.test("admin_push also sends the coach join push, and a failure there change
   );
   assertEquals(failing.res.status, 200);
   assertEquals(failing.json.coachJoins, undefined);
+  assert(!JSON.stringify(failing.json).includes(KEY));
+});
+
+Deno.test("admin_push also sends the check-in reminders, and a failure there changes nothing", async () => {
+  const ok = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      drain: () => Promise.resolve({ sent: 1 }),
+      checkinReminders: () => Promise.resolve({ reminders: 1, sent: 2 }),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(ok.res.status, 200);
+  assertEquals(ok.calls.checkinReminders, 1);
+  assertEquals(ok.json.checkinReminders, { reminders: 1, sent: 2 });
+  assertEquals(ok.json.sent, 1);
+  const only = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      checkinReminders: () => Promise.resolve({ reminders: 0 }),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(only.res.status, 200);
+  assertEquals(only.json.skipped, "not_configured");
+  assertEquals(only.json.checkinReminders, { reminders: 0 });
+  const failing = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      drain: () => Promise.resolve({ sent: 1 }),
+      checkinReminders: () => Promise.reject(new Error("secret " + KEY)),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(failing.res.status, 200);
+  assertEquals(failing.json.checkinReminders, undefined);
   assert(!JSON.stringify(failing.json).includes(KEY));
 });
 
