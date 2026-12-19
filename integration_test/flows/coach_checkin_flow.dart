@@ -153,10 +153,9 @@ Future<void> coachCheckinFlow(
     const Offset(0, 500),
   );
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(
-    find.text('Great week. Keep the same plan.'),
-    200,
-  );
+  // The page has more than one scrollable: scroll the reply's own one.
+  await tester.ensureVisible(find.text('Great week. Keep the same plan.'));
+  await tester.pumpAndSettle();
   expect(find.text('Great week. Keep the same plan.'), findsOneWidget);
   await beat(tester, 2500);
 }
