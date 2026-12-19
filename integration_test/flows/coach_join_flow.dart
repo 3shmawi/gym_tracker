@@ -65,8 +65,8 @@ Future<void> coachJoinFlow(
   await tester.enterText(find.byKey(const Key('coach_name_field')), 'Mohamed');
   await tester.pump();
   await beat(tester);
-  // The keyboard's Done saves (the Save button can sit under the keyboard
-  // on a small phone).
+  // The keyboard's Done saves. (The Save button is pinned under the field and
+  // moves into the page while the keyboard is up, so it is never covered.)
   await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();
   FocusManager.instance.primaryFocus?.unfocus();
@@ -106,6 +106,8 @@ Future<void> coachJoinFlow(
   await tester.pumpAndSettle();
   expect(find.byKey(const Key('coach_card')), findsOneWidget);
   await beat(tester, 1500);
+  await tester.ensureVisible(find.byKey(const Key('coach_share_solo')));
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('coach_share_solo')));
   await tester.pumpAndSettle();
   expect(gyms.sharingSet, [('cm1', true)]);

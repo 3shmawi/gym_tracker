@@ -8,7 +8,9 @@ import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_analytics.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/live_updates.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
@@ -66,6 +68,24 @@ String? coachJoinedMembershipFor(String gymId, List<Membership> memberships) =>
         .firstOrNull
         ?.id;
 
+/// The membership a `checkin_due` tap opens: the active trainee membership
+/// of the coaching space [gymId] whose id is [membershipId], or null (left,
+/// ended, another space, not there) when the tap goes to Profile.
+Membership? checkinDueMembershipFor(
+  String gymId,
+  String membershipId,
+  List<Membership> memberships,
+) => memberships
+    .where(
+      (m) =>
+          m.id == membershipId &&
+          m.isActive &&
+          m.role == GymRole.trainee &&
+          m.gym.isCoach &&
+          m.gym.id == gymId,
+    )
+    .firstOrNull;
+
 /// Starts the gym news push when the app starts (registers again when it was
 /// on; listens for taps) and opens the right screen on a tap. Nothing happens
 /// on a phone without push.
@@ -113,6 +133,10 @@ class _NewsPushHostState extends ConsumerState<NewsPushHost> {
     final gyms = ref.read(gymControllerProvider.notifier);
     if (tap.kind == PushTapKind.coachJoined) {
       await _openCoachJoined(tap, gyms);
+      return;
+    }
+    if (tap.kind == PushTapKind.checkinDue) {
+      await _openCheckinDue(tap, gyms);
       return;
     }
     final snapshot = await ref.read(gymControllerProvider.future);
@@ -165,6 +189,38 @@ class _NewsPushHostState extends ConsumerState<NewsPushHost> {
     if (!mounted) return;
     appRouter.go(switched ? AppRoutes.home : AppRoutes.profile);
     ref.read(liveRefreshProvider).refreshScreens();
+  }
+
+  /// "Time for your weekly check-in": switch to that coach's space and open
+  /// the check-in (back goes home). A coach the person left, or that is not
+  /// theirs, opens Profile.
+  Future<void> _openCheckinDue(PushNewsTap tap, GymController gyms) async {
+    final snapshot = await ref.read(gymControllerProvider.future);
+    if (!mounted) return;
+    final membership = checkinDueMembershipFor(
+      tap.gymId,
+      tap.announcementId,
+      snapshot.memberships,
+    );
+    if (membership == null) {
+      appRouter.go(AppRoutes.profile);
+      return;
+    }
+    if (ref.read(activeMembershipProvider)?.id != membership.id) {
+      final switched = await gyms.switchTo(GymWorkspace(membership.id));
+      if (!mounted) return;
+      if (!switched) {
+        appRouter.go(AppRoutes.profile);
+        return;
+      }
+    }
+    appRouter.go(AppRoutes.home);
+    unawaited(
+      appRouter.push<void>(
+        AppRoutes.coachCheckin(membership.id),
+        extra: CheckinSource.push,
+      ),
+    );
   }
 
   @override

@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_repository.dart';
+import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
@@ -60,6 +63,7 @@ void main() {
   SupabaseGymRepository repo({
     Future<List<Map<String, Object?>>> Function()? rows,
     GymRpc? rpc,
+    Future<List<Map<String, Object?>>> Function(String, int)? checkinRows,
     int retries = 0,
   }) => SupabaseGymRepository(
     client,
@@ -67,6 +71,7 @@ void main() {
     captchaToken: () async => 'captcha-token',
     membershipRows: rows,
     rpc: rpc,
+    checkinRows: checkinRows,
     retries: retries,
   );
 
@@ -639,6 +644,219 @@ void main() {
             throw const PostgrestException(message: 'boom', code: '22023'),
       ).leave('m1');
       expect((result as Failed).failure, isA<ValidationFailure>());
+    });
+  });
+
+  group('weekly check-in RPCs', () {
+    late List<(String, Map<String, Object?>)> calls;
+    late Object? answer;
+    const entry = '11111111-2222-4333-8444-555555555555';
+
+    GymRpc rpc() => (fn, params) async {
+      calls.add((fn, params));
+      return answer;
+    };
+
+    setUp(() {
+      calls = [];
+      current = _session();
+    });
+
+    test('my_checkin_state reads the window', () async {
+      answer = {
+        'ok': true,
+        'week_start': '2026-12-12',
+        'due': '2026-12-18',
+        'opens': '2026-12-17T22:00:00+00:00',
+        'closes': '2026-12-20T21:59:59.999+00:00',
+        'open': true,
+        'submitted': true,
+        'checkin_id': 'c1',
+      };
+      final state = (await repo(
+        rpc: rpc(),
+      ).loadCheckinState('m1') as Success<CheckinState>).value;
+      expect(state.open, isTrue);
+      expect(state.checkinId, 'c1');
+      expect(calls.single.$1, 'my_checkin_state');
+      expect(calls.single.$2, {'p_membership': 'm1'});
+    });
+
+    test('a window of the wrong shape is a validation failure', () async {
+      answer = {'ok': true, 'week_start': 'x'};
+      expect(
+        (await repo(rpc: rpc()).loadCheckinState('m1') as Failed).failure,
+        isA<ValidationFailure>(),
+      );
+      answer = {'ok': false, 'error': 'not_found'};
+      expect(
+        (await repo(rpc: rpc()).loadCheckinState('m1') as Failed).failure,
+        isA<NotFoundFailure>(),
+      );
+    });
+
+    test(
+      'the list asks for the membership, newest 12, and drops bad rows',
+      () async {
+        String? asked;
+        int? limit;
+        final result = await repo(
+          checkinRows: (id, n) async {
+            asked = id;
+            limit = n;
+            return [
+              {
+                'id': 'c2',
+                'week_start': '2026-12-12',
+                'submitted_at': '2026-12-18T09:00:00+00:00',
+                'mood': 4,
+              },
+              {'id': 'bad', 'mood': 9},
+              {
+                'id': 'c1',
+                'week_start': '2026-12-05',
+                'submitted_at': '2026-12-11T09:00:00+00:00',
+                'mood': 2,
+                'coach_reply': 'Keep going',
+              },
+            ];
+          },
+        ).loadCheckins('m1');
+        final list = (result as Success<List<Checkin>>).value;
+        expect([for (final c in list) c.id], ['c2', 'c1']);
+        expect(list.last.coachReply, 'Keep going');
+        expect(asked, 'm1');
+        expect(limit, 12);
+      },
+    );
+
+    test('a failing read is a failure, never a throw', () async {
+      final result = await repo(
+        checkinRows: (_, _) async =>
+            throw const PostgrestException(message: 'no', code: '42501'),
+      ).loadCheckins('m1');
+      expect((result as Failed).failure, isA<UnauthorizedFailure>());
+    });
+
+    test('submit_checkin sends exactly the draft keys, no photo_ids', () async {
+      answer = {'ok': true, 'id': 'c9', 'week_start': '2026-12-12'};
+      final result = await repo(rpc: rpc()).submitCheckin(
+        'm1',
+        const CheckinDraft(
+          mood: 4,
+          sleep: 2,
+          adherence: 70,
+          notes: ' good ',
+          entryId: entry,
+        ),
+      );
+      expect((result as Success<CheckinReceipt>).value.id, 'c9');
+      expect(calls.single.$1, 'submit_checkin');
+      expect(calls.single.$2, {
+        'p_membership': 'm1',
+        'p_payload': {
+          'mood': 4,
+          'sleep': 2,
+          'adherence': 70,
+          'notes': 'good',
+          'entry_id': entry,
+        },
+      });
+    });
+
+    test('a draft the server would refuse is not sent at all', () async {
+      for (final draft in [
+        const CheckinDraft(mood: null),
+        const CheckinDraft(mood: 3, adherence: 15),
+        const CheckinDraft(mood: 3, notes: 'a\u202eb'),
+      ]) {
+        final result = await repo(rpc: rpc()).submitCheckin('m1', draft);
+        expect((result as Failed).failure, isA<ValidationFailure>());
+      }
+      expect(calls, isEmpty);
+    });
+
+    test('server words become failures', () async {
+      const draft = CheckinDraft(mood: 3);
+      Future<AppFailure> failure(Object? reply) async {
+        answer = reply;
+        return (await repo(
+          rpc: rpc(),
+        ).submitCheckin('m1', draft) as Failed).failure;
+      }
+
+      expect(
+        await failure({'ok': false, 'error': 'closed'}),
+        isA<CheckinFailure>().having(
+          (f) => f.problem,
+          'problem',
+          CheckinProblem.closed,
+        ),
+      );
+      expect(
+        await failure({'ok': false, 'error': 'closed', 'opens': 'x'}),
+        isA<CheckinFailure>(),
+      );
+      expect(
+        await failure({'ok': false, 'error': 'too_many'}),
+        isA<CheckinFailure>().having(
+          (f) => f.problem,
+          'problem',
+          CheckinProblem.tooMany,
+        ),
+      );
+      expect(
+        await failure({'ok': false, 'error': 'invalid_entry'}),
+        isA<CheckinFailure>().having(
+          (f) => f.problem,
+          'problem',
+          CheckinProblem.invalidEntry,
+        ),
+      );
+      expect(
+        await failure({'ok': false, 'error': 'invalid'}),
+        isA<ValidationFailure>(),
+      );
+      expect(
+        await failure({'ok': false, 'error': 'invalid_photos'}),
+        isA<ValidationFailure>(),
+      );
+      expect(
+        await failure({'ok': false, 'error': 'not_found'}),
+        isA<NotFoundFailure>(),
+      );
+      expect(
+        await failure({'ok': false, 'error': 'weird'}),
+        isA<ValidationFailure>(),
+      );
+      expect(await failure(null), isA<ValidationFailure>());
+      expect(
+        await failure({'ok': true}),
+        isA<ValidationFailure>(),
+        reason: 'sent, but no id',
+      );
+    });
+
+    test('stop_sharing_checkin asks for the body only', () async {
+      answer = {'ok': true};
+      expect(
+        await repo(rpc: rpc()).stopSharingCheckinBody('c1'),
+        isA<Success<void>>(),
+      );
+      expect(calls.single.$1, 'stop_sharing_checkin');
+      expect(calls.single.$2, {'p_checkin': 'c1', 'p_what': 'body'});
+      answer = {'ok': false, 'error': 'not_found'};
+      expect(
+        (await repo(rpc: rpc()).stopSharingCheckinBody('c1') as Failed).failure,
+        isA<NotFoundFailure>(),
+      );
+    });
+
+    test('offline is a network failure', () async {
+      final result = await repo(
+        rpc: (fn, params) async => throw const SocketException('x'),
+      ).submitCheckin('m1', const CheckinDraft(mood: 3));
+      expect((result as Failed).failure, isA<NetworkFailure>());
     });
   });
 

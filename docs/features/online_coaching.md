@@ -16,7 +16,7 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C2a | Check-ins, the server: `coach_checkins`, submit / stop sharing / reply / seen / weekday RPCs, the coach's access to the photos of a check-in, the `checkin_due` reminder push (migration 0058, `notify_members/checkin_reminders.ts`) | done |
 | C2b | Check-ins on the web (dashboard): This week counts and states, client page Check-ins tab (photos, planned vs logged, reply), check-in day selects. See [`dashboard.md`](dashboard.md) → "Check-ins (C2b)". **Without** the coach's daily Web Push | this PR |
 | C2d | The coach's daily Web Push ("3 check-ins waiting"): needs the owner-alert machinery, which is tied to desks | after C2b |
-| C2c | Check-ins in the app: the form, the list with replies, `checkin_due` taps | after C2b |
+| C2c | Check-ins in the app: the card row, the form, past check-ins with the coach's reply, stop sharing a measurement, `checkin_due` taps. See "Weekly check-ins in the app (C2c)" below. **No photos yet** (`photo_ids` is never sent) | done |
 | C3–C4 | Messages, fees | after C2 (spec §16) |
 
 Nothing is visible to anyone yet: coaching spaces exist only when the
@@ -116,7 +116,7 @@ columns, no new grants on `gyms`).
   `desk_api/handler.test.ts`, dashboard `test/coaching.test.ts`, app `test/core/push`, `news_push_host_test.dart`.
 
 ## Weekly check-ins (C2a, migration 0058)
-The flag `online_coaching` stays off until the lawyer review (spec Q13). Server (C2a) and the coach's web screens (C2b) are built; the app's screens are C2c.
+The flag `online_coaching` stays off until the lawyer review (spec Q13). Server (C2a), the coach's web screens (C2b) and the app's screens (C2c) are built.
 - **Window**: the due day (`set_checkin_day` per client, `set_space_checkin_day` default, Friday) and the two days after it, in the coach's zone (Saturday–Friday weeks).
 - **Client RPCs**: `my_checkin_state(membership)` (due, opens, closes, open, submitted), `submit_checkin(membership, payload)`
   (`mood` 1–5 required; `energy`, `sleep`, `hunger` 1–5; `adherence` 0–100 step 10; `notes` ≤ 1000; `entry_id`; `photo_ids` ≤ 3; any other key or a wrong type is `invalid`),
@@ -124,10 +124,21 @@ The flag `online_coaching` stays off until the lawyer review (spec Q13). Server 
 - **Coach RPCs** (owner of the space): `coach_week_checkins(gym)`, `reply_checkin(checkin, text)`, `mark_checkin_seen(checkin)`,
   `set_checkin_day(membership, weekday|null)`, `set_space_checkin_day(gym, weekday)`. A coach reads rows with the normal select policy.
 - **Body numbers and photos**: one entry of the client (live, measured in the last 10 days); the server copies its numbers (a snapshot, no note). The coach opens only the photos named in a check-in (Storage signed URL, only while the client is active); see `docs/security.md`.
-- **Reminder**: push `checkin_due` ("Coach <name>" / "Time for your weekly check-in", Arabic "الكوتش <name>" / "وقت المتابعة الأسبوعية"), data `{type: checkin_due, gym_id, id: membership id}`, once per week at 10:00 local on the due day if nothing was submitted; sent by `notify_members` and the 10-minute `admin_push` sweep. The app ignores the type until C2c.
+- **Reminder**: push `checkin_due` ("Coach <name>" / "Time for your weekly check-in", Arabic "الكوتش <name>" / "وقت المتابعة الأسبوعية"), data `{type: checkin_due, gym_id, id: membership id}`, once per week at 10:00 local on the due day if nothing was submitted; sent by `notify_members` and the 10-minute `admin_push` sweep. The app opens the check-in on a tap (C2c).
 - **Real-time**: kind `checkins` on `gym:<space>` (a submit, a stop sharing, a reply) and `person:<client>` (a reply).
 - **Tests**: `supabase/tests/coach_checkins.test.sql`, `coach_checkins_rls.test.sql`, `notify_members/checkin_reminders.test.ts`, `desk_api/handler.test.ts`.
-- **Analytics**: none on the server (the app's events come with C2c).
+- **Analytics**: none on the server (the app's events are listed under "Analytics events").
+
+## Weekly check-ins in the app (C2c)
+Behind the `online_coaching` flag, in the Coach workspace only.
+- **Coach card row** (Profile, `coach_checkin_row`): "Weekly check-in" with the state — *Open now — due by <weekday>* (a badge "Open" while unsent), *Sent*, *Due <weekday>* (not open yet) or *Opens <weekday>* (this week was missed; the next window). It reloads on a realtime `person:` signal of kind `checkins`, on resume and on pull to refresh. Tapping opens the page.
+- **Page** `/coach/checkin/<membership id>` (route name `coach_checkin`, `AppRoutes.coachCheckin`): resolves the id against the person's active coach memberships; anything else (an unknown id, another person's, a left coach) goes to Profile; flag off goes home; signed out goes to Welcome. The screen has these states: loading, load error with retry, not open yet, closed, open form, sending, send error (the answers stay), offline (Send off, the answers stay in memory), sent ("Sent. You can still change it until <weekday>").
+- **Form**: how the week felt (five drawn faces with a word each, required), optional energy / sleep / hunger (1–5 with Skip), optional plan adherence (slider 0–100 step 10, "Not set" by default), a note (counter, 1000 characters; no control characters except a new line, no direction controls — checked on the phone with the same rules as the server), and the body measurement: a switch to share the newest live entry measured in the last 10 days, or "No measurement in the last 10 days — add one" (opens Body, then the page reads again). "Only coach <name> will see this check-in." Send is pinned at the bottom; while the keyboard is up it moves to the end of the page (`AppPinnedActionBody`, also used by "Request sent").
+- **Editing**: a sent check-in is changed until the window closes. The page loads its values; sending replaces **all** fields (a field left empty is cleared; with the switch off the shared measurement is dropped). If the sent check-in had a measurement that is no longer within 10 days, a note says that sending again drops it.
+- **Send**: with a measurement, the body sync runs once first (an entry that never reached the account is answered `invalid_entry`: "Your measurement hasn't reached your account yet. Try again in a moment." — the form stays). Errors: `closed`, `too_many`, `invalid_entry` have their own messages; the rest use the common ones. `photo_ids` is never in the payload.
+- **Past check-ins**: the last 12 with week, answers, the coach's reply (text direction from its own content) and, when a measurement was shared, "Measurement shared" with **Stop sharing** (a confirm sheet; `stop_sharing_checkin(id, 'body')`).
+- **Push**: `checkin_due` switches to that coach space and opens the page (Profile if the membership is gone). A tap on the card row is the other entry (`source`).
+- **Tests**: `test/features/gym/domain/checkin_entities_test.dart` (validation parity, hostile notes, payload shape), `checkin_usecases_test.dart`, `supabase_gym_repository_test.dart` (RPC payloads, error mapping), `checkin_controller_test.dart`, `checkin_view_test.dart` (every state, `screensUiTests`), `checkin_flow_test.dart` (through the router), `coach_checkin_card_test.dart`, `live_checkins_test.dart`, push and deep-link tests, `integration_test/flows/coach_checkin_flow.dart`.
 
 ## Analytics events
 No personal data, no codes, names or phones.
@@ -141,3 +152,7 @@ No personal data, no codes, names or phones.
 | `coach_left` | — |
 | `coach_solo_sharing_changed` | `on`: bool |
 | `coach_request_cancelled` | — |
+| `checkin_opened` | `source`: `card` \| `push` |
+| `checkin_submitted` | `edited`: bool, `with_body`: bool, `fields`: how many optional answers were given (a count) |
+| `checkin_failed` | `reason`: `offline` \| `closed` \| `too_many` \| `invalid_entry` \| `invalid` \| `not_found` \| `server` \| `unknown` |
+| `checkin_body_unshared` | — |

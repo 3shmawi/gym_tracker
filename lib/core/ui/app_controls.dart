@@ -694,12 +694,19 @@ class AppTextField extends StatelessWidget {
     this.keyboardType,
     this.autofillHints,
     this.suffix,
+    this.minLines,
+    this.maxLines = 1,
     super.key,
   });
 
   final String label;
   final TextEditingController controller;
   final String? helper;
+
+  /// A several-line field (notes): it starts [minLines] high and grows to
+  /// [maxLines]; the keyboard's action becomes a new line.
+  final int? minLines;
+  final int? maxLines;
 
   /// A unit shown at the end inside the field ("kg"); read with the label.
   final String? suffix;
@@ -747,8 +754,14 @@ class AppTextField extends StatelessWidget {
             controller: controller,
             autofocus: autofocus,
             textDirection: textDirection,
-            textInputAction: textInputAction,
-            keyboardType: keyboardType,
+            textInputAction: maxLines == 1
+                ? textInputAction
+                : TextInputAction.newline,
+            keyboardType:
+                keyboardType ??
+                (maxLines == 1 ? null : TextInputType.multiline),
+            minLines: minLines,
+            maxLines: maxLines,
             autofillHints: autofillHints,
             onChanged: onChanged,
             onSubmitted: onSubmitted,

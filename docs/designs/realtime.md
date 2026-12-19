@@ -87,6 +87,8 @@ Anything malformed, null, longer than 80 characters or with an unknown prefix is
 | `checkins` | `submit_checkin`, `stop_sharing_checkin` (RPC, not a trigger) | `gym:` of the coaching space |
 | `checkins` | `reply_checkin` | `person:` of the client, `gym:` of the space |
 
+The app (C2c) listens to `person:` kind `checkins` (a coach reply): it reloads the check-in card row and, when open, the check-in page.
+
 **Dedupe** (fixed in 0054: the setting name was `azm.rt.<md5>`, and a
 name part that starts with a digit is refused by Postgres, so about 10 of 16
 topic/kind pairs were silently not sent; it is now `azm.rt.k<md5>`): `public.realtime_signal(topic, kind)` sends once per (topic, kind) per transaction

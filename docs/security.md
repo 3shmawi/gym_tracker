@@ -1296,6 +1296,12 @@ only if it looks like one. No code, name or phone goes to analytics or
 monitoring (`test/security/deep_link_test.dart`, `store_pages_test.dart`).
 Migration 0056 keeps a client's role fixed inside a coach space.
 
+### Online coaching check-ins, the app (C2c)
+- The phone checks a check-in with the server's rules before sending (mood required; 1–5 and 0–100 step 10 ranges; a note of 1–1000 characters, no control characters except a new line, no direction controls) so a hostile or pasted text is stopped with a message; the server still refuses it. `toString` of the entities never prints notes or numbers.
+- The payload holds only known keys; `photo_ids` is never sent; `entry_id` must be a UUID and is the person's own newest live entry from the last 10 days. A reply from the coach is cleaned of control and direction characters before it is shown.
+- `/coach/checkin/<id>` opens only for the person's own active coach memberships; anything else is Profile (`test/security/deep_link_test.dart`). The route is behind the account gate and the `online_coaching` flag.
+- No note, number, name or id goes to analytics, logs or monitoring (`test/security/gym_account_app_test.dart` lists the four events). The `checkin_due` push carries no answers. Privacy policy: "Weekly check-ins", 2026-12-19 (`ConsentStore.current` bumped, so members agree again).
+
 ### Online coaching push (C1d, migration 0057)
 - The "Coach <name> accepted you" push carries the coach space name and a fixed sentence only: no phone, e-mail or
   person name, and nothing in analytics. Logs are counts only (`coach_joins joins=.. sent=.. dead=.. failed=..`).

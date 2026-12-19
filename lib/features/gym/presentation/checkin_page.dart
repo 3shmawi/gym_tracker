@@ -1,0 +1,133 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:gym_tracker/core/analytics/analytics.dart';
+import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/core/ui/app_toast.dart';
+import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
+import 'package:gym_tracker/features/body/presentation/body_providers.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
+import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_analytics.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_view.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
+import 'package:gym_tracker/l10n/l10n.dart';
+
+/// `/coach/checkin/:membershipId` (behind the `online_coaching` flag, signed
+/// in): this week's check-in with a coach. The id is only a name for one of
+/// the person's own coach memberships: anything else (a link with another
+/// id, a coach the person left) goes to Profile and nothing is asked of the
+/// server.
+class CheckinPage extends ConsumerStatefulWidget {
+  const new({
+    required this.membershipId,
+    this.source = CheckinSource.card,
+    super.key,
+  });
+
+  final String membershipId;
+
+  /// Where the person came from, for analytics only.
+  final CheckinSource source;
+
+  @override
+  ConsumerState<CheckinPage> createState() => _CheckinPageState();
+}
+
+class _CheckinPageState extends ConsumerState<CheckinPage> {
+  var _counted = false;
+
+  /// The active coach membership with this id, or null.
+  Membership? _membership(List<Membership> all) {
+    for (final m in all) {
+      if (m.id == widget.membershipId &&
+          m.isActive &&
+          m.gym.isCoach &&
+          m.role == GymRole.trainee) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final snapshot = ref.watch(gymControllerProvider);
+    final memberships = snapshot.value?.memberships;
+    if (memberships == null && !snapshot.hasError) return const _Loading();
+    final membership = memberships == null ? null : _membership(memberships);
+    if (membership == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) context.go(AppRoutes.profile);
+      });
+      return const SizedBox.shrink();
+    }
+    if (!_counted) {
+      _counted = true;
+      unawaited(
+        Analytics.capture(
+          'checkin_opened',
+          CheckinAnalytics.opened(widget.source),
+        ),
+      );
+    }
+    final id = widget.membershipId;
+    final provider = checkinPageControllerProvider(id);
+    final controller = ref.read(provider.notifier);
+    final online = ref.watch(checkinOnlineProvider).value ?? true;
+    return CheckinView(
+      coachName: membership.gym.name,
+      data: ref.watch(provider),
+      now: ref.watch(clockProvider)(),
+      units: BodyUnits(ref.watch(bodyUnitsProvider)),
+      offline: !online,
+      onMood: controller.setMood,
+      onEnergy: controller.setEnergy,
+      onSleep: controller.setSleep,
+      onHunger: controller.setHunger,
+      onAdherence: controller.setAdherence,
+      onNotes: controller.setNotes,
+      onShareBody: (on) => controller.setShareBody(on: on),
+      onSubmit: () => unawaited(controller.submit()),
+      onRetry: () => ref.invalidate(provider),
+      onRefresh: controller.refresh,
+      onStopSharing: (checkin) async {
+        final failure = await controller.stopSharing(checkin.id);
+        if (failure != null && context.mounted) {
+          AppToast.show(
+            failure.message(context.l10n),
+            direction: Directionality.of(context),
+          );
+        }
+      },
+      onAddMeasurement: ref.watch(bodyEnabledProvider)
+          ? () => unawaited(_addMeasurement(context))
+          : null,
+    );
+  }
+
+  /// The Body screen, then read the measurement again when it closes.
+  Future<void> _addMeasurement(BuildContext context) async {
+    await context.push<void>(AppRoutes.body);
+    if (!mounted) return;
+    await ref
+        .read(checkinPageControllerProvider(widget.membershipId).notifier)
+        .refresh();
+  }
+}
+
+class _Loading extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) => AppScaffold(
+    title: context.l10n.checkinCardTitle,
+    body: const LoadingView(),
+  );
+}

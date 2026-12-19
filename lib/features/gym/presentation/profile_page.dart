@@ -14,6 +14,7 @@ import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/body/presentation/body_share_gyms.dart';
 import 'package:gym_tracker/features/gym/domain/entities/solo_import.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_brand.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_logos.dart';
@@ -23,6 +24,7 @@ import 'package:gym_tracker/features/gym/presentation/solo_import_controller.dar
 import 'package:gym_tracker/features/gym/presentation/solo_import_sheet.dart';
 import 'package:gym_tracker/features/gym/presentation/workspace_switcher.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
+import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// `/profile`: my account. Only for signed-in people (the router sends
@@ -65,7 +67,12 @@ class ProfilePage extends ConsumerWidget {
         await ref.read(gymControllerProvider.notifier).refresh();
         if (!coachingOn) return;
         await ref.read(coachRequestsControllerProvider.notifier).refresh();
-        if (coach != null) ref.invalidate(coachCardControllerProvider);
+        if (coach != null) {
+          ref.invalidate(coachCardControllerProvider);
+          await ref
+              .read(checkinStateControllerProvider(coach.id).notifier)
+              .refresh();
+        }
       },
       coachRequests: coachingOn
           ? ref.watch(coachRequestsControllerProvider)
@@ -80,6 +87,14 @@ class ProfilePage extends ConsumerWidget {
           : ref.watch(coachCardControllerProvider),
       onCoachSharing: (on) => unawaited(_setSharing(context, ref, on: on)),
       onRetryCoaching: () => ref.invalidate(coachCardControllerProvider),
+      checkin: coach == null
+          ? null
+          : ref.watch(checkinStateControllerProvider(coach.id)),
+      onCheckin: coach == null
+          ? null
+          : () =>
+                unawaited(context.push<void>(AppRoutes.coachCheckin(coach.id))),
+      now: ref.watch(clockProvider)(),
       onLeaveCoach: () => unawaited(_leaveCoach(context, ref)),
       onSwitch: () => unawaited(openWorkspaceSwitcher(context, ref)),
       onDelete: () => unawaited(context.push<void>(AppRoutes.deleteAccount)),

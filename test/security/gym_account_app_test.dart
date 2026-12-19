@@ -111,6 +111,12 @@ void main() {
       'coach_left',
       'coach_solo_sharing_changed',
       'coach_request_cancelled',
+      // Weekly check-ins: only the source, counts and a reason word; never an
+      // answer, a note, a number or an id.
+      'checkin_opened',
+      'checkin_submitted',
+      'checkin_failed',
+      'checkin_body_unshared',
     });
     // `via`: scan | link | code. `reason`: a word. `to`: solo | gym. Never a
     // code, a name, an id or an email. Sync: booleans and counts only.

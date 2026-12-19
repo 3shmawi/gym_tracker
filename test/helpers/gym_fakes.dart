@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
+import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
@@ -105,6 +106,48 @@ Membership coachMember({
   displayName: name,
 );
 
+/// This week's check-in window, open (Friday 2026-12-18 .. Sunday), for tests.
+CheckinState openCheckinState({
+  bool submitted = false,
+  bool open = true,
+  String? checkinId,
+}) => CheckinState(
+  weekStart: DateTime(2026, 12, 12),
+  due: DateTime(2026, 12, 18),
+  opens: DateTime.utc(2026, 12, 17, 22),
+  closes: DateTime.utc(2026, 12, 20, 21, 59, 59),
+  open: open,
+  submitted: submitted,
+  checkinId: submitted ? (checkinId ?? 'c1') : null,
+);
+
+/// A sent check-in, for tests.
+Checkin sentCheckin({
+  String id = 'c1',
+  int mood = 4,
+  int? energy = 3,
+  int? sleep,
+  int? hunger,
+  int? adherence = 80,
+  String? notes = 'Good week',
+  bool bodyShared = false,
+  String? reply,
+  DateTime? week,
+}) => Checkin(
+  id: id,
+  weekStart: week ?? DateTime(2026, 12, 12),
+  submittedAt: DateTime.utc(2026, 12, 18, 9),
+  mood: mood,
+  energy: energy,
+  sleep: sleep,
+  hunger: hunger,
+  adherence: adherence,
+  notes: notes,
+  bodyShared: bodyShared,
+  coachReply: reply,
+  repliedAt: reply == null ? null : DateTime.utc(2026, 12, 19, 8),
+);
+
 /// A gym backend that answers from a script and remembers what it was asked.
 class FakeGymRepository implements GymRepository {
   new({Result<Object>? redeemResult, Result<List<Membership>>? memberships})
@@ -132,6 +175,21 @@ class FakeGymRepository implements GymRepository {
   final List<(String, bool)> sharingSet = [];
   final List<String> left = [];
   int requestLoads = 0;
+
+  /// Check-ins: what each call answers, and what it was asked.
+  Result<CheckinState> checkinStateResult = Success(openCheckinState());
+  Result<List<Checkin>> checkinsResult = const Success(<Checkin>[]);
+  Result<CheckinReceipt> submitCheckinResult = const Success(
+    CheckinReceipt(id: 'c1'),
+  );
+  Result<void> stopSharingResult = const Success(null);
+  final List<(String, CheckinDraft)> checkinsSent = [];
+  final List<String> bodyUnshared = [];
+
+  /// Like the server: a send that worked makes the week "submitted".
+  bool serverRecordsCheckin = false;
+  int checkinStateLoads = 0;
+  int checkinsLoads = 0;
 
   @override
   Future<Result<RedeemOutcome>> redeem(InviteCode code) async {
@@ -184,6 +242,42 @@ class FakeGymRepository implements GymRepository {
   Future<Result<void>> leave(String membershipId) async {
     left.add(membershipId);
     return leaveResult;
+  }
+
+  @override
+  Future<Result<CheckinState>> loadCheckinState(String membershipId) async {
+    checkinStateLoads++;
+    await hold?.future;
+    return checkinStateResult;
+  }
+
+  @override
+  Future<Result<List<Checkin>>> loadCheckins(
+    String membershipId, {
+    int limit = 12,
+  }) async {
+    checkinsLoads++;
+    return checkinsResult;
+  }
+
+  @override
+  Future<Result<CheckinReceipt>> submitCheckin(
+    String membershipId,
+    CheckinDraft draft,
+  ) async {
+    checkinsSent.add((membershipId, draft));
+    if (serverRecordsCheckin && submitCheckinResult is Success) {
+      checkinStateResult = Success(
+        openCheckinState(submitted: true, checkinId: 'c1'),
+      );
+    }
+    return submitCheckinResult;
+  }
+
+  @override
+  Future<Result<void>> stopSharingCheckinBody(String checkinId) async {
+    bodyUnshared.add(checkinId);
+    return stopSharingResult;
   }
 
   @override
