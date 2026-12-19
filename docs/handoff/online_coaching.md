@@ -29,13 +29,17 @@ name)` with the secret key.
 
 ### PR #268 (C2c) — finish first
 Branch `claude/coach-c2c-app`. All checks were green except **Integration
-tests (iOS simulator)**. The last push (`ac53749`) fixed the two known causes:
-`coach_join_flow.dart` now scrolls to `coach_share_solo` before tapping it,
-and `coach_checkin_flow.dart` turns on `Flags.gymJoin` (the welcome screen
-only shows with it). `coach_checkin_flow` had never run past the welcome
-screen before this push, so a later step may still fail: read the job log
-(Actions → the run → "Integration tests (iOS simulator)"), fix in the test or
-the app, push. When every check on the head is green, squash-merge
+tests (iOS simulator)**, which failed on the demo flows (tests only, not the
+app). Fixed so far: `coach_join_flow.dart` scrolls to `coach_share_solo`
+before tapping it (the new check-in row pushed it down);
+`coach_checkin_flow.dart` turns on `Flags.gymJoin` (the welcome screen only
+shows with it) and opens Profile with `appRouter.go(AppRoutes.profile)`
+(a fresh install without a plan lands on the plan picker, which has no home
+menu). The later steps of `coach_checkin_flow` (form, add a measurement on
+the body page, send, the reply) had not run on a simulator yet when this was
+written. If the PR is still open: read the job log (Actions → the run →
+"Integration tests (iOS simulator)"; the failing line is under "EXCEPTION
+CAUGHT"), fix, push. When every check on the head is green, squash-merge
 (`.claude/skills/ship/`).
 
 ## Owner decisions still open
