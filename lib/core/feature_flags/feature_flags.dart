@@ -135,4 +135,11 @@ abstract final class Flags {
   /// (docs/designs/member_requests.md R14). The gym's own switches
   /// (`renew_enabled`, `freeze_enabled`) still apply when this is on.
   static const gymRequests = 'gym_requests';
+
+  /// Online coaching on the phone: an 8-letter coach link sends a join
+  /// request, Profile shows "My coaches", and a coach space is a workspace
+  /// ("Coach NAME") with the coach card. Off, and off when the flag
+  /// service has no value: an 8-letter code is not valid, nothing of it
+  /// shows (docs/designs/online_coaching.md §6.1, §13).
+  static const onlineCoaching = 'online_coaching';
 }

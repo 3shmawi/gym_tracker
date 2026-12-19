@@ -127,6 +127,22 @@ final class InviteFailure extends AppFailure {
   final InviteProblem problem;
 }
 
+/// Why a coach's join link did not send a request. Not about the code: the
+/// code was fine (docs/designs/online_coaching.md §6.1).
+enum CoachRequestProblem {
+  /// The coach has too many open requests (`requests_full`, 409).
+  requestsFull,
+
+  /// This person sent 3 requests in 24 hours (`too_many_requests`, 429).
+  tooManyRequests,
+}
+
+final class CoachRequestFailure extends AppFailure {
+  const new(this.problem, [super.cause]);
+
+  final CoachRequestProblem problem;
+}
+
 /// Why the server refused a gym card code (a link code from the desk, or the
 /// gym's check-in code). The reply of `link_gym_card` and `checkin_request`
 /// (`{ok:false, error}`); none of them says more than this about a code.

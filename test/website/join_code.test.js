@@ -16,6 +16,18 @@ test('a valid code is read from /join/<code>, upper-cased', () => {
   assert.equal(logic.codeFromPath('/join/%41BC234'), 'ABC234');
 });
 
+test('an 8-letter coach code is read too, 7 and 9 are not', () => {
+  assert.equal(logic.codeFromPath('/join/K7M2QXHJ'), 'K7M2QXHJ');
+  assert.equal(logic.codeFromPath('/join/k7m2qxhj/'), 'K7M2QXHJ');
+  assert.equal(logic.codeFromPath('/join/%4B7M2QXHJ'), 'K7M2QXHJ');
+  for (const p of ['/join/K7M2QXH', '/join/K7M2QXHJK', '/join/K7M2QXH0', '/join/K7M2QXHI',
+    '/join/K7M2QXHJ/extra', '/join/..%2FK7M2QXHJ', '/join/K7M2QXHJ?x=1', '/join/ßßßßßßßß']) {
+    assert.equal(logic.codeFromPath(p), null, p);
+  }
+  assert.equal(logic.appLink('K7M2QXHJ'), 'azm://join/K7M2QXHJ');
+  assert.equal(logic.appLink('K7M2QXH'), 'azm://join');
+});
+
 test('every hostile or malformed path gives no code', () => {
   const bad = [
     '/join', '/join/', '/join//', '/join/ABC23', '/join/ABC2345', '/join/ABC230', '/join/ABC23O',

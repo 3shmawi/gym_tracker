@@ -22,6 +22,11 @@ GymSnapshot twoGyms({Workspace workspace = const GymWorkspace('m1')}) =>
       ],
     );
 
+GymSnapshot withCoach() => GymSnapshot(
+  workspace: const GymWorkspace('cm1'),
+  memberships: [member(), coachMember()],
+);
+
 final withEnded = GymSnapshot(
   memberships: [
     member(),
@@ -145,6 +150,44 @@ void main() {
       expect(find.byKey(const Key('workspace_join_another')), findsOneWidget);
     });
 
+    testWidgets('a coach space is "Coach <name>" with the coach icon', (
+      tester,
+    ) async {
+      final picked = <Workspace>[];
+      await tester.pumpApp(
+        Material(
+          child: WorkspaceSheet(
+            snapshot: withCoach(),
+            onPick: picked.add,
+            onJoinAnother: () {},
+          ),
+        ),
+      );
+      expect(find.text(l10nEn.coachWorkspaceName('Sara Ali')), findsOneWidget);
+      expect(find.text('Sara Ali'), findsNothing);
+      expect(find.text('Iron House'), findsOneWidget, reason: 'a gym is not');
+      await tester.tap(find.byKey(const Key('workspace_cm1')));
+      expect(picked, [const GymWorkspace('cm1')]);
+      await tester.expectAccessible();
+    });
+
+    testWidgets('an ended coach space is listed as "Coach <name>" too', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        Material(
+          child: WorkspaceSheet(
+            snapshot: GymSnapshot(
+              memberships: [coachMember(status: MembershipStatus.ended)],
+            ),
+            onPick: (_) {},
+            onJoinAnother: () {},
+          ),
+        ),
+      );
+      expect(find.text(l10nEn.coachWorkspaceName('Sara Ali')), findsOneWidget);
+    });
+
     testWidgets('meets accessibility guidelines', (tester) async {
       await tester.pumpApp(
         Material(
@@ -171,5 +214,6 @@ void main() {
       colors: const {'g-m1': Color(0xFF1E3A8A), 'g-m2': Color(0xFFFACC15)},
     ),
     'workspace_only_solo': () => host(const GymSnapshot()),
+    'workspace_coach_space': () => host(withCoach()),
   });
 }

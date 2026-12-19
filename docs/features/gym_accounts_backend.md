@@ -344,6 +344,18 @@ hostile input, real-time), `coach_spaces_rls.test.sql`,
 `supabase/functions/redeem_invite/` (8-character codes, the 202 shape, the
 two new reasons).
 
+## Online coaching, the app's part (migration 0056, C1c)
+- `private.memberships_coach_role_fixed()` (BEFORE UPDATE trigger on
+  `memberships`): changing `role` of a membership in a coach gym raises
+  `22023 not_supported`. A coach space has the owner and trainees only; nothing
+  else may be promoted or demoted there.
+- `public.my_coaching(p_membership uuid)` (definer, stable; `authenticated`
+  only): for the caller's own active trainee membership in a coach gym returns
+  `{ok: true, shares_solo_since, contact_phone}`; for anything else
+  `{ok: false, error: 'not_found'}`. It is the only way a client reads their
+  own phone.
+- Tests: `supabase/tests/coaching_app.test.sql`.
+
 ## Not done in this step (see the decision doc)
 - The app screens, the dashboard.
 - A CAPTCHA fallback for the global breaker (needs Cloudflare Turnstile keys).

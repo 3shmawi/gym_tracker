@@ -63,7 +63,7 @@ class JoinedView extends StatelessWidget {
                   header: true,
                   liveRegion: true,
                   child: Text(
-                    l10n.joinedWelcome(joined.gym.name),
+                    l10n.joinedWelcome(workspaceTitle(l10n, joined.gym)),
                     textAlign: TextAlign.center,
                     style: AppTextStyles.headline.copyWith(
                       color: palette.textPrimary,

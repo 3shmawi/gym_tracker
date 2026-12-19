@@ -157,6 +157,10 @@ extension AppFailureMessage on AppFailure {
       InviteProblem.conflict => l10n.joinConflictTitle,
       InviteProblem.throttled => l10n.joinThrottledTitle,
     },
+    CoachRequestFailure(:final problem) => switch (problem) {
+      CoachRequestProblem.requestsFull => l10n.coachRequestsFull,
+      CoachRequestProblem.tooManyRequests => l10n.coachTooManyRequests,
+    },
     AuthCodeFailure(:final problem) => switch (problem) {
       AuthCodeProblem.wrongOrExpired => l10n.backupCodeWrong,
       AuthCodeProblem.tooMany => l10n.backupTooMany,

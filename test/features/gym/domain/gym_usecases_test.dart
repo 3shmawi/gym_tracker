@@ -2,8 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/data/repositories/in_memory_gym_local_repository.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
+import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/end_account.dart';
@@ -31,11 +33,37 @@ void main() {
         );
         final result = await RedeemInvite(gyms, local)(testCode);
 
-        expect(result, isA<Success<JoinedGym>>());
+        expect(result, isA<Success<RedeemOutcome>>());
         expect(gyms.redeemed, [testCode]);
         expect(local.workspace, const GymWorkspace('m7'));
         expect(local.onboardingDone, isTrue);
         expect(local.memberships.map((m) => m.id), ['old', 'm7']);
+      },
+    );
+
+    test(
+      'a coach link sends a request and changes nothing on the phone',
+      () async {
+        final gyms = FakeGymRepository(
+          redeemResult: Success(CoachRequested(coachRequest())),
+        );
+        final local = InMemoryGymLocalRepository(
+          workspace: const GymWorkspace('keep'),
+          memberships: [member(id: 'keep')],
+        );
+        final result = await RedeemInvite(gyms, local)(
+          InviteCode.tryParse('K7M2QXHJ')!,
+        );
+
+        expect(
+          ((result as Success<RedeemOutcome>).value as CoachRequested)
+              .request
+              .coachName,
+          'Sara Ali',
+        );
+        expect(local.workspace, const GymWorkspace('keep'));
+        expect(local.onboardingDone, isFalse, reason: 'not a member yet');
+        expect(local.memberships.map((m) => m.id), ['keep']);
       },
     );
 
@@ -57,7 +85,7 @@ void main() {
       final result = await RedeemInvite(gyms, local)(testCode);
 
       expect(
-        (result as Failed<JoinedGym>).failure,
+        (result as Failed<RedeemOutcome>).failure,
         isA<InviteFailure>().having(
           (f) => f.problem,
           'problem',
@@ -74,7 +102,7 @@ void main() {
       final result = await RedeemInvite(gyms, InMemoryGymLocalRepository())(
         testCode,
       );
-      expect((result as Failed<JoinedGym>).failure, isA<NetworkFailure>());
+      expect((result as Failed<RedeemOutcome>).failure, isA<NetworkFailure>());
     });
   });
 

@@ -10,6 +10,7 @@ import 'package:gym_tracker/features/announcements/presentation/announcements_pr
 import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_signal.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/signal_source.dart';
+import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/gym_card/presentation/card_controller.dart';
@@ -110,6 +111,10 @@ class LiveRefresh {
   void _requests() {
     if (_alive(myRequestsControllerProvider)) {
       unawaited(_ref.read(myRequestsControllerProvider.notifier).refresh());
+    }
+    // Profile → My coaches (a coach accepted or declined a join request).
+    if (_alive(coachRequestsControllerProvider)) {
+      unawaited(_ref.read(coachRequestsControllerProvider.notifier).refresh());
     }
   }
 

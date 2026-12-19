@@ -79,6 +79,7 @@ class Membership {
       'id': gym.id,
       'name': gym.name,
       'history_after_end': gym.historyAfterEnd.name,
+      'kind': gym.kind.name,
       'brand_color': gym.brandColor,
       'logo_path': gym.logoPath,
       'logo_updated_at': gym.logoVersion?.toUtc().toIso8601String(),

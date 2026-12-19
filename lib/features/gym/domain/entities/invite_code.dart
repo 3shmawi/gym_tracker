@@ -1,7 +1,8 @@
 import 'package:meta/meta.dart';
 
-/// The 6-character gym invite code printed under the QR and carried by
-/// `https://azmm.pages.dev/join/<code>` and `azm://join/<code>`.
+/// The invite code printed under the QR and carried by
+/// `https://azmm.pages.dev/join/<code>` and `azm://join/<code>`: 6 characters
+/// for a gym's member code, 8 for a coach's link ([isCoachLink]).
 ///
 /// A code from a link, a QR or the keyboard is untrusted text: it is only
 /// ever used after [InviteCode.tryParse] accepted it. Keep the alphabet in
@@ -12,21 +13,39 @@ class InviteCode {
 
   /// The 31 letters and digits a code is made of (no `0 O 1 I L`).
   static const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+  /// A gym's member code.
   static const length = 6;
 
-  static final _ascii = RegExp(r'^[A-Za-z0-9]+$');
-  static final _valid = RegExp('^[$alphabet]{$length}\$');
+  /// A coach's link code (`invites.kind = 'coach_link'`).
+  static const coachLength = 8;
 
-  /// Always 6 characters of [alphabet], upper case.
+  /// The most characters a field takes.
+  static const int maxLength = coachLength;
+
+  static final _ascii = RegExp(r'^[A-Za-z0-9]+$');
+  static final RegExp _valid = RegExp(
+    '^[$alphabet]{$length}\$|^[$alphabet]{$coachLength}\$',
+  );
+
+  /// Always 6 or 8 characters of [alphabet], upper case.
   final String value;
 
-  /// [raw] cleaned and checked, or null when it is not a code. Spaces around
-  /// it are ignored and case does not matter. Non-ASCII text is refused
+  /// An 8-character coach link: opening it sends a join request to the
+  /// coach instead of joining (docs/designs/online_coaching.md §6.1).
+  bool get isCoachLink => value.length == coachLength;
+
+  /// [raw] cleaned and checked, or null when it is not a code (6 or 8
+  /// characters of [alphabet]). Spaces around it are ignored and case does
+  /// not matter. Non-ASCII text is refused
   /// before upper-casing, so "ß" or "ſ" can never fold into a letter.
   static InviteCode? tryParse(String? raw) {
     if (raw == null) return null;
     final text = raw.trim();
-    if (text.length != length || !_ascii.hasMatch(text)) return null;
+    if ((text.length != length && text.length != coachLength) ||
+        !_ascii.hasMatch(text)) {
+      return null;
+    }
     final code = text.toUpperCase();
     return _valid.hasMatch(code) ? InviteCode._(code) : null;
   }
@@ -66,15 +85,16 @@ class InviteCode {
   }
 
   /// What a person may type: letters and digits of the alphabet only,
-  /// upper-cased, at most [length] characters. For text fields.
-  static String clean(String input) {
+  /// upper-cased, at most [maxLength] characters (or fewer: a field with no
+  /// coach links passes [length]). For text fields.
+  static String clean(String input, {int maxLength = InviteCode.maxLength}) {
     final out = StringBuffer();
     for (final unit in input.codeUnits) {
       // ASCII only, then upper-case: "ß" or "ſ" must not fold into letters.
       if (unit > 127) continue;
       final char = String.fromCharCode(unit).toUpperCase();
       if (alphabet.contains(char)) out.write(char);
-      if (out.length == length) break;
+      if (out.length == maxLength) break;
     }
     return out.toString();
   }

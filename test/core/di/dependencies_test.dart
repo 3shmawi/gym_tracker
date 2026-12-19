@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,7 +28,7 @@ void main() {
       final result = await Dependencies.gymRepository.redeem(
         InviteCode.tryParse('K7M2QX')!,
       );
-      expect((result as Failed<JoinedGym>).failure, isA<NetworkFailure>());
+      expect((result as Failed<RedeemOutcome>).failure, isA<NetworkFailure>());
       final memberships = await Dependencies.gymRepository.loadMemberships();
       expect((memberships as Success<List<Membership>>).value, isEmpty);
     },

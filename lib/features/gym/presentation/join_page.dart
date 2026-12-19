@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
+import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/join_controller.dart';
 import 'package:gym_tracker/features/gym/presentation/join_submit.dart';
 import 'package:gym_tracker/features/gym/presentation/join_view.dart';
@@ -43,13 +44,19 @@ class _JoinPageState extends ConsumerState<JoinPage> {
 
   @override
   Widget build(BuildContext context) {
-    final code = _cleared ? null : InviteCode.tryParse(widget.rawCode);
+    // An 8-letter coach link is not a code while online coaching is off.
+    final coachOn = ref.watch(onlineCoachingEnabledProvider);
+    final parsed = InviteCode.tryParse(widget.rawCode);
+    final usable = parsed != null && (coachOn || !parsed.isCoachLink);
+    final code = _cleared || !usable ? null : parsed;
     final submit = ref.watch(joinSubmitProvider);
     final state = ref.watch(joinControllerProvider);
     ref.listen(joinControllerProvider, (_, next) {
       switch (next) {
         case JoinDone():
           context.go(AppRoutes.joined);
+        case JoinRequested():
+          context.go(AppRoutes.joinRequested);
         case JoinRefused(:final failure):
           unawaited(_explain(failure));
         case JoinIdle() || JoinSubmitting():
@@ -58,13 +65,11 @@ class _JoinPageState extends ConsumerState<JoinPage> {
     // A new link while the screen is open must start the screen over: the key
     // makes Flutter drop the old field instead of keeping its old code.
     return JoinView(
-      key: ValueKey((widget.rawCode, _generation)),
+      key: ValueKey((widget.rawCode, _generation, coachOn)),
       initialCode: code?.value ?? '',
       fromLink: widget.rawCode != null && !_cleared,
-      linkIncomplete:
-          widget.rawCode != null &&
-          !_cleared &&
-          InviteCode.tryParse(widget.rawCode) == null,
+      coachLinks: coachOn,
+      linkIncomplete: widget.rawCode != null && !_cleared && !usable,
       busy: state is JoinSubmitting,
       invalid:
           state is JoinRefused &&

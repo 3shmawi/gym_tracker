@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
@@ -65,23 +66,124 @@ JoinedGym joinedGym({
   permissions: permissions,
 );
 
+/// A join request a coach link sent, for tests.
+CoachRequest coachRequest({
+  String requestId = 'r1',
+  String coachGymId = 'cg1',
+  String coachName = 'Sara Ali',
+}) => CoachRequest(
+  requestId: requestId,
+  coachGymId: coachGymId,
+  coachName: coachName,
+);
+
+/// A request in the person's list, for tests.
+CoachJoinRequest coachJoinRequest({
+  String id = 'r1',
+  String coachGymId = 'cg1',
+  String coachName = 'Sara Ali',
+  CoachRequestStatus status = CoachRequestStatus.pending,
+}) => CoachJoinRequest(
+  id: id,
+  coachGymId: coachGymId,
+  coachName: coachName,
+  status: status,
+);
+
+/// A coach space membership (the person is a client), for tests.
+Membership coachMember({
+  String id = 'cm1',
+  String coach = 'Sara Ali',
+  MembershipStatus status = MembershipStatus.active,
+  String? name = 'Mohamed',
+}) => Membership(
+  id: id,
+  gym: Gym(id: 'cg-$id', name: coach, kind: GymKind.coach),
+  role: GymRole.trainee,
+  status: status,
+  permissions: const GymPermissions(editTargets: true),
+  displayName: name,
+);
+
 /// A gym backend that answers from a script and remembers what it was asked.
 class FakeGymRepository implements GymRepository {
-  new({Result<JoinedGym>? redeemResult, Result<List<Membership>>? memberships})
+  new({Result<Object>? redeemResult, Result<List<Membership>>? memberships})
     : redeemResult = redeemResult ?? Success(joinedGym()),
       membershipsResult = memberships ?? const Success(<Membership>[]);
 
-  Result<JoinedGym> redeemResult;
+  /// A `Success` of a [JoinedGym] (a gym code) or of a [RedeemOutcome].
+  Result<Object> redeemResult;
   Result<List<Membership>> membershipsResult;
   final List<InviteCode> redeemed = [];
   Completer<void>? hold;
   int loads = 0;
 
+  /// Coaching: what each call answers, and what it was asked.
+  Result<void> setNameResult = const Success(null);
+  Result<List<CoachJoinRequest>> requestsResult = const Success(
+    <CoachJoinRequest>[],
+  );
+  Result<void> cancelResult = const Success(null);
+  Result<CoachingInfo> coachingResult = const Success(CoachingInfo());
+  Result<void> sharingResult = const Success(null);
+  Result<void> leaveResult = const Success(null);
+  final List<(String, String)> namesSet = [];
+  final List<String> cancelled = [];
+  final List<(String, bool)> sharingSet = [];
+  final List<String> left = [];
+  int requestLoads = 0;
+
   @override
-  Future<Result<JoinedGym>> redeem(InviteCode code) async {
+  Future<Result<RedeemOutcome>> redeem(InviteCode code) async {
     redeemed.add(code);
     await hold?.future;
-    return redeemResult;
+    return switch (redeemResult) {
+      Success(value: final JoinedGym joined) => Success(Joined(joined)),
+      Success(value: final RedeemOutcome outcome) => Success(outcome),
+      Success() => const Failed(UnknownFailure()),
+      Failed(:final failure) => Failed(failure),
+    };
+  }
+
+  @override
+  Future<Result<void>> setCoachRequestName(
+    String requestId,
+    String name,
+  ) async {
+    namesSet.add((requestId, name));
+    return setNameResult;
+  }
+
+  @override
+  Future<Result<List<CoachJoinRequest>>> loadCoachRequests() async {
+    requestLoads++;
+    await hold?.future;
+    return requestsResult;
+  }
+
+  @override
+  Future<Result<void>> cancelCoachRequest(String requestId) async {
+    cancelled.add(requestId);
+    return cancelResult;
+  }
+
+  @override
+  Future<Result<CoachingInfo>> loadCoaching(String membershipId) async =>
+      coachingResult;
+
+  @override
+  Future<Result<void>> setCoachSharing(
+    String membershipId, {
+    required bool on,
+  }) async {
+    sharingSet.add((membershipId, on));
+    return sharingResult;
+  }
+
+  @override
+  Future<Result<void>> leave(String membershipId) async {
+    left.add(membershipId);
+    return leaveResult;
   }
 
   @override

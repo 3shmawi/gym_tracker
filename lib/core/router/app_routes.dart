@@ -21,6 +21,10 @@ abstract final class AppRoutes {
   /// "Welcome to {gym}" after a code was accepted.
   static const joined = '/join/joined';
 
+  /// "Request sent to the coach": shown right after a coach link sent a join
+  /// request (before `/join/:code`, so it is never read as a code).
+  static const joinRequested = '/join/requested';
+
   /// Back up my training: email, 6-digit code, done. Behind the
   /// `training_backup` flag (off: opens the home screen).
   static const backup = '/backup';

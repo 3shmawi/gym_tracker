@@ -102,6 +102,15 @@ void main() {
       'member_request_created',
       'member_request_cancelled',
       'member_requests_viewed',
+      // Online coaching (docs/features/online_coaching.md): never the code,
+      // the typed name or the phone.
+      'coach_link_opened',
+      'coach_join_requested',
+      'coach_join_failed',
+      'coach_joined',
+      'coach_left',
+      'coach_solo_sharing_changed',
+      'coach_request_cancelled',
     });
     // `via`: scan | link | code. `reason`: a word. `to`: solo | gym. Never a
     // code, a name, an id or an email. Sync: booleans and counts only.
@@ -130,6 +139,9 @@ void main() {
       // Member requests: `kind`: renew | freeze. Never the payer, the
       // reference, the reason or an id.
       'kind',
+      // Online coaching: `source`: link | scan | typed. `on`: a bool.
+      'source',
+      'on',
     });
   });
 
