@@ -1296,6 +1296,25 @@ Migration 0056 keeps a client's role fixed inside a coach space.
 - The `notify_members` handler accepts `{ coach_request_id }` only from the active owner of that coaching space;
   an unknown id, a non-owner and a guest get the same 403, and extra keys are a 400.
 
+### Online coaching check-ins (C2a, migration 0058)
+Docs read 2026-12-19 (PostgreSQL 16, Supabase Storage access control).
+- **Who reads**: `coach_checkins` has RLS, `select` for `authenticated` only and no write policy. The client reads their own rows (also after
+  leaving); the owner of the coaching space reads those of an *active* client (`private.coach_can_read`). A gym owner never reads a coach check-in of a
+  person who is also their trainee; coach B never reads coach A's (pgTAP `coach_checkins_rls.test.sql`).
+- **Writes** are the definer RPCs only (empty `search_path`). Input rules: unknown keys, wrong JSON types, floats, strings for numbers, out-of-range
+  values, text over 1000 characters, control characters (a new line is allowed) and bidi controls (U+200E/F, U+202A–E, U+2066–9) are refused; the
+  entry and photos must be live and the caller's own; the client never sends body numbers (a server-made snapshot from their own entry).
+  A check-in can be sent 20 times at most (`too_many`).
+- **Photos**: no new Storage policy and no Edge Function. `private.can_see_body_object` (used by the existing staff select policy, which allows only
+  sign / get, never list) is also true for a photo id listed in a check-in the caller may read. The coach sees only those photos, only while the
+  client is active; `stop_sharing_checkin`, tombstoning or deleting the photo, and leaving end the access at once. Open limit: a signed URL is a bearer
+  link for its lifetime (the privacy policy says so).
+- **Stop sharing**: `stop_sharing_checkin` works any time, also after the window closed or the client left. "Delete my body data" (and `delete_my_backup`) also clears the body snapshot, entry and photo ids of every check-in of that person (the answers and replies stay).
+- **Reminder push**: `checkin_reminder_claim` and `checkin_reminder_result` are `service_role` only; `memberships.checkin_weekday` and
+  `checkin_reminded_week` are in no grant (a client reads their own due date through `my_checkin_state`). The push carries the coach space name and a
+  fixed sentence, logs are counts only. Account deletion needs nothing new: check-ins go with the membership or the person (cascade) and
+  `account_deletion_blockers` looks at owners only.
+
 ## Body progress (migration 0055)
 Body weight, body fat, InBody numbers, tape measurements and progress photos are the most sensitive data in the app (health data; photos of a body). Spec: `docs/designs/body_progress.md`. Docs read 2026-12-18: Supabase Storage access-control, permissions, helper-functions, delete-objects; Realtime authorization.
 - **Whose data:** the person's (`person_id`), never a gym's. Staff see it only through a share the member made (`body_shares`, one row per own active trainee membership, photos are a separate yes) and only while the membership is active and the staff member has `members_body` on that trainee (owners always; a captain also needs the trainee in scope). Not shared, ended, out of scope, other gym, or no `members_body` (even with `members_view`) = nothing, in the tables, the RPCs and Storage. `private.can_see_body(person, photos)` is the one rule (security definer, null-safe, never raises) used by the select policies and the storage policy.

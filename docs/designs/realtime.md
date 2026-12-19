@@ -84,6 +84,8 @@ Anything malformed, null, longer than 80 characters or with an unknown prefix is
 | `body` | `body_entries` / `body_photos` insert/update with `source = 'gym'` (staff wrote it; photos: the entry's source) | `person:` of the member |
 | `body` | every `body_entries` / `body_photos` insert/update (also a member deleting a gym entry) | `gym:` of each active membership the person shared with |
 | `body` | `body_shares` insert/update/delete | `gym:` of the membership, `person:` of the sharer |
+| `checkins` | `submit_checkin`, `stop_sharing_checkin` (RPC, not a trigger) | `gym:` of the coaching space |
+| `checkins` | `reply_checkin` | `person:` of the client, `gym:` of the space |
 
 **Dedupe** (fixed in 0054: the setting name was `azm.rt.<md5>`, and a
 name part that starts with a digit is refused by Postgres, so about 10 of 16

@@ -12,6 +12,10 @@ import {
   withCors,
 } from "./handler.ts";
 import { type AnnouncementClaim, drainAnnouncements } from "./drain.ts";
+import {
+  type CheckinReminderClaim,
+  drainCheckinReminders,
+} from "./checkin_reminders.ts";
 import { type CoachJoinClaim, drainCoachJoins } from "./coach_joins.ts";
 import { drainMemberRequests, type RequestClaim } from "./requests.ts";
 import { sendTestPush } from "./test_send.ts";
@@ -136,8 +140,8 @@ function makeDeps(admin: Admin, caller: Caller): Deps {
   return deps;
 }
 
-// The gym news first, then the member requests, then the coach joins: a failure
-// of one never stops the next.
+// The gym news first, then the member requests, then the coach joins, then the
+// check-in reminders: a failure of one never stops the next.
 async function drainWith(admin: Admin) {
   try {
     await drainNews(admin);
@@ -149,6 +153,32 @@ async function drainWith(admin: Admin) {
   } catch {
     console.error("notify_members: member requests failed");
   }
+  try {
+    await drainJoins(admin);
+  } catch {
+    console.error("notify_members: coach joins failed");
+  }
+  return drainCheckinReminders({
+    serviceAccount,
+    now: () => Date.now(),
+    fetch: (url, init) => fetch(url, init),
+    async claim(limit) {
+      const { data, error } = await admin.rpc("checkin_reminder_claim", {
+        p_limit: limit,
+      });
+      if (error || !Array.isArray(data)) throw new Error("claim failed");
+      return data as CheckinReminderClaim[];
+    },
+    async result(dead) {
+      const { error } = await admin.rpc("checkin_reminder_result", {
+        p_dead_tokens: dead,
+      });
+      if (error) throw new Error("result failed");
+    },
+  });
+}
+
+function drainJoins(admin: Admin) {
   return drainCoachJoins({
     serviceAccount,
     now: () => Date.now(),

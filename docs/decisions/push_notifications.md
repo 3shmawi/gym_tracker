@@ -39,6 +39,10 @@ adding Firebase Analytics, config files with keys, or a second backend?
 - **`coach_joined`** (online coaching C1d, migration 0057): title `Coach <coach space name>`, body a fixed
   sentence ("accepted you as a client. Tap to open."), data `{type: coach_joined, id, gym_id}`; same channel and
   privacy. It carries no phone, e-mail or person name. Tap: refresh the memberships, switch to the space, open home.
+- **`checkin_due`** (online coaching C2a, migration 0058): title `Coach <coach space name>`, body "Time for your weekly check-in"
+  (Arabic "الكوتش <name>" / "وقت المتابعة الأسبوعية"), data `{type: checkin_due, gym_id, id: membership id}`; same channel and
+  privacy. Once per week per client at 10:00 local on the due day (claimed in the database, a failed send is not retried), sent by
+  `notify_members` and the `admin_push` sweep. The app ignores the type until C2c (`PushNewsTap.tryParse` returns null).
 
 ## Limits and deviations
 - Android has no localized "public version" text in FCM or in
