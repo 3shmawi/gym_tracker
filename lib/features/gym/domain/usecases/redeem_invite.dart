@@ -1,11 +1,14 @@
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_repository.dart';
 
-/// Joins a gym with a code and makes it the active workspace.
+/// Joins a gym with a code and makes it the active workspace, or (a coach
+/// link) sends a join request and changes nothing on the phone: the person is
+/// not a member until the coach accepts.
 ///
 /// The code is only ever sent after the member's tap, or at once for a
 /// scanned QR (the person deliberately scanned). A failure leaves the
@@ -16,10 +19,10 @@ class RedeemInvite {
   final GymRepository _gyms;
   final GymLocalRepository _local;
 
-  Future<Result<JoinedGym>> call(InviteCode code) async {
+  Future<Result<RedeemOutcome>> call(InviteCode code) async {
     final result = await _gyms.redeem(code);
-    if (result case Success(:final value)) {
-      await _remember(value);
+    if (result case Success(value: Joined(:final joined))) {
+      await _remember(joined);
     }
     return result;
   }

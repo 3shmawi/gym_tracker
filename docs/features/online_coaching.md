@@ -9,13 +9,48 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 ## Status
 | Step | What | State |
 |---|---|---|
-| C1a | Server: `gyms.kind`, `coach_spaces`, the coach link (`invites.kind = 'coach_link'`, 8 letters), join requests, `coach_clients`, client phone, solo sharing, `coach_can_read` and the "current stay" rule on workouts, `close_coaching`, `redeem_invite` answers `202` for a request (migration 0054) | this PR |
+| C1a | Server: `gyms.kind`, `coach_spaces`, the coach link (`invites.kind = 'coach_link'`, 8 letters), join requests, `coach_clients`, client phone, solo sharing, `coach_can_read` and the "current stay" rule on workouts, `close_coaching`, `redeem_invite` answers `202` for a request (migration 0054) | done |
 | C1b | Owner web (dashboard): coach menu, Clients, client page, invite link card, This week | next |
-| C1c | App: join by coach link (and `website/assets/join.js` for 8-letter codes), "Coach <name>" workspace, coach card, leave, sharing switch, `coach_joined` push | next |
+| C1c | App: join by coach link (8-letter codes also on `website/assets/join-code.js`), request sent, My coaches, "Coach <name>" workspace, coach card, leave, sharing switch; migration 0056 (`my_coaching`, role lock) | done |
 | C2–C4 | Check-ins, messages, fees | after C1 (spec §16) |
 
 Nothing is visible to anyone yet: coaching spaces exist only when the
-developer creates one with `admin_create_coach_space` (secret key).
+developer creates one with `admin_create_coach_space` (secret key), and the
+app side is behind the `online_coaching` feature flag (off by default).
+
+## The app (C1c)
+Flag `online_coaching` (`Flags.onlineCoaching`). **Off**: an 8-letter code is
+not a code (the field stops at 6, a link shows "no valid code", nothing is
+sent), no "My coaches", no coach card. **On**:
+
+1. **Join.** `/join/<8 letters>`, a scanned QR or a typed code (the boxes grow
+   from 6 to 8 when more than 6 letters are typed) sends a request
+   (`redeem_invite` answers `202`) and opens `/join/requested`. The app
+   never joins by itself: the person taps Join. Failures: coach has too many
+   open requests (`409 requests_full`), too many requests today
+   (`429 too_many_requests`): each a sheet with one OK button.
+2. **Request sent.** "Your request is on its way" and an optional name for
+   the coach (1–40 characters, no control or direction characters;
+   `set_coach_request_name`), prefilled from the account's gym name. Done goes home.
+3. **Profile → My coaches.** One row per waiting request ("Waiting for the
+   coach") with Cancel request (a confirm sheet; `cancel_coach_join_request`).
+   Reloaded by the real-time `requests` signal, when the app resumes and by
+   pull-to-refresh. When a request is accepted the memberships are
+   refreshed (the Coach workspace appears in the switcher) and `coach_joined`
+   is sent. (No push is sent to the client yet.)
+4. **Coach workspace.** Named "Coach <name>" with a coach icon
+   (`Gym.kind = coach`; a cached gym without `kind` is a gym). Gym-only things
+   (gym card, news, member requests, check-in) are hidden.
+5. **Coach card** (Profile, in a coach workspace): "Share my solo history"
+   (`set_coach_sharing`, from the moment it is turned on; the switch moves at
+   once and goes back if the server refuses), the phone number the coach saved
+   for you (read with `my_coaching`; shown only if it looks like a phone), and
+   **Leave coach** (confirm; `leave_gym`, then back to solo).
+
+Server additions (0056): `my_coaching(p_membership)` (the caller's own
+sharing state and phone, nothing else) and a trigger that forbids changing a
+membership's role inside a coach gym. See
+[`gym_accounts_backend.md`](gym_accounts_backend.md).
 
 ## How it works (server, C1a)
 The backend reference (tables, RPCs, errors, limits, tests) is in
@@ -42,10 +77,14 @@ In short:
   coaching data; a client who leaves disappears for the coach at once
   (pgTAP `online_coaching.test.sql`, `coach_spaces_rls`, `coach_join_requests_rls`).
 - The phone a coach types for a client (`contact_phone`) is in no grant:
-  only `coach_clients` (the coach) returns it. The privacy policy update ships
-  with C1b, the first place it can be typed.
-- No analytics on the server. App events are listed in the spec §13 and move
-  here when C1c is built.
+  only `coach_clients` (the coach) returns it, and the client reads their own
+  with `my_coaching`. The privacy policy and terms (2026-12-18, consent
+  version bumped) now cover the phone, join requests (name and time, deleted
+  90 days after they are answered) and online coaching; the Play and App
+  Store forms list the phone number (`store/privacy_forms.md`).
+- No analytics on the server. The app's events are below.
+- App side: a code, a typed name or a phone is never in an analytics event or
+  an error report; the name field refuses control and direction characters.
 
 ## Decisions & edge cases
 See the spec, §5 (D1–D14), §8 (access table) and §15 (review log).
@@ -53,4 +92,14 @@ See the spec, §5 (D1–D14), §8 (access table) and §15 (review log).
 columns, no new grants on `gyms`).
 
 ## Analytics events
-None yet (C1c adds them).
+No personal data, no codes, names or phones.
+
+| Event | Properties |
+|---|---|
+| `coach_link_opened` | `source`: `link` \| `scan` \| `typed` (a coach code was submitted) |
+| `coach_join_requested` | — |
+| `coach_join_failed` | `reason`: `invalid` \| `expired` \| `used` \| `conflict` \| `throttled` \| `requestsFull` \| `tooManyRequests` \| `offline` \| `error` |
+| `coach_joined` | — (a request was accepted) |
+| `coach_left` | — |
+| `coach_solo_sharing_changed` | `on`: bool |
+| `coach_request_cancelled` | — |

@@ -117,6 +117,14 @@ ends, so a screen is left the moment the session is revoked. `/join/joined`
 without a join goes home. The router itself never joins, signs out or deletes
 (`test/security/gym_account_app_test.dart`).
 
+### Coach workspace (online coaching, flag `online_coaching`)
+A coach space is a workspace like a gym (`Gym.kind = coach`), shown as
+"Coach <name>" with a coach icon. It has no gym card, news, member requests or
+check-in. Profile shows the coach card there: the sharing switch for solo
+history, the phone the coach saved, and **Leave coach** (confirm, `leave_gym`,
+back to solo). Joining goes through a request first: see
+[`online_coaching.md`](online_coaching.md) → "The app (C1c)".
+
 ### Workspaces today
 The active workspace is stored on the phone (`gym:<membership id>` or `solo`),
 and refreshed from the server when the app opens while signed in. In a gym
@@ -273,6 +281,10 @@ analytics events.
 | `solo_import_started`, `solo_import_done` | — |
 | `solo_import_failed` | `reason` (same words as `gym_join_failed`) |
 | `gym_history_restored` | `added_bucket` (`1_10`/`11_50`/`51_200`/`200_plus`), `skipped` (bool); once per finished run that brought workouts back |
+
+Coach events (`coach_link_opened`, `coach_join_requested`, `coach_join_failed`,
+`coach_joined`, `coach_left`, `coach_solo_sharing_changed`,
+`coach_request_cancelled`) are listed in `online_coaching.md`.
 
 Gym logos send no events; the logo's path or gym id is never in an event
 or an error report (a refused logo reports only the reason).

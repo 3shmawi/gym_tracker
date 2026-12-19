@@ -1027,6 +1027,7 @@ class AppCodeField extends StatefulWidget {
     required this.controller,
     required this.length,
     required this.clean,
+    this.maxLength,
     this.hasError = false,
     this.autofocus = false,
     this.keyboardType,
@@ -1039,7 +1040,13 @@ class AppCodeField extends StatefulWidget {
   /// The field's name for screen readers.
   final String label;
   final TextEditingController controller;
+
+  /// How many boxes are drawn.
   final int length;
+
+  /// How many characters the field takes (default: [length]); more than
+  /// [length] when the boxes grow as the person types.
+  final int? maxLength;
   final String Function(String input) clean;
   final bool hasError;
   final bool autofocus;
@@ -1149,7 +1156,7 @@ class _AppCodeFieldState extends State<AppCodeField> {
                   textInputAction: TextInputAction.done,
                   keyboardType: widget.keyboardType,
                   autofillHints: widget.autofillHints,
-                  maxLength: widget.length,
+                  maxLength: widget.maxLength ?? widget.length,
                   inputFormatters: [_CleanFormatter(widget.clean)],
                   onChanged: widget.onChanged,
                   onSubmitted: widget.onSubmitted,

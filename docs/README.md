@@ -40,5 +40,5 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Gym card](features/gym_card.md) (link the gym card with a desk code, show the barcode, check in at the door, local reminders; W6b; spec: [designs/gym_desk.md](designs/gym_desk.md) §6.14)
 - [Move games](features/move_games.md) (camera rep games: on-device push-up counting, the diagnostic screen; spec: [designs/move_games.md](designs/move_games.md), plank: [designs/plank_hold.md](designs/plank_hold.md))
 - [Member requests](features/member_requests.md) (members ask to renew by transfer or freeze from the app; the owner or the desk answers; D1a = server, desk, owner web; D1b = the app side, flag `gym_requests`; spec: [designs/member_requests.md](designs/member_requests.md))
-- [Online coaching](features/online_coaching.md) (a coach with clients and no gym; C1a = server, migration 0054; spec: [designs/online_coaching.md](designs/online_coaching.md))
+- [Online coaching](features/online_coaching.md) (a coach with clients and no gym; C1a = server, migration 0054; C1c = the app, migration 0055; spec: [designs/online_coaching.md](designs/online_coaching.md))
 - [Announcements](features/announcements.md) (the owner writes news on the web, members read it in Profile → Gym news with an unread dot; W8a; spec: [designs/gym_announcements.md](designs/gym_announcements.md))

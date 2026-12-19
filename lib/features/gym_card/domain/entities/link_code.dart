@@ -40,7 +40,8 @@ class LinkCode {
 
   /// What a person may type: letters and digits of the alphabet, upper-cased,
   /// at most [length] characters.
-  static String clean(String input) => InviteCode.clean(input);
+  static String clean(String input) =>
+      InviteCode.clean(input, maxLength: length);
 
   @override
   bool operator ==(Object other) => other is LinkCode && other.value == value;

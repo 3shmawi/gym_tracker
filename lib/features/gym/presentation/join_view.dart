@@ -24,6 +24,7 @@ class JoinView extends StatefulWidget {
     this.initialCode = '',
     this.fromLink = false,
     this.linkIncomplete = false,
+    this.coachLinks = false,
     super.key,
   });
 
@@ -35,6 +36,10 @@ class JoinView extends StatefulWidget {
 
   /// It was opened from a link that held no valid code.
   final bool linkIncomplete;
+
+  /// Online coaching is on: the field also takes an 8-letter coach link.
+  /// Off, it stops at 6 and an 8-letter code is not a code.
+  final bool coachLinks;
 
   final ValueChanged<InviteCode>? onSubmit;
 
@@ -61,7 +66,7 @@ class _JoinViewState extends State<JoinView> {
   void initState() {
     super.initState();
     _controller = TextEditingController(
-      text: InviteCode.clean(widget.initialCode),
+      text: InviteCode.clean(widget.initialCode, maxLength: _maxLength),
     );
     var last = _controller.text;
     _controller.addListener(() {
@@ -79,7 +84,21 @@ class _JoinViewState extends State<JoinView> {
     super.dispose();
   }
 
-  InviteCode? get _code => InviteCode.tryParse(_controller.text);
+  int get _maxLength =>
+      widget.coachLinks ? InviteCode.maxLength : InviteCode.length;
+
+  String _clean(String input) => InviteCode.clean(input, maxLength: _maxLength);
+
+  /// The boxes: six, and eight once a coach link is being typed.
+  int get _boxes =>
+      widget.coachLinks && _controller.text.length > InviteCode.length
+      ? InviteCode.coachLength
+      : InviteCode.length;
+
+  InviteCode? get _code {
+    final code = InviteCode.tryParse(_controller.text);
+    return code != null && code.isCoachLink && !widget.coachLinks ? null : code;
+  }
 
   void _submit() {
     final code = _code;
@@ -90,7 +109,7 @@ class _JoinViewState extends State<JoinView> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = context.palette;
-    final untouched = _controller.text == InviteCode.clean(widget.initialCode);
+    final untouched = _controller.text == _clean(widget.initialCode);
     final _Slot slot;
     if (widget.invalid) {
       slot = _Slot.invalid;
@@ -138,8 +157,9 @@ class _JoinViewState extends State<JoinView> {
                   key: const Key('join_code'),
                   label: l10n.joinCodeLabel,
                   controller: _controller,
-                  length: InviteCode.length,
-                  clean: InviteCode.clean,
+                  length: _boxes,
+                  maxLength: _maxLength,
+                  clean: _clean,
                   hasError: isError,
                   autofocus: !widget.fromLink,
                   onSubmitted: (_) => _submit(),

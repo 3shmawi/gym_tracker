@@ -19,12 +19,13 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-12-15 (the desk's follow-up lists
-    // and WhatsApp); it must equal ConsentStore.current, so a change asks
-    // members to agree again. The terms: 2026-12-15 (follow-up messages).
+    // The privacy policy last changed 2026-12-18 (online coaching: the
+    // coach-space phone and join requests); it must equal
+    // ConsentStore.current, so a change asks members to agree again. The
+    // terms: 2026-12-18 (the online coaching section).
     for (final (name, date) in [
-      ('privacy.html', '2026-12-15'),
-      ('terms.html', '2026-12-15'),
+      ('privacy.html', '2026-12-18'),
+      ('terms.html', '2026-12-18'),
     ]) {
       expect(RegExp(date).allMatches(page(name)).length, 2, reason: name);
     }
@@ -37,6 +38,47 @@ void main() {
       2,
       reason: 'bump ConsentStore.current with the policy date',
     );
+  });
+
+  test('online coaching is described in both pages, in both languages', () {
+    final privacy = page('privacy.html');
+    final terms = page('terms.html');
+    for (final phrase in [
+      'Online coaching',
+      'join request',
+      '90 days',
+      'phone number',
+      'not shared with anyone else',
+    ]) {
+      expect(section(privacy, 'en'), contains(phrase), reason: phrase);
+    }
+    for (final phrase in [
+      'التدريب أونلاين',
+      'طلب انضمام',
+      '90 يوم',
+      'رقم التليفون',
+    ]) {
+      expect(section(privacy, 'ar'), contains(phrase), reason: phrase);
+    }
+    for (final phrase in [
+      'Online coaching',
+      'responsible for the advice',
+      'not medical advice',
+      'not a party',
+      '18 or over',
+      'close a coach space',
+    ]) {
+      expect(section(terms, 'en'), contains(phrase), reason: phrase);
+    }
+    for (final phrase in [
+      'التدريب أونلاين',
+      'مسؤول',
+      'نصيحة طبية',
+      'مش طرف',
+      '18 سنة',
+    ]) {
+      expect(section(terms, 'ar'), contains(phrase), reason: phrase);
+    }
   });
 
   group('privacy policy', () {

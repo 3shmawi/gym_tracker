@@ -7,6 +7,7 @@ import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
 import 'package:gym_tracker/features/gym/presentation/widgets/gym_labels.dart';
+import 'package:gym_tracker/features/gym/presentation/widgets/workspace_tile.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:intl/intl.dart';
 
@@ -107,13 +108,13 @@ class WorkspaceSheet extends StatelessWidget {
           for (final (i, m) in active.indexed)
             AppListRow(
               key: Key('workspace_${m.id}'),
-              leading: AppLogoTile(
-                initials: m.gym.initials,
+              leading: WorkspaceTile(
+                gym: m.gym,
                 colorIndex: i,
                 image: logos[m.gym.id],
                 brandColor: colors[m.gym.id],
               ),
-              title: m.gym.name,
+              title: workspaceTitle(l10n, m.gym),
               detail: roleLabel(l10n, m.role),
               selected: m.id == currentId,
               trailing: AppRadioMark(selected: m.id == currentId),
@@ -175,8 +176,8 @@ class _EndedRow extends StatelessWidget {
     };
     return AppListRow(
       key: Key('workspace_ended_${membership.id}'),
-      leading: AppLogoTile(initials: membership.gym.initials, colorIndex: 1),
-      title: membership.gym.name,
+      leading: WorkspaceTile(gym: membership.gym, colorIndex: 1),
+      title: workspaceTitle(l10n, membership.gym),
       detail: detail,
       divider: !last,
       trailing: AppBadge(

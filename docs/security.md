@@ -1279,6 +1279,15 @@ The old program's Access file is read on this PC only: a Worker parses it, it is
 - **Real-time fix**: `realtime_signal`'s dedupe setting name could start with a digit after `azm.rt.`, which Postgres
   refuses, so many signals were dropped silently; now `azm.rt.k<md5>`.
 
+### Online coaching, the app (C1c)
+The phone treats an 8-letter coach code like a gym code (never joins by
+itself, same throttles) and only with the `online_coaching` flag on. The
+name typed on a request is cleaned (length, control and direction
+characters) before it leaves, and a phone read from `my_coaching` is shown
+only if it looks like one. No code, name or phone goes to analytics or
+monitoring (`test/security/deep_link_test.dart`, `store_pages_test.dart`).
+Migration 0056 keeps a client's role fixed inside a coach space.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.
