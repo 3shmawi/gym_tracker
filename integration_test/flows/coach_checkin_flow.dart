@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/core/router/app_router.dart';
+import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_view.dart';
 import 'package:gym_tracker/main.dart' as app;
@@ -57,11 +59,9 @@ Future<void> coachCheckinFlow(
   await tester.pumpAndSettle();
 
   // Profile → the Coach workspace: the card has the check-in row.
-  await tester.tap(find.byKey(const Key('home_menu_button')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('home_settings_button')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('settings_account')));
+  // A fresh install without a plan opens the plan picker, not home: go to
+  // Profile directly.
+  appRouter.go(AppRoutes.profile);
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('profile_switch')));
   await tester.pumpAndSettle();
