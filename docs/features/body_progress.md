@@ -1,7 +1,7 @@
 # Feature: body progress
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: server only (PR 1 of 5).** The phone, screens, photos and owner web come in PRs 2 to 5 (`docs/designs/body_progress.md` §5). Nothing is visible to users yet.
+> **Status: server (PR 1) and the phone's data layer + sync (PR 2) are in. No screens, flag or photos yet** (PRs 3 to 5, `docs/designs/body_progress.md` §5). Nothing is visible to users yet.
 
 ## What it does
 A member records body measurements over time: weight, body fat %, muscle mass, tape measurements (waist, chest, hips, arm, thigh, neck), InBody numbers (body water, visceral fat, BMR, score) and optional progress photos, and sees them as charts next to workouts and lifts. The member's coach (gym owner, or a captain with the `members_body` permission) can see and add entries, for example a monthly InBody, **only while the member's membership is active and the member turned sharing on**. The data belongs to the person, so it survives a change of gym and is ready for a later online coach.
@@ -23,8 +23,23 @@ A member records body measurements over time: weight, body fat %, muscle mass, t
 - **`delete-account` Edge Function:** removes the person's photo folder after the blockers check and before deleting the user; failure = `photos_failed`, nothing deleted.
 - Errors: `forbidden` (42501), `not_shared` (42501), `invalid_body_items` / `invalid_body_entry` / `invalid_body_share` (22023), `too_many_body_entries` (22023 from the staff RPC; a refusal reason in the batch RPCs), `too_many_body_photos`, `gym_entry` (member tried to edit a gym entry).
 
+## On the phone (PR 2: data layer and sync, no screens)
+- **Tables** (SQLite schema version 3, `WorkoutDatabase.createBodyTables`, `IF NOT EXISTS` in create and upgrade, same upgrade-safety rules as notes): `body_entries` (id, `measured_at`, `source` self|gym, `kind`, `gym_id`, the 13 metric columns in metric units, `note`, `created_at`, `updated_at`, `deleted`, `server_seq`, `synced_at`, `sync_problem`) and `body_photos` (created now, unused until PR 4). Times are microseconds UTC. `server_seq` is null for a row the account never had, `0` for one it has but whose position was not read yet.
+- **Units:** values are stored in kg / cm. `BodyUnits` converts for display and input (kg↔lb 0.45359237, cm↔in 2.54): shown with 1 decimal, masses stored with 3 so 180.0 lb → 81.647 kg → 180.0 lb. The choice (`body.units`) is in the preferences, metric by default.
+- **Input rules** (`BodyEntryRules`, the server's ranges): the text is trimmed; Arabic-Indic and Eastern Arabic-Indic digits and `.` `,` `٫` are accepted; empty, NaN, Infinity, exponents, signs and more than 7 digits are refused; the range is checked in metric after conversion; whole-number metrics refuse decimals. Note: optional, 1–200 characters, no control characters. At least one metric; date from 2015-01-01 to now + 1 day. Cap: 5,000 live entries on the phone (`BodyLimitFailure`).
+- **Writing never waits for the network.** Edit works only on `source = self` entries (`BodyGymEntryFailure` otherwise); the gym's entries can be deleted. Deleting an entry the account never had removes the row; deleting one it has leaves a tombstone (`deleted = 1`, values and note cleared) until the delete is confirmed.
+- **Sync** (`SyncBody`, run by `BodySync`, one run at a time, back-off 30 s → 15 min, never throws):
+  1. `myShares()` (own `body_shares` rows, filtered by the caller's person id because staff policies add up). No person or signed out (`UnauthorizedFailure`) → local only, not an error. The shares are cached (`body.shares`).
+  2. **Upload only if backup is on or any share is on:** pending rows (`synced_at IS NULL`, no `sync_problem`, only `self` entries and any delete), 100 per call, oldest change first. `stored`/`deleted` → synced at the version sent (an edit made meanwhile stays queued; a confirmed delete removes the row); `refused` → `sync_problem = reason`, kept on the phone and not resent until edited. A network failure stops the run (back-off).
+  3. **Pull always** (backup off and no share too: it brings the coach's entries and every tombstone): pages of 200 after the cursor `body.pull_cursor`, `server_seq` ascending. Per row: a tombstone deletes the local row unless that has unsent changes; a live row with an unsent local `self` edit (or a pending local delete) is skipped, the local one wins and uploads (member deletes while the coach edits: delete wins); every other live row replaces the local one (`synced_at` = now, `server_seq` stored). The cursor is saved after each page. Rows the app can't read are counted and skipped.
+- **Triggers:** the end of `BackupSync.run()` (so app start, return to the front and the network back, wrapped so it can't break the backup); the realtime signal `GymSignal.body` (`LiveRefresh`, debounced like the others, on the channels the phone already listens on); `BodySync.nudge()` (2 s debounce) for PR 3 after local writes.
+- **Stays local:** with backup off and no share, entries never leave the phone.
+- **Erasing:** "remove from this phone" (`removeTrainingFromPhone`) and delete account with "also delete this phone's data" clear the body tables, the pull cursor and the cached shares (`EraseBodyOnPhone`). `disableAndErase()` calls `delete_my_backup`, which now erases the body rows on the server, then resets the body queue (every own entry waits again, tombstones and the gym's entries are dropped, the cursor goes to 0). A repaired database resets the cursor.
+- **Errors:** database errors are rethrown as `BodyStoreError(step)` (no SQL, values or note); entries' `toString` shows no values; `BodyUnavailableFailure` when the database didn't open.
+- Files: `lib/features/body/` (`domain/entities`, `domain/usecases/` incl. `SyncBody`, `domain/repositories/body_repositories.dart`, `data/sqlite_body_repository.dart`, `sqlite_body_queue.dart`, `supabase_body_remote.dart`, `prefs_body_units_store.dart`, `presentation/body_providers.dart`, `body_sync.dart`).
+
 ## Architecture
-- Layers / main files: `lib/features/body/` (PR 2 and later; not created yet)
+- Layers / main files: `lib/features/body/` (layered: `domain/` pure Dart, `data/`, `presentation/` providers and `BodySync`; screens come in PR 3)
 - State: Riverpod (Notifier)
 - Data sources: `body_entries`, `body_photos`, `body_shares`, the RPCs above, Storage bucket `body-photos`
 - Routes / deep links: `/body`, `azm://body` (PR 3; add to `AppRoutes` and `docs/deep_links.md`)
@@ -46,7 +61,8 @@ A member records body measurements over time: weight, body fat %, muscle mass, t
 ## Tests
 - pgTAP: `supabase/tests/body_entries_rls.test.sql`, `body_photos_rls.test.sql` (with the storage policies), `body_shares_rls.test.sql`, `body_progress.test.sql`, and the cascade in `account_deletion.test.sql`.
 - Edge Function: `supabase/functions/delete-account/handler.test.ts` (`deno test`).
-- Unit, widget and integration tests arrive with PRs 2 to 4.
+- Unit (PR 2, `test/features/body/`): rules and hostile input, units round trips, repository / queue / merge rules on a real sqflite ffi database, remote mapping, `SyncBody` and `BodySync` with fakes, the schema 1→3 and 2→3 upgrades in `workout_database_test.dart`.
+- Widget and integration tests arrive with PRs 3 and 4.
 
 ## Decisions & edge cases
 - Design, decisions D1 to D8 and why photos stay in Supabase Storage (no Cloudinary): [designs/body_progress.md](../designs/body_progress.md).

@@ -276,6 +276,10 @@ Errors: `forbidden` (42501), `invalid_body_entry` / `invalid_body_items`
 - **When it runs:** app start, return to foreground, pull-to-refresh on the
   Body screen, after a local write, and on the realtime `body` signal
   (§3.7). Back-off and triggers are the existing `BackupSync` ones.
+- **As built (PR 2):** the phone only ever uploads `self` entries (and deletes
+  of gym entries); a pull always runs, whatever backup or sharing says; a
+  pending local delete also beats a coach edit of a gym entry; `server_seq`
+  is `0` on a row the account has but whose position was not read yet.
 - **Restore on a new phone** is the same pull from 0; photos download lazily
   when shown.
 - Sign-out "remove from this phone" and delete account also clear body rows,

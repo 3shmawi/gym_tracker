@@ -40,13 +40,14 @@ class HandleSessionEnded {
 
 /// Deletes the account on the server (Apple 5.1.1(v), Google Play), then the
 /// phone's gym state; with `eraseLocalWorkouts` also this phone's history
-/// and notes.
+/// notes and body measurements.
 class DeleteAccount {
   const new(
     this._account,
     this._local,
     this._workouts, {
     this.notes,
+    this.eraseBody,
     this.push,
   });
 
@@ -54,6 +55,9 @@ class DeleteAccount {
   final GymLocalRepository _local;
   final WorkoutRepository _workouts;
   final NotesRepository? notes;
+
+  /// Clears the body measurements, the pull cursor and the shares.
+  final Future<void> Function()? eraseBody;
   final PushService? push;
 
   Future<Result<void>> call({required bool eraseLocalWorkouts}) async {
@@ -65,6 +69,7 @@ class DeleteAccount {
     if (eraseLocalWorkouts) {
       await _workouts.clearHistory();
       await notes?.clear();
+      await eraseBody?.call();
     }
     return result;
   }

@@ -264,6 +264,23 @@ final class NotesFailure extends AppFailure {
   final NotesProblem problem;
 }
 
+/// Body measurements can't be used: no store this start (the phone's database
+/// didn't open).
+final class BodyUnavailableFailure extends AppFailure {
+  const new([super.cause]);
+}
+
+/// The phone holds the most live measurements it may (5,000).
+final class BodyLimitFailure extends AppFailure {
+  const new([super.cause]);
+}
+
+/// The measurement was written by the member's gym: it can be deleted, not
+/// edited.
+final class BodyGymEntryFailure extends AppFailure {
+  const new([super.cause]);
+}
+
 /// What went wrong with an email code (sign-in for backup). One of three
 /// things a person can act on; anything else is a normal failure.
 enum AuthCodeProblem {

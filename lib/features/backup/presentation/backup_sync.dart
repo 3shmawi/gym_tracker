@@ -12,6 +12,9 @@ import 'package:gym_tracker/features/backup/domain/repositories/backup_repositor
 import 'package:gym_tracker/features/backup/domain/usecases/restore_notes.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/run_backup.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/run_restore.dart';
+import 'package:gym_tracker/features/body/domain/usecases/set_body_share.dart';
+import 'package:gym_tracker/features/body/presentation/body_providers.dart';
+import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
@@ -132,6 +135,8 @@ class BackupSync {
     unawaited(Analytics.capture('backup_erased'));
     await _ref.read(backupQueueProvider).resetAll();
     await _ref.read(notesQueueProvider).resetAll();
+    // The server erased the body data too: every entry waits again.
+    await _ref.read(bodyQueueProvider).resetAll();
     await _forget();
     return true;
   }
@@ -148,6 +153,10 @@ class BackupSync {
     await _ref.read(backupSettingsProvider).setRestoreCursor(null);
     await _ref.read(notesQueueProvider).resetAll();
     await _ref.read(backupSettingsProvider).setNotesRestoreCursor(null);
+    await EraseBodyOnPhone(
+      _ref.read(bodyRepositoryProvider),
+      _ref.read(bodyQueueProvider),
+    )();
     if (_ref.mounted) _ref.invalidate(nextWorkoutControllerProvider);
   }
 
@@ -251,7 +260,19 @@ class BackupSync {
     }
   }
 
+  /// Backs up (when turned on), then runs the body sync (which has its own
+  /// rule for when it sends). Never throws.
   Future<void> run() async {
+    await _runBackup();
+    if (!_ref.mounted) return;
+    try {
+      await _ref.read(bodySyncProvider).run();
+    } on Object {
+      // The body sync reports its own errors and can't break the backup.
+    }
+  }
+
+  Future<void> _runBackup() async {
     final settings = _ref.read(backupSettingsProvider);
     if (_running || !settings.enabled) return;
     if (!_ref.read(accountSessionProvider).isSignedIn) {

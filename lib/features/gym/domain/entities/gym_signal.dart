@@ -15,7 +15,11 @@ enum GymSignal {
   plan,
 
   /// The member's membership (ended, role or permissions changed).
-  members;
+  members,
+
+  /// The member's body measurements (the gym added or changed one, or the
+  /// sharing changed).
+  body;
 
   /// The signal for a `kind` from the wire; null for anything else (an
   /// unknown kind, another type, a string longer than any kind).

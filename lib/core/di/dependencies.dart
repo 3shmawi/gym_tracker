@@ -28,6 +28,11 @@ import 'package:gym_tracker/features/backup/data/sqlite_backup_queue.dart';
 import 'package:gym_tracker/features/backup/data/supabase_backup_remote.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/restore_notes.dart';
+import 'package:gym_tracker/features/body/data/prefs_body_units_store.dart';
+import 'package:gym_tracker/features/body/data/sqlite_body_queue.dart';
+import 'package:gym_tracker/features/body/data/sqlite_body_repository.dart';
+import 'package:gym_tracker/features/body/data/supabase_body_remote.dart';
+import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/gym/data/datasources/secret_store.dart';
 import 'package:gym_tracker/features/gym/data/datasources/secure_install_id_store.dart';
 import 'package:gym_tracker/features/gym/data/repositories/file_gym_logo_store.dart';
@@ -129,6 +134,13 @@ abstract final class Dependencies {
 
   /// The notes waiting for the backup; none without the database.
   static NotesQueue notesQueue = const EmptyNotesQueue();
+
+  /// The body measurements on the phone, what waits to be sent, the account's
+  /// side and the units; none without the database / the backend.
+  static BodyRepository bodyRepository = const UnavailableBodyRepository();
+  static BodyQueue bodyQueue = const EmptyBodyQueue();
+  static BodyRemote bodyRemote = const UnconfiguredBodyRemote();
+  static BodyUnitsStore bodyUnitsStore = InMemoryBodyUnitsStore();
 
   /// Move games: a new pose source (front camera + on-device model) per
   /// screen. Tests and the simulator demo replay recorded frames instead.
@@ -269,12 +281,21 @@ abstract final class Dependencies {
     notesQueue = db == null
         ? const EmptyNotesQueue()
         : SqliteNotesQueue(db.database);
+    bodyRepository = db == null
+        ? const UnavailableBodyRepository()
+        : SqliteBodyRepository(db.database);
+    bodyQueue = db == null
+        ? const EmptyBodyQueue()
+        : SqliteBodyQueue(db.database, prefs);
+    bodyUnitsStore = PrefsBodyUnitsStore(prefs);
     // A damaged file was set aside and rebuilt from the old preferences:
     // the workouts came back, the notes did not. With backup on, the next
     // run brings them back from the account (docs/designs/notes.md §2).
     if (db != null && db.report.repaired && backupSettings.enabled) {
       await backupSettings.setNotesRestoreCursor(RestoreNotes.fromStart);
     }
+    // The body rows are gone too: pull everything again from the account.
+    if (db != null && db.report.repaired) await bodyQueue.setPullCursor(null);
     restTimer = defaultTargetPlatform == TargetPlatform.android
         ? ChannelRestTimer()
         : const NoRestTimer();
@@ -345,6 +366,7 @@ abstract final class Dependencies {
       sessionUploader = SupabaseSessionUploader(Backend.client);
       signalSource = SupabaseSignalSource.on(Backend.client);
       backupRemote = SupabaseBackupRemote(Backend.client);
+      bodyRemote = SupabaseBodyRemote(Backend.client);
       gymMediaRepository = SupabaseGymMediaRepository(Backend.client);
       gymCatalogRepository = SupabaseGymCatalogRepository(Backend.client);
       gymLogoRepository = SupabaseGymLogoRepository(Backend.client);
@@ -361,6 +383,7 @@ abstract final class Dependencies {
       sessionUploader = const UnconfiguredSessionUploader();
       signalSource = const NoSignalSource();
       backupRemote = const UnconfiguredBackupRemote();
+      bodyRemote = const UnconfiguredBodyRemote();
       gymMediaRepository = const UnconfiguredGymMediaRepository();
       gymCatalogRepository = const UnconfiguredGymCatalogRepository();
       gymLogoRepository = const UnconfiguredGymLogoRepository();
