@@ -4,15 +4,16 @@ import { failed, guard, unwrap, type Result } from '../core/result';
 import { cleanName } from '../core/text';
 import { isGymId } from '../gyms/gyms';
 import { COACH_CODE_RE } from '../invites/qr';
+import { CHECKIN_COLUMNS, PHOTO_URL_SECONDS, replyProblem, toCheckin, toWeekCheckin, type Checkin, type WeekCheckin } from './checkins';
 
 // Online coaching, the coach's side (migration 0054, design docs/designs/online_coaching.md §6.1).
 // Every rule lives in the RPCs; this file only asks and parses. A row the server sends that
 // doesn't parse is dropped. Phones and link codes are never logged and never put in an error.
 
 /** The refusals the server answers inside `{ ok: false, error }`; anything else is `unknown`. */
-export type CoachingError = 'forbidden' | 'not_found' | 'already_decided' | 'client_limit' | 'already_member' | 'rate_limited' | 'bad_phone' | 'unknown';
+export type CoachingError = 'forbidden' | 'not_found' | 'already_decided' | 'client_limit' | 'already_member' | 'rate_limited' | 'bad_phone' | 'invalid' | 'unknown';
 
-const ERRORS: ReadonlySet<string> = new Set<CoachingError>(['forbidden', 'not_found', 'already_decided', 'client_limit', 'already_member', 'rate_limited', 'bad_phone']);
+const ERRORS: ReadonlySet<string> = new Set<CoachingError>(['forbidden', 'not_found', 'already_decided', 'client_limit', 'already_member', 'rate_limited', 'bad_phone', 'invalid']);
 
 /** What a coaching write answers: the value, or the server's reason it said no (not a failure of the page). */
 export type CoachingAnswer<T = undefined> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: CoachingError };
@@ -207,6 +208,99 @@ export class CoachingRepository {
       if (!a.ok) return a;
       const ended = a.body.ended;
       return { ok: true, value: typeof ended === 'number' && Number.isInteger(ended) && ended >= 0 ? ended : 0 } as const;
+    });
+  }
+
+  // ---- Weekly check-ins (migration 0058) ----
+
+  /** One row per active client: this week's check-in state, and whether a submitted one is still unseen. */
+  async weekStates(gymId: string): Promise<Result<readonly WeekCheckin[]>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => {
+      const data: unknown = unwrap(await this.supabase.rpc('coach_week_checkins', { p_gym: gymId }));
+      const parsed = rows(data).flatMap((row) => {
+        const state = toWeekCheckin(row);
+        return state ? [state] : [];
+      });
+      const ids = parsed.flatMap((s) => (s.checkinId ? [s.checkinId] : []));
+      const unseen = new Set<string>();
+      if (ids.length > 0) {
+        // The dot is a nicety: when this read fails the week still shows, every check-in as seen.
+        try {
+          const seen: unknown = unwrap(await this.supabase.from('coach_checkins').select('id, seen_by_coach_at').in('id', ids));
+          for (const row of rows(seen)) {
+            const r = asRecord(row);
+            const id = uuid(r.id);
+            if (id && r.seen_by_coach_at === null) unseen.add(id);
+          }
+        } catch {
+          // Nothing to do: see above.
+        }
+      }
+      return parsed.map((s) => ({ ...s, unseen: s.checkinId !== null && unseen.has(s.checkinId) }));
+    });
+  }
+
+  /** A client's check-ins, newest week first (at most `limit`, default 12). */
+  async clientCheckins(membershipId: string, limit = 12): Promise<Result<readonly Checkin[]>> {
+    if (!isGymId(membershipId)) return failed({ kind: 'not_found' });
+    const count = Number.isInteger(limit) ? Math.min(Math.max(limit, 1), 52) : 12;
+    return guard(async () => {
+      const data: unknown = unwrap(await this.supabase.from('coach_checkins').select(CHECKIN_COLUMNS).eq('membership_id', membershipId).order('week_start', { ascending: false }).limit(count));
+      return rows(data).flatMap((row) => {
+        const checkin = toCheckin(row);
+        return checkin && checkin.membershipId === membershipId ? [checkin] : [];
+      });
+    });
+  }
+
+  /** Saves the coach's reply (trimmed, 1 to 1000 characters). Refused text never reaches the server. */
+  async reply(checkinId: string, text: string): Promise<Result<CoachingAnswer>> {
+    if (!isGymId(checkinId)) return failed({ kind: 'invalid' });
+    if (replyProblem(text) !== null) return { ok: true, value: { ok: false, error: 'invalid' } };
+    return guard(async () => plain(unwrap(await this.supabase.rpc('reply_checkin', { p_checkin: checkinId, p_text: text.trim() }))));
+  }
+
+  /** Marks a check-in seen. Fire and forget: a failure changes nothing the coach can act on. */
+  markSeen(checkinId: string): void {
+    if (!isGymId(checkinId)) return;
+    try {
+      void Promise.resolve(this.supabase.rpc('mark_checkin_seen', { p_checkin: checkinId })).catch(() => undefined);
+    } catch {
+      // Nothing to do: see above.
+    }
+  }
+
+  /** The check-in weekday of one client: 0 = Sunday ... 6 = Saturday, or null for the space's day. */
+  async setClientDay(membershipId: string, weekday: number | null): Promise<Result<CoachingAnswer>> {
+    if (!isGymId(membershipId)) return failed({ kind: 'invalid' });
+    if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 0 && weekday <= 6)) return { ok: true, value: { ok: false, error: 'invalid' } };
+    return guard(async () => plain(unwrap(await this.supabase.rpc('set_checkin_day', { p_membership: membershipId, p_weekday: weekday }))));
+  }
+
+  /** The default check-in weekday of the space. */
+  async setSpaceDay(gymId: string, weekday: number): Promise<Result<CoachingAnswer>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (!(Number.isInteger(weekday) && weekday >= 0 && weekday <= 6)) return { ok: true, value: { ok: false, error: 'invalid' } };
+    return guard(async () => plain(unwrap(await this.supabase.rpc('set_space_checkin_day', { p_gym: gymId, p_weekday: weekday }))));
+  }
+
+  /**
+   * Signed URLs (60 seconds) for the photos of one check-in, in the order of `photoIds`; null where one can't be shown.
+   * Only for ids that came from a parsed check-in. The caller keeps the URLs in component state, uses them as
+   * `<img src>`, and never logs, stores or links them.
+   */
+  async photoUrls(personId: string, photoIds: readonly string[]): Promise<Result<readonly (string | null)[]>> {
+    if (!isGymId(personId) || photoIds.length === 0 || photoIds.length > 3 || !photoIds.every((p) => isGymId(p))) return failed({ kind: 'not_found' });
+    const paths = photoIds.map((p) => `${personId}/${p}.jpg`);
+    return guard(async () => {
+      const data: unknown = unwrap(await this.supabase.storage.from('body-photos').createSignedUrls(paths, PHOTO_URL_SECONDS));
+      const answers = rows(data).map(asRecord);
+      return paths.map((path) => {
+        const answer = answers.find((a) => a.path === path);
+        const url = answer?.signedUrl;
+        return answer && !answer.error && typeof url === 'string' && url.startsWith('https://') && url.length <= 2048 ? url : null;
+      });
     });
   }
 }

@@ -75,11 +75,11 @@ describe('CoachingRepository', () => {
     answer(rpc, { ok: true, membership_id: ID });
     expect(await repo.decide(ID, true)).toEqual({ ok: true, value: { ok: true, value: undefined } });
     expect(rpc).toHaveBeenLastCalledWith('coach_join_request_decide', { p_request: ID, p_accept: true });
-    for (const error of ['forbidden', 'not_found', 'already_decided', 'client_limit', 'already_member', 'rate_limited', 'bad_phone']) {
+    for (const error of ['forbidden', 'not_found', 'already_decided', 'client_limit', 'already_member', 'rate_limited', 'bad_phone', 'invalid']) {
       answer(rpc, { ok: false, error });
       expect(await repo.decide(ID, false), error).toEqual({ ok: true, value: { ok: false, error } });
     }
-    for (const error of ['invalid', 'weird', 5, null, { x: 1 }]) {
+    for (const error of ['weird', 5, null, { x: 1 }]) {
       answer(rpc, { ok: false, error });
       expect(await repo.decide(ID, false), JSON.stringify(error)).toEqual({ ok: true, value: { ok: false, error: 'unknown' } });
     }

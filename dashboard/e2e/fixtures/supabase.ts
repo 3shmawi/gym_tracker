@@ -54,6 +54,27 @@ export interface FakeCoachRequest {
   created_at: string;
 }
 
+/** Migration 0058: one row of coach_checkins as the coach reads it. */
+export interface FakeCheckin {
+  id: string;
+  gym_id: string;
+  membership_id: string;
+  person_id: string;
+  week_start: string;
+  submitted_at: string;
+  mood: number;
+  energy: number | null;
+  sleep: number | null;
+  hunger: number | null;
+  adherence: number | null;
+  notes: string | null;
+  body: Record<string, unknown> | null;
+  photo_ids: string[];
+  coach_reply: string | null;
+  replied_at: string | null;
+  seen_by_coach_at: string | null;
+}
+
 export interface FakeInvite {
   id: string;
   gym_id: string;
@@ -701,7 +722,22 @@ export interface MockOptions {
    */
   /** Migration 0055: the body measurements a member shared, by membership id. */
   body?: Record<string, FakeBody>;
-  coaching?: { requests?: FakeCoachRequest[]; link?: { created_at: string; paused?: boolean }; decide?: string; linkError?: string; fails?: boolean };
+  coaching?: {
+    requests?: FakeCoachRequest[];
+    link?: { created_at: string; paused?: boolean };
+    decide?: string;
+    linkError?: string;
+    fails?: boolean;
+    /** Migration 0058: the check-ins the coach reads, and what coach_week_checkins says for a client with none this week (default `open`). */
+    checkins?: FakeCheckin[];
+    states?: Record<string, 'open' | 'not_yet' | 'missed'>;
+    /** What reply_checkin answers instead of saving (`not_found`, `invalid`). */
+    replyError?: string;
+    /** `fails` for the check-in reads only. */
+    checkinsFail?: boolean;
+    /** `photos: 'error'` makes the signed-URL call answer an error for every path. */
+    photos?: 'ok' | 'error';
+  };
 }
 
 export interface Mock {
@@ -767,7 +803,7 @@ export interface Mock {
   readonly body: Record<string, { shared: boolean; photos: boolean; entries: FakeBodyEntry[]; photoRows: NonNullable<FakeBody['photoRows']> }>;
   readonly bodySaves: Record<string, unknown>[];
   /** Migration 0054: the open join requests, the live link and the codes handed out (the codes are shown once, so the test needs them). */
-  readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean };
+  readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean; checkins: FakeCheckin[]; clientDays: Record<string, number | null>; spaceDay: number | null };
   /** Changes failure options in the middle of a test. */
   set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pushSetWeeklyFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
@@ -876,7 +912,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     myInvites: options.myInvites ?? [],
     body: Object.fromEntries(Object.entries(options.body ?? {}).map(([id, b]) => [id, { shared: b.shared, photos: b.photos ?? false, entries: [...(b.entries ?? [])], photoRows: [...(b.photoRows ?? [])] }])),
     bodySaves: [],
-    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false },
+    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false, checkins: (options.coaching?.checkins ?? []).map((c) => ({ ...c })), clientDays: {}, spaceDay: null },
     uploads: [],
     removed: [],
     set: (change) => {
@@ -1244,6 +1280,85 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (mock.coach.link) mock.coach.link.paused = true;
       mock.coach.closed = true;
       return json(route, 200, { ok: true, ended });
+    }
+    // ---- Migration 0058: weekly check-ins (the coach's side) ----
+    if (path.startsWith('/rest/v1/rpc/') && ['coach_week_checkins', 'reply_checkin', 'mark_checkin_seen', 'set_checkin_day', 'set_space_checkin_day'].includes(path.slice('/rest/v1/rpc/'.length))) {
+      const name = path.slice('/rest/v1/rpc/'.length);
+      if (name !== 'coach_week_checkins') mock.rpcs.push({ name, body: record });
+      const coaching = options.coaching ?? {};
+      const coachOf = (gymId: unknown): boolean => {
+        const g = mine(String(gymId));
+        return g?.role === 'owner' && g.kind === 'coach';
+      };
+      if (name === 'coach_week_checkins') {
+        if (coaching.checkinsFail) return error(route, 500, 'XX000', 'boom');
+        if (!coachOf(record.p_gym)) return json(route, 200, []);
+        // The week that holds now: Saturday to Friday, due on the Friday (the default day).
+        const nowDate = new Date();
+        const back = (nowDate.getUTCDay() + 1) % 7;
+        const start = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate() - back));
+        const weekStart = start.toISOString().slice(0, 10);
+        const due = new Date(start.getTime() + 6 * DAY).toISOString().slice(0, 10);
+        return json(
+          route,
+          200,
+          mock.members
+            .filter((m) => m.gym_id === record.p_gym && m.role === 'trainee' && m.status === 'active')
+            .map((m) => {
+              const sent = mock.coach.checkins.find((c) => c.membership_id === m.id && c.week_start === weekStart);
+              return { membership_id: m.id, week_start: weekStart, due, state: sent ? 'submitted' : (coaching.states?.[m.id] ?? 'open'), checkin_id: sent?.id ?? null };
+            }),
+        );
+      }
+      if (name === 'set_space_checkin_day') {
+        if (!coachOf(record.p_gym)) return json(route, 200, { ok: false, error: 'not_found' });
+        if (typeof record.p_weekday !== 'number' || record.p_weekday < 0 || record.p_weekday > 6) return json(route, 200, { ok: false, error: 'invalid' });
+        mock.coach.spaceDay = record.p_weekday;
+        return json(route, 200, { ok: true });
+      }
+      if (name === 'set_checkin_day') {
+        const member = mock.members.find((m) => m.id === record.p_membership);
+        if (!member || !coachOf(member.gym_id) || member.status !== 'active') return json(route, 200, { ok: false, error: 'not_found' });
+        if (record.p_weekday !== null && (typeof record.p_weekday !== 'number' || record.p_weekday < 0 || record.p_weekday > 6)) return json(route, 200, { ok: false, error: 'invalid' });
+        mock.coach.clientDays[member.id] = record.p_weekday;
+        return json(route, 200, { ok: true });
+      }
+      const row = mock.coach.checkins.find((c) => c.id === record.p_checkin);
+      if (!row || !coachOf(row.gym_id)) return json(route, 200, { ok: false, error: 'not_found' });
+      if (name === 'mark_checkin_seen') {
+        row.seen_by_coach_at ??= new Date().toISOString();
+        return json(route, 200, { ok: true });
+      }
+      // reply_checkin
+      if (coaching.replyError) return json(route, 200, { ok: false, error: coaching.replyError });
+      const reply = typeof record.p_text === 'string' ? record.p_text.trim() : '';
+      if (reply.length < 1 || reply.length > 1000) return json(route, 200, { ok: false, error: 'invalid' });
+      row.coach_reply = reply;
+      row.replied_at = new Date().toISOString();
+      row.seen_by_coach_at ??= row.replied_at;
+      return json(route, 200, { ok: true });
+    }
+    if (path === '/rest/v1/coach_checkins' && method === 'GET') {
+      if (options.coaching?.checkinsFail) return error(route, 500, 'XX000', 'boom');
+      const byMembership = /^eq\.(.+)$/.exec(url.searchParams.get('membership_id') ?? '')?.[1];
+      const ids = /^in\.\((.*)\)$/.exec(url.searchParams.get('id') ?? '')?.[1]?.split(',') ?? null;
+      const limit = Number(url.searchParams.get('limit') ?? '1000');
+      const list = mock.coach.checkins
+        .filter((c) => (byMembership ? c.membership_id === byMembership : true) && (ids ? ids.includes(c.id) : true) && mine(c.gym_id)?.role === 'owner')
+        .sort((a, b) => b.week_start.localeCompare(a.week_start))
+        .slice(0, limit);
+      return json(route, 200, list.map((c) => (url.searchParams.get('select') === 'id, seen_by_coach_at' ? { id: c.id, seen_by_coach_at: c.seen_by_coach_at } : c)));
+    }
+    // Several photos at once (createSignedUrls): one answer per path, 60 seconds.
+    if (path === '/storage/v1/object/sign/body-photos' && method === 'POST') {
+      const paths = Array.isArray(record.paths) ? (record.paths as string[]) : [];
+      mock.storage.push(`sign-batch/${String(record.expiresIn)}/${paths.length}`);
+      for (const p of paths) mock.storage.push(`sign/body-photos/${p}`);
+      return json(
+        route,
+        200,
+        paths.map((p) => (options.coaching?.photos === 'error' ? { error: 'Object not found', path: p, signedURL: null } : { error: null, path: p, signedURL: `/object/sign/body-photos/${p}?token=e2e-token` })),
+      );
     }
     // ---- 0055: body measurements ----
     if (path === '/rest/v1/rpc/get_body_entries_for' || path === '/rest/v1/rpc/save_body_entry_for') {

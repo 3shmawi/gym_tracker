@@ -1414,6 +1414,63 @@ column means `'gym'`) gets a coach version of the dashboard. Gyms with
 - **Tests:** `test/coaching*.test.ts(x)` and `e2e/coaching.spec.ts`
   (flow, errors, Arabic RTL, axe, hidden routes, normal gym unchanged).
 
+### Check-ins (C2b)
+Server: migration 0058 (see [`online_coaching.md`](online_coaching.md) →
+"Weekly check-ins"); spec §6.2, §6.5, §9.2, §10.
+
+- **This week** (`CoachWeekView`): "Weekly check-ins" above the "didn't
+  train" list. Four counts (Submitted, Waiting, Not yet, Missed) from
+  `coach_week_checkins` and one row per active client with its state. A
+  submitted row links to the client's Check-ins tab at that week; one the
+  coach has not opened shows a dot **and** the word "New" (the seen flag is
+  read from `coach_checkins.seen_by_coach_at`; if that read fails the week
+  still shows, with no dots). The check-in read fails on its own: the clients
+  and the "didn't train" list stay.
+- **Client page → Check-ins tab** (coach space, owner, active client only):
+  links "Overview" / "Check-ins" under the name. Paths
+  `/g/<id>/members/<membership>/checkins` and `.../checkins/<YYYY-MM-DD>`
+  (the week; a bad date is dropped). Newest first (12): "Week of <date>",
+  mood as a face **and** a word, energy / sleep / hunger as "n of 5",
+  adherence %, notes (text, new lines kept, `dir="auto"`), the body numbers
+  the client shared (units kg / cm / %, one decimal; only known keys), up to
+  three photos, "Logged 3 of 4 planned" for that week (workouts of
+  `member_session_stats` in that gym week against the plan's day count), and
+  the reply box. Nothing shown for what the client left out or took back.
+- **Reply:** 1–1000 characters after trimming, a counter, no control or
+  bidi characters (the same rule as `private.checkin_text_ok`, checked
+  before the call); errors show inline; a saved reply shows with "Edit
+  reply". Opening the tab marks the week the coach came for (else the newest
+  unseen one) as seen (`mark_checkin_seen`, fire and forget).
+- **Photos:** `createSignedUrls` on bucket `body-photos` for the ids of the
+  parsed check-in and its person id only, **60 seconds**, fetched each time a
+  card shows and again when a photo is opened large. URLs live only in
+  component state and are used as `<img src>` (`referrerpolicy=no-referrer`);
+  never a link, never stored or logged. A photo that can't be signed shows
+  "Photo can't be shown". The large view is a `Dialog` (Escape, Close, focus
+  trap, focus returns to the thumbnail). Pose isn't stored on a check-in, so
+  the alt text is "Photo 1/2/3, week of <date>".
+- **Check-in day:** a select on the tab (Space default, Saturday … Friday →
+  `set_checkin_day`) and, in Settings, "Weekly check-in day"
+  (`set_space_checkin_day`). The coach can't read either setting back
+  (`checkin_weekday` and `checkin_day` are in no grant), so the selects start on
+  a prompt; the tab shows the weekday of this week's `due` date ("Check-ins
+  open on Friday") and the empty state uses it ("The first one opens on
+  Friday").
+- **Real time:** kind `checkins` reloads This week and the tab (1 s
+  debounce, 30 s timer, tab focus).
+- **Not in C2b:** the coach's daily Web Push ("3 check-ins waiting") needs
+  the owner-alert machinery, which is tied to desks; it is step C2d.
+- **Privacy:** no new data is collected or kept (website/privacy.html needs
+  no change). No analytics events. Nothing here logs a URL, path, id or text.
+- **Files:** `src/coaching/checkins.ts` (types, parsing, reply rule),
+  `coaching.ts` (repository methods), `CheckinsTab.tsx` (data),
+  `CheckinsView.tsx` (screen), `SpaceCheckinDayPanel.tsx`,
+  `checkinsText.ts`, `src/i18n/checkinsEn.ts` / `checkinsAr.ts`.
+- **Tests:** `test/checkins.test.ts`, `test/checkins-ui.test.tsx`,
+  `test/coaching-pages.test.tsx`, `e2e/coach-checkins.spec.ts` (desktop +
+  phone: counts → open → photos → reply, day selects, errors, hostile text,
+  Arabic RTL, axe).
+
 ## What's next
 All planned phases (D0–D6) are built. Open items are listed in each phase's
 "Open points" / "Needs a backend step" and in
