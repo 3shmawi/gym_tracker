@@ -158,7 +158,7 @@ test.describe('nothing leaves, nothing is kept', () => {
   test('the CSP allows pictures from the one cloud path only', async ({ request }) => {
     const res = await request.get('/_headers');
     const csp = /Content-Security-Policy: (.+)/.exec(await res.text())?.[1] ?? '';
-    expect(/img-src ([^;]+)/.exec(csp)?.[1]).toBe(`'self' ${CLOUDINARY}${CLOUD_PATH}`);
+    expect(/img-src ([^;]+)/.exec(csp)?.[1]).toBe(`'self' ${SUPABASE}/storage/v1/object/sign/body-photos/ ${CLOUDINARY}${CLOUD_PATH}`);
     expect(/connect-src ([^;]+)/.exec(csp)?.[1]).not.toContain('cloudinary');
   });
 

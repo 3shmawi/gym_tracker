@@ -711,7 +711,7 @@ Pages headers and Git integration. Feature doc:
 - **Headers** are written to `dist/_headers` by `dashboard/build/headers.ts`
   at build time, for every path (`/*`). The CSP, with the real project ref in
   place of `<project-ref>`:
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://<project-ref>.supabase.co wss://<project-ref>.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; upgrade-insecure-requests`.
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://<project-ref>.supabase.co/storage/v1/object/sign/body-photos/; font-src 'self'; connect-src 'self' https://<project-ref>.supabase.co wss://<project-ref>.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; upgrade-insecure-requests`.
   With `VITE_TURNSTILE_SITE_KEY` set, the build adds
   `https://challenges.cloudflare.com` to `script-src` and replaces
   `frame-src 'none'` with `frame-src https://challenges.cloudflare.com`
@@ -719,7 +719,8 @@ Pages headers and Git integration. Feature doc:
   changes. The site key is publishable; the Turnstile secret lives only in
   Supabase → Authentication → Attack Protection.
   With `VITE_CLOUDINARY_CLOUD_NAME` set (D2, exercise pictures), the build
-  adds **one path prefix** to `img-src`:
+  adds **one path prefix** to `img-src`
+  (next to the body-photos one below):
   `https://res.cloudinary.com/<cloud>/image/upload/` (never the whole host,
   never `connect-src`). Picture URLs are built only from a library
   `public_id` and fixed transformations (`src/exercises/pictures.ts`), images
@@ -727,6 +728,13 @@ Pages headers and Git integration. Feature doc:
   request to YouTube: a gym video is stored as its 11-character id, and
   "Open on YouTube" is a plain link (`rel="noopener noreferrer"`) that only
   the captain's click follows. `scripts/check_dist.mjs` checks `img-src`.
+  `img-src` also has **one path prefix** for body photos (body progress, owner
+  web): `https://<project-ref>.supabase.co/storage/v1/object/sign/body-photos/`,
+  the signed-URL path of the private bucket and nothing else of Storage. A
+  member's photo shows only after the owner or captain with `members_body`
+  taps "Show photos"; the 120-second signed URL lives in memory only, is used
+  as an `<img src>` (never a link, never logged, never in the address bar or
+  storage), and no download button is offered.
   Also: `Strict-Transport-Security: max-age=31536000; includeSubDomains`,
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`,

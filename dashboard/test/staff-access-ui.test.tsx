@@ -74,3 +74,42 @@ describe('the "Money and reports" switch (migration 0036)', () => {
     expect(host.textContent).toContain(messageTables.ar['staff.permReportsHint']);
   });
 });
+
+const body = () => host.querySelector<HTMLInputElement>('[data-testid=perm-members-body]');
+
+describe('the "Body measurements" switch (migration 0055)', () => {
+  it('is its own switch with the hint, off by default, apart from the training four', async () => {
+    await mount(new Set());
+    const box = body();
+    expect(box).not.toBeNull();
+    expect(box?.checked).toBe(false);
+    const label = box?.closest('label');
+    expect(label?.textContent).toContain('Body measurements');
+    expect(label?.textContent).toContain('See and add body measurements of members who shared them with the gym.');
+    expect(box?.closest('fieldset')?.querySelectorAll('input[type=checkbox]')).toHaveLength(1);
+    expect(host.querySelectorAll('fieldset')[0]?.querySelectorAll('input[type=checkbox]')).toHaveLength(4);
+  });
+  it('turning it on also turns on seeing trainees, and the view box cannot be unticked meanwhile', async () => {
+    await mount(new Set());
+    await click(body() as HTMLElement);
+    expect(sorted(latest)).toEqual(['members_view', 'members_body']);
+    const view = host.querySelectorAll('fieldset')[0]?.querySelectorAll('input[type=checkbox]')[1] as HTMLInputElement;
+    expect(view.checked).toBe(true);
+    expect(view.disabled).toBe(true);
+    await click(body() as HTMLElement);
+    expect(sorted(latest)).toEqual(['members_view']);
+  });
+  it('a preset does not include it, and a set with it reads as Custom', async () => {
+    await mount(new Set<Permission>([...ALL_PERMISSIONS, 'members_body']));
+    expect(button(messageTables.en['staff.presetFull']).getAttribute('aria-pressed')).toBe('false');
+    expect(host.textContent).toContain(messageTables.en['staff.presetCustom']);
+    await click(button(messageTables.en['staff.presetFull']));
+    expect(sorted(latest)).toEqual(sorted(ALL_PERMISSIONS));
+    expect(body()?.checked).toBe(false);
+  });
+  it('reads in Arabic', async () => {
+    await mount(new Set(), 'ar');
+    expect(host.textContent).toContain('قياسات الجسم');
+    expect(host.textContent).toContain(messageTables.ar['staff.permBodyHint']);
+  });
+});

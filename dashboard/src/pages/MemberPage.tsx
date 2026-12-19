@@ -22,6 +22,8 @@ import { drawChecked, logoFor } from '../ui/qrCards';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import { useLeaveWarning, useMembersList } from './useMembersList';
 import { MemberProgress } from '../ui/MemberProgress';
+import { MemberBody } from '../ui/MemberBody';
+import type { BodyRepository } from '../members/body';
 import type { ProgressRepository } from '../progress/progress';
 import type { PlansRepository } from '../plans/plans';
 import type { MediaRepository } from '../exercises/media';
@@ -54,6 +56,7 @@ export function MemberPage({
   progressDeps,
   captainInvites,
   coaching,
+  body,
 }: {
   readonly gym: ManagedGym;
   readonly memberId: string;
@@ -64,6 +67,8 @@ export function MemberPage({
   readonly captainInvites?: CaptainInvitesRepository;
   /** A coaching space's owner: the client's phone for WhatsApp (migration 0054). */
   readonly coaching?: CoachingRepository;
+  /** Body measurements (migration 0055): the Body section, for a person with `members_body`. */
+  readonly body?: BodyRepository;
 }) {
   const { t, lang } = useI18n();
   const online = useOnline();
@@ -87,7 +92,7 @@ export function MemberPage({
       setProgressKey((n) => n + 1);
       return refresh();
     },
-    { gymId: gym.id, kinds: ['members', 'plan', 'workouts', 'requests'] },
+    { gymId: gym.id, kinds: ['members', 'plan', 'workouts', 'requests', 'body'] },
   );
 
   const listRoute: Route = { name: 'members', gymId: gym.id };
@@ -273,6 +278,7 @@ export function MemberPage({
         {coach && coaching && gym.role === 'owner' && member.role === 'trainee' && !ended ? <CoachPhonePanel gym={gym} membershipId={member.id} coaching={coaching} online={online} /> : null}
         {!coach && gym.role === 'owner' && member.role === 'trainee' && !ended ? <DeskLinkPanel gym={gym} member={member} members={members} online={online} /> : null}
         {progressDeps && viewable ? <MemberProgress gym={gym} member={member} {...progressDeps} refreshKey={progressKey} /> : null}
+        {body && canFor(gym, 'members_body', member.role) && member.role === 'trainee' && member.status === 'active' ? <MemberBody gym={gym} member={member} body={body} refreshKey={progressKey} /> : null}
 
         <div class="grid2">
           {!locked && member.status === 'active' && member.role === 'trainee' ? (

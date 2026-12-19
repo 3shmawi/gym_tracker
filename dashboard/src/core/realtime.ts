@@ -8,7 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 // the 30 s timer still refreshes the page.
 
 /** The kinds the server sends. Anything else is ignored. */
-export const SIGNAL_KINDS = ['desk', 'alerts', 'requests', 'members', 'plan', 'news', 'workouts', 'card'] as const;
+export const SIGNAL_KINDS = ['desk', 'alerts', 'requests', 'members', 'plan', 'news', 'workouts', 'card', 'body'] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
 /** Listens to a gym's signals; returns the function that stops listening. */

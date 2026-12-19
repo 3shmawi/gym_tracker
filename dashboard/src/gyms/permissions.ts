@@ -3,15 +3,18 @@
 // rules so the UI offers what will work and hides what will not (a missing
 // permission is "not found", never an error page).
 
-export type Permission = 'templates_exercises' | 'members_view' | 'members_plans' | 'members_manage' | 'desk_reports';
+export type Permission = 'templates_exercises' | 'members_view' | 'members_plans' | 'members_manage' | 'desk_reports' | 'members_body';
 
-/** In the order they are listed and stored. `desk_reports` (migration 0036) is the money and reports switch, apart from the four training ones. */
-export const PERMISSIONS: readonly Permission[] = ['templates_exercises', 'members_view', 'members_plans', 'members_manage', 'desk_reports'];
+/**
+ * In the order they are listed and stored (private.clean_staff_permissions, migration 0055). `desk_reports` (0036) is the money and
+ * reports switch, apart from the four training ones; `members_body` (0055) is body measurements, off for every captain until the owner turns it on.
+ */
+export const PERMISSIONS: readonly Permission[] = ['templates_exercises', 'members_view', 'members_plans', 'members_manage', 'desk_reports', 'members_body'];
 
 const KNOWN: ReadonlySet<string> = new Set(PERMISSIONS);
 
-/** members_plans and members_manage include members_view (the table's check). */
-const NEEDS_VIEW: readonly Permission[] = ['members_plans', 'members_manage'];
+/** members_plans, members_manage and members_body include members_view (the table's check). */
+const NEEDS_VIEW: readonly Permission[] = ['members_plans', 'members_manage', 'members_body'];
 
 export const isPermission = (value: unknown): value is Permission => typeof value === 'string' && KNOWN.has(value);
 
@@ -27,7 +30,7 @@ export function withImplied(set: ReadonlySet<Permission>): ReadonlySet<Permissio
   return next;
 }
 
-/** Turns one permission on or off, keeping the implications (off for view also turns off plans and manage). */
+/** Turns one permission on or off, keeping the implications (off for view also turns off plans, manage and body). */
 export function toggled(set: ReadonlySet<Permission>, permission: Permission, on: boolean): ReadonlySet<Permission> {
   const next = new Set(set);
   if (on) next.add(permission);
@@ -44,7 +47,7 @@ export function parsePermissions(raw: unknown): ReadonlySet<Permission> {
   return withImplied(new Set((raw as unknown[]).filter(isPermission)));
 }
 
-/** The "Full captain" preset: the four training permissions. It never includes `desk_reports` (money and reports are a separate choice). */
+/** The "Full captain" preset: the four training permissions. It never includes `desk_reports` (money and reports are a separate choice) nor `members_body` (off unless the owner turns it on, design body_progress D2). */
 export const ALL_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(['templates_exercises', 'members_view', 'members_plans', 'members_manage']);
 /** Preset "Plans & exercises only": templates, exercises, and trainees' plans (no adding or ending members). */
 export const PLANS_AND_EXERCISES: ReadonlySet<Permission> = new Set<Permission>(['templates_exercises', 'members_view', 'members_plans']);
@@ -54,7 +57,7 @@ export type Preset = 'plans_exercises' | 'full' | 'custom';
 /** The set without the money switch: what the presets compare. */
 export const withoutReports = (set: ReadonlySet<Permission>): ReadonlySet<Permission> => new Set([...set].filter((p) => p !== 'desk_reports'));
 
-/** A preset's permissions, keeping the person's money-and-reports choice as it is. */
+/** A preset's permissions, keeping the person's money-and-reports choice as it is. Body measurements are not kept: a preset is the training set, and a set with `members_body` is custom. */
 export function applyPreset(current: ReadonlySet<Permission>, preset: ReadonlySet<Permission>): ReadonlySet<Permission> {
   const next = new Set(preset);
   if (current.has('desk_reports')) next.add('desk_reports');

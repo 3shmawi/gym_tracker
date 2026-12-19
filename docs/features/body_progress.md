@@ -1,16 +1,17 @@
 # Feature: body progress
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: server (PR 1), the phone's data layer + sync (PR 2) and the phone screens (PR 3) are in, behind the `body_progress` flag (off). No photos yet** (PRs 4 and 5, `docs/designs/body_progress.md` §5). Nothing is visible to users until the flag is on.
+> **Status: server (PR 1), the phone's data layer + sync (PR 2), the phone screens (PR 3) and the owner web's Body section (PR 5) are in. Photos on the phone (PR 4) are next.** The phone screens are behind the `body_progress` flag (off); nothing is visible to members until it is on. The owner web section shows only for members who turned sharing on.
 
 ## What it does
 A member records body measurements over time: weight, body fat %, muscle mass, tape measurements (waist, chest, hips, arm, thigh, neck), InBody numbers (body water, visceral fat, BMR, score) and optional progress photos, and sees them as charts next to workouts and lifts. The member's coach (gym owner, or a captain with the `members_body` permission) can see and add entries, for example a monthly InBody, **only while the member's membership is active and the member turned sharing on**. The data belongs to the person, so it survives a change of gym and is ready for a later online coach.
 
 ## User flows
-1. The member adds an entry; it is saved on the phone first and works offline.
-2. With backup or sharing on, entries sync; staff entries and every delete come back with a pull by `server_seq`.
-3. The member turns on "Let my gym see and add my measurements", and separately "Include photos".
-4. (PR 5) The owner or a permitted captain opens the member's Body tab on the owner web, reads the chart and adds a measurement.
+1. (PR 3) The member adds an entry; it is saved on the phone first and works offline.
+2. (PR 2 to 3) With backup or sharing on, entries sync; staff entries and every delete come back with a pull by `server_seq`.
+3. (PR 3) The member turns on "Let my gym see and add my measurements" (and, with PR 4, separately "Include photos").
+4. (PR 5) The owner or a captain with the "Body measurements" switch opens the member's page on the owner web, reads the Body section (chart, table, photos on request) and adds, changes or deletes a gym measurement.
+5. The counter InBody: the desk PC opens the owner web in its browser, the member's page, "Add measurement"; the person at the desk types the machine's printout (weight, body fat, muscle, then "InBody numbers"). It is saved as a gym entry of kind `inbody` and reaches the member's phone on the next pull or `body` signal.
 
 ## Server part (this PR: migration `0055_body_progress.sql`)
 - **Permission** `members_body`: the 6th captain permission, implies `members_view`, in no default and not backfilled (the owner turns it on per captain). It is in the shape check, `private.can`, `can_for`, `visible_trainees`, `clean_staff_permissions` and `set_staff_access`.
@@ -74,6 +75,7 @@ Design board: https://claude.ai/artifact/CYGeNLKtLo8strrQnt9dnM. Screens use `Ap
 - Edge Function: `supabase/functions/delete-account/handler.test.ts` (`deno test`).
 - Unit (PR 2, `test/features/body/`): rules and hostile input, units round trips, repository / queue / merge rules on a real sqflite ffi database, remote mapping, `SyncBody` and `BodySync` with fakes, the schema 1→3 and 2→3 upgrades in `workout_database_test.dart`.
 - PR 3: controller (`body_controller_test.dart`), view and sheets (`body_view_test.dart`, one `screensUiTests`), add-sheet hostile input (`add_body_entry_sheet_test.dart`), flows over the real router (`body_flows_test.dart`: route flag, Progress card, units row, profile share card, question after joining once), `body_card_test.dart`, `app_line_chart_test.dart`, deep links in `test/security/deep_link_test.dart`, integration demo `integration_test/flows/body_flow.dart`.
+- Owner web (PR 5): `dashboard/test/body.test.ts`, `member-body-ui.test.tsx`, permission, staff-access and activity tests; `dashboard/e2e/member-body.spec.ts`.
 - Photos tests arrive with PR 4.
 
 ## Decisions & edge cases
@@ -82,8 +84,9 @@ Design board: https://claude.ai/artifact/CYGeNLKtLo8strrQnt9dnM. Screens use `Ap
 - The member can delete but not edit a gym entry; staff never touch the member's own entries.
 - `body_entries.gym_id` is set to null if the gym is ever removed; the entry keeps `source = 'gym'`.
 - A photo row can only point at the same person's entry (composite foreign key).
-- Staff activity rows for body entries are new `gym_activity` kinds; the owner web's activity list ignores kinds it does not know until PR 5 teaches it.
-- On plain (lite) surfaces there is no Material `Scaffold`, so a share-switch failure shows no snackbar there; the switch going back is the signal.
+- Staff activity rows for body entries are new `gym_activity` kinds; since PR 5 the owner web's Activity page words them ("added a body measurement for {member}", group "Body measurements").
+- Owner web (PR 5): see [dashboard.md → Body section](dashboard.md). `members_body` is a separate switch on a captain's page, off in both presets (D2). Metric units only on the web. The web sends no analytics events for body data.
+- A share-switch failure shows an `AppToast` (it works on plain surfaces too) and the switch goes back.
 - Pull to refresh is not needed: the controller listens to repository changes and the realtime signal.
 
 ## Demo & post

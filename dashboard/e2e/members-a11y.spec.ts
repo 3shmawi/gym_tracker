@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/supabase';
 import { M } from './fixtures/supabase';
 import { msg, type Lang, type Theme } from './fixtures/helpers';
+import { ahmedBody } from './fixtures/body';
 import { ADD_PATH, MEMBERS_PATH, ROSTER, chooseFile, memberPath, open, rowOf, type OpenOptions } from './fixtures/members';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -41,6 +42,32 @@ const screens: Screen[] = [
     options: { path: memberPath(M.ahmed) },
     ready: async (page) => {
       await expect(page.getByRole('heading', { level: 1, name: 'Ahmed Hassan' })).toBeVisible();
+    },
+  },
+  {
+    name: 'member page with the Body section',
+    options: { path: memberPath(M.ahmed), body: { [M.ahmed]: ahmedBody({ photos: true }) } },
+    ready: async (page, lang) => {
+      await expect(page.getByRole('img', { name: new RegExp(`^${msg(lang, 'body.m.weight_kg')}`) })).toBeVisible();
+      await page.getByRole('button', { name: msg(lang, 'body.photos.show') }).click();
+      await expect(page.locator('section[aria-labelledby="s-body"] img').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'Body section, member who has not shared',
+    options: { path: memberPath(M.mona), body: { [M.mona]: { shared: false } } },
+    ready: async (page, lang) => {
+      await expect(page.getByRole('heading', { name: msg(lang, 'body.notSharedTitle') })).toBeVisible();
+    },
+  },
+  {
+    name: 'add body measurement dialog',
+    options: { path: memberPath(M.ahmed), body: { [M.ahmed]: ahmedBody() } },
+    ready: async (page, lang) => {
+      await page.getByRole('button', { name: msg(lang, 'body.add') }).click();
+      await page.getByRole('dialog').locator('summary').first().click();
+      await page.getByRole('dialog').getByRole('button', { name: msg(lang, 'body.form.save') }).click();
+      await expect(page.getByText(msg(lang, 'body.err.needOne'))).toBeVisible();
     },
   },
   {

@@ -112,8 +112,8 @@ export function StaffAccessFields({
       <fieldset class="perms bare">
         <legend class="h2">{t('staff.permissions')}</legend>
         {PERM_ROWS.map(({ permission, label, hint }) => {
-          // View is implied while plans or manage is on: it stays checked and cannot be turned off.
-          const implied = permission === 'members_view' && (perms.has('members_plans') || perms.has('members_manage'));
+          // View is implied while plans, manage or body is on: it stays checked and cannot be turned off.
+          const implied = permission === 'members_view' && (perms.has('members_plans') || perms.has('members_manage') || perms.has('members_body'));
           return (
             <label class="chk" key={permission}>
               <input type="checkbox" checked={perms.has(permission)} disabled={implied || busy} onChange={(event) => { onPerms(toggled(perms, permission, event.currentTarget.checked)); }} />
@@ -133,6 +133,17 @@ export function StaffAccessFields({
           <span>
             <b>{t('staff.permReports')}</b>
             <span class="cap">{t('staff.permReportsHint')}</span>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset class="perms bare">
+        <legend class="h2">{t('staff.bodyLegend')}</legend>
+        <label class="chk">
+          <input type="checkbox" data-testid="perm-members-body" checked={perms.has('members_body')} disabled={busy} onChange={(event) => { onPerms(toggled(perms, 'members_body', event.currentTarget.checked)); }} />
+          <span>
+            <b>{t('staff.permBody')}</b>
+            <span class="cap">{t('staff.permBodyHint')}</span>
           </span>
         </label>
       </fieldset>

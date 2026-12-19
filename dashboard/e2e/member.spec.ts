@@ -232,7 +232,7 @@ test.describe('member page: codes', () => {
     await expect(page.getByRole('heading', { name: en('member.sectionPhone') })).toBeVisible();
     await page.getByRole('button', { name: en('member.makeRecovery') }).click();
     await expect(page.locator('.code')).toHaveText(CODE);
-    expect(mock.rpcs).toEqual([{ name: 'create_invite', body: { p_membership_id: M.ahmed, p_kind: 'recover' } }]);
+    expect(mock.rpcs.filter((r) => r.name !== 'get_body_entries_for')).toEqual([{ name: 'create_invite', body: { p_membership_id: M.ahmed, p_kind: 'recover' } }]);
   });
 
   test('a recovery code for someone in another gym explains why (board 1.5 F)', async ({ page }) => {

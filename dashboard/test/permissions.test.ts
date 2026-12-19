@@ -142,9 +142,36 @@ describe('routeAllowed (a page without the permission is not found)', () => {
   });
 });
 
+describe('members_body (migration 0055): the sixth permission, off unless the owner turns it on', () => {
+  it('is the sixth value, stored last, and parsed in order with the others', () => {
+    expect(PERMISSIONS[5]).toBe('members_body');
+    expect(sorted(parsePermissions(['members_body', 'templates_exercises', 'bogus']))).toEqual(['templates_exercises', 'members_view', 'members_body']);
+  });
+  it('includes seeing trainees, and turning view off turns it off', () => {
+    expect(sorted(toggled(new Set(), 'members_body', true))).toEqual(['members_view', 'members_body']);
+    expect(sorted(toggled(new Set<Permission>(['members_view', 'members_body']), 'members_view', false))).toEqual([]);
+    expect(sorted(toggled(new Set<Permission>(['members_view', 'members_body', 'members_plans']), 'members_body', false))).toEqual(['members_view', 'members_plans']);
+  });
+  it('is in no preset, and a set with it is custom', () => {
+    expect(ALL_PERMISSIONS.has('members_body')).toBe(false);
+    expect(PLANS_AND_EXERCISES.has('members_body')).toBe(false);
+    expect(presetOf(new Set<Permission>([...ALL_PERMISSIONS, 'members_body']))).toBe('custom');
+    expect(presetOf(new Set<Permission>([...PLANS_AND_EXERCISES, 'members_body', 'desk_reports']))).toBe('custom');
+  });
+  it('choosing a preset leaves it off (a preset is the training set), but keeps money and reports', () => {
+    expect(sorted(applyPreset(new Set<Permission>(['members_view', 'members_body', 'desk_reports']), ALL_PERMISSIONS))).toEqual([...sorted(ALL_PERMISSIONS), 'desk_reports']);
+  });
+  it('an owner always may; a captain only with it, and only about trainees', () => {
+    expect(canFor(owner, 'members_body', 'trainee')).toBe(true);
+    expect(canFor(captain('members_view', 'members_body'), 'members_body', 'trainee')).toBe(true);
+    expect(canFor(captain('members_view', 'members_body'), 'members_body', 'captain')).toBe(false);
+    expect(canFor(captain(...ALL_PERMISSIONS), 'members_body', 'trainee')).toBe(false);
+  });
+});
+
 describe('desk_reports (migration 0036): the fifth permission, apart from the training four', () => {
-  it('is the fifth value, stored last', () => {
-    expect(PERMISSIONS).toHaveLength(5);
+  it('is the fifth value, stored before the body switch', () => {
+    expect(PERMISSIONS).toHaveLength(6);
     expect(PERMISSIONS[4]).toBe('desk_reports');
   });
   it('is parsed, stands alone and is kept in order', () => {
@@ -161,12 +188,12 @@ describe('desk_reports (migration 0036): the fifth permission, apart from the tr
     expect(presetOf(new Set<Permission>(['desk_reports']))).toBe('custom');
   });
   it('choosing a preset keeps the person\'s money choice as it is', () => {
-    expect(sorted(applyPreset(new Set<Permission>(['desk_reports']), ALL_PERMISSIONS))).toEqual(PERMISSIONS);
+    expect(sorted(applyPreset(new Set<Permission>(['desk_reports']), ALL_PERMISSIONS))).toEqual([...sorted(ALL_PERMISSIONS), 'desk_reports']);
     expect(sorted(applyPreset(new Set<Permission>(['members_view']), ALL_PERMISSIONS))).toEqual(sorted(ALL_PERMISSIONS));
   });
   it('turning it on or off touches nothing else', () => {
-    expect(sorted(toggled(ALL_PERMISSIONS, 'desk_reports', true))).toEqual(PERMISSIONS);
-    expect(sorted(toggled(new Set<Permission>(PERMISSIONS), 'desk_reports', false))).toEqual(sorted(ALL_PERMISSIONS));
+    expect(sorted(toggled(ALL_PERMISSIONS, 'desk_reports', true))).toEqual([...sorted(ALL_PERMISSIONS), 'desk_reports']);
+    expect(sorted(toggled(new Set<Permission>([...ALL_PERMISSIONS, 'desk_reports']), 'desk_reports', false))).toEqual(sorted(ALL_PERMISSIONS));
     expect(sorted(toggled(new Set(), 'desk_reports', true))).toEqual(['desk_reports']);
   });
   it('an owner always may; a captain only with it', () => {

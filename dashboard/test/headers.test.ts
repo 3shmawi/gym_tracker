@@ -39,12 +39,19 @@ describe('security headers', () => {
     expect(off).not.toContain('cloudflare');
   });
 
+  it('allows body photos only from the signed-URL path of the private bucket', () => {
+    const img = /img-src ([^;]+)/.exec(csp)?.[1] ?? '';
+    expect(img).toBe(`'self' ${supabaseUrl}/storage/v1/object/sign/body-photos/`);
+    expect(img.split(' ')).not.toContain(supabaseUrl);
+    expect(/connect-src ([^;]+)/.exec(csp)?.[1]).not.toContain('body-photos');
+  });
+
   it('allows pictures only from the library cloud path, when set', () => {
     const off = contentSecurityPolicy({ supabaseUrl });
-    expect(off).toContain("img-src 'self';");
+    expect(off).toContain(`img-src 'self' ${supabaseUrl}/storage/v1/object/sign/body-photos/;`);
     expect(off).not.toContain('cloudinary');
     const on = contentSecurityPolicy({ supabaseUrl, cloudinaryCloudName: 'azm-media' });
-    expect(on).toContain("img-src 'self' https://res.cloudinary.com/azm-media/image/upload/;");
+    expect(on).toContain(`img-src 'self' ${supabaseUrl}/storage/v1/object/sign/body-photos/ https://res.cloudinary.com/azm-media/image/upload/;`);
     // Never the whole host, never in connect-src.
     expect(on).not.toMatch(/res\.cloudinary\.com[;\s]/);
     expect(/connect-src ([^;]+)/.exec(on)?.[1]).not.toContain('cloudinary');

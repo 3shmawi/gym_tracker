@@ -34,12 +34,15 @@ export const ACTIVITY_KINDS = [
   'gym_settings_changed',
   'desk_pairing_created',
   'desk_revoked',
+  'body_entry_added',
+  'body_entry_edited',
+  'body_entry_deleted',
 ] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 
 /** The "what" filter: kinds grouped the way an owner thinks about them. */
-export type ActivityGroup = 'members' | 'staff' | 'plans' | 'templates' | 'exercises' | 'invites' | 'settings' | 'desk';
-export const ACTIVITY_GROUPS: readonly ActivityGroup[] = ['members', 'staff', 'plans', 'templates', 'exercises', 'invites', 'settings', 'desk'];
+export type ActivityGroup = 'members' | 'staff' | 'plans' | 'templates' | 'exercises' | 'invites' | 'settings' | 'desk' | 'body';
+export const ACTIVITY_GROUPS: readonly ActivityGroup[] = ['members', 'staff', 'plans', 'templates', 'exercises', 'invites', 'settings', 'desk', 'body'];
 
 export const KIND_GROUPS: Readonly<Record<ActivityGroup, readonly ActivityKind[]>> = {
   members: ['member_added', 'member_ended', 'member_renamed', 'member_permissions_changed', 'member_role_changed'],
@@ -50,6 +53,7 @@ export const KIND_GROUPS: Readonly<Record<ActivityGroup, readonly ActivityKind[]
   invites: ['invite_created', 'invite_revoked'],
   settings: ['gym_settings_changed'],
   desk: ['desk_pairing_created', 'desk_revoked'],
+  body: ['body_entry_added', 'body_entry_edited', 'body_entry_deleted'],
 };
 
 export const GYM_FIELDS = ['name', 'logo_path', 'history_after_end', 'brand_color'] as const;
