@@ -78,6 +78,16 @@ Future<void> coachMessagesFlow(
   await tester.enterText(composer, 'Great week, trained four times');
   await tester.pump();
   await beat(tester, 1200);
+  // Once sent, the thread shows what the server has: the fake answers it
+  // with the new message (a sent message leaves the phone's outbox).
+  messages.pages = [
+    Success(
+      threadPage([
+        message('m1', body: 'Great week, trained four times', mine: true),
+        message('w1', body: 'Welcome! Tell me about your week.', minutesAgo: 5),
+      ]),
+    ),
+  ];
   await tester.tap(find.byKey(const Key('messages_send')));
   await tester.pumpAndSettle();
   expect(messages.sent, hasLength(1));
