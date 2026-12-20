@@ -28,16 +28,19 @@ abstract final class BodyPhotoLimits {
   static const int maxPixels = 60 * 1000 * 1000;
 
   /// The long side saved, then the smaller try when the file is too big.
-  static const longSide = 1600;
-  static const smallerLongSide = 1280;
-  static const quality = 80;
-  static const smallerQuality = 70;
+  /// 1,280 px at quality 75 is sharp on a phone screen and keeps a photo
+  /// around 150–250 KB, so the account's storage (Supabase Free: 1 GB,
+  /// checked 2026-12-20) holds many more members' photos.
+  static const longSide = 1280;
+  static const smallerLongSide = 1024;
+  static const quality = 75;
+  static const smallerQuality = 65;
 
   /// The bucket's limit.
   static const int maxOutputBytes = 2 * 1024 * 1024;
 }
 
-/// The photo as it is saved: oriented, at most 1,600 px on the long side,
+/// The photo as it is saved: oriented, at most 1,280 px on the long side,
 /// JPEG, with no metadata at all (no EXIF, so no GPS, no ICC profile, no
 /// text). Pure; throws [BodyPhotoRejected] for anything that is not a usable
 /// photo. [processBodyPhotoOnIsolate] runs it off the UI thread.
