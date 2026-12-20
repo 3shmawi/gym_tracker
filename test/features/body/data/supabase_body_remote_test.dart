@@ -353,11 +353,59 @@ void main() {
         ok(await remote().uploadPhoto(uuid(7), Uint8List(1)));
       });
 
-      test('another storage error is a failure without the path', () async {
-        storageThrows = const StorageException('nope', statusCode: '500');
-        final failed = await remote().uploadPhoto(uuid(7), Uint8List(1));
-        expect(failed, isA<Failed<void>>());
-        expect('${(failed as Failed).failure}', isNot(contains('p1/')));
+      test('a storage error never carries its message, URL or path', () async {
+        // What storage_client builds when the connection drops: the text of
+        // the http error, with the full URL in it.
+        const leaky =
+            'ClientException with SocketException: Connection reset, '
+            'uri=https://x.supabase.co/storage/v1/object/body-photos/p1/a.jpg '
+            'token=secret';
+        for (final (status, kind) in <(String, TypeMatcher<Object>)>[
+          ('ClientException', isA<NetworkFailure>()),
+          ('TimeoutException', isA<TimeoutFailure>()),
+          ('500', isA<ServerFailure>()),
+          ('403', isA<UnauthorizedFailure>()),
+          ('400', isA<UnknownFailure>()),
+        ]) {
+          storageThrows = StorageException(
+            leaky,
+            statusCode: status,
+            error: leaky,
+          );
+          final r = remote();
+          for (final failed in [
+            await r.uploadPhoto(uuid(7), Uint8List(1)),
+            await r.deletePhotoFile(uuid(7)),
+            await r.downloadPhoto(uuid(7)),
+            await r.removeAllPhotoFiles(),
+          ]) {
+            final failure = (failed as Failed).failure;
+            expect(failure, kind, reason: status);
+            final cause = failure.cause;
+            expect(cause, isA<BodyStorageError>(), reason: status);
+            for (final text in ['$failure', '$cause']) {
+              expect(text, isNot(contains('supabase.co')));
+              expect(text, isNot(contains('p1/')));
+              expect(text, isNot(contains('secret')));
+            }
+          }
+        }
+      });
+
+      test('storageFailure: only the kind and status remain', () {
+        expect(
+          SupabaseBodyRemote.storageFailure('SocketException'),
+          isA<NetworkFailure>(),
+        );
+        expect(
+          SupabaseBodyRemote.storageFailure(null),
+          isA<BodyStorageError>(),
+        );
+        expect(
+          '${BodyStorageError('x' * 500)}'.length,
+          lessThan(70),
+          reason: 'a long status is cut',
+        );
       });
 
       test('a name that is not a UUID never becomes a path', () async {

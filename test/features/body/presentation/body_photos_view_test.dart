@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
+import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
@@ -305,5 +306,14 @@ void main() {
     // No picture bytes: the tiles are the quiet placeholders, so the
     // screenshots never depend on image decoding.
     'body_photos_data': () => view(AsyncData(_data())),
+    // The compare sheet: the oldest and the newest front photo, with the
+    // weight of each day (no picture bytes: quiet placeholders).
+    'body_photos_compare': () => AppScaffold(
+      body: BodyCompareSheet(
+        days: _data().days,
+        units: BodyUnits.metric,
+        loadBytes: (_) async => null,
+      ),
+    ),
   });
 }

@@ -203,7 +203,10 @@ class _BodyCompareSheetState extends State<BodyCompareSheet> {
   }
 }
 
-class _DatePicker extends StatelessWidget {
+/// A row of dates that scrolls sideways; the picked date is always scrolled
+/// into view (the newest date starts picked in "After" and can sit past the
+/// edge on a small phone).
+class _DatePicker extends StatefulWidget {
   const new({
     required this.label,
     required this.keyPrefix,
@@ -219,23 +222,58 @@ class _DatePicker extends StatelessWidget {
   final ValueChanged<int> onPick;
 
   @override
+  State<_DatePicker> createState() => _DatePickerState();
+}
+
+class _DatePickerState extends State<_DatePicker> {
+  final GlobalKey _picked = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_DatePicker old) {
+    super.didUpdateWidget(old);
+    if (old.selected != widget.selected || old.dates != widget.dates) {
+      _reveal();
+    }
+  }
+
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _picked.currentContext;
+      if (!mounted || chip == null) return;
+      // Only the row moves: the sheet's own scroll stays where it is.
+      final row = Scrollable.maybeOf(chip);
+      if (row == null) return;
+      row.position.ensureVisible(chip.findRenderObject()!, alignment: 0.5);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: AppDimens.xs,
       children: [
-        AppSectionLabel(label),
+        AppSectionLabel(widget.label),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             spacing: AppDimens.sm,
             children: [
-              for (var i = 0; i < dates.length; i++)
-                AppChoiceChip(
-                  key: Key('${keyPrefix}_$i'),
-                  label: dates[i],
-                  selected: i == selected,
-                  onTap: () => onPick(i),
+              for (var i = 0; i < widget.dates.length; i++)
+                KeyedSubtree(
+                  key: i == widget.selected ? _picked : null,
+                  child: AppChoiceChip(
+                    key: Key('${widget.keyPrefix}_$i'),
+                    label: widget.dates[i],
+                    selected: i == widget.selected,
+                    onTap: () => widget.onPick(i),
+                  ),
                 ),
             ],
           ),
@@ -304,15 +342,10 @@ class _Side extends StatelessWidget {
               ),
             ),
           ),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Text(
-              caption,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.caption.copyWith(
-                color: palette.textSecondary,
-              ),
-            ),
+          Text(
+            caption,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.caption.copyWith(color: palette.textSecondary),
           ),
         ],
       ),

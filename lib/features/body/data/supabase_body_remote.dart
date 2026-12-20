@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
@@ -350,6 +350,48 @@ class SupabaseBodyRemote implements BodyRemote {
         return parseSaved(answer);
       }, retries: retries);
 
+  /// Runs a Storage API call and keeps only the kind of its error. A Storage
+  /// error's text can quote the URL or the path: a lost connection reads
+  /// `ClientException: …, uri=https://…/body-photos/<person>/<id>.jpg`, and
+  /// monitoring would get it. So the message never goes on: a lost
+  /// connection is a [NetworkFailure] (retried, not reported), 401/403 is
+  /// [UnauthorizedFailure], 5xx is [ServerFailure], anything else a
+  /// [BodyStorageError] with only its status.
+  @visibleForTesting
+  static Future<T> storageCall<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on StorageException catch (e) {
+      throw storageFailure(e.statusCode);
+    } on Object catch (e) {
+      // A fake or a future client that throws something else.
+      if (e is AppFailure || e is FormatException) rethrow;
+      throw storageFailure(e.runtimeType.toString());
+    }
+  }
+
+  /// The error [storageCall] throws for a Storage status (an HTTP code, or
+  /// the name of the client's error type when no answer came).
+  @visibleForTesting
+  static Exception storageFailure(String? status) {
+    final cause = BodyStorageError(status);
+    final code = int.tryParse(status ?? '');
+    if (code == null) {
+      return switch (status) {
+        'TimeoutException' => TimeoutFailure(cause),
+        'ClientException' ||
+        'SocketException' ||
+        'HttpException' ||
+        'HandshakeException' ||
+        'TlsException' => NetworkFailure(cause),
+        _ => cause,
+      };
+    }
+    if (code == 401 || code == 403) return UnauthorizedFailure(cause);
+    if (code >= 500 && code <= 599) return ServerFailure(cause);
+    return cause;
+  }
+
   /// The path of a photo in the bucket. The caller's own folder only; the id
   /// must be a UUID (nothing else ever becomes a path).
   Future<String> _path(String id) async {
@@ -361,13 +403,15 @@ class SupabaseBodyRemote implements BodyRemote {
   Future<Result<void>> uploadPhoto(String id, Uint8List bytes) =>
       guard(() async {
         final path = await _path(id);
-        try {
-          await (putFile ?? _putFile)(path, bytes);
-        } on StorageException catch (e) {
-          // Already there (a retry after the answer was lost): done.
-          if (e.statusCode == '409' || e.error == 'Duplicate') return;
-          rethrow;
-        }
+        await storageCall(() async {
+          try {
+            await (putFile ?? _putFile)(path, bytes);
+          } on StorageException catch (e) {
+            // Already there (a retry after the answer was lost): done.
+            if (e.statusCode == '409' || e.error == 'Duplicate') return;
+            rethrow;
+          }
+        });
       }, retries: retries);
 
   Future<void> _putFile(String path, Uint8List bytes) async {
@@ -383,7 +427,7 @@ class SupabaseBodyRemote implements BodyRemote {
   @override
   Future<Result<void>> deletePhotoFile(String id) => guard(() async {
     final path = await _path(id);
-    await (removeFiles ?? _removeFiles)([path]);
+    await storageCall(() => (removeFiles ?? _removeFiles)([path]));
   }, retries: retries);
 
   Future<void> _removeFiles(List<String> paths) async {
@@ -393,12 +437,14 @@ class SupabaseBodyRemote implements BodyRemote {
   @override
   Future<Result<Uint8List?>> downloadPhoto(String id) => guard(() async {
     final path = await _path(id);
-    try {
-      return await (getFile ?? _getFile)(path);
-    } on StorageException catch (e) {
-      if (e.statusCode == '404') return null;
-      rethrow;
-    }
+    return await storageCall(() async {
+      try {
+        return await (getFile ?? _getFile)(path);
+      } on StorageException catch (e) {
+        if (e.statusCode == '404') return null;
+        rethrow;
+      }
+    });
   }, retries: retries);
 
   Future<Uint8List> _getFile(String path) =>
@@ -484,13 +530,15 @@ class SupabaseBodyRemote implements BodyRemote {
     final person = await _me();
     for (var page = 0; page < maxFilePages; page++) {
       // Removed files drop out of the listing: always read from the start.
-      final names = await (listFiles ?? _listFiles)(person, 0);
+      final names = await storageCall(
+        () => (listFiles ?? _listFiles)(person, 0),
+      );
       final paths = [
         for (final n in names)
           if (_jpgName.hasMatch(n)) '$person/$n',
       ];
       if (paths.isEmpty) return;
-      await (removeFiles ?? _removeFiles)(paths);
+      await storageCall(() => (removeFiles ?? _removeFiles)(paths));
       if (names.length < filePage) return;
     }
     // A folder this big means something is wrong: don't say it was erased.
@@ -554,4 +602,20 @@ class UnconfiguredBodyRemote implements BodyRemote {
 
   @override
   Future<Result<void>> removeAllPhotoFiles() async => _no;
+}
+
+/// A Storage API error with only its status: an HTTP code or the client's
+/// error type. Never a message, URL or path (see
+/// [SupabaseBodyRemote.storageCall]).
+@immutable
+final class BodyStorageError implements Exception {
+  new(String? status)
+    : status = status == null || status.length <= 40
+          ? status
+          : status.substring(0, 40);
+
+  final String? status;
+
+  @override
+  String toString() => 'BodyStorageError($status)';
 }
