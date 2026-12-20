@@ -198,6 +198,13 @@ extension AppFailureMessage on AppFailure {
       CheckinProblem.invalidEntry => l10n.checkinErrInvalidEntry,
       CheckinProblem.photosMissing => l10n.checkinErrPhotosMissing,
     },
+    MessageFailure(:final problem) => switch (problem) {
+      MessageProblem.muted => l10n.messagesErrMuted,
+      MessageProblem.rateLimited => l10n.messagesErrRateLimited,
+      MessageProblem.tooLate => l10n.messagesErrTooLate,
+      MessageProblem.invalid => l10n.messagesErrInvalid,
+      MessageProblem.notFound => l10n.messagesErrNotFound,
+    },
     LastOwnerFailure() => l10n.errorLastOwner,
     PlanChangedFailure() => l10n.errorPlanChanged,
     NotesFailure(:final problem) => switch (problem) {

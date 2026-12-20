@@ -8,12 +8,14 @@ import 'package:gym_tracker/core/router/link_guard.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_controller.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_providers.dart';
 import 'package:gym_tracker/features/body/presentation/body_sync.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_signal.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/signal_source.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
+import 'package:gym_tracker/features/gym/presentation/message_providers.dart';
 import 'package:gym_tracker/features/gym_card/presentation/card_controller.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
 import 'package:gym_tracker/features/gym_requests/presentation/requests_controller.dart';
@@ -88,6 +90,8 @@ class LiveRefresh {
         unawaited(_ref.read(bodySyncProvider).run());
       case GymSignal.checkins:
         _checkins();
+      case GymSignal.messages:
+        _messages();
     }
   }
 
@@ -99,6 +103,7 @@ class LiveRefresh {
     _requests();
     _news();
     _checkins();
+    _messages();
   }
 
   // `Ref.exists` is the only way in this Riverpod to ask "is it open" without
@@ -133,6 +138,23 @@ class LiveRefresh {
     if (_alive(state)) unawaited(_ref.read(state.notifier).refresh());
     final page = checkinPageControllerProvider(coach.id);
     if (_alive(page)) unawaited(_ref.read(page.notifier).refresh());
+  }
+
+  /// The coach wrote or deleted a message: the thread that is open reads its
+  /// newest page again (and tells the server it was read), and the unread
+  /// badge of the coach card is asked again. The outbox is sent when the app
+  /// comes back.
+  void _messages() {
+    if (!_alive(gymControllerProvider)) return;
+    final memberships =
+        _ref.read(gymControllerProvider).value?.memberships ?? const [];
+    for (final m in memberships) {
+      if (!m.gym.isCoach || m.role != GymRole.trainee) continue;
+      final thread = threadControllerProvider(m.id);
+      if (_alive(thread)) unawaited(_ref.read(thread.notifier).refresh());
+      final unread = coachUnreadProvider(m.id);
+      if (_alive(unread)) _ref.invalidate(unread);
+    }
   }
 
   void _news() {

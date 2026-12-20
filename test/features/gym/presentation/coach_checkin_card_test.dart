@@ -36,6 +36,7 @@ ProfileView view(
 );
 
 void main() {
+  messagesRowTests();
   group('the coach card check-in row', () {
     testWidgets('no row without the check-in data (flag off)', (tester) async {
       await tester.pumpApp(view(null));
@@ -123,5 +124,74 @@ void main() {
     'coach_checkin_row_closed': () =>
         view(AsyncData(openCheckinState(open: false)), now: after),
     'coach_checkin_row_loading': () => view(const AsyncLoading()),
+  });
+}
+
+ProfileView _messagesView({
+  AsyncValue<int>? unread,
+  VoidCallback? onMessages,
+}) => ProfileView(
+  session: emailSession,
+  state: AsyncData(GymSnapshot(memberships: [member(), coachMember()])),
+  onSwitch: () {},
+  onSignOut: () {},
+  onDelete: () {},
+  onRetry: () {},
+  coach: coachMember(),
+  coaching: const AsyncData(CoachingInfo()),
+  messagesUnread: unread,
+  onMessages: onMessages,
+);
+
+void messagesRowTests() {
+  group('the coach card messages row', () {
+    testWidgets('no row without the callback (flag off)', (tester) async {
+      await tester.pumpApp(_messagesView(unread: const AsyncData(3)));
+      expect(find.byKey(const Key('coach_messages_row')), findsNothing);
+    });
+
+    testWidgets('nothing new: the title, no badge', (tester) async {
+      await tester.pumpApp(
+        _messagesView(unread: const AsyncData(0), onMessages: () {}),
+      );
+      expect(find.text(l10nEn.messagesCardTitle), findsOneWidget);
+      expect(find.text(l10nEn.messagesCardDetail), findsOneWidget);
+      expect(find.byKey(const Key('coach_messages_badge')), findsNothing);
+    });
+
+    testWidgets('unread: a badge with the count and a spoken label', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpApp(
+        _messagesView(unread: const AsyncData(3), onMessages: () {}),
+      );
+      expect(find.byKey(const Key('coach_messages_badge')), findsOneWidget);
+      expect(find.text(l10nEn.messagesCardNew(3)), findsOneWidget);
+      expect(find.bySemanticsLabel('Messages, 3 unread'), findsOneWidget);
+      await tester.expectAccessible();
+      handle.dispose();
+    });
+
+    testWidgets('loading or failed: no badge, the row still opens', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpApp(
+        _messagesView(unread: const AsyncLoading(), onMessages: () => taps++),
+      );
+      expect(find.byKey(const Key('coach_messages_badge')), findsNothing);
+      await tester.tap(find.byKey(const Key('coach_messages_row')));
+      expect(taps, 1);
+      await tester.pumpApp(
+        _messagesView(
+          unread: const AsyncError(NetworkFailure(), StackTrace.empty),
+          onMessages: () => taps++,
+        ),
+      );
+      expect(find.byKey(const Key('coach_messages_badge')), findsNothing);
+      await tester.tap(find.byKey(const Key('coach_messages_row')));
+      expect(taps, 2);
+    });
   });
 }

@@ -74,21 +74,6 @@ void main() {
       }
     });
 
-    test('ignores a coach_message push until the app handles it (C3c)', () {
-      expect(
-        PushNewsTap.tryParse({'type': 'coach_message', 'gym_id': gymA}),
-        isNull,
-      );
-      expect(
-        PushNewsTap.tryParse({
-          'type': 'coach_message',
-          'gym_id': gymA,
-          'id': annA,
-        }),
-        isNull,
-      );
-    });
-
     test('accepts a check-in due message, with the same id checks', () {
       final tap = PushNewsTap.tryParse({
         'type': 'checkin_due',
@@ -123,6 +108,53 @@ void main() {
         }),
         isNull,
       );
+    });
+
+    test('accepts a coach message with no id, and ignores any id', () {
+      const expected = PushNewsTap(
+        gymId: gymA,
+        announcementId: '',
+        kind: PushTapKind.coachMessage,
+      );
+      expect(
+        PushNewsTap.tryParse({'type': 'coach_message', 'gym_id': gymA}),
+        expected,
+      );
+      expect(
+        PushNewsTap.tryParse({
+          'type': 'coach_message',
+          'gym_id': gymA,
+          'id': '../../etc',
+        }),
+        expected,
+      );
+      expect(expected.wireType, 'coach_message');
+    });
+
+    test('a coach message still needs a real gym id', () {
+      for (final gym in <Object?>['x', '../../etc', '$gymA\n', '', null, 5]) {
+        expect(
+          PushNewsTap.tryParse({'type': 'coach_message', 'gym_id': gym}),
+          isNull,
+          reason: '$gym',
+        );
+      }
+      expect(PushNewsTap.tryParse({'type': 'coach_message'}), isNull);
+    });
+
+    test('the other kinds stay strict: no id, no tap', () {
+      for (final type in [
+        'announcement',
+        'member_request',
+        'coach_joined',
+        'checkin_due',
+      ]) {
+        expect(
+          PushNewsTap.tryParse({'type': type, 'gym_id': gymA}),
+          isNull,
+          reason: type,
+        );
+      }
     });
 
     test('refuses everything else', () {

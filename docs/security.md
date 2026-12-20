@@ -1396,3 +1396,11 @@ Body weight, body fat, InBody numbers, tape measurements and progress photos are
 - **Input**: amounts, methods, dates and months are range-checked; the note is plain text up to 200 characters (no control or bidi characters); `client_key` makes a retry idempotent; 200 payments a day per space.
 - **Logs**: money amounts are not personal data in themselves, but they are never logged; no push carries them.
 - **Retention**: 30 days after the client leaves (`private.purge_coach_fees`); a deleted account takes them with it.
+
+## Messages with the coach in the app (C3c)
+- **What is stored on the phone:** the newest 50 messages of each coach thread and the messages waiting to be sent, in the workout database `azm.db` (`coach_message_cache`, `coach_message_outbox`; schema version 4), in plain text. They are cleared on sign-out, when the session ends and on account deletion (`GymLocalRepository.clear()`).
+- **Backups:** `azm.db` is **not** excluded from iCloud / Android Auto Backup (only `body_photos/` is), so cached messages can be in a phone backup until sign-out. Known and left as is; the backup rules are unchanged. The privacy policy says the newest messages are kept on the phone until sign-out.
+- **Never leaves:** message text is not logged, not in analytics (events carry a word or a bool), not in Monitoring (`CoachMessage.toString` has no body, the failures carry no text) and not in a push (`coach_message` says only "New message from your coach").
+- **Input:** `MessageText` (1 to 2000 characters, no control characters except a line break, no bidi controls) is checked before queueing and the server checks again; the report note is up to 500 characters. Text is rendered as plain text, links are not clickable.
+- **Link:** `/coach/messages/<membership id>` only opens the person's own coach membership; anything else goes to Profile (`test/security/deep_link_test.dart`). A `coach_message` push without an `id` is accepted only for that kind and only with a UUID `gym_id`.
+- **Server rules** (RLS, rate limits, reports, retention) are in the C3a section of `docs/features/online_coaching.md`. Messages are not end-to-end encrypted; the policy says so.

@@ -54,6 +54,7 @@ import 'flows/body_flow.dart';
 import 'flows/build_plan_flow.dart';
 import 'flows/coach_checkin_flow.dart';
 import 'flows/coach_join_flow.dart';
+import 'flows/coach_messages_flow.dart';
 import 'flows/gym_card_flow.dart';
 import 'flows/gym_pictures_flow.dart';
 import 'flows/gym_requests_flow.dart';
@@ -979,6 +980,12 @@ void main() {
     tester,
   ) async {
     await coachCheckinFlow(tester, freshInstall: freshInstall);
+  });
+
+  testWidgets('online coaching: messages with the coach, then a report', (
+    tester,
+  ) async {
+    await coachMessagesFlow(tester, freshInstall: freshInstall);
   });
 
   testWidgets('member requests: renew by transfer, then see it', (

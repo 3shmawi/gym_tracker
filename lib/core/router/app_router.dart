@@ -16,10 +16,12 @@ import 'package:gym_tracker/features/body/presentation/body_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_photos_page.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_analytics.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_page.dart';
+import 'package:gym_tracker/features/gym/presentation/coach_messages_page.dart';
 import 'package:gym_tracker/features/gym/presentation/coach_request_sent_page.dart';
 import 'package:gym_tracker/features/gym/presentation/delete_account_page.dart';
 import 'package:gym_tracker/features/gym/presentation/join_page.dart';
 import 'package:gym_tracker/features/gym/presentation/joined_page.dart';
+import 'package:gym_tracker/features/gym/presentation/message_analytics.dart';
 import 'package:gym_tracker/features/gym/presentation/profile_page.dart';
 import 'package:gym_tracker/features/gym/presentation/scanner_page.dart';
 import 'package:gym_tracker/features/gym/presentation/welcome_page.dart';
@@ -234,6 +236,21 @@ final appRouter = GoRouter(
         source: switch (state.extra) {
           final CheckinSource source => source,
           _ => CheckinSource.card,
+        },
+      ),
+    ),
+    // The messages with a coach. Same rules as the check-in: the page checks
+    // the id against the person's own memberships; `extra` only says where the
+    // app opened it from.
+    GoRoute(
+      path: '${AppRoutes.coachMessagesBase}/:membershipId',
+      name: 'coach_messages',
+      redirect: _coachGate,
+      builder: (context, state) => CoachMessagesPage(
+        membershipId: state.pathParameters['membershipId']!,
+        source: switch (state.extra) {
+          final MessagesSource source => source,
+          _ => MessagesSource.card,
         },
       ),
     ),

@@ -91,6 +91,12 @@ enum PushTapKind {
   /// of that coach (docs/designs/online_coaching.md 6.2). The id is the
   /// membership's.
   checkinDue,
+
+  /// The coach wrote (`type: coach_message`): the messages screen of the
+  /// person's active trainee membership of that coach space. The data has
+  /// the coach space's `gym_id` and no `id`
+  /// (docs/designs/online_coaching.md 6.3: a push never names a message).
+  coachMessage,
 }
 
 /// What a notification opens: the gym and the announcement or request it
@@ -108,7 +114,8 @@ class PushNewsTap {
 
   /// The announcement's id, or the request's id for
   /// [PushTapKind.memberRequest] and [PushTapKind.coachJoined]; the
-  /// membership's id for [PushTapKind.checkinDue].
+  /// membership's id for [PushTapKind.checkinDue]. Empty for
+  /// [PushTapKind.coachMessage], whose push has no id.
   final String announcementId;
   final PushTapKind kind;
 
@@ -123,13 +130,24 @@ class PushNewsTap {
       'member_request' => PushTapKind.memberRequest,
       'coach_joined' => PushTapKind.coachJoined,
       'checkin_due' => PushTapKind.checkinDue,
+      'coach_message' => PushTapKind.coachMessage,
       _ => null,
     };
     if (kind == null) return null;
     final gym = data['gym_id'];
+    if (gym is! String || !_uuid.hasMatch(gym)) return null;
+    // A coach message push has no id: it is the only kind that may come
+    // without one, and any id it carries is ignored. Every other kind is
+    // strict.
+    if (kind == PushTapKind.coachMessage) {
+      return PushNewsTap(
+        gymId: gym.toLowerCase(),
+        announcementId: '',
+        kind: kind,
+      );
+    }
     final id = data['id'];
-    if (gym is! String || id is! String) return null;
-    if (!_uuid.hasMatch(gym) || !_uuid.hasMatch(id)) return null;
+    if (id is! String || !_uuid.hasMatch(id)) return null;
     return PushNewsTap(
       gymId: gym.toLowerCase(),
       announcementId: id.toLowerCase(),
@@ -143,6 +161,7 @@ class PushNewsTap {
     PushTapKind.memberRequest => 'member_request',
     PushTapKind.coachJoined => 'coach_joined',
     PushTapKind.checkinDue => 'checkin_due',
+    PushTapKind.coachMessage => 'coach_message',
   };
 
   @override

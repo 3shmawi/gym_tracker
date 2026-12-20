@@ -7,17 +7,21 @@ import 'package:gym_tracker/core/push/push_service.dart';
 import 'package:gym_tracker/core/router/app_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/announcements/presentation/news_push_host.dart';
+import 'package:gym_tracker/features/gym/data/in_memory_coach_message_store.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_view.dart';
+import 'package:gym_tracker/features/gym/presentation/coach_messages_view.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/gym/presentation/message_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/profile_view.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 import '../../../helpers/gym_app.dart';
 import '../../../helpers/gym_fakes.dart';
+import '../../../helpers/message_fakes.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/push_fakes.dart';
 
@@ -210,6 +214,105 @@ void main() {
     testWidgets('no such membership: Profile', (tester) async {
       await open(tester, const []);
       expect(find.byType(CheckinView), findsNothing);
+      expect(find.byType(ProfileView), findsOneWidget);
+    });
+  });
+
+  group('coachMessageMembershipFor', () {
+    final coach = _coachMembership();
+
+    test('the active trainee membership of that coach space', () {
+      expect(coachMessageMembershipFor(gymA, [coach])?.id, annA);
+    });
+
+    test('another space, left or not a coach: null', () {
+      expect(
+        coachMessageMembershipFor('44444444-4444-4444-8444-444444444444', [
+          coach,
+        ]),
+        isNull,
+      );
+      expect(
+        coachMessageMembershipFor(gymA, [
+          _coachMembership(status: MembershipStatus.ended),
+        ]),
+        isNull,
+      );
+      expect(coachMessageMembershipFor(gymA, [member(gymId: gymA)]), isNull);
+      expect(coachMessageMembershipFor(gymA, const []), isNull);
+    });
+  });
+
+  group('a coach_message tap', () {
+    const tap = PushNewsTap(
+      gymId: gymA,
+      announcementId: '',
+      kind: PushTapKind.coachMessage,
+    );
+
+    Future<GymApp> open(
+      WidgetTester tester,
+      List<Membership> memberships, {
+      Workspace? workspace,
+    }) async {
+      FeatureFlags.overrides[Flags.onlineCoaching] = true;
+      addTearDown(FeatureFlags.overrides.clear);
+      final push = FakePushService();
+      final app = GymApp(session: emailSession);
+      app.local.memberships = memberships;
+      if (workspace != null) app.local.workspace = workspace;
+      app.gyms.membershipsResult = Success(memberships);
+      await app.pump(
+        tester,
+        at: AppRoutes.profile,
+        overrides: [
+          pushServiceProvider.overrideWithValue(push),
+          coachMessagesRepositoryProvider.overrideWithValue(
+            FakeCoachMessagesRepository(),
+          ),
+          coachMessageStoreProvider.overrideWithValue(
+            InMemoryCoachMessageStore(),
+          ),
+        ],
+        appBuilder: (context, child) => NewsPushHost(child: child!),
+      );
+      push.tapController.add(tap);
+      await tester.pumpAndSettle();
+      return app;
+    }
+
+    testWidgets('switches to that coach and opens the messages', (
+      tester,
+    ) async {
+      final app = await open(tester, [
+        member(gymId: gymA),
+        _coachMembership(
+          id: 'other',
+          gymId: '55555555-5555-4555-8555-555555555555',
+        ),
+        _coachMembership(),
+      ], workspace: const GymWorkspace('m1'));
+      expect(app.local.workspace, const GymWorkspace(annA));
+      expect(find.byType(CoachMessagesView), findsOneWidget);
+    });
+
+    testWidgets('already in that coach space: just opens it', (tester) async {
+      final app = await open(tester, [
+        _coachMembership(),
+      ], workspace: const GymWorkspace(annA));
+      expect(app.local.workspace, const GymWorkspace(annA));
+      expect(find.byType(CoachMessagesView), findsOneWidget);
+    });
+
+    testWidgets('a coach the person left: Profile', (tester) async {
+      await open(tester, [_coachMembership(status: MembershipStatus.ended)]);
+      expect(find.byType(CoachMessagesView), findsNothing);
+      expect(find.byType(ProfileView), findsOneWidget);
+    });
+
+    testWidgets('no such membership: Profile', (tester) async {
+      await open(tester, const []);
+      expect(find.byType(CoachMessagesView), findsNothing);
       expect(find.byType(ProfileView), findsOneWidget);
     });
   });

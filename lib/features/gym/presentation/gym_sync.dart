@@ -31,6 +31,7 @@ import 'package:gym_tracker/features/gym/domain/usecases/sync_gym_plan.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/upload_sessions.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_logos.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/gym/presentation/message_providers.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
@@ -455,6 +456,8 @@ class _GymSyncHostState extends ConsumerState<GymSyncHost>
     unawaited(sync.uploadPending());
     unawaited(sync.restoreHistory());
     unawaited(ref.read(backupSyncProvider).run());
+    // Messages written offline go out (a cheap read when none wait).
+    unawaited(ref.read(messageSyncProvider).drain());
   }
 
   Future<void> _refreshThenLogos() async {

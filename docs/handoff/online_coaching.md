@@ -1,4 +1,4 @@
-# Handoff: online coaching (as of 2026-12-20, after C2e)
+# Handoff: online coaching (as of 2026-12-20, after C3c)
 
 For the next person or Claude session picking up online coaching. Read
 `CLAUDE.md` first, then this page, then the design
@@ -23,7 +23,7 @@ built, step by step).
 | C3a | Messages server: threads, messages, reports, limits, purge, push claim (0060) | merged #274 |
 | C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20; 0061, `content-reports.yml`) | merged #275 |
 | C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | merged #280 |
-| C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | not started |
+| C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | merged #283 |
 | C4a1 | Fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary / `my_coach_fee` RPCs, purge (0062), spec [`c4a1.md`](online_coaching_specs/c4a1.md) | merged #282 |
 | C4a2 | Fees on the coach's web: Payments tab, "Due to renew" on This week, monthly total | not started |
 | C4a3 | Fee status line in the app (a date only), behind flag `coach_fee_status` | not started |
@@ -48,9 +48,8 @@ name)` with the secret key.
   screen asks it once, as Q12 says; add it if it doesn't.
 
 ## Next steps, in order
-1. **C3c** app messages (the server is C3a, the coach web is C3b; spec
-   [`online_coaching_specs/c3b.md`](online_coaching_specs/c3b.md) shows the
-   format), then **C4a2/C4a3 fees** (the server, C4a1, is done), per the design. Each is a "big
+1. **C4a2/C4a3 fees** (the server, C4a1, is done; C3c app messages: spec
+   [`online_coaching_specs/c3c.md`](online_coaching_specs/c3c.md)), per the design. Each is a "big
    feature" by `CLAUDE.md`: check the design section, write a build spec,
    build, test, ship.
 
@@ -68,6 +67,15 @@ name)` with the secret key.
   it can't happen today. Revisit when C3 adds `coach_message` alerts.
 - C2d: the coach has no per-phone switch for the daily alert (only alerts
   on/off); add one if pilot coaches ask.
+
+- C3c: the policy date and `ConsentStore.current` stay `2026-12-20` (C2e set
+  the same day), so the messages text does not ask members to agree again.
+  Bump both to a new date if the owner wants that.
+- C3c: `azm.db` (with the cached messages) is not excluded from iCloud /
+  Android backups; only `body_photos/` is. Decide if that is acceptable
+  (`docs/security.md`).
+- C3c: no pull-to-refresh on a thread that has messages (the list is
+  reversed); the live signal and reopening refresh it.
 
 ## How the work was done (keep doing it this way)
 - **Master + builder** (`.claude/skills/master-builder/`): the main session

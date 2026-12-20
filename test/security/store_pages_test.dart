@@ -19,15 +19,17 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-12-20 (online coaching: photos
-    // picked for a check-in; before that, weekly check-ins and a shared
-    // body measurement, body progress: measurements and progress photos;
+    // The privacy policy last changed 2026-12-20 (online coaching: messages
+    // with the coach; before that, photos picked for a check-in; before that,
+    // weekly check-ins and a shared body measurement, body progress:
+    // measurements and progress photos;
     // before that the coach-space phone and join requests); it must equal
     // ConsentStore.current, so a change asks members to agree again. The
-    // terms: 2026-12-18 (the online coaching section).
+    // terms: 2026-12-20 (messages with your coach; before that the online
+    // coaching section).
     for (final (name, date) in [
       ('privacy.html', '2026-12-20'),
-      ('terms.html', '2026-12-18'),
+      ('terms.html', '2026-12-20'),
     ]) {
       expect(RegExp(date).allMatches(page(name)).length, 2, reason: name);
     }
@@ -54,6 +56,10 @@ void main() {
       'Weekly check-ins',
       'one body measurement',
       'stop sharing',
+      'Messages with your coach',
+      'not end-to-end encrypted',
+      'only to answer a report',
+      '30 days',
     ]) {
       expect(section(privacy, 'en'), contains(phrase), reason: phrase);
     }
@@ -64,6 +70,8 @@ void main() {
       'رقم التليفون',
       'المتابعة الأسبوعية',
       'قياس واحد للجسم',
+      'الرسايل مع المدرّب',
+      'مش مشفّرة من طرف لطرف',
     ]) {
       expect(section(privacy, 'ar'), contains(phrase), reason: phrase);
     }
@@ -74,6 +82,9 @@ void main() {
       'not a party',
       '18 or over',
       'close a coach space',
+      'Messages with your coach',
+      'within 24 hours',
+      'Links in messages are not clickable',
     ]) {
       expect(section(terms, 'en'), contains(phrase), reason: phrase);
     }
@@ -83,6 +94,9 @@ void main() {
       'نصيحة طبية',
       'مش طرف',
       '18 سنة',
+      'الرسايل مع المدرّب',
+      '24 ساعة',
+      'مش بتتفتح بالضغط',
     ]) {
       expect(section(terms, 'ar'), contains(phrase), reason: phrase);
     }

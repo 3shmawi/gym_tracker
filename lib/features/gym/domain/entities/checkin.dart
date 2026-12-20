@@ -296,9 +296,13 @@ abstract final class CheckinText {
       raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
 
   /// A cleaned, non-empty text the server accepts.
-  static bool isValid(String cleaned) {
+  static bool isValid(String cleaned) => isValidUpTo(cleaned, maxLength);
+
+  /// The same rules with another upper limit (messages: 2000, a report's
+  /// note: 500), the server's `private.plain_text_ok(text, max)`.
+  static bool isValidUpTo(String cleaned, int max) {
     final length = cleaned.runes.length;
-    if (length < 1 || length > maxLength) return false;
+    if (length < 1 || length > max) return false;
     return !cleaned.runes.any((c) => _control(c) || _bidi(c));
   }
 

@@ -429,11 +429,11 @@ void main() {
       await raw.close();
     }
 
-    test('a new install has the notes table at version 3', () async {
+    test('a new install has the notes table at version 4', () async {
       final db = await open(await prefsWith({}), path: path);
       expect(await tables(db.database), contains('notes'));
       await db.close();
-      expect(await userVersion(path), 3);
+      expect(await userVersion(path), 4);
     });
 
     test('a version 1 file is upgraded and keeps every workout', () async {
@@ -464,7 +464,7 @@ void main() {
         hasLength(3),
       );
       await db.close();
-      expect(await userVersion(path), 3);
+      expect(await userVersion(path), 4);
     });
 
     test(
@@ -491,7 +491,7 @@ void main() {
         expect(again.report.repaired, isFalse);
         expect(await again.database.query('notes'), hasLength(1));
         await again.close();
-        expect(await userVersion(path), 3);
+        expect(await userVersion(path), 4);
       },
     );
 
@@ -568,14 +568,14 @@ void main() {
       await raw.close();
     }
 
-    test('a new install has both body tables at version 3', () async {
+    test('a new install has both body tables at version 4', () async {
       final db = await open(await prefsWith({}), path: path);
       expect(
         await tables(db.database),
         containsAll(['body_entries', 'body_photos']),
       );
       await db.close();
-      expect(await userVersion(path), 3);
+      expect(await userVersion(path), 4);
     });
 
     for (final from in [1, 2]) {
@@ -615,7 +615,7 @@ void main() {
           expect(await db.database.query('notes'), hasLength(2));
         }
         await db.close();
-        expect(await userVersion(path), 3);
+        expect(await userVersion(path), 4);
       });
     }
 
@@ -741,5 +741,94 @@ void main() {
       expect(save.elapsedMilliseconds, lessThan(500));
       await db.close();
     });
+  });
+
+  group('schema version 4 (coach messages)', () {
+    Future<List<String>> tables(Database db) async => [
+      for (final r in await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      ))
+        r['name']! as String,
+    ];
+
+    Future<int> userVersion(String path) async {
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      final v = (await raw.rawQuery('PRAGMA user_version')).first.values.first;
+      await raw.close();
+      return v! as int;
+    }
+
+    /// Makes [path] look like a version 3 file: no message tables.
+    Future<void> backToVersion3(String path) async {
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      await raw.execute('DROP TABLE coach_message_cache');
+      await raw.execute('DROP TABLE coach_message_outbox');
+      await raw.execute('PRAGMA user_version = 3');
+      await raw.close();
+    }
+
+    test('a new install has both message tables at version 4', () async {
+      final db = await open(await prefsWith({}), path: path);
+      expect(
+        await tables(db.database),
+        containsAll(['coach_message_cache', 'coach_message_outbox']),
+      );
+      await db.close();
+      expect(await userVersion(path), 4);
+    });
+
+    test('a version 3 file is upgraded and keeps its rows', () async {
+      final prefs = await prefsWith({
+        LocalWorkoutRepository.historyKey: historyJson([workout(1)]),
+      });
+      final first = await open(prefs, path: path);
+      await first.database.insert('notes', {
+        'id': 'n1',
+        'body': 'seat on 4',
+        'created_at': 1,
+        'updated_at': 1,
+      });
+      await first.close();
+      await backToVersion3(path);
+      expect(await userVersion(path), 3);
+
+      final db = await open(prefs, path: path);
+      expect(db.report.repaired, isFalse);
+      expect(
+        await tables(db.database),
+        containsAll(['coach_message_cache', 'coach_message_outbox']),
+      );
+      expect(await db.database.query('notes'), hasLength(1));
+      expect(
+        ok(
+          await LocalWorkoutRepository.stores(db.kv, db.sessions).loadHistory(),
+        ),
+        hasLength(1),
+      );
+      await db.close();
+      expect(await userVersion(path), 4);
+    });
+
+    test(
+      'an older build (version 3) then this one again: nothing breaks',
+      () async {
+        final prefs = await prefsWith({});
+        await (await open(prefs, path: path)).close();
+        // The older build opens it at version 3 (no onDowngrade) and never
+        // touches the message tables.
+        final raw = await databaseFactoryFfi.openDatabase(
+          path,
+          options: OpenDatabaseOptions(version: 3),
+        );
+        await raw.close();
+        final db = await open(prefs, path: path);
+        expect(db.report.repaired, isFalse);
+        expect(
+          await tables(db.database),
+          containsAll(['coach_message_cache', 'coach_message_outbox']),
+        );
+        await db.close();
+      },
+    );
   });
 }

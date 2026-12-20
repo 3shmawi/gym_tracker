@@ -286,6 +286,51 @@ final class CheckinFailure extends AppFailure {
   final CheckinProblem problem;
 }
 
+/// Why the server refused a message action (`send_coach_message`,
+/// `delete_my_message`, migration 0060). None of them carries the text.
+enum MessageProblem {
+  /// The coach paused messages from this client.
+  muted,
+
+  /// Too many messages in the last hour (or the coach's space today).
+  rateLimited,
+
+  /// The message is older than the 24 hours it can be deleted in.
+  tooLate,
+
+  /// The text or the reason is not one the server accepts.
+  invalid,
+
+  /// The thread, the message or the right to use it is gone (the person
+  /// left, the coach closed the space).
+  notFound;
+
+  /// The server's word for each, `null` for one this app does not know.
+  static MessageProblem? fromWire(Object? word) => switch (word) {
+    'muted' => MessageProblem.muted,
+    'rate_limited' => MessageProblem.rateLimited,
+    'too_late' => MessageProblem.tooLate,
+    'invalid' => MessageProblem.invalid,
+    'not_found' => MessageProblem.notFound,
+    _ => null,
+  };
+
+  /// One word for analytics and the store.
+  String get wire => switch (this) {
+    MessageProblem.muted => 'muted',
+    MessageProblem.rateLimited => 'rate_limited',
+    MessageProblem.tooLate => 'too_late',
+    MessageProblem.invalid => 'invalid',
+    MessageProblem.notFound => 'not_found',
+  };
+}
+
+final class MessageFailure extends AppFailure {
+  const new(this.problem, [super.cause]);
+
+  final MessageProblem problem;
+}
+
 /// Account deletion refused: the person is the only owner of these gyms,
 /// which still have members. They hand the gym over or delete it first.
 final class LastOwnerFailure extends AppFailure {

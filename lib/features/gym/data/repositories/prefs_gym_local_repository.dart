@@ -4,6 +4,7 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/data/repositories/prefs_gym_history_cursor.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
+import 'package:gym_tracker/features/gym/domain/repositories/coach_messages_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_logo_repository.dart';
 import 'package:gym_tracker/features/gym_card/domain/repositories/gym_card_cache.dart';
@@ -12,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// [GymLocalRepository] on the phone. Nothing here is secret: a workspace
 /// name, gym names and roles. The session lives in secure storage.
 class PrefsGymLocalRepository implements GymLocalRepository {
-  const new(this._prefs, {this.logos, this.cards});
+  const new(this._prefs, {this.logos, this.cards, this.messages});
 
   final SharedPreferences _prefs;
 
@@ -23,6 +24,10 @@ class PrefsGymLocalRepository implements GymLocalRepository {
   /// The member's gym card on the phone (a name and a barcode), and the
   /// reminders made from it: cleared with the rest of the gym state.
   final GymCardCache? cards;
+
+  /// The messages with a coach kept on the phone (the newest of each thread
+  /// and the outbox): they hold text, so they go with the session.
+  final CoachMessageStore? messages;
 
   static const workspaceKey = 'gym.workspace';
   static const membershipsKey = 'gym.memberships';
@@ -94,5 +99,6 @@ class PrefsGymLocalRepository implements GymLocalRepository {
     }
     await logos?.clear();
     await cards?.clearAll();
+    await messages?.clearAll();
   }, retries: 0);
 }
