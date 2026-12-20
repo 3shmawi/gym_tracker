@@ -25,7 +25,7 @@ built, step by step).
 | C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | merged #280 |
 | C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | merged #283 |
 | C4a1 | Fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary / `my_coach_fee` RPCs, purge (0062), spec [`c4a1.md`](online_coaching_specs/c4a1.md) | merged #282 |
-| C4a2 | Fees on the coach's web: Payments tab, "Due to renew" on This week, monthly total | not started |
+| C4a2 | Fees on the coach's web: Payments tab, "Due to renew" on This week, monthly total, Due chips on Clients, privacy text; spec [`c4a2.md`](online_coaching_specs/c4a2.md) | merged #284 |
 | C4a3 | Fee status line in the app (a date only), behind flag `coach_fee_status` | not started |
 
 Everything is behind the feature flag `online_coaching`, **off**. Coaching
@@ -41,14 +41,15 @@ name)` with the secret key.
 - **When to turn the flag on** for pilot coaches.
 - **Google Play's Payments policy** was re-read on 2026-12-20 for C4a (design
   §11.1); **C4b** (payments in the app) needs its own read.
-- **Privacy text**: C4a2/C4a3 must add "payments the coach records" to
-  `website/privacy.html` (and the Play data safety / App Store forms) when the
-  web and app show them.
+- **Privacy text**: C4a2 added "payments the coach records" to
+  `website/privacy.html` (EN + AR; the date stayed 2026-12-20, same day as the
+  last change, so no new consent is asked). The Play data safety / App Store
+  forms still need it when C4a3 shows the date in the app.
 - **Age 18+ (Q12):** the terms say 18+ for coaching. Check that the join
   screen asks it once, as Q12 says; add it if it doesn't.
 
 ## Next steps, in order
-1. **C4a2/C4a3 fees** (the server, C4a1, is done; C3c app messages: spec
+1. **C4a3 fees status in the app** (the server C4a1 and the coach web C4a2 are done; C3c app messages: spec
    [`online_coaching_specs/c3c.md`](online_coaching_specs/c3c.md)), per the design. Each is a "big
    feature" by `CLAUDE.md`: check the design section, write a build spec,
    build, test, ship.

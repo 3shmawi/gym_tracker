@@ -22,7 +22,8 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C3b | Messages on the web (dashboard): the Messages tab (thread, composer, pending / retry, Seen, delete, mute), unread and Muted badges on Clients. See [`dashboard.md`](dashboard.md) → "Messages (C3b)" | done |
 | C3c | Messages in the app: the card row with an unread badge, the thread (offline queue, Seen, delete, report), the `coach_message` push tap, and the privacy / terms / delete-account / store texts. See "Messages in the app (C3c)" below | done |
 | C4a1 | Coach fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary RPCs, `my_coach_fee` (a date only), retention (migration 0062). The flag stays off. See "Coach fees, the server (C4a1)" below | done |
-| C4a2, C4a3 | Fees on the web and in the app | after C4a1 (spec §16) |
+| C4a2 | Coach fees on the coach's web: the Payments tab (fee, record, void, paid until), "Due to renew" and the month total on This week, Due / Due soon chips on Clients. See "Coach fees on the web (C4a2)" below and [`dashboard.md`](dashboard.md) → "Payments (C4a2)" | done |
+| C4a3 | The fee status line in the app | after C4a2 (spec §16) |
 
 Nothing is visible to anyone yet: coaching spaces exist only when the
 developer creates one with `admin_create_coach_space` (secret key), and the
@@ -222,6 +223,13 @@ Behind the `online_coaching` flag. Spec: [`online_coaching_specs/c3c.md`](../han
 - **`paid_until`**: `private.coach_fee_recompute` replays the non-voided payments of the current stay (`created_at >= joined_at`) in `paid_on, created_at` order: each extends from the later of the previous end and its own date by `covers_months` (month ends clamp: Jan 31 + 1 month = Feb 28/29). Record, void and set fee all use it, so they cannot disagree. A fee row from an earlier stay reads as empty (`private.coach_fee_until`).
 - **RPCs** (`authenticated`, `{ok, error?}`; the coach of the space for an active client, else `not_found`; bad input `invalid`): `set_coach_fee(membership, monthly_fee)`; `record_coach_payment(membership, client_key, amount, method, paid_on, covers_months, note)` (`paid_on` from 366 days ago to tomorrow in the coach's time zone; the same key again answers `duplicate`; 200 a day per space, `rate_limited`; signals `person:<client>` kind `fees`); `void_coach_payment(payment)` (once, then `duplicate`; current stay only); `coach_payments_page(membership, before_paid_on, before_created, limit)` (keyset, newest first, up to 50, voided ones flagged); `coach_fees_summary(gym)` (`today`, `month_total` of live payments this coach-local month, and per active client `monthly_fee`, `paid_until`, `state` = `none` / `paid` / `due_soon` (today to today + 7) / `due`); `my_coach_fee(membership)` (the client, active only: `{ok, paid_until}` and nothing else).
 - **Retention**: `private.purge_coach_fees()` runs from `private.purge_coach_threads()` (daily 04:07): fees and payments of clients who left more than 30 days ago. Account deletion cascades; `account_deletion_blockers` needs no change.
-- **Not yet visible**: the coach's web (C4a2) and the app status line (C4a3, flag `coach_fee_status`) come next. Q8 ("I paid" from the app) is not built.
+- **Not yet visible**: the coach's web is C4a2 (below); the app status line (C4a3, flag `coach_fee_status`) comes next. Q8 ("I paid" from the app) is not built.
 - **Tests**: `supabase/tests/coach_fees.test.sql`, `coach_fees_rls.test.sql`, `coach_payments_rls.test.sql`.
 - **Analytics**: none on the server.
+
+## Coach fees on the web (C4a2)
+- **Where**: the coach's dashboard (`dashboard/`), a coaching space's owner. A **Payments** tab on an active client (`/g/<gym>/members/<client>/payments`): monthly fee, paid until, record a payment, void, history. **This week** gets "Due to renew" (due and due soon, oldest first) and "Recorded this month". **Clients** gets a "Due" / "Due soon" chip. Details, states and tests: [`dashboard.md`](dashboard.md) → "Payments (C4a2)".
+- **Data**: only the RPCs of C4a1. Amounts are typed in EGP and sent as piastres; the idempotency key is made once per form and reused on retry.
+- **No live signal for the coach**: the server signals `person:<client>`, the coach's web listens on `gym:`. The tab and the lists reload after each own write and every 30 s.
+- **Privacy**: `website/privacy.html` (EN + AR) now says the coach can record what a client pays (amount, date, method, months, note), that the client sees only the "paid until" date in the app, and how long it is kept. The policy's date stays 2026-12-20 (the same day as the last change), so `ConsentStore.current` is unchanged; no one is asked to agree again for this text.
+- **Analytics**: none (the dashboard has none).

@@ -10,6 +10,7 @@ import { formatDate } from '../ui/memberText';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import type { CoachClient, JoinRequest, LinkStatus } from './coaching';
 import { whenText } from './coachingText';
+import type { FeeClient } from './fees';
 import type { ThreadSummary } from './messages';
 
 /** A load in the page's hands: loading, failed (with why), or ready. */
@@ -35,6 +36,8 @@ export interface ClientsViewProps {
   readonly link: Load<LinkStatus>;
   /** Unread and muted per client (C3b); null when unknown: no badges. */
   readonly threads?: ReadonlyMap<string, ThreadSummary> | null | undefined;
+  /** The fee state per client (C4a2): a "Due" or "Due soon" chip; null when unknown: no chips. */
+  readonly fees?: { readonly clients: ReadonlyMap<string, FeeClient> } | null | undefined;
   readonly shown: ShownLink | null;
   /** The request being answered, or 'link' while a link call runs. */
   readonly busy: string | null;
@@ -209,7 +212,7 @@ function LinkCard({ props }: { readonly props: ClientsViewProps }) {
   );
 }
 
-function ClientRow({ client, gymId, thread }: { readonly client: CoachClient; readonly gymId: string; readonly thread: ThreadSummary | undefined }) {
+function ClientRow({ client, gymId, thread, fee }: { readonly client: CoachClient; readonly gymId: string; readonly thread: ThreadSummary | undefined; readonly fee: FeeClient | undefined }) {
   const { t, lang } = useI18n();
   const unread = client.status === 'active' ? (thread?.unread ?? 0) : 0;
   // New messages: the row opens the Messages tab.
@@ -226,6 +229,8 @@ function ClientRow({ client, gymId, thread }: { readonly client: CoachClient; re
             {client.sharesSolo ? <span class="badge">{t('coach.chip.solo')}</span> : null}
             {!client.hasPlan ? <span class="badge">{t('coach.chip.noPlan')}</span> : null}
             {unread > 0 ? <span class="badge new" data-testid="client-unread">{t('coach.msg.newCount', { n: unread })}</span> : null}
+            {client.status === 'active' && fee?.state === 'due' ? <span class="badge err" data-testid="client-fee-due">{t('fees.chip.due')}</span> : null}
+            {client.status === 'active' && fee?.state === 'due_soon' ? <span class="badge warn" data-testid="client-fee-soon">{t('fees.chip.dueSoon')}</span> : null}
             {thread?.muted ? <span class="badge" data-testid="client-muted">{t('coach.msg.muted')}</span> : null}
           </span>
         </span>
@@ -253,7 +258,7 @@ export function ClientsView(props: ClientsViewProps) {
     list = (
       <ul class="mcards" aria-label={t('coach.list.title')} data-testid="coach-clients">
         {props.clients.value.map((client) => (
-          <ClientRow key={client.membershipId} client={client} gymId={props.gymId} thread={props.threads?.get(client.membershipId)} />
+          <ClientRow key={client.membershipId} client={client} gymId={props.gymId} thread={props.threads?.get(client.membershipId)} fee={props.fees?.clients.get(client.membershipId)} />
         ))}
       </ul>
     );

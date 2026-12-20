@@ -14,6 +14,7 @@ import { DeskOwnerRepository } from '../desk-owner/api';
 import { browserPushEnv, PushService } from '../desk-owner/push';
 import { CaptainInvitesRepository } from '../members/captainInvites';
 import { CoachingRepository } from '../coaching/coaching';
+import { FeesRepository } from '../coaching/fees';
 import { MessagesRepository } from '../coaching/messages';
 import { MembersRepository } from '../members/members';
 import { PlansRepository } from '../plans/plans';
@@ -40,6 +41,7 @@ export function start(): void {
       captainInvites: new CaptainInvitesRepository(supabase),
       coaching: new CoachingRepository(supabase),
       messages: new MessagesRepository(supabase),
+      fees: new FeesRepository(supabase),
       loadLogo: (logoPath: string | null) => loadLogo(supabase, logoPath),
       media: new MediaRepository(supabase),
       gymSections: new GymSectionsRepository(supabase),

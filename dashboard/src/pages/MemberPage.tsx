@@ -11,6 +11,8 @@ import type { CaptainInvitesRepository } from '../members/captainInvites';
 import { CheckinsTab } from '../coaching/CheckinsTab';
 import { useThreadSummary } from '../coaching/useThreadSummary';
 import { MessagesTab } from '../coaching/MessagesTab';
+import { PaymentsTab } from '../coaching/PaymentsTab';
+import type { FeesRepository } from '../coaching/fees';
 import type { MessagesRepository } from '../coaching/messages';
 import { CoachPhonePanel } from '../coaching/CoachPhonePanel';
 import type { CoachingRepository } from '../coaching/coaching';
@@ -61,6 +63,7 @@ export function MemberPage({
   captainInvites,
   coaching,
   messages,
+  fees,
   body,
   tab,
   week,
@@ -76,10 +79,12 @@ export function MemberPage({
   readonly coaching?: CoachingRepository;
   /** A coaching space's owner: the thread with the client (migration 0060, C3b). */
   readonly messages?: MessagesRepository;
+  /** A coaching space's owner: the fees the client pays (migration 0062, C4a2). */
+  readonly fees?: FeesRepository;
   /** Body measurements (migration 0055): the Body section, for a person with `members_body`. */
   readonly body?: BodyRepository;
   /** A coaching space: the open tab (C2b). Absent = the overview. */
-  readonly tab?: 'checkins' | 'messages' | undefined;
+  readonly tab?: 'checkins' | 'messages' | 'payments' | undefined;
   /** The week ('YYYY-MM-DD') the Check-ins tab opens at. */
   readonly week?: string | undefined;
 }) {
@@ -227,6 +232,9 @@ export function MemberPage({
   // The Messages tab shows under the same rule (C3b); its label counts what the client wrote since the coach last read.
   const messagesRepo = checkinsTab ? messages : undefined;
   const onMessages = messagesRepo !== undefined && tab === 'messages';
+  // And the Payments tab (C4a2): what the client paid, recorded by the coach.
+  const feesRepo = checkinsTab ? fees : undefined;
+  const onPayments = feesRepo !== undefined && tab === 'payments';
   const unread = summary?.get(member.id)?.unread ?? 0;
   const locked = !manageable || ended;
   // A pending captain is waiting for an answer to an email invite, not for a code.
@@ -283,9 +291,9 @@ export function MemberPage({
 
         {checkinsTab ? (
           <nav class="seg" aria-label={t('coach.tab.label')} data-testid="member-tabs">
-            {([['overview', 'coach.tab.overview'], ['checkins', 'coach.tab.checkins'], ...(messagesRepo ? ([['messages', 'coach.tab.messages']] as const) : [])] as const).map(([name, label]) => {
+            {([['overview', 'coach.tab.overview'], ['checkins', 'coach.tab.checkins'], ...(messagesRepo ? ([['messages', 'coach.tab.messages']] as const) : []), ...(feesRepo ? ([['payments', 'coach.tab.payments']] as const) : [])] as const).map(([name, label]) => {
               const r: Route = name === 'overview' ? { name: 'member', gymId: gym.id, memberId: member.id } : { name: 'member', gymId: gym.id, memberId: member.id, tab: name };
-              const on = name === 'overview' ? !onCheckins && !onMessages : name === 'checkins' ? onCheckins : onMessages;
+              const on = name === 'overview' ? !onCheckins && !onMessages && !onPayments : name === 'checkins' ? onCheckins : name === 'messages' ? onMessages : onPayments;
               return (
                 <a key={name} class={on ? 'on' : ''} href={pathOf(r)} aria-current={on ? 'page' : undefined} data-testid={`member-tab-${name}`} onClick={linkHandler(r)}>
                   {t(label)}
@@ -302,7 +310,8 @@ export function MemberPage({
         ) : null}
         {onCheckins ? <CheckinsTab gym={gym} membershipId={member.id} clientName={member.name} coaching={checkinsCoaching} work={progressDeps ? { progress: progressDeps.progress, plans: progressDeps.plans } : undefined} week={week} /> : null}
         {messagesRepo && tab === 'messages' ? <MessagesTab gym={gym} membershipId={member.id} clientName={member.name} messages={messagesRepo} /> : null}
-        {onCheckins || onMessages ? null : (<>
+        {feesRepo && tab === 'payments' ? <PaymentsTab gym={gym} membershipId={member.id} clientName={member.name} fees={feesRepo} /> : null}
+        {onCheckins || onMessages || onPayments ? null : (<>
         {viewable && !ended ? (
           <section class="panel" aria-labelledby="s-plan">
             <h2 class="h2" id="s-plan">{t('member.sectionPlan')}</h2>
@@ -417,7 +426,7 @@ export function MemberPage({
 
         {/* The person's own details come last: the plan and progress are what a captain opens this page for. */}
         </>)}
-        {onCheckins || onMessages ? null : <MemberForm
+        {onCheckins || onMessages || onPayments ? null : <MemberForm
           key={formKey(member)}
           member={member}
           isOwner={gym.role === 'owner'}
