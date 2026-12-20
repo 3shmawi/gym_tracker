@@ -26,7 +26,7 @@ built, step by step).
 | C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | merged #283 |
 | C4a1 | Fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary / `my_coach_fee` RPCs, purge (0062), spec [`c4a1.md`](online_coaching_specs/c4a1.md) | merged #282 |
 | C4a2 | Fees on the coach's web: Payments tab, "Due to renew" on This week, monthly total, Due chips on Clients, privacy text; spec [`c4a2.md`](online_coaching_specs/c4a2.md) | merged #284 |
-| C4a3 | Fee status line in the app (a date only), behind flag `coach_fee_status`, spec [`c4a3.md`](online_coaching_specs/c4a3.md) | merged (this PR) |
+| C4a3 | Fee status line in the app (a date only), behind flag `coach_fee_status`, spec [`c4a3.md`](online_coaching_specs/c4a3.md) | merged #285 |
 
 Everything is behind the feature flag `online_coaching`, **off**. Coaching
 spaces exist only when the developer runs `admin_create_coach_space(email,
