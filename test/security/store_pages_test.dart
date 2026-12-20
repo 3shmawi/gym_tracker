@@ -19,10 +19,10 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-12-20 (online coaching: messages
-    // with the coach; before that, photos picked for a check-in; before that,
-    // weekly check-ins and a shared body measurement, body progress:
-    // measurements and progress photos;
+    // The privacy policy last changed 2026-12-20 (online coaching: what a
+    // client pays the coach, recorded by the coach; messages with the coach;
+    // photos picked for a check-in; before that, weekly check-ins and a shared
+    // body measurement, body progress: measurements and progress photos;
     // before that the coach-space phone and join requests); it must equal
     // ConsentStore.current, so a change asks members to agree again. The
     // terms: 2026-12-20 (messages with your coach; before that the online

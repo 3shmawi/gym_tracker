@@ -65,6 +65,21 @@ export interface FakeThreadMessage {
   client_id: string | null;
 }
 
+/** Migration 0062: one payment the coach recorded (the fixture answers the fee RPCs from these). */
+export interface FakePayment {
+  id: string;
+  membership_id: string;
+  client_key: string;
+  /** Piastres. */
+  amount: number;
+  method: 'cash' | 'instapay' | 'wallet' | 'bank' | 'other';
+  paid_on: string;
+  covers_months: number;
+  note: string | null;
+  created_at: string;
+  voided: boolean;
+}
+
 /** Migration 0058: one row of coach_checkins as the coach reads it. */
 export interface FakeCheckin {
   id: string;
@@ -755,6 +770,11 @@ export interface MockOptions {
     coachReadAt?: Record<string, string>;
     /** `coach_messages_page` answers 500. */
     messagesFail?: boolean;
+    /** Migration 0062: the monthly fees (membership id → piastres) and the payments at the start (in memory: records and voids change them). */
+    fees?: Record<string, number>;
+    payments?: FakePayment[];
+    /** `coach_payments_page` answers 500. */
+    feesFail?: boolean;
   };
 }
 
@@ -821,7 +841,7 @@ export interface Mock {
   readonly body: Record<string, { shared: boolean; photos: boolean; entries: FakeBodyEntry[]; photoRows: NonNullable<FakeBody['photoRows']> }>;
   readonly bodySaves: Record<string, unknown>[];
   /** Migration 0054: the open join requests, the live link and the codes handed out (the codes are shown once, so the test needs them). */
-  readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean; checkins: FakeCheckin[]; clientDays: Record<string, number | null>; spaceDay: number | null; thread: { messages: FakeThreadMessage[]; muted: Record<string, boolean>; coachReadAt: Record<string, string | null>; clientReadAt: Record<string, string | null> } };
+  readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean; checkins: FakeCheckin[]; clientDays: Record<string, number | null>; spaceDay: number | null; thread: { messages: FakeThreadMessage[]; muted: Record<string, boolean>; coachReadAt: Record<string, string | null>; clientReadAt: Record<string, string | null> }; fees: { monthly: Record<string, number>; payments: FakePayment[] } };
   /** Changes failure options in the middle of a test. */
   set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pushSetWeeklyFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
@@ -930,7 +950,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     myInvites: options.myInvites ?? [],
     body: Object.fromEntries(Object.entries(options.body ?? {}).map(([id, b]) => [id, { shared: b.shared, photos: b.photos ?? false, entries: [...(b.entries ?? [])], photoRows: [...(b.photoRows ?? [])] }])),
     bodySaves: [],
-    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false, checkins: (options.coaching?.checkins ?? []).map((c) => ({ ...c })), clientDays: {}, spaceDay: null, thread: { messages: (options.coaching?.messages ?? []).map((m) => ({ ...m })), muted: Object.fromEntries((options.coaching?.muted ?? []).map((id) => [id, true])), coachReadAt: { ...options.coaching?.coachReadAt }, clientReadAt: {} } },
+    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false, checkins: (options.coaching?.checkins ?? []).map((c) => ({ ...c })), clientDays: {}, spaceDay: null, thread: { messages: (options.coaching?.messages ?? []).map((m) => ({ ...m })), muted: Object.fromEntries((options.coaching?.muted ?? []).map((id) => [id, true])), coachReadAt: { ...options.coaching?.coachReadAt }, clientReadAt: {} }, fees: { monthly: { ...options.coaching?.fees }, payments: (options.coaching?.payments ?? []).map((p) => ({ ...p })) } },
     uploads: [],
     removed: [],
     set: (change) => {
@@ -1361,6 +1381,94 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       const row: FakeThreadMessage = { id: `bbbbbbbb-0000-4000-8000-${String(900 + thread.messages.length).padStart(12, '0')}`, membership_id: member.id, sender: 'coach', body, deleted: false, created_at: new Date().toISOString(), client_id: String(record.p_client_id) };
       thread.messages.push(row);
       return json(route, 200, { ok: true, id: row.id, created_at: row.created_at });
+    }
+    // ---- Migration 0062: coach fees (the coach's side), answered from in-memory payments ----
+    if (path.startsWith('/rest/v1/rpc/') && ['coach_payments_page', 'set_coach_fee', 'record_coach_payment', 'void_coach_payment', 'coach_fees_summary'].includes(path.slice('/rest/v1/rpc/'.length))) {
+      const name = path.slice('/rest/v1/rpc/'.length);
+      if (name !== 'coach_payments_page' && name !== 'coach_fees_summary') mock.rpcs.push({ name, body: record });
+      const fees = mock.coach.fees;
+      const coachOf = (gymId: unknown): boolean => {
+        const g = mine(String(gymId));
+        return g?.role === 'owner' && g.kind === 'coach';
+      };
+      const activeClient = (id: unknown) => mock.members.find((m) => m.id === id && m.role === 'trainee' && m.status === 'active' && coachOf(m.gym_id));
+      const notFound = { ok: false, error: 'not_found' };
+      const today = new Date().toISOString().slice(0, 10);
+      const plus = (date: string, months: number): string => {
+        const d = new Date(`${date}T00:00:00Z`);
+        const day = d.getUTCDate();
+        d.setUTCDate(1);
+        d.setUTCMonth(d.getUTCMonth() + months);
+        const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+        d.setUTCDate(Math.min(day, last));
+        return d.toISOString().slice(0, 10);
+      };
+      // The one place "paid until" is worked out: replay the live payments, each from the later of the previous end and its own date.
+      const until = (id: string): string | null => {
+        let end: string | null = null;
+        for (const p of fees.payments.filter((x) => x.membership_id === id && !x.voided).sort((a, b) => (a.paid_on === b.paid_on ? (a.created_at < b.created_at ? -1 : 1) : a.paid_on < b.paid_on ? -1 : 1))) {
+          const from: string = end !== null && end > p.paid_on ? end : p.paid_on;
+          end = plus(from, p.covers_months);
+        }
+        return end;
+      };
+      const hasFee = (id: string) => id in fees.monthly || fees.payments.some((p) => p.membership_id === id);
+      if (name === 'coach_fees_summary') {
+        if (!coachOf(record.p_gym)) return json(route, 200, notFound);
+        const clients = mock.members.filter((m) => m.gym_id === record.p_gym && m.role === 'trainee' && m.status === 'active');
+        const month = today.slice(0, 7);
+        const total = fees.payments.filter((p) => !p.voided && p.paid_on.startsWith(month) && clients.some((c) => c.id === p.membership_id)).reduce((sum, p) => sum + p.amount, 0);
+        return json(route, 200, {
+          ok: true, today, month_total: total,
+          clients: clients.map((c) => {
+            const u = until(c.id);
+            const left = u === null ? 0 : Math.round((Date.parse(`${u}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY);
+            return { membership_id: c.id, monthly_fee: hasFee(c.id) ? (fees.monthly[c.id] ?? 0) : null, paid_until: u, state: u === null ? 'none' : left < 0 ? 'due' : left <= 7 ? 'due_soon' : 'paid' };
+          }),
+        });
+      }
+      if (name === 'void_coach_payment') {
+        const row = fees.payments.find((p) => p.id === record.p_payment);
+        if (!row || !activeClient(row.membership_id)) return json(route, 200, notFound);
+        const duplicate = row.voided;
+        row.voided = true;
+        return json(route, 200, { ok: true, paid_until: until(row.membership_id), ...(duplicate ? { duplicate: true } : {}) });
+      }
+      const member = activeClient(record.p_membership);
+      if (name === 'coach_payments_page') {
+        if (options.coaching?.feesFail) return error(route, 500, 'XX000', 'boom');
+        if (!member) return json(route, 200, notFound);
+        if ((record.p_before_paid_on === null) !== (record.p_before_created === null)) return json(route, 200, { ok: false, error: 'invalid' });
+        const all = fees.payments.filter((p) => p.membership_id === member.id).sort((a, b) => (a.paid_on === b.paid_on ? (a.created_at === b.created_at ? (a.id < b.id ? 1 : -1) : a.created_at < b.created_at ? 1 : -1) : a.paid_on < b.paid_on ? 1 : -1));
+        const beforeOn = typeof record.p_before_paid_on === 'string' ? record.p_before_paid_on : null;
+        const beforeAt = typeof record.p_before_created === 'string' ? record.p_before_created : null;
+        const rows = beforeOn && beforeAt ? all.filter((p) => p.paid_on < beforeOn || (p.paid_on === beforeOn && p.created_at < beforeAt)) : all;
+        const limit = Math.min(Number(record.p_limit ?? 50), 50);
+        return json(route, 200, {
+          ok: true,
+          fee: hasFee(member.id) ? { monthly_fee: fees.monthly[member.id] ?? 0, paid_until: until(member.id), currency: 'EGP' } : null,
+          payments: rows.slice(0, limit).map((p) => ({ id: p.id, amount: p.amount, method: p.method, paid_on: p.paid_on, covers_months: p.covers_months, note: p.note, created_at: p.created_at, voided: p.voided })),
+          more: rows.length > limit,
+        });
+      }
+      if (!member) return json(route, 200, notFound);
+      if (name === 'set_coach_fee') {
+        const fee = record.p_monthly_fee;
+        if (typeof fee !== 'number' || !Number.isInteger(fee) || fee < 0 || fee > 100_000_000) return json(route, 200, { ok: false, error: 'invalid' });
+        fees.monthly[member.id] = fee;
+        return json(route, 200, { ok: true });
+      }
+      // record_coach_payment: idempotent by client key, the server's rules, 200 a day.
+      const dup = fees.payments.find((p) => p.membership_id === member.id && p.client_key === record.p_client_key);
+      const note = typeof record.p_note === 'string' ? record.p_note.trim() : null;
+      const ago = typeof record.p_paid_on === 'string' ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${record.p_paid_on}T00:00:00Z`)) / DAY) : Number.NaN;
+      if (typeof record.p_client_key !== 'string' || typeof record.p_amount !== 'number' || !Number.isInteger(record.p_amount) || record.p_amount < 1 || record.p_amount > 100_000_000 || !['cash', 'instapay', 'wallet', 'bank', 'other'].includes(String(record.p_method)) || !(ago >= -1 && ago <= 366) || typeof record.p_covers_months !== 'number' || !Number.isInteger(record.p_covers_months) || record.p_covers_months < 1 || record.p_covers_months > 12 || (note !== null && (note.length > 200 || note === ''))) {
+        return json(route, 200, { ok: false, error: 'invalid' });
+      }
+      if (dup) return json(route, 200, { ok: true, id: dup.id, paid_until: until(member.id), duplicate: true });
+      const row: FakePayment = { id: `dddddddd-0000-4000-8000-${String(fees.payments.length + 1).padStart(12, '0')}`, membership_id: member.id, client_key: record.p_client_key, amount: record.p_amount, method: record.p_method as FakePayment['method'], paid_on: String(record.p_paid_on), covers_months: record.p_covers_months, note, created_at: new Date().toISOString(), voided: false };
+      fees.payments.push(row);
+      return json(route, 200, { ok: true, id: row.id, paid_until: until(member.id) });
     }
     // ---- Migration 0058: weekly check-ins (the coach's side) ----
     if (path.startsWith('/rest/v1/rpc/') && ['coach_week_checkins', 'coach_checkin_days', 'reply_checkin', 'mark_checkin_seen', 'set_checkin_day', 'set_space_checkin_day'].includes(path.slice('/rest/v1/rpc/'.length))) {

@@ -4,6 +4,7 @@ import type { Load } from '../coaching/ClientsView';
 import { CoachWeekView } from '../coaching/CoachWeekView';
 import type { WeekCheckin } from '../coaching/checkins';
 import type { CoachClient, CoachingRepository } from '../coaching/coaching';
+import type { FeesRepository, FeesSummary } from '../coaching/fees';
 import type { ManagedGym } from '../gyms/gyms';
 import { PushPanel } from '../desk-owner/PushPanel';
 import type { PushService } from '../desk-owner/push';
@@ -14,10 +15,11 @@ import { useI18n } from '../i18n';
  * "Alerts on this phone" sits under the heading when the browser can do it (the daily check-ins alert, migration 0059).
  * Reloads on the space's `workouts`, `members` and `checkins` signals, every 30 s, and when the tab comes back.
  */
-export function CoachWeekPage({ gym, coaching, push, online }: { readonly gym: ManagedGym; readonly coaching: CoachingRepository; readonly push: PushService | null; readonly online: boolean }) {
+export function CoachWeekPage({ gym, coaching, fees, push, online }: { readonly gym: ManagedGym; readonly coaching: CoachingRepository; readonly fees?: FeesRepository | undefined; readonly push: PushService | null; readonly online: boolean }) {
   const { t } = useI18n();
   const [clients, setClients] = useState<Load<readonly CoachClient[]>>({ state: 'loading' });
   const [checkins, setCheckins] = useState<Load<readonly WeekCheckin[]>>({ state: 'loading' });
+  const [due, setDue] = useState<Load<FeesSummary>>({ state: 'loading' });
   const [now, setNow] = useState(() => new Date());
   const token = useRef(0);
 
@@ -26,7 +28,8 @@ export function CoachWeekPage({ gym, coaching, push, online }: { readonly gym: M
       const mine = ++token.current;
       if (!quiet) setClients({ state: 'loading' });
       if (!quiet) setCheckins({ state: 'loading' });
-      const [result, states] = await Promise.all([coaching.clients(gym.id), coaching.weekStates(gym.id)]);
+      if (!quiet && fees) setDue({ state: 'loading' });
+      const [result, states, renewals] = await Promise.all([coaching.clients(gym.id), coaching.weekStates(gym.id), fees ? fees.summary(gym.id) : Promise.resolve(null)]);
       if (mine !== token.current) return;
       if (result.ok) {
         setClients({ state: 'ready', value: result.value });
@@ -35,8 +38,11 @@ export function CoachWeekPage({ gym, coaching, push, online }: { readonly gym: M
       // The check-ins fail on their own: the clients and who didn't train still show.
       if (states.ok) setCheckins({ state: 'ready', value: states.value });
       else if (!quiet) setCheckins({ state: 'failed', failure: states.failure });
+      // The renewals fail on their own too (C4a2).
+      if (renewals?.ok) setDue({ state: 'ready', value: renewals.value });
+      else if (renewals && !quiet) setDue({ state: 'failed', failure: renewals.failure });
     },
-    [coaching, gym.id],
+    [coaching, fees, gym.id],
   );
 
   useEffect(() => {
@@ -46,7 +52,7 @@ export function CoachWeekPage({ gym, coaching, push, online }: { readonly gym: M
     };
   }, [load]);
 
-  useAutoRefresh(() => load(true), { gymId: gym.id, kinds: ['workouts', 'members', 'checkins'] });
+  useAutoRefresh(() => load(true), { gymId: gym.id, kinds: ['workouts', 'members', 'checkins', 'fees'] });
 
   return (
     <section class="stack" data-gym={gym.id} data-testid="coach-week-page">
@@ -55,7 +61,7 @@ export function CoachWeekPage({ gym, coaching, push, online }: { readonly gym: M
         <p class="cap">{t('coach.week.sub')}</p>
       </div>
       {push ? <PushPanel service={push} gymId={gym.id} online={online} weeklySwitch={false} lead={t('owp.coachLead')} /> : null}
-      <CoachWeekView gymId={gym.id} now={now} clients={clients} checkins={checkins} onRetry={() => void load(false)} />
+      <CoachWeekView gymId={gym.id} now={now} clients={clients} checkins={checkins} renewals={fees ? due : undefined} onRetry={() => void load(false)} />
     </section>
   );
 }

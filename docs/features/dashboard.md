@@ -99,7 +99,7 @@ dashboard/
 | `/g/<gym-uuid>/members` | members page (`/g/<gym-uuid>` is the same) |
 | `/g/<gym-uuid>/members/<member-uuid>` | one member (D1) |
 | `/g/<gym-uuid>/members/<member-uuid>/plan` | that member's plan (D3) |
-| `/g/<gym-uuid>/members/<member-uuid>/messages` | a coach client's Messages tab (C3b); `/checkins[/<YYYY-MM-DD>]` is the Check-ins tab (C2b) |
+| `/g/<gym-uuid>/members/<member-uuid>/messages` | a coach client's Messages tab (C3b); `/payments` is the Payments tab (C4a2); `/checkins[/<YYYY-MM-DD>]` is the Check-ins tab (C2b) |
 | `/g/<gym-uuid>/members/add` | add trainees (D1) |
 | `/g/<gym-uuid>/members/add-captain` | add a captain by email, owners only (migration 0030) |
 | `/g/<gym-uuid>/templates` | the gym's plan templates (D4) |
@@ -1539,6 +1539,54 @@ Spec: [`../handoff/online_coaching_specs/c3b.md`](../handoff/online_coaching_spe
   Seen, delete, mute, counter, Ctrl+Enter, offline, hostile text, Arabic, badges,
   the tab count), `e2e/coach-messages.spec.ts` (desktop + phone, en + ar: badge →
   thread → reply → Seen → delete → mute / unmute, failed send, states, axe).
+
+### Payments (C4a2)
+Spec: [`../handoff/online_coaching_specs/c4a2.md`](../handoff/online_coaching_specs/c4a2.md); the server is in
+[`online_coaching.md`](online_coaching.md) → "Coach fees, the server (C4a1)". The coach records what a client
+paid, outside Azm; the app sells nothing.
+
+| Path | Page |
+|---|---|
+| `/g/<id>/members/<membership>/payments` | The client page, **Payments** tab (route `member`, `tab: 'payments'`) |
+
+- **Who sees it:** the owner of a coaching space, on an active client, under the same rule as Check-ins and
+  Messages (and only when the page has the fees repository). Tabs: Overview / Check-ins / Messages / Payments.
+- **Top card:** "Monthly fee" (formatted, or "Not set") with **Edit** (a dialog; `0` clears it), and "Paid until
+  <date>" with "Due since 3 days" / "Due in 2 days" / "Due today" (from `paid_until` and the summary's `today`, the
+  coach's day; plural forms in `i18n/plural.ts`, Arabic one/two/few), or "No payments yet". If the summary fails,
+  this browser's date is used.
+- **Record payment:** a dialog with the amount (starts at the fee × the months, until it is typed over), the method
+  (cash, InstaPay, wallet, bank, other; radios), paid on (a date, from 366 days ago to tomorrow, default today),
+  covers (1 to 12 months) and a note (up to 200, counter). The same rules as the server run first; nothing bad is
+  sent. The idempotency key (`crypto.randomUUID()`) is made when the dialog opens and reused for every retry, so a
+  retry never records twice (a `duplicate` answer counts as recorded). Saving reloads the page and "paid until".
+- **Amounts:** typed in EGP (`src/coaching/money.ts`): `1,500`, `1500.50`, Arabic-Indic digits and `٬` `٫` too;
+  refused: empty, a sign, letters, more than 2 decimals, zero (except to clear the fee), over 1,000,000. Sent as
+  piastres. Shown with `Intl.NumberFormat` of the page language (`EGP 1,500`; Arabic with Western digits, like the
+  rest of the page: `1,500 ج.م.`).
+- **List:** newest first: date, amount, method, "Covers 3 months", the note (plain text, `dir="auto"`, never
+  `innerHTML`, links are not clickable). A voided payment is struck through **and** says "Voided". **Void** asks first
+  ("Void this payment? Paid until will be worked out again."). "Show older payments" loads the next page with the
+  keyset (`paid_on` + `created_at` as the server sent it); older pages stay on a reload.
+- **Offline:** Record, Edit and Void are disabled and "You're offline. Connect to make changes." shows.
+- **Real time:** the server signals `person:<client>` (kind `fees`), which the coach's web does not listen to, so
+  there is **no signal for the coach**: the tab reloads after each own write and every 30 s (`useAutoRefresh`;
+  the `fees` kind is listed so it starts working if a `gym:` signal is added later).
+- **This week → "Due to renew":** clients whose state is `due` or `due_soon` in `coach_fees_summary`, oldest "paid
+  until" first, each a link to their Payments tab with "Due since 3 days" / "Due in 2 days"; empty: "No renewals due
+  this week."; and "Recorded this month: EGP 12,000" (`month_total`). It fails on its own (a banner with retry; the
+  rest of the page stays).
+- **Clients list:** a "Due" or "Due soon" chip per client (text plus the error / warning token colour); nothing for
+  paid or none. The summary reloads every 30 s; unknown (loading or failed) leaves the chips out.
+- **Privacy:** nothing is kept in the browser; amounts and notes are never logged, put in an error or sent to
+  analytics (the dashboard has none).
+- **Files:** `src/coaching/fees.ts` (`FeesRepository`, parsing, payment rules), `money.ts`, `PaymentsTab.tsx` (data),
+  `PaymentsView.tsx` (screen, dialogs), `feesText.ts`, `useFeesSummary.ts`, `CoachWeekView.tsx` (Due to renew),
+  `ClientsView.tsx` (chips), `src/i18n/feesEn.ts` / `feesAr.ts`.
+- **Tests:** `test/fees.test.ts` (money with hostile input, parsing, the rules, the repository, route, plurals),
+  `test/fees-ui.test.tsx` (every state, dialogs, validation, key reuse, void, Arabic, This week, chips, the tab),
+  `e2e/coach-fees.spec.ts` (desktop + phone, en + ar: fee → record → paid until moves → void, due list, chips, axe,
+  offline, failed record with the same key).
 
 ## What's next
 All planned phases (D0–D6) are built. Open items are listed in each phase's
