@@ -28,6 +28,10 @@ import {
   drainCheckinReminders,
 } from "../notify_members/checkin_reminders.ts";
 import {
+  type CoachMessageClaim,
+  drainCoachMessages,
+} from "../notify_members/coach_messages.ts";
+import {
   type CoachJoinClaim,
   drainCoachJoins,
 } from "../notify_members/coach_joins.ts";
@@ -381,6 +385,27 @@ function makeDeps(admin: Admin): Deps {
       },
       async result(dead) {
         const { error } = await admin.rpc("checkin_reminder_result", {
+          p_dead_tokens: dead,
+        });
+        if (error) throw new Error("result failed");
+      },
+    });
+  // The "New message from your coach" push (notify_members/coach_messages.ts): off
+  // until FCM_SERVICE_ACCOUNT is set. The admin_push sweep calls it.
+  deps.drainCoachMessages = () =>
+    drainCoachMessages({
+      serviceAccount: () => Deno.env.get("FCM_SERVICE_ACCOUNT"),
+      now: () => Date.now(),
+      fetch: (url, init) => fetch(url, init),
+      async claim(limit) {
+        const { data, error } = await admin.rpc("coach_message_claim", {
+          p_limit: limit,
+        });
+        if (error || !Array.isArray(data)) throw new Error("claim failed");
+        return data as CoachMessageClaim[];
+      },
+      async result(dead) {
+        const { error } = await admin.rpc("coach_message_result", {
           p_dead_tokens: dead,
         });
         if (error) throw new Error("result failed");

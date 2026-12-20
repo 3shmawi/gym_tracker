@@ -489,6 +489,23 @@ Deno.test("a member request opens the requests page; the text has the kind and t
   });
 });
 
+Deno.test("a client message opens the coach's Clients list, with no name and no text", async () => {
+  const p = await phone("m1", `${FCM}a`);
+  const { deps, calls } = await setup([
+    alert(p, 1, { kind: "coach_message", amount: null }),
+  ], () => 201);
+  await drainPush(deps);
+  const body = JSON.parse(
+    await decrypt(calls.fetched[0].init.body as Uint8Array, p),
+  );
+  assertEquals(body, {
+    t: "Iron Gym",
+    b: "New message from a client",
+    u: `/g/${GYM}/members`,
+    tag: "1",
+  });
+});
+
 Deno.test("waiting check-ins open the coach's This week page, with the count and nothing else", async () => {
   const p = await phone("m1", `${FCM}a`);
   const { deps, calls } = await setup([

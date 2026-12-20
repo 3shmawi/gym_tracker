@@ -7,7 +7,7 @@
 const FALLBACK = { t: 'Azm', b: '' };
 // The only places a tap may open: a gym's start page, alerts, member requests or
 // (for a coach) This week, of this origin.
-const TAP_PATH = /^\/g\/[0-9a-f-]{36}(\/(alerts|requests|week))?$/;
+const TAP_PATH = /^\/g\/[0-9a-f-]{36}(\/(alerts|requests|week|members))?$/;
 
 function parse(event) {
   try {

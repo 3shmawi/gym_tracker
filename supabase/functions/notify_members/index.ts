@@ -17,6 +17,10 @@ import {
   drainCheckinReminders,
 } from "./checkin_reminders.ts";
 import { type CoachJoinClaim, drainCoachJoins } from "./coach_joins.ts";
+import {
+  type CoachMessageClaim,
+  drainCoachMessages,
+} from "./coach_messages.ts";
 import { drainMemberRequests, type RequestClaim } from "./requests.ts";
 import { sendTestPush } from "./test_send.ts";
 
@@ -141,7 +145,7 @@ function makeDeps(admin: Admin, caller: Caller): Deps {
 }
 
 // The gym news first, then the member requests, then the coach joins, then the
-// check-in reminders: a failure of one never stops the next.
+// check-in reminders, then the coach messages: a failure of one never stops the next.
 async function drainWith(admin: Admin) {
   try {
     await drainNews(admin);
@@ -158,6 +162,15 @@ async function drainWith(admin: Admin) {
   } catch {
     console.error("notify_members: coach joins failed");
   }
+  try {
+    await drainReminders(admin);
+  } catch {
+    console.error("notify_members: check-in reminders failed");
+  }
+  return drainMessages(admin);
+}
+
+function drainReminders(admin: Admin) {
   return drainCheckinReminders({
     serviceAccount,
     now: () => Date.now(),
@@ -171,6 +184,27 @@ async function drainWith(admin: Admin) {
     },
     async result(dead) {
       const { error } = await admin.rpc("checkin_reminder_result", {
+        p_dead_tokens: dead,
+      });
+      if (error) throw new Error("result failed");
+    },
+  });
+}
+
+function drainMessages(admin: Admin) {
+  return drainCoachMessages({
+    serviceAccount,
+    now: () => Date.now(),
+    fetch: (url, init) => fetch(url, init),
+    async claim(limit) {
+      const { data, error } = await admin.rpc("coach_message_claim", {
+        p_limit: limit,
+      });
+      if (error || !Array.isArray(data)) throw new Error("claim failed");
+      return data as CoachMessageClaim[];
+    },
+    async result(dead) {
+      const { error } = await admin.rpc("coach_message_result", {
         p_dead_tokens: dead,
       });
       if (error) throw new Error("result failed");

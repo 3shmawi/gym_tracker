@@ -1197,7 +1197,7 @@ links a web app manifest (`public/manifest.webmanifest`, standalone, icons 192 a
 
 **What a notification shows.** Title: the gym's name. Body: the kind and, when it has one, the amount ("A sale was voided — 150 EGP"),
 the days ("A subscription was extended — 3 days") or a count ("App check-ins are waiting — 2 waiting"), in the language the owner had
-when turning alerts on. Never a customer, a staff name, a phone or a reason. A tap opens that gym's Alerts page (the weekly summary opens its start page and a member request its Requests page; the service worker allows `/g/<id>`, `/alerts`, `/requests` and `/week`). A coach gets the `checkins_waiting` alert ("Check-ins are waiting for your reply — 2 waiting", once a local day, tap opens This week) on the same panel, shown on This week. Several alerts in one
+when turning alerts on. Never a customer, a staff name, a phone or a reason. A tap opens that gym's Alerts page (the weekly summary opens its start page and a member request its Requests page; the service worker allows `/g/<id>`, `/alerts`, `/requests`, `/week` and `/members`). A coach gets the `checkins_waiting` alert ("Check-ins are waiting for your reply — 2 waiting", once a local day, tap opens This week) on the same panel, shown on This week. A `coach_message` alert ("New message from a client", no name, at most one per client per 5 minutes; a tap opens the Clients list, `/g/<id>/members`) comes the same way (C3a). Several alerts in one
 run: the newest 5, then "N more alerts".
 
 **How it is sent.** `desk_api` sends after a `push` batch is applied (same request, after the commit; the desk's answer never changes).

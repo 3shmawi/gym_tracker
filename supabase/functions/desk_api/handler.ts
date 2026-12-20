@@ -208,6 +208,11 @@ export type Deps = {
    * Absent: off. Only the `admin_push` sweep calls it. Counts only; may throw.
    */
   drainCheckinReminders?(): Promise<unknown>;
+  /**
+   * Sends the "New message from your coach" push (FCM, notify_members/coach_messages.ts).
+   * Absent: off. Only the `admin_push` sweep calls it. Counts only; may throw.
+   */
+  drainCoachMessages?(): Promise<unknown>;
   /** `EdgeRuntime.waitUntil` when the runtime has it: the drain outlives the response. */
   waitUntil?(work: Promise<unknown>): void;
 };
@@ -446,7 +451,8 @@ async function adminPush(
     deps.drainPush === undefined && deps.drainAnnouncements === undefined &&
     deps.drainMemberRequests === undefined &&
     deps.drainCoachJoins === undefined &&
-    deps.drainCheckinReminders === undefined
+    deps.drainCheckinReminders === undefined &&
+    deps.drainCoachMessages === undefined
   ) {
     return reply(env, { ok: true, skipped: "not_configured" }, 200);
   }
@@ -484,6 +490,14 @@ async function adminPush(
       console.log("checkin_reminder_drain_failed");
     }
   }
+  let coachMessages: unknown;
+  if (deps.drainCoachMessages !== undefined) {
+    try {
+      coachMessages = await deps.drainCoachMessages();
+    } catch {
+      console.log("coach_message_drain_failed");
+    }
+  }
   const result = deps.drainPush === undefined
     ? { skipped: "not_configured" }
     : await deps.drainPush();
@@ -496,6 +510,7 @@ async function adminPush(
       ...(members === undefined ? {} : { members }),
       ...(coachJoins === undefined ? {} : { coachJoins }),
       ...(checkinReminders === undefined ? {} : { checkinReminders }),
+      ...(coachMessages === undefined ? {} : { coachMessages }),
     },
     200,
   );
