@@ -187,6 +187,51 @@ void main() {
     });
   });
 
+  group(AppChoiceChip, () {
+    test('numbers and Latin units stay left to right in both languages', () {
+      for (final label in ['2.5 kg', 'lb · in', '1M', '3', 'Front']) {
+        for (final ambient in TextDirection.values) {
+          expect(
+            AppChoiceChip.labelDirection(label, ambient),
+            TextDirection.ltr,
+            reason: label,
+          );
+        }
+      }
+    });
+
+    test('a label with Arabic letters follows the screen', () {
+      for (final label in [
+        '20 سبتمبر 2026',
+        'اليوم 3',
+        'من قدّام',
+        '2.5 كجم',
+      ]) {
+        expect(
+          AppChoiceChip.labelDirection(label, TextDirection.rtl),
+          TextDirection.rtl,
+          reason: label,
+        );
+        expect(
+          AppChoiceChip.labelDirection(label, TextDirection.ltr),
+          TextDirection.ltr,
+          reason: label,
+        );
+      }
+    });
+
+    testWidgets('an Arabic date is laid out right to left in Arabic', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        AppChoiceChip(label: '20 سبتمبر 2026', selected: true, onTap: () {}),
+        locale: const Locale('ar'),
+      );
+      final text = find.text('20 سبتمبر 2026');
+      expect(Directionality.of(tester.element(text)), TextDirection.rtl);
+    });
+  });
+
   group(AppSetChip, () {
     testWidgets('a logged set opens for editing', (tester) async {
       var tapped = false;

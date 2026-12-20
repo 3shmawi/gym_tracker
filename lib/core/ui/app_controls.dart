@@ -989,6 +989,18 @@ class AppChoiceChip extends StatelessWidget {
   /// Read instead of [label] (e.g. "2.5 kg" for "2.5").
   final String? semanticLabel;
 
+  static final RegExp _arabic = RegExp(
+    '[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+  );
+
+  /// The direction a chip's label is laid out in. Numbers and Latin units
+  /// ("2.5 kg", "lb · in", "1M") stay left to right in both languages; a
+  /// label with Arabic letters ("20 سبتمبر 2026", "اليوم 3") follows the
+  /// screen, or its words and numbers come out in the wrong order.
+  @visibleForTesting
+  static TextDirection labelDirection(String label, TextDirection ambient) =>
+      _arabic.hasMatch(label) ? ambient : TextDirection.ltr;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -1026,7 +1038,10 @@ class AppChoiceChip extends StatelessWidget {
               child: Center(
                 widthFactor: 1,
                 child: Directionality(
-                  textDirection: TextDirection.ltr,
+                  textDirection: labelDirection(
+                    label,
+                    Directionality.of(context),
+                  ),
                   child: Text(
                     label,
                     style: AppTextStyles.body.copyWith(
