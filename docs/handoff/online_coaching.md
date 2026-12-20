@@ -21,7 +21,7 @@ built, step by step).
 | C2d | Coach reads the saved check-in days; coach's daily Web Push "check-ins waiting" (0059) | merged #273 |
 | C2 photos | Photos in check-ins (app side) | waits for body progress photos (PR 4 of `docs/designs/body_progress.md`) |
 | C3a | Messages server: threads, messages, reports, limits, purge, push claim (0060) | merged #274 |
-| C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20; 0061, `content-reports.yml`) | merged (this PR) |
+| C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20; 0061, `content-reports.yml`) | merged #275 |
 | C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | not started |
 | C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | not started |
 | C4a | Fees recorded by the coach (no payment in the app) | not started (design §6.4) |
