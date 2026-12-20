@@ -4,6 +4,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
@@ -194,6 +195,8 @@ class FakeGymRepository implements GymRepository {
   /// Like the server: a send that worked makes the week "submitted".
   bool serverRecordsCheckin = false;
   int checkinStateLoads = 0;
+  int coachFeeLoads = 0;
+  Result<CoachFeeStatus?> coachFeeResult = const Success(null);
   int checkinsLoads = 0;
 
   @override
@@ -254,6 +257,12 @@ class FakeGymRepository implements GymRepository {
     checkinStateLoads++;
     await hold?.future;
     return checkinStateResult;
+  }
+
+  @override
+  Future<Result<CoachFeeStatus?>> loadCoachFee(String membershipId) async {
+    coachFeeLoads++;
+    return coachFeeResult;
   }
 
   @override

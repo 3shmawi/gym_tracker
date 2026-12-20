@@ -8,6 +8,7 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_format.dart';
@@ -242,6 +243,7 @@ class CoachCard extends StatelessWidget {
     this.onCheckin,
     this.messagesUnread,
     this.onMessages,
+    this.coachFee,
     this.now,
     super.key,
   });
@@ -260,6 +262,12 @@ class CoachCard extends StatelessWidget {
   /// hides the row.
   final AsyncValue<int>? messagesUnread;
   final VoidCallback? onMessages;
+
+  /// The one line under the check-in row: "Paid until 15 Jan" or "Due since
+  /// 3 days", from the date the coach recorded (a date state only: no
+  /// amount, no way to pay). Nothing while it loads, failed or the coach
+  /// recorded no date; null (the flag is off) hides it.
+  final AsyncValue<CoachFeeStatus?>? coachFee;
 
   /// The phone's clock, to tell before, inside and after the window.
   final DateTime? now;
@@ -305,6 +313,8 @@ class CoachCard extends StatelessWidget {
                   now: now ?? DateTime.now(),
                   onTap: onCheckin,
                 ),
+              if (coachFee?.value case final fee?)
+                _CoachFeeLine(fee: fee, now: now ?? DateTime.now()),
               if (onMessages != null)
                 _MessagesRow(
                   unread: messagesUnread?.value ?? 0,
@@ -399,6 +409,57 @@ class _CheckinRow extends StatelessWidget {
             ),
       onTap: onTap,
       divider: false,
+    );
+  }
+}
+
+/// The coach card's date line: "Paid until 15 Jan" or "Due since 3 days".
+/// A late date also has the warning colour, never colour alone. Nothing
+/// else about money is shown, and nothing here can be tapped.
+class _CoachFeeLine extends StatelessWidget {
+  const new({required this.fee, required this.now});
+
+  final CoachFeeStatus fee;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final late = fee.phaseAt(now) == CoachFeePhase.due;
+    final text = late
+        ? l10n.coachFeeDue(fee.daysDueAt(now))
+        : l10n.coachFeePaidUntil(CheckinFormat.day(l10n, fee.paidUntil));
+    return Semantics(
+      key: const Key('coach_fee_status'),
+      container: true,
+      label: text,
+      excludeSemantics: true,
+      child: Padding(
+        padding: EdgeInsetsDirectional.symmetric(vertical: AppDimens.xs),
+        child: Row(
+          spacing: AppDimens.sm2,
+          children: [
+            SizedBox(
+              width: AppDimens.scaled(40),
+              child: Icon(
+                AdaptiveIcons.calendar(context),
+                size: AppDimens.iconMd,
+                color: late ? palette.trendDown : palette.textSecondary,
+              ),
+            ),
+            Expanded(
+              child: Text(
+                text,
+                style: AppTextStyles.caption.copyWith(
+                  color: late ? palette.trendDown : palette.textSecondary,
+                  fontWeight: late ? FontWeight.w700 : null,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

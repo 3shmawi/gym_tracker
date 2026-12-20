@@ -25,7 +25,10 @@ enum GymSignal {
   checkins,
 
   /// A message in a thread with the member's coach (new, deleted or read).
-  messages;
+  messages,
+
+  /// The date the coach recorded as paid until changed.
+  fees;
 
   /// The signal for a `kind` from the wire; null for anything else (an
   /// unknown kind, another type, a string longer than any kind).

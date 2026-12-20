@@ -9,6 +9,7 @@ import 'package:gym_tracker/core/router/app_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/body/presentation/body_photo_picker.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_view.dart';
 import 'package:gym_tracker/main.dart' as app;
 import 'package:image/image.dart' as img;
@@ -43,6 +44,7 @@ Future<void> coachCheckinFlow(
 }) async {
   FeatureFlags.overrides[Flags.gymJoin] = true;
   FeatureFlags.overrides[Flags.onlineCoaching] = true;
+  FeatureFlags.overrides[Flags.coachFeeStatus] = true;
   FeatureFlags.overrides[Flags.bodyProgress] = true;
   addTearDown(FeatureFlags.overrides.clear);
   bodyPhotoPickerOverride = _FakeLibrary();
@@ -71,6 +73,10 @@ Future<void> coachCheckinFlow(
   final gyms = FakeGymRepository()
     ..membershipsResult = Success([coachMember()])
     ..checkinStateResult = Success(window())
+    // The date the coach recorded: ten days ahead of the phone's clock.
+    ..coachFeeResult = Success(
+      CoachFeeStatus(paidUntil: today.add(const Duration(days: 10))),
+    )
     ..serverRecordsCheckin = true;
   Dependencies.gymRepository = gyms;
   await tester.pumpAndSettle();
@@ -97,6 +103,9 @@ Future<void> coachCheckinFlow(
   await tester.ensureVisible(find.byKey(const Key('coach_checkin_row')));
   await tester.pumpAndSettle();
   expect(find.textContaining('Open now'), findsOneWidget);
+  // The coach card's date line: a date only, nothing to tap.
+  expect(find.byKey(const Key('coach_fee_status')), findsOneWidget);
+  expect(find.textContaining('Paid until'), findsOneWidget);
   await beat(tester, 1500);
   await tester.tap(find.byKey(const Key('coach_checkin_row')));
   await tester.pumpAndSettle();

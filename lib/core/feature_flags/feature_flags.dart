@@ -150,4 +150,10 @@ abstract final class Flags {
   /// service has no value: an 8-letter code is not valid, nothing of it
   /// shows (docs/designs/online_coaching.md §6.1, §13).
   static const onlineCoaching = 'online_coaching';
+
+  /// The coach card's one line "Paid until 15 Jan" / "Due since 3 days": a
+  /// date the coach recorded, nothing else (no amount, no way to pay). Shows
+  /// only with [onlineCoaching] on as well. Off, and off when the flag
+  /// service has no value (docs/designs/online_coaching.md §6.4, §11.1).
+  static const coachFeeStatus = 'coach_fee_status';
 }

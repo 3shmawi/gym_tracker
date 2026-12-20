@@ -1,6 +1,7 @@
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
@@ -253,6 +254,15 @@ class SupabaseGymRepository implements GymRepository {
           await _call('my_checkin_state', {'p_membership': membershipId}),
         );
         return CheckinState.fromJson(map);
+      }, retries: retries);
+
+  @override
+  Future<Result<CoachFeeStatus?>> loadCoachFee(String membershipId) =>
+      guard(() async {
+        final map = _checkinAnswer(
+          await _call('my_coach_fee', {'p_membership': membershipId}),
+        );
+        return CoachFeeStatus.fromJson(map);
       }, retries: retries);
 
   @override

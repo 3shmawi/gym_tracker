@@ -12,6 +12,7 @@ import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_signal.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/signal_source.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
+import 'package:gym_tracker/features/gym/presentation/coach_fee_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
@@ -92,6 +93,8 @@ class LiveRefresh {
         _checkins();
       case GymSignal.messages:
         _messages();
+      case GymSignal.fees:
+        _fees();
     }
   }
 
@@ -104,6 +107,7 @@ class LiveRefresh {
     _news();
     _checkins();
     _messages();
+    _fees();
   }
 
   // `Ref.exists` is the only way in this Riverpod to ask "is it open" without
@@ -154,6 +158,18 @@ class LiveRefresh {
       if (_alive(thread)) unawaited(_ref.read(thread.notifier).refresh());
       final unread = coachUnreadProvider(m.id);
       if (_alive(unread)) _ref.invalidate(unread);
+    }
+  }
+
+  /// The coach recorded a date: the line on the coach card reads again.
+  void _fees() {
+    if (!_alive(gymControllerProvider)) return;
+    final memberships =
+        _ref.read(gymControllerProvider).value?.memberships ?? const [];
+    for (final m in memberships) {
+      if (!m.gym.isCoach || m.role != GymRole.trainee) continue;
+      final fee = coachFeeProvider(m.id);
+      if (_alive(fee)) _ref.invalidate(fee);
     }
   }
 

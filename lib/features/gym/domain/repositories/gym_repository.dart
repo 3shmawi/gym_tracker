@@ -1,5 +1,6 @@
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
@@ -41,6 +42,10 @@ abstract interface class GymRepository {
   /// This week's check-in window and whether it was sent
   /// (`my_checkin_state`).
   Future<Result<CheckinState>> loadCheckinState(String membershipId);
+
+  /// The date the coach recorded as paid until (`my_coach_fee`): null when
+  /// the coach recorded none. Never an amount.
+  Future<Result<CoachFeeStatus?>> loadCoachFee(String membershipId);
 
   /// The person's own check-ins with this coach, newest week first (at most
   /// [limit]); rows that don't read right are left out.
