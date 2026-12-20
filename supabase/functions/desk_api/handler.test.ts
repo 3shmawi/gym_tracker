@@ -65,6 +65,7 @@ type Opts = {
   coachJoins?: () => Promise<unknown>;
   checkinReminders?: () => Promise<unknown>;
   coachMessages?: () => Promise<unknown>;
+  reports?: () => Promise<unknown>;
 };
 
 function setup(opts: Opts = {}) {
@@ -101,6 +102,7 @@ function setup(opts: Opts = {}) {
     coachJoins: 0,
     checkinReminders: 0,
     coachMessages: 0,
+    reports: 0,
     record: [] as { deskId: string; version: string }[],
     feed: 0,
     drained: 0,
@@ -221,6 +223,10 @@ function setup(opts: Opts = {}) {
     drainCoachMessages: opts.coachMessages === undefined ? undefined : () => {
       calls.coachMessages++;
       return opts.coachMessages!();
+    },
+    contentReports: opts.reports === undefined ? undefined : () => {
+      calls.reports++;
+      return opts.reports!();
     },
     updateFeed: () => {
       boom("updateFeed");
@@ -2289,6 +2295,96 @@ Deno.test("push: the gym news is not drained after a desk batch", async () => {
   });
   assertEquals(calls.drained, 1);
   assertEquals(calls.announced, 0);
+});
+
+// ---- admin_reports -------------------------------------------------------------------------
+
+const REPORTS = {
+  open: 3,
+  new: 2,
+  oldest_open_at: "2026-12-19T10:00:00Z",
+  reasons: { spam: 1, abuse: 1, sexual: 0, danger: 0, other: 1 },
+};
+
+Deno.test("admin_reports: the route does not exist without a long enough token", async () => {
+  for (const adminToken of [undefined, "", "short", "a".repeat(31)]) {
+    const { res, json, calls } = await call(
+      "admin_reports",
+      {},
+      { adminToken, reports: () => Promise.resolve(REPORTS) },
+      adminHeaders("a".repeat(31)),
+    );
+    assertEquals(res.status, 404);
+    assertEquals(json, { ok: false, error: "not_found" });
+    assertEquals(calls.reports, 0);
+  }
+});
+
+Deno.test("admin_reports: a wrong or missing token is 401 with the same body as admin_retention", async () => {
+  const opts = { adminToken: ADMIN, reports: () => Promise.resolve(REPORTS) };
+  const wrong = await call(
+    "admin_reports",
+    {},
+    opts,
+    adminHeaders("b".repeat(40)),
+  );
+  const missing = await call("admin_reports", {}, opts, {});
+  const retention = await call(
+    "admin_retention",
+    {},
+    { adminToken: ADMIN },
+    {},
+  );
+  assertEquals(wrong.res.status, 401);
+  assertEquals(missing.res.status, 401);
+  assertEquals(wrong.json, retention.json);
+  assertEquals(missing.json, retention.json);
+  assertEquals(wrong.calls.reports, 0);
+  assertEquals(missing.calls.reports, 0);
+});
+
+Deno.test("admin_reports: a good call passes the numbers through", async () => {
+  const { res, json, calls } = await call(
+    "admin_reports",
+    {},
+    { adminToken: ADMIN, reports: () => Promise.resolve(REPORTS) },
+    adminHeaders(),
+  );
+  assertEquals(res.status, 200);
+  assertEquals(json, { ok: true, ...REPORTS });
+  assertEquals(calls.reports, 1);
+});
+
+Deno.test("admin_reports: not configured is skipped; a body other than {} is 400", async () => {
+  const skipped = await call(
+    "admin_reports",
+    {},
+    { adminToken: ADMIN },
+    adminHeaders(),
+  );
+  assertEquals(skipped.res.status, 200);
+  assertEquals(skipped.json, { ok: true, skipped: "not_configured" });
+  const bad = await call(
+    "admin_reports",
+    { x: 1 },
+    { adminToken: ADMIN, reports: () => Promise.resolve(REPORTS) },
+    adminHeaders(),
+  );
+  assertEquals(bad.res.status, 400);
+});
+
+Deno.test("admin_reports: a failure is a plain 500 without details", async () => {
+  const { res, json } = await call(
+    "admin_reports",
+    {},
+    {
+      adminToken: ADMIN,
+      reports: () => Promise.reject(new Error("secret detail")),
+    },
+    adminHeaders(),
+  );
+  assertEquals(res.status, 500);
+  assertEquals(JSON.stringify(json).includes("secret"), false);
 });
 
 // ---- admin_body_photo_sweep ----------------------------------------------------------------

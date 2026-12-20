@@ -8,6 +8,7 @@
 // request_decide and request_failed (member requests: docs/designs/member_requests.md
 // R6), update (the desk's update feed: docs/designs/desk_releases.md 6.6).
 // Three separate admin routes, `admin_retention` (snapshot and photo retention),
+// `admin_reports` (message-report numbers),
 // `admin_body_photo_sweep` (removes the body progress photos of people who no
 // longer exist, docs/designs/body_progress.md §3.4) and `admin_push` (sends the alerts that are waiting with Web Push; also what
 // sends `desk_silent` and the other cron-made alerts), are for the scheduled
@@ -217,6 +218,11 @@ export type Deps = {
    * Absent: off. Only the `admin_push` sweep calls it. Counts only; may throw.
    */
   drainCoachMessages?(): Promise<unknown>;
+  /**
+   * The message-report numbers for the daily GitHub issue (`admin_reports`):
+   * `content_reports_summary(now() - 25 h)`. Absent: off. Numbers only; may throw.
+   */
+  contentReports?(): Promise<unknown>;
   /** `EdgeRuntime.waitUntil` when the runtime has it: the drain outlives the response. */
   waitUntil?(work: Promise<unknown>): void;
 };
@@ -353,6 +359,15 @@ export async function handleDesk(req: Request, deps: Deps): Promise<Response> {
       // Never any CORS headers: this route is not for browsers.
       return await adminRetention(req, deps, { cors: {} });
     } catch {
+      return failure(env, "error", 500);
+    }
+  }
+  if (name === "admin_reports") {
+    try {
+      // Never any CORS headers: this route is not for browsers.
+      return await adminReports(req, deps, { cors: {} });
+    } catch {
+      console.log("reports_failed");
       return failure(env, "error", 500);
     }
   }
@@ -637,6 +652,30 @@ async function adminRetention(
   return reply(
     env,
     { ok: true, gyms: gyms.length, deleted, photos_deleted: photosDeleted },
+    200,
+  );
+}
+
+/**
+ * `POST admin_reports` (header `x-desk-admin`): the numbers of the message
+ * reports that wait for the developer (for the daily GitHub issue; the
+ * repository is public, so numbers only). Same token rules as
+ * `admin_retention`.
+ */
+async function adminReports(
+  req: Request,
+  deps: Deps,
+  env: Env,
+): Promise<Response> {
+  const stop = await adminGate(req, deps, env);
+  if (stop !== null) return stop;
+  if (deps.contentReports === undefined) {
+    return reply(env, { ok: true, skipped: "not_configured" }, 200);
+  }
+  const summary = await deps.contentReports();
+  return reply(
+    env,
+    { ok: true, ...(summary as Record<string, unknown>) },
     200,
   );
 }
