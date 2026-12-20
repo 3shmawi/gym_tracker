@@ -8,6 +8,7 @@ import { BrandColourPanel } from '../ui/BrandColour';
 import { ReviewSignInPanel } from '../ui/ReviewSignInPanel';
 import { Icon } from '../ui/icons';
 import { CloseCoachingPanel } from '../coaching/CloseCoachingPanel';
+import { SpaceCheckinDayPanel } from '../coaching/SpaceCheckinDayPanel';
 import type { CoachingRepository } from '../coaching/coaching';
 
 // Gym settings (D5, design board 12): name, logo, what a former member can
@@ -248,6 +249,7 @@ export function SettingsPage({ gym, settings, loadLogo, online, onChanged, coach
         )}
         <BrandColourPanel gym={gym} settings={settings} online={online} onChanged={onChanged} />
         <ReviewSignInPanel gym={gym} settings={settings} online={online} />
+        {coach && coaching ? <SpaceCheckinDayPanel gym={gym} coaching={coaching} online={online} /> : null}
         {coach && coaching ? <CloseCoachingPanel gym={gym} coaching={coaching} online={online} onClosed={onChanged} /> : null}
       </div>
     </section>

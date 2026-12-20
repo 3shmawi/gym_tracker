@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { isCustomId, isGymExerciseId, isLibraryId } from '../exercises/catalog';
 import { parseRangeQuery } from '../desk-owner/ranges';
 import type { FollowupList } from '../desksync/followup';
+import { dateOnly } from '../coaching/checkins';
 import { isGymId } from '../gyms/gyms';
 
 /** A quick action that opens its dialog as the plan page loads. */
@@ -26,7 +27,7 @@ export type Route =
   | { readonly name: 'sign_in' }
   | { readonly name: 'gyms' }
   | { readonly name: 'members'; readonly gymId: string }
-  | { readonly name: 'member'; readonly gymId: string; readonly memberId: string }
+  | { readonly name: 'member'; readonly gymId: string; readonly memberId: string; readonly tab?: 'checkins' | undefined; readonly week?: string | undefined }
   | { readonly name: 'member_plan'; readonly gymId: string; readonly memberId: string; readonly open?: PlanAction | undefined }
   | { readonly name: 'add_members'; readonly gymId: string; readonly role: 'trainee' | 'captain' }
   | { readonly name: 'exercises'; readonly gymId: string }
@@ -59,6 +60,12 @@ export function parsePath(pathname: string, search = ''): Route {
   if (plan?.[1] && plan[2] && isGymId(plan[1]) && isGymId(plan[2])) {
     const open = plan[3] ? ACTION_OF[plan[3]] : undefined;
     return open ? { name: 'member_plan', gymId: plan[1], memberId: plan[2], open } : { name: 'member_plan', gymId: plan[1], memberId: plan[2] };
+  }
+  // A coach's client page, Check-ins tab (C2b), optionally opened at one week ('YYYY-MM-DD', a real date).
+  const checkins = /^\/g\/([^/]+)\/members\/([^/]+)\/checkins(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(path);
+  if (checkins?.[1] && checkins[2] && isGymId(checkins[1]) && isGymId(checkins[2])) {
+    const week = checkins[3] && dateOnly(checkins[3]) ? checkins[3] : undefined;
+    return week ? { name: 'member', gymId: checkins[1], memberId: checkins[2], tab: 'checkins', week } : { name: 'member', gymId: checkins[1], memberId: checkins[2], tab: 'checkins' };
   }
   const member = /^\/g\/([^/]+)\/members\/([^/]+)$/.exec(path);
   if (member?.[1] && member[2] && isGymId(member[1]) && isGymId(member[2])) return { name: 'member', gymId: member[1], memberId: member[2] };
@@ -113,7 +120,7 @@ export function pathOf(route: Route): string {
     case 'members':
       return `/g/${route.gymId}/members`;
     case 'member':
-      return `/g/${route.gymId}/members/${route.memberId}`;
+      return `/g/${route.gymId}/members/${route.memberId}${route.tab === 'checkins' ? `/checkins${route.week && dateOnly(route.week) ? `/${route.week}` : ''}` : ''}`;
     case 'member_plan':
       return `/g/${route.gymId}/members/${route.memberId}/plan${route.open ? `/${ACTION_PATH[route.open]}` : ''}`;
     case 'add_members':

@@ -30,6 +30,7 @@ const GROUP_KEYS: Readonly<Record<ActivityGroup, MessageKey>> = {
   invites: 'activity.groupInvites',
   settings: 'activity.groupSettings',
   desk: 'activity.groupDesk',
+  body: 'activity.groupBody',
 };
 
 type Page =

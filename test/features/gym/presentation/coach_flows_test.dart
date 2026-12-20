@@ -218,6 +218,9 @@ void main() {
         findsOneWidget,
       );
 
+      // The check-in row above pushed the switch down the page.
+      await tester.ensureVisible(find.byKey(const Key('coach_share_solo')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('coach_share_solo')));
       await tester.pumpAndSettle();
       expect(app.gyms.sharingSet, [('cm1', true)]);
@@ -247,6 +250,9 @@ void main() {
         ..membershipsResult = Success([coachMember()])
         ..sharingResult = offline;
       await app.pump(tester, at: '/profile');
+      // The check-in row above pushed the switch down the page.
+      await tester.ensureVisible(find.byKey(const Key('coach_share_solo')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('coach_share_solo')));
       await tester.pumpAndSettle();
       expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);

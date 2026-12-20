@@ -8,6 +8,7 @@ import type { ManagedGym } from '../gyms/gyms';
 import { can, canFor } from '../gyms/permissions';
 import { useI18n } from '../i18n';
 import type { CaptainInvitesRepository } from '../members/captainInvites';
+import { CheckinsTab } from '../coaching/CheckinsTab';
 import { CoachPhonePanel } from '../coaching/CoachPhonePanel';
 import type { CoachingRepository } from '../coaching/coaching';
 import { NAME_MAX, normalizePermissions, validName, type Member, type MembersRepository, type NewCode, type Permissions, type Role } from '../members/members';
@@ -22,6 +23,8 @@ import { drawChecked, logoFor } from '../ui/qrCards';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import { useLeaveWarning, useMembersList } from './useMembersList';
 import { MemberProgress } from '../ui/MemberProgress';
+import { MemberBody } from '../ui/MemberBody';
+import type { BodyRepository } from '../members/body';
 import type { ProgressRepository } from '../progress/progress';
 import type { PlansRepository } from '../plans/plans';
 import type { MediaRepository } from '../exercises/media';
@@ -54,6 +57,9 @@ export function MemberPage({
   progressDeps,
   captainInvites,
   coaching,
+  body,
+  tab,
+  week,
 }: {
   readonly gym: ManagedGym;
   readonly memberId: string;
@@ -64,6 +70,12 @@ export function MemberPage({
   readonly captainInvites?: CaptainInvitesRepository;
   /** A coaching space's owner: the client's phone for WhatsApp (migration 0054). */
   readonly coaching?: CoachingRepository;
+  /** Body measurements (migration 0055): the Body section, for a person with `members_body`. */
+  readonly body?: BodyRepository;
+  /** A coaching space: the open tab (C2b). Absent = the overview. */
+  readonly tab?: 'checkins' | undefined;
+  /** The week ('YYYY-MM-DD') the Check-ins tab opens at. */
+  readonly week?: string | undefined;
 }) {
   const { t, lang } = useI18n();
   const online = useOnline();
@@ -87,7 +99,7 @@ export function MemberPage({
       setProgressKey((n) => n + 1);
       return refresh();
     },
-    { gymId: gym.id, kinds: ['members', 'plan', 'workouts', 'requests'] },
+    { gymId: gym.id, kinds: ['members', 'plan', 'workouts', 'requests', 'body'] },
   );
 
   const listRoute: Route = { name: 'members', gymId: gym.id };
@@ -200,6 +212,10 @@ export function MemberPage({
   const planEditable = canFor(gym, 'members_plans', member.role);
   const planRoute: Route = { name: 'member_plan', gymId: gym.id, memberId: member.id };
   const ended = member.status === 'ended';
+  // A coaching space's owner sees a Check-ins tab on an active client (C2b).
+  const checkinsCoaching = coach && gym.role === 'owner' && member.role === 'trainee' && member.status === 'active' ? coaching : undefined;
+  const checkinsTab = checkinsCoaching !== undefined;
+  const onCheckins = checkinsTab && tab === 'checkins';
   const locked = !manageable || ended;
   // A pending captain is waiting for an answer to an email invite, not for a code.
   const pendingCaptain = member.role === 'captain' && member.status === 'pending';
@@ -253,6 +269,19 @@ export function MemberPage({
           </div>
         ) : null}
 
+        {checkinsTab ? (
+          <nav class="seg" aria-label={t('coach.tab.label')} data-testid="member-tabs">
+            {([['overview', 'coach.tab.overview'], ['checkins', 'coach.tab.checkins']] as const).map(([name, label]) => {
+              const r: Route = name === 'checkins' ? { name: 'member', gymId: gym.id, memberId: member.id, tab: 'checkins' } : { name: 'member', gymId: gym.id, memberId: member.id };
+              const on = (name === 'checkins') === onCheckins;
+              return (
+                <a key={name} class={on ? 'on' : ''} href={pathOf(r)} aria-current={on ? 'page' : undefined} data-testid={`member-tab-${name}`} onClick={linkHandler(r)}>{t(label)}</a>
+              );
+            })}
+          </nav>
+        ) : null}
+        {onCheckins ? <CheckinsTab gym={gym} membershipId={member.id} clientName={member.name} coaching={checkinsCoaching} work={progressDeps ? { progress: progressDeps.progress, plans: progressDeps.plans } : undefined} week={week} /> : null}
+        {onCheckins ? null : (<>
         {viewable && !ended ? (
           <section class="panel" aria-labelledby="s-plan">
             <h2 class="h2" id="s-plan">{t('member.sectionPlan')}</h2>
@@ -273,6 +302,7 @@ export function MemberPage({
         {coach && coaching && gym.role === 'owner' && member.role === 'trainee' && !ended ? <CoachPhonePanel gym={gym} membershipId={member.id} coaching={coaching} online={online} /> : null}
         {!coach && gym.role === 'owner' && member.role === 'trainee' && !ended ? <DeskLinkPanel gym={gym} member={member} members={members} online={online} /> : null}
         {progressDeps && viewable ? <MemberProgress gym={gym} member={member} {...progressDeps} refreshKey={progressKey} /> : null}
+        {body && canFor(gym, 'members_body', member.role) && member.role === 'trainee' && member.status === 'active' ? <MemberBody gym={gym} member={member} body={body} refreshKey={progressKey} /> : null}
 
         <div class="grid2">
           {!locked && member.status === 'active' && member.role === 'trainee' ? (
@@ -365,7 +395,8 @@ export function MemberPage({
         ) : null}
 
         {/* The person's own details come last: the plan and progress are what a captain opens this page for. */}
-        <MemberForm
+        </>)}
+        {onCheckins ? null : <MemberForm
           key={formKey(member)}
           member={member}
           isOwner={gym.role === 'owner'}
@@ -374,7 +405,7 @@ export function MemberPage({
           busy={busy !== null}
           online={online}
           onSave={(change) => void save(change)}
-        />
+        />}
       </div>
 
       {print.printing && printable.length > 0 ? <PrintSheet gymName={gym.name} cards={printable} /> : null}

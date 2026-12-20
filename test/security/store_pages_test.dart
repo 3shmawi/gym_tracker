@@ -20,7 +20,9 @@ void main() {
 
   test('every page carries its last change date, in both languages', () {
     // The privacy policy last changed 2026-12-19 (body progress: measurements
-    // and progress photos); it must equal
+    // and progress photos; online coaching: weekly check-ins and a shared
+    // body measurement; before that the coach-space phone and join
+    // requests); it must equal
     // ConsentStore.current, so a change asks members to agree again. The
     // terms: 2026-12-18 (the online coaching section).
     for (final (name, date) in [
@@ -49,6 +51,9 @@ void main() {
       '90 days',
       'phone number',
       'not shared with anyone else',
+      'Weekly check-ins',
+      'one body measurement',
+      'stop sharing',
     ]) {
       expect(section(privacy, 'en'), contains(phrase), reason: phrase);
     }
@@ -57,6 +62,8 @@ void main() {
       'طلب انضمام',
       '90 يوم',
       'رقم التليفون',
+      'المتابعة الأسبوعية',
+      'قياس واحد للجسم',
     ]) {
       expect(section(privacy, 'ar'), contains(phrase), reason: phrase);
     }

@@ -25,6 +25,8 @@ import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
+import 'package:gym_tracker/features/gym/presentation/checkin_view.dart'
+    as coach;
 import 'package:gym_tracker/features/gym/presentation/delete_account_view.dart';
 import 'package:gym_tracker/features/gym/presentation/join_page.dart';
 import 'package:gym_tracker/features/gym/presentation/join_submit.dart';
@@ -70,7 +72,7 @@ import '../features/gym_requests/fakes.dart' show FakeGymRequestsRepository;
 import '../helpers/fake_rest_alarm.dart';
 import '../helpers/fake_rest_timer.dart';
 import '../helpers/gym_app.dart';
-import '../helpers/gym_fakes.dart' show anonymousSession, member;
+import '../helpers/gym_fakes.dart' show anonymousSession, coachMember, member;
 import '../helpers/memory_body.dart';
 import '../helpers/memory_notes.dart';
 import '../helpers/pump_app.dart' show l10nEn;
@@ -888,6 +890,111 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: path);
         expect(find.byType(BodyPhotosPage), findsNothing, reason: path);
+      }
+    });
+  });
+
+  group('/coach/checkin/<membership> (the weekly check-in)', () {
+    final hostile = [
+      '/coach/checkin/cm1',
+      '/coach/checkin/cm1?x=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+      '/coach/checkin/cm1?redirect=https://evil.example.com',
+      '/coach/checkin/cm1?${'a=b&' * 500}',
+      '/coach/checkin/cm1?q=${'x' * 5000}',
+      '/coach/checkin/not-mine',
+      '/coach/checkin/..%2F..%2Fprofile',
+      '/coach/checkin/%2e%2e',
+      '/coach/checkin/cm1%00',
+      '/coach/checkin/cm1%0Aextra',
+      "/coach/checkin/x'%3B%20DROP%20TABLE%20coach_checkins%3B--",
+      '/coach/checkin/${'x' * 5000}',
+    ];
+
+    setUp(() {
+      Dependencies.flagCache = InMemoryFlagCache();
+      FeatureFlags.overrides[Flags.onlineCoaching] = true;
+    });
+    tearDown(FeatureFlags.overrides.clear);
+
+    Future<GymApp> open(
+      WidgetTester tester, {
+      AccountSession session = const AccountSession(
+        isSignedIn: true,
+        email: 'a@b.co',
+      ),
+    }) async {
+      final app = GymApp(session: session);
+      app.local
+        ..memberships = [coachMember()]
+        ..workspace = const GymWorkspace('cm1');
+      app.gyms.membershipsResult = Success([coachMember()]);
+      await app.pump(tester);
+      return app;
+    }
+
+    testWidgets('only my own coach opens the check-in; anything else '
+        'lands on Profile and never crashes', (tester) async {
+      await open(tester);
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        final mine =
+            path.startsWith('/coach/checkin/cm1') &&
+            !path.startsWith('/coach/checkin/cm1%');
+        expect(
+          find.byType(coach.CheckinView),
+          mine ? findsOneWidget : findsNothing,
+          reason: path,
+        );
+        if (path.contains('%2e')) {
+          // The URL parser resolves the dots: not a check-in path any more.
+          expect(find.byType(NotFoundPage), findsOneWidget, reason: path);
+        } else if (!mine) {
+          expect(find.byType(ProfileView), findsOneWidget, reason: path);
+        }
+      }
+    });
+
+    testWidgets('the online coaching flag off: every link opens home', (
+      tester,
+    ) async {
+      await open(tester);
+      FeatureFlags.overrides[Flags.onlineCoaching] = false;
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(coach.CheckinView), findsNothing, reason: path);
+        expect(
+          find.byType(path.contains('%2e') ? NotFoundPage : NextWorkoutPage),
+          findsOneWidget,
+          reason: path,
+        );
+      }
+    });
+
+    testWidgets('signed out: the welcome screen, nothing of the coach', (
+      tester,
+    ) async {
+      await open(tester, session: AccountSession.signedOut);
+      appRouter.go('/coach/checkin/cm1');
+      await tester.pumpAndSettle();
+      expect(find.byType(coach.CheckinView), findsNothing);
+      expect(find.byType(WelcomeView), findsOneWidget);
+    });
+
+    testWidgets('look-alike paths are not found', (tester) async {
+      await open(tester);
+      for (final path in [
+        '/coach/checkin',
+        '/coach/checkin/cm1/extra',
+        '/coach/checkinx/cm1',
+      ]) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(coach.CheckinView), findsNothing, reason: path);
       }
     });
   });

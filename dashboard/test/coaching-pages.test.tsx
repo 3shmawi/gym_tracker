@@ -80,6 +80,26 @@ describe('Member page of a coaching space', () => {
     expect(q('[data-testid=coach-phone-wa]')?.getAttribute('href')).toBe('https://wa.me/201012345678');
     expect(text()).not.toContain('Gym card');
   });
+  it('adds the Overview / Check-ins tabs to an active client, and opens the Check-ins tab from its path', async () => {
+    const checkins = { clients: coaching.clients, clientCheckins: vi.fn(() => Promise.resolve(ok([]))), weekStates: vi.fn(() => Promise.resolve(ok([]))), markSeen: vi.fn() } as unknown as CoachingRepository;
+    await mount(<MemberPage gym={gym('coach')} memberId={MEMBER} members={members} loadLogo={() => Promise.resolve(null)} coaching={checkins} />);
+    const tabs = [...host.querySelectorAll('[data-testid=member-tabs] a')];
+    expect(tabs.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([['Overview', `/g/${GYM_ID}/members/${MEMBER}`, 'page'], ['Check-ins', `/g/${GYM_ID}/members/${MEMBER}/checkins`, null]]);
+    expect(q('[data-testid=coach-phone]')).not.toBeNull();
+    expect(q('[data-testid=checkins-tab]')).toBeNull();
+    await mount(<MemberPage gym={gym('coach')} memberId={MEMBER} members={members} loadLogo={() => Promise.resolve(null)} coaching={checkins} tab="checkins" week="2026-12-12" />);
+    expect(q('[data-testid=checkins-tab]')).not.toBeNull();
+    expect(q('[data-testid=member-tab-checkins]')?.getAttribute('aria-current')).toBe('page');
+    expect(q('[data-testid=coach-phone]')).toBeNull();
+    expect(q('#member-name')).toBeNull();
+    expect(checkins.clientCheckins).toHaveBeenCalledWith(MEMBER);
+  });
+  it('has no tabs on a gym, even when the path asks for the Check-ins tab', async () => {
+    await mount(<MemberPage gym={gym('gym')} memberId={MEMBER} members={members} loadLogo={() => Promise.resolve(null)} coaching={coaching} tab="checkins" />);
+    expect(q('[data-testid=member-tabs]')).toBeNull();
+    expect(q('[data-testid=checkins-tab]')).toBeNull();
+    expect(q('#member-name')).not.toBeNull();
+  });
   it('shows no phone card on a gym', async () => {
     vi.mocked(coaching.clients).mockClear();
     await mount(page(gym('gym')));
@@ -97,6 +117,14 @@ describe('Settings of a coaching space', () => {
     expect(text()).not.toContain('After a membership ends');
     expect(q('input[name=history]')).toBeNull();
     expect(q('[data-testid=coach-close]')?.textContent).toContain('Close my coaching');
+  });
+  it('adds the weekly check-in day to the owner of a coaching space only', async () => {
+    await mount(page(gym('coach')));
+    expect(q('[data-testid=space-checkin-day-select]')).not.toBeNull();
+    await mount(page(gym('gym')));
+    expect(q('[data-testid=space-checkin-day]')).toBeNull();
+    await mount(page(gym('coach', 'captain')));
+    expect(q('[data-testid=space-checkin-day]')).toBeNull();
   });
   it('keeps the history choice for a gym, and has no close card there', async () => {
     await mount(page(gym('gym')));

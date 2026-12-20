@@ -46,6 +46,70 @@ void main() {
       }
     });
 
+    test('accepts a coach joined message, with the same id checks', () {
+      final tap = PushNewsTap.tryParse({
+        'type': 'coach_joined',
+        'gym_id': gymA,
+        'id': annA,
+      });
+      expect(
+        tap,
+        const PushNewsTap(
+          gymId: gymA,
+          announcementId: annA,
+          kind: PushTapKind.coachJoined,
+        ),
+      );
+      expect(tap!.wireType, 'coach_joined');
+      for (final id in ['x', '../../etc', '$annA\n', '']) {
+        expect(
+          PushNewsTap.tryParse({
+            'type': 'coach_joined',
+            'gym_id': gymA,
+            'id': id,
+          }),
+          isNull,
+          reason: id,
+        );
+      }
+    });
+
+    test('accepts a check-in due message, with the same id checks', () {
+      final tap = PushNewsTap.tryParse({
+        'type': 'checkin_due',
+        'gym_id': gymA,
+        'id': annA,
+      });
+      expect(
+        tap,
+        const PushNewsTap(
+          gymId: gymA,
+          announcementId: annA,
+          kind: PushTapKind.checkinDue,
+        ),
+      );
+      expect(tap!.wireType, 'checkin_due');
+      for (final id in ['x', '../../etc', '$annA\n', '']) {
+        expect(
+          PushNewsTap.tryParse({
+            'type': 'checkin_due',
+            'gym_id': gymA,
+            'id': id,
+          }),
+          isNull,
+          reason: id,
+        );
+      }
+      expect(
+        PushNewsTap.tryParse({
+          'type': 'checkin_due',
+          'gym_id': 'g1',
+          'id': annA,
+        }),
+        isNull,
+      );
+    });
+
     test('refuses everything else', () {
       for (final data in <Map<String, Object?>>[
         {},

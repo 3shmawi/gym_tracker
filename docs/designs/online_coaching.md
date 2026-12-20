@@ -307,6 +307,45 @@ of past check-ins with the coach's reply. Offline: §10.
 **Web**: client page → Check-ins tab; **This week** shows "submitted / not yet
 / missed" counts; a check-in opened by the coach sets `seen_by_coach_at`.
 
+**As built (C2a, migration 0058, 2026-12-19)** — the server side; the web (C2b)
+and the app (C2c) come next.
+
+- A check-in carries **one body entry** of the client (`entry_id`), not "the
+  entries the client ticks". The server copies that entry's numbers into
+  `coach_checkins.body` (`{v:1, measured_at, weight_kg, body_fat_pct, muscle_kg,
+  waist_cm, chest_cm, hips_cm, arm_cm, thigh_cm, neck_cm, body_water_kg,
+  visceral_fat, bmr_kcal, inbody_score, kind}`, only the non-null fields, never
+  the note); the client sends no numbers, and the entry must be live and
+  measured within the last 10 days. Later edits or deletion of the entry don't
+  change the snapshot (`stop_sharing_checkin` is the only way to take it back).
+- 0–3 photo ids (the client's own live `body_photos`, distinct).
+- RPCs (all `security definer`, `set search_path = ''`, answers `{ok, error?}`):
+  `submit_checkin` (insert, or update the same week's row: same id and
+  `submitted_at`, the coach's reply stays; `closed` / `invalid` / `invalid_entry`
+  / `invalid_photos` / `too_many`), `stop_sharing_checkin(id, 'body'|'photo'|'all',
+  photo)`, `reply_checkin`, `mark_checkin_seen`, `set_checkin_day`,
+  `set_space_checkin_day`, `coach_week_checkins(gym)` (states `submitted` /
+  `open` / `not_yet` / `missed`), `my_checkin_state(membership)`. A client can
+  send one check-in at most 20 times (a counter on the row; this replaces "20 a
+  day", which a one-row-per-week table cannot count).
+- The window is `private.checkin_week(membership, at)`: due day (the
+  membership's `checkin_weekday`, else `coach_spaces.checkin_day`, else Friday)
+  from 00:00 to due + 2 days 23:59:59.999 in the coach's zone; the week is
+  Saturday–Friday and the week whose window holds `at` wins, so a Friday window
+  that runs into the next week still belongs to the week of its due day.
+- `coach_checkins` has no write policy: the table is read-only for the API
+  (client: own rows, also after leaving; coach: `coach_can_read`).
+- Reminders do **not** use an hourly job: `public.checkin_reminder_claim()`
+  (service_role only) is called by `notify_members` and by the 10-minute
+  `admin_push` sweep (`desk_api`). It claims, once per week
+  (`memberships.checkin_reminded_week`), active clients who have a device, nothing
+  submitted, local time on the due day ≥ 10:00 and the window open. A send that
+  fails is not retried. Push type `checkin_due`, data `{type, gym_id, id =
+  membership id}`; the app ignores it until C2c (`PushNewsTap.tryParse` returns
+  null for an unknown `type`, checked 2026-12-19).
+- The coach's **daily Web Push with the count of check-ins waiting** is left for
+  C2b (it needs the dashboard's push subscription for coach spaces).
+
 ### 6.3 Phase 3 — messages (C3)
 
 - `coach_threads (membership_id pk, gym_id, last_message_at,
@@ -403,6 +442,20 @@ except a snapshot. What phase 2 needs from it:
 4. Account deletion removes the bucket folder (the `delete-account` function
    deletes Storage objects before the cascade, since a cascade can't).
 5. Units: kg and cm, decimal with one place.
+
+**As built (C2a, 2026-12-19).** Body progress (0055) landed with per-membership
+shares and a Storage select policy, so there is **no `coach_photo` Edge
+Function**. Photos are opened by the coach with a normal Storage signed URL:
+`private.can_see_body_object(name)` (the check of the staff select policy, which
+still allows only sign / get, never list) is also true when the photo id (the
+file name without `.jpg`) is in `photo_ids` of a check-in whose membership
+`private.coach_can_read` allows. The coach therefore sees only the photos put in
+a check-in, not the client's other photos, and only while the client is active.
+A tombstoned or deleted photo is removed from every `photo_ids` by a trigger on
+`body_photos`; `stop_sharing_checkin` removes one at once. Point 2 changes in one
+way: deleting the body entry removes the photos (they cascade) but the numbers
+snapshot stays, as designed. The hourly rate limit on signed URLs of §7.3 is not
+built (Storage signs; the 60 seconds and the policy are the limit).
 
 If body progress lands with a different shape, phase 2 adapts to it; these
 five points are what this spec relies on. If body progress isn't ready,

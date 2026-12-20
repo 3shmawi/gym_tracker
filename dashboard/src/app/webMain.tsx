@@ -18,6 +18,7 @@ import { MembersRepository } from '../members/members';
 import { PlansRepository } from '../plans/plans';
 import { TemplatesRepository } from '../plans/templates';
 import { ProgressRepository } from '../progress/progress';
+import { BodyRepository } from '../members/body';
 import { GymSettingsRepository } from '../gyms/settings';
 import { ConfigErrorPage } from '../ui/states';
 
@@ -44,6 +45,7 @@ export function start(): void {
       plans: new PlansRepository(supabase),
       templates: new TemplatesRepository(supabase),
       progress: new ProgressRepository(supabase),
+      body: new BodyRepository(supabase),
       gymSettings: new GymSettingsRepository(supabase),
       activity: new ActivityRepository(supabase),
       deskOwner,

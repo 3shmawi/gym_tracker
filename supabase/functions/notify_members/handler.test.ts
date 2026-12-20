@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import {
   ALLOWED_ORIGINS,
   type Caller,
+  coachRequestIdOf,
   type Deps,
   handleNotify,
   preflight,
@@ -12,12 +13,14 @@ import {
 const USER = "11111111-2222-4333-8444-555555555555";
 const ANN = "0194a1b2-0000-7000-8000-0000000000b1";
 const REQ = "0194a1b2-0000-7000-8000-0000000000c1";
+const COACH_REQ = "0194a1b2-0000-7000-8000-0000000000d1";
 const SECRET_TOKEN = "eyJhbGciOiJFUzI1NiJ9.very-secret-token.signature";
 
 type Fakes = {
   caller?: Caller | null;
   owns?: boolean | "throw";
   ownsRequest?: boolean | "throw" | "absent";
+  ownsCoachRequest?: boolean | "throw" | "absent";
   configured?: boolean;
   drain?: () => Promise<unknown>;
   waitUntil?: boolean;
@@ -27,6 +30,7 @@ function setup(f: Fakes = {}) {
   const calls = {
     owns: [] as string[],
     ownsRequest: [] as string[],
+    ownsCoachRequest: [] as string[],
     drained: 0,
   };
   const background: Promise<unknown>[] = [];
@@ -47,6 +51,14 @@ function setup(f: Fakes = {}) {
         ? Promise.reject(new Error("db " + SECRET_TOKEN))
         : Promise.resolve(f.ownsRequest !== false);
     },
+    ownsCoachRequest: f.ownsCoachRequest === "absent"
+      ? undefined
+      : (userId, id) => {
+        calls.ownsCoachRequest.push(`${userId}/${id}`);
+        return f.ownsCoachRequest === "throw"
+          ? Promise.reject(new Error("db " + SECRET_TOKEN))
+          : Promise.resolve(f.ownsCoachRequest !== false);
+      },
     configured: () => f.configured ?? true,
     drain: () => {
       calls.drained++;
@@ -287,6 +299,87 @@ Deno.test("a request id: a failing check is a plain 500; without the check it is
   );
   assertEquals(absent.res.status, 400);
   const off = await run({ configured: false }, post({ request_id: REQ }));
+  assertEquals(off.res.status, 200);
+  assertEquals(off.json, { ok: true, push: "off" });
+  assertEquals(off.calls.drained, 0);
+});
+
+Deno.test("coachRequestIdOf: exactly one key, a lower-case UUID", () => {
+  assertEquals(coachRequestIdOf({ coach_request_id: COACH_REQ }), COACH_REQ);
+  for (
+    const body of [
+      null,
+      [],
+      "x",
+      {},
+      { coach_request_id: 5 },
+      { coach_request_id: "not-a-uuid" },
+      { coach_request_id: COACH_REQ.toUpperCase() },
+      { coach_request_id: `${COACH_REQ}'; drop table x; --` },
+      { coach_request_id: COACH_REQ, announcement_id: ANN },
+      { coach_request_id: COACH_REQ, gym_id: COACH_REQ },
+      { request_id: COACH_REQ },
+    ]
+  ) {
+    assertEquals(coachRequestIdOf(body), null, JSON.stringify(body));
+  }
+});
+
+Deno.test("a coach request id: the space owner gets 202 at once and the drain runs", async () => {
+  const r = await run({}, post({ coach_request_id: COACH_REQ }));
+  assertEquals(r.res.status, 202);
+  assertEquals(r.calls.ownsCoachRequest, [`${USER}/${COACH_REQ}`]);
+  assertEquals(r.calls.owns, []);
+  assertEquals(r.calls.ownsRequest, []);
+  await Promise.all(r.background);
+  assertEquals(r.calls.drained, 1);
+});
+
+Deno.test("a coach request id: non-owner, unknown request and guest are the same 403; extra keys are 400", async () => {
+  const notOwner = await run(
+    { ownsCoachRequest: false },
+    post({ coach_request_id: COACH_REQ }),
+  );
+  assertEquals(notOwner.res.status, 403);
+  assertEquals(notOwner.json, { ok: false, error: "forbidden" });
+  const guest = await run(
+    { caller: { userId: USER, anonymous: true } },
+    post({ coach_request_id: COACH_REQ }),
+  );
+  assertEquals(guest.res.status, 403);
+  assertEquals(guest.calls.ownsCoachRequest, []);
+  const extra = await run(
+    {},
+    post({ coach_request_id: COACH_REQ, announcement_id: ANN }),
+  );
+  assertEquals(extra.res.status, 400);
+  for (const r of [notOwner, guest, extra]) assertEquals(r.calls.drained, 0);
+});
+
+Deno.test("a coach request id: a failing check is a plain 500; without the check it is a bad request; off means push off", async () => {
+  const lines: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => lines.push(args.join(" "));
+  try {
+    const boom = await run(
+      { ownsCoachRequest: "throw" },
+      post({ coach_request_id: COACH_REQ }),
+    );
+    assertEquals(boom.res.status, 500);
+    assertEquals(boom.json, { ok: false, error: "server_error" });
+    assert(!lines.join("\n").includes(SECRET_TOKEN));
+  } finally {
+    console.error = original;
+  }
+  const absent = await run(
+    { ownsCoachRequest: "absent" },
+    post({ coach_request_id: COACH_REQ }),
+  );
+  assertEquals(absent.res.status, 400);
+  const off = await run(
+    { configured: false },
+    post({ coach_request_id: COACH_REQ }),
+  );
   assertEquals(off.res.status, 200);
   assertEquals(off.json, { ok: true, push: "off" });
   assertEquals(off.calls.drained, 0);

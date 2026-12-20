@@ -8,6 +8,7 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
+import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
@@ -49,6 +50,9 @@ class ProfileView extends StatelessWidget {
     this.onCoachSharing,
     this.onLeaveCoach,
     this.onRetryCoaching,
+    this.checkin,
+    this.onCheckin,
+    this.now,
     this.onRefresh,
     super.key,
   });
@@ -69,6 +73,11 @@ class ProfileView extends StatelessWidget {
   final ValueChanged<bool>? onCoachSharing;
   final VoidCallback? onLeaveCoach;
   final VoidCallback? onRetryCoaching;
+
+  /// The coach card's "Weekly check-in" row; null hides it.
+  final AsyncValue<CheckinState>? checkin;
+  final VoidCallback? onCheckin;
+  final DateTime? now;
 
   /// Each gym's own colour for its letters, by gym id.
   final Map<String, Color> colors;
@@ -155,6 +164,9 @@ class ProfileView extends StatelessWidget {
           onCoachSharing: onCoachSharing,
           onLeaveCoach: onLeaveCoach,
           onRetryCoaching: onRetryCoaching,
+          checkin: checkin,
+          onCheckin: onCheckin,
+          now: now,
           onRefresh: onRefresh,
         ),
       },
@@ -196,6 +208,9 @@ class _Content extends StatelessWidget {
     required this.onCoachSharing,
     required this.onLeaveCoach,
     required this.onRetryCoaching,
+    required this.checkin,
+    required this.onCheckin,
+    required this.now,
     required this.onRefresh,
   });
 
@@ -207,6 +222,9 @@ class _Content extends StatelessWidget {
   final ValueChanged<bool>? onCoachSharing;
   final VoidCallback? onLeaveCoach;
   final VoidCallback? onRetryCoaching;
+  final AsyncValue<CheckinState>? checkin;
+  final VoidCallback? onCheckin;
+  final DateTime? now;
   final Future<void> Function()? onRefresh;
   final Widget? bodyShare;
   final Map<String, Color> colors;
@@ -329,6 +347,9 @@ class _Content extends StatelessWidget {
                     onSharing: onCoachSharing,
                     onLeave: onLeaveCoach ?? () {},
                     onRetry: onRetryCoaching ?? () {},
+                    checkin: checkin,
+                    onCheckin: onCheckin,
+                    now: now,
                   ),
                 if (onGymCard != null) ...[
                   AppCard(

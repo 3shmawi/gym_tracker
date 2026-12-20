@@ -356,6 +356,28 @@ two new reasons).
   own phone.
 - Tests: `supabase/tests/coaching_app.test.sql`.
 
+## Online coaching push (migration 0057, C1d)
+- `coach_join_requests.notify_pending boolean` and `notify_claimed_at timestamptz` (server-only: the table has no
+  client grant). `coach_join_request_decide` (0054 body) queues the push on an accept.
+- `public.coach_join_claim(p_limit)` (definer, `service_role` only): the queue, a 10-minute claim, rows older than a
+  day or not accepted dropped; returns `(id, gym_id, coach_name, tokens)`, tokens only while the person is an active
+  trainee of the space. `public.coach_join_result(p_id, p_dead_tokens)` clears the row and deletes dead tokens.
+- Tests: `supabase/tests/coach_joined_push.test.sql`.
+
+## Online coaching check-ins (migration 0058, C2a)
+- `coach_spaces.checkin_day` (default 5 = Friday); `memberships.checkin_weekday` (nullable) and `checkin_reminded_week` (server only): in no
+  grant, allowed only on a trainee row of a coaching space (`private.memberships_coach_only`).
+- `public.coach_checkins` (RLS, select only): one row per `(membership_id, week_start)`; `mood` 1–5, `energy`, `sleep`, `hunger`,
+  `adherence` (0–100 step 10), `notes`, `entry_id`, `body` snapshot (≤ 4 KB), `photo_ids` (≤ 3), `coach_reply`, `replied_at`, `seen_by_coach_at`,
+  `submit_count`. Trigger on `body_photos` removes a tombstoned or deleted photo from `photo_ids`.
+- Helpers: `private.coach_zone`, `private.checkin_window(zone, weekday, at)`, `private.checkin_week(membership, at)`,
+  `private.checkin_text_ok`, `private.coach_week_core`, `private.checkin_reminder_due(at, limit)`.
+- `private.can_see_body_object` also opens a photo listed in a check-in the caller may read.
+- RPCs for `authenticated`: `submit_checkin`, `stop_sharing_checkin`, `reply_checkin`, `mark_checkin_seen`, `set_checkin_day`,
+  `set_space_checkin_day`, `coach_week_checkins`, `my_checkin_state`; for `service_role`: `checkin_reminder_claim(p_limit)`
+  `(membership_id, gym_id, coach_name, tokens)`, `checkin_reminder_result(p_dead_tokens)`.
+- Tests: `supabase/tests/coach_checkins.test.sql`, `supabase/tests/coach_checkins_rls.test.sql`.
+
 ## Not done in this step (see the decision doc)
 - The app screens, the dashboard.
 - A CAPTCHA fallback for the global breaker (needs Cloudflare Turnstile keys).

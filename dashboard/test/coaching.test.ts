@@ -75,14 +75,38 @@ describe('CoachingRepository', () => {
     answer(rpc, { ok: true, membership_id: ID });
     expect(await repo.decide(ID, true)).toEqual({ ok: true, value: { ok: true, value: undefined } });
     expect(rpc).toHaveBeenLastCalledWith('coach_join_request_decide', { p_request: ID, p_accept: true });
-    for (const error of ['forbidden', 'not_found', 'already_decided', 'client_limit', 'already_member', 'rate_limited', 'bad_phone']) {
+    for (const error of ['forbidden', 'not_found', 'already_decided', 'client_limit', 'already_member', 'rate_limited', 'bad_phone', 'invalid']) {
       answer(rpc, { ok: false, error });
       expect(await repo.decide(ID, false), error).toEqual({ ok: true, value: { ok: false, error } });
     }
-    for (const error of ['invalid', 'weird', 5, null, { x: 1 }]) {
+    for (const error of ['weird', 5, null, { x: 1 }]) {
       answer(rpc, { ok: false, error });
       expect(await repo.decide(ID, false), JSON.stringify(error)).toEqual({ ok: true, value: { ok: false, error: 'unknown' } });
     }
+  });
+  it('asks for the "accepted you" push after an accept only, and never waits for it', async () => {
+    const rpc = vi.fn(() => Promise.resolve<{ data: unknown; error: unknown }>({ data: { ok: true }, error: null }));
+    const invoke = vi.fn(() => Promise.resolve({ data: null, error: null }));
+    const repo = new CoachingRepository({ rpc, functions: { invoke } } as unknown as SupabaseClient);
+    expect(await repo.decide(ID, true)).toEqual({ ok: true, value: { ok: true, value: undefined } });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith('notify_members', { body: { coach_request_id: ID } });
+    await repo.decide(ID, false);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    rpc.mockResolvedValueOnce({ data: { ok: false, error: 'client_limit' }, error: null });
+    await repo.decide(ID, true);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+  it('an accept stays an accept when the push call rejects or throws', async () => {
+    const rpc = vi.fn(() => Promise.resolve<{ data: unknown; error: unknown }>({ data: { ok: true }, error: null }));
+    const rejecting = vi.fn(() => Promise.reject(new Error('offline')));
+    const a = new CoachingRepository({ rpc, functions: { invoke: rejecting } } as unknown as SupabaseClient);
+    expect(await a.decide(ID, true)).toEqual({ ok: true, value: { ok: true, value: undefined } });
+    const throwing = vi.fn(() => { throw new Error('boom'); });
+    const b = new CoachingRepository({ rpc, functions: { invoke: throwing } } as unknown as SupabaseClient);
+    expect(await b.decide(ID, true)).toEqual({ ok: true, value: { ok: true, value: undefined } });
+    expect(rejecting).toHaveBeenCalledTimes(1);
+    expect(throwing).toHaveBeenCalledTimes(1);
   });
   it('treats an answer that is not {ok} at all as a server failure', async () => {
     const { rpc, repo } = rpcFake();

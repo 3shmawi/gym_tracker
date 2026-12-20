@@ -192,6 +192,11 @@ extension AppFailureMessage on AppFailure {
       MemberRequestProblem.alreadyDecided => l10n.reqErrAlreadyDecided,
       MemberRequestProblem.badText => l10n.reqErrBadText,
     },
+    CheckinFailure(:final problem) => switch (problem) {
+      CheckinProblem.closed => l10n.checkinErrClosed,
+      CheckinProblem.tooMany => l10n.checkinErrTooMany,
+      CheckinProblem.invalidEntry => l10n.checkinErrInvalidEntry,
+    },
     LastOwnerFailure() => l10n.errorLastOwner,
     PlanChangedFailure() => l10n.errorPlanChanged,
     NotesFailure(:final problem) => switch (problem) {

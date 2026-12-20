@@ -26,6 +26,7 @@ Definitions used (read 2026-11-04):
 | Install id (random, made by the app, not a device id) | joined a gym | Supabase (sign-in) | while the account exists | yes |
 | Phone number of a coach's client | **only when a coach saves it** for the client in their coach space (online coaching); the client sees it in Profile | Supabase | until the coach space ends or the account is deleted | yes |
 | Name typed on a join request to a coach (optional, up to 40 characters) and the request time | the member sends a coach request | Supabase | 90 days after the request is answered | yes |
+| Weekly check-in to a coach: how the week felt, energy, sleep, hunger, plan adherence, a note (up to 1000 characters) and, only if the member turns it on, one body measurement from the last 10 days | the member sends a check-in (online coaching C2c) | Supabase | until the coach space ends or the account is deleted | yes |
 | Email | only if the member adds one | Supabase Auth | while the account exists | yes |
 | Manager email (captain dashboard, web) | an owner or captain signs in at `azmm-dash.pages.dev` | Supabase Auth (sign-in code email), Cloudflare (hosting) | while the account exists | yes |
 | Workouts, plan, best level, chosen day | logged **in a gym**, or the member **turns on backup** (otherwise they stay on the phone) | Supabase | while the account exists | yes |
@@ -130,8 +131,8 @@ processing on our behalf).
 | Personal info → **Email address** | yes | no | no | optional | Account management |
 | Personal info → **Phone number** | yes | no | no | optional (only when a coach saves it for a client) | App functionality |
 | Personal info → **User IDs** | yes | no | no | optional (gym members) | App functionality, Account management |
-| Health and fitness → **Fitness info** | yes | no | no | optional (gym members; body measurements: weight, body fat, tape, InBody, only with backup or a gym share on) | App functionality |
-| Health and fitness → **Health info** | yes | no | no | optional (notes; body measurements, only with backup or a gym share on) | App functionality |
+| Health and fitness → **Fitness info** | yes | no | no | optional (gym members; body measurements: weight, body fat, tape, InBody, only with backup or a gym share on; weekly check-ins and a shared body measurement to a coach) | App functionality |
+| Health and fitness → **Health info** | yes | no | no | optional (notes, only with backup on; body measurements, only with backup or a gym share on; weekly check-ins to a coach) | App functionality |
 | Photos and videos → **Photos** | yes | no | no | optional (progress photos, only when "Back up progress photos" and backup are on, or a gym share includes photos) | App functionality |
 | App activity → **Other user-generated content** | yes | no | no | optional (notes, only with backup on) | App functionality |
 | App activity → **App interactions** | yes | no | no | required | Analytics |
@@ -141,6 +142,12 @@ processing on our behalf).
 | Device or other IDs → **Device or other IDs** | yes | no | no | required | App functionality, Analytics, Fraud prevention, security, and compliance |
 
 Notes for the form:
+- Weekly check-ins (online coaching C2c, checked 2026-12-19): the answers and
+  the optional shared body measurement go only to the member's own coach, are
+  optional, App functionality, and are deleted with the coach space or the
+  account. They are covered by Fitness info and Health info; the note is Other
+  user-generated content. No new SDK, no location, no photos (check-in photos
+  are not in the app yet).
 - "Phone number" (online coaching, checked 2026-12-18): collected only when a
   coach saves it for a client in their coach space. Optional, not shared
   beyond that coach, App functionality; deleted with the space or the account.
@@ -204,8 +211,8 @@ Notes for the form:
 | Contact Info → **Phone Number** (only when a coach saves it for a client) | App Functionality |
 | Contact Info → **Email Address** | App Functionality |
 | Identifiers → **User ID** (account id, install id) | App Functionality |
-| Health & Fitness → **Fitness** (logged workouts, body measurements) | App Functionality |
-| Health & Fitness → **Health** (notes may mention an injury or how the member felt; body measurements: weight, body fat, tape, InBody; only with backup or a gym share on) | App Functionality |
+| Health & Fitness → **Fitness** (logged workouts, body measurements; body progress shared in a check-in to a coach) | App Functionality |
+| Health & Fitness → **Health** (notes may mention an injury or how the member felt; body measurements: weight, body fat, tape, InBody; only with backup or a gym share on; weekly check-ins to a coach) | App Functionality |
 | User Content → **Photos or Videos** (progress photos; only with "Back up progress photos" and backup on, or a gym share that includes photos) | App Functionality |
 | User Content → **Other User Content** (notes: free text, only with backup on) | App Functionality |
 

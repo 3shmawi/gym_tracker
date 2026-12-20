@@ -254,6 +254,34 @@ final class MemberRequestFailure extends AppFailure {
   final MemberRequestProblem problem;
 }
 
+/// Why the server refused a weekly check-in (`submit_checkin`, migration
+/// 0058). None of them carries what the person wrote.
+enum CheckinProblem {
+  /// The window is not open (not yet, or already closed).
+  closed,
+
+  /// Sent 20 times already (at most that many a day).
+  tooMany,
+
+  /// The measurement to share is not on the account (not synced yet), is
+  /// deleted or is older than 10 days.
+  invalidEntry;
+
+  /// The server's word for each, `null` for one this app does not know.
+  static CheckinProblem? fromWire(Object? word) => switch (word) {
+    'closed' => CheckinProblem.closed,
+    'too_many' => CheckinProblem.tooMany,
+    'invalid_entry' => CheckinProblem.invalidEntry,
+    _ => null,
+  };
+}
+
+final class CheckinFailure extends AppFailure {
+  const new(this.problem, [super.cause]);
+
+  final CheckinProblem problem;
+}
+
 /// Account deletion refused: the person is the only owner of these gyms,
 /// which still have members. They hand the gym over or delete it first.
 final class LastOwnerFailure extends AppFailure {

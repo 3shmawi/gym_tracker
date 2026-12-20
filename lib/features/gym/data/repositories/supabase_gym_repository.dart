@@ -1,5 +1,6 @@
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
@@ -26,6 +27,7 @@ class SupabaseGymRepository implements GymRepository {
     this.captchaToken,
     this.membershipRows,
     this.rpc,
+    this.checkinRows,
     this.retries = 2,
   });
 
@@ -41,6 +43,15 @@ class SupabaseGymRepository implements GymRepository {
 
   /// Calls the person's RPCs; the default asks Supabase. Tests pass answers.
   final GymRpc? rpc;
+
+  /// Reads the person's own `coach_checkins` rows for a membership (the
+  /// newest weeks, at most `limit`); the default asks Supabase. Tests pass
+  /// rows.
+  final Future<List<Map<String, Object?>>> Function(
+    String membershipId,
+    int limit,
+  )?
+  checkinRows;
 
   /// Network and server errors are tried again this many times.
   final int retries;
@@ -227,4 +238,94 @@ class SupabaseGymRepository implements GymRepository {
   Future<Result<void>> leave(String membershipId) => guard(() async {
     await _call('leave_gym', {'p_membership_id': membershipId});
   }, retries: retries);
+
+  /// The columns of a check-in the phone reads, by name: a new column never
+  /// reaches the phone by accident, and the numbers copied from a measurement
+  /// (`body`) never do at all.
+  static const _checkinColumns =
+      'id, week_start, submitted_at, mood, energy, sleep, hunger, adherence, '
+      'notes, entry_id, photo_ids, coach_reply, replied_at';
+
+  @override
+  Future<Result<CheckinState>> loadCheckinState(String membershipId) =>
+      guard(() async {
+        final map = _checkinAnswer(
+          await _call('my_checkin_state', {'p_membership': membershipId}),
+        );
+        return CheckinState.fromJson(map);
+      }, retries: retries);
+
+  @override
+  Future<Result<List<Checkin>>> loadCheckins(
+    String membershipId, {
+    int limit = 12,
+  }) => guard(() async {
+    final cap = limit.clamp(1, 52);
+    final rows = await (checkinRows ?? _fetchCheckins)(membershipId, cap);
+    // A row that doesn't read right is left out, never shown half.
+    return [for (final row in rows) ?Checkin.tryFromJson(row)];
+  }, retries: retries);
+
+  Future<List<Map<String, Object?>>> _fetchCheckins(
+    String membershipId,
+    int limit,
+  ) async {
+    final rows = await _client
+        .from('coach_checkins')
+        .select(_checkinColumns)
+        .eq('membership_id', membershipId)
+        .order('week_start', ascending: false)
+        .limit(limit);
+    return [for (final row in rows) Map<String, Object?>.from(row)];
+  }
+
+  @override
+  Future<Result<CheckinReceipt>> submitCheckin(
+    String membershipId,
+    CheckinDraft draft,
+  ) => guard(() async {
+    if (!draft.isValid) throw const ValidationFailure();
+    final map = _checkinAnswer(
+      await _call('submit_checkin', {
+        'p_membership': membershipId,
+        'p_payload': draft.toPayload(),
+      }),
+    );
+    final id = map['id'];
+    if (id is! String || id.isEmpty) {
+      throw const FormatException('check-in answer without id');
+    }
+    return CheckinReceipt(id: id);
+  }, retries: retries);
+
+  @override
+  Future<Result<void>> stopSharingCheckinBody(String checkinId) =>
+      guard(() async {
+        _checkinAnswer(
+          await _call('stop_sharing_checkin', {
+            'p_checkin': checkinId,
+            'p_what': 'body',
+          }),
+        );
+      }, retries: retries);
+
+  /// Like [_answer], with the check-in words: `closed`, `too_many` and
+  /// `invalid_entry` are failures the screen explains; `invalid` (and
+  /// `invalid_photos`) a validation failure; `not_found` a missing one.
+  Map<String, Object?> _checkinAnswer(Object? reply) {
+    final map = reply is Map ? Map<String, Object?>.from(reply) : null;
+    if (map == null) throw const FormatException('unexpected check-in answer');
+    if (map['ok'] == true) return map;
+    final error = map['error'];
+    if (map['ok'] == false && error is String) {
+      final problem = CheckinProblem.fromWire(error);
+      if (problem != null) throw CheckinFailure(problem);
+      throw switch (error) {
+        'not_found' => const NotFoundFailure(),
+        'invalid' || 'invalid_photos' => const ValidationFailure(),
+        _ => const FormatException('unexpected check-in answer'),
+      };
+    }
+    throw const FormatException('unexpected check-in answer');
+  }
 }

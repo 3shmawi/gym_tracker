@@ -116,3 +116,11 @@ Save the approved spec as `docs/designs/<feature>.md`. A full review starts
 several sub-agents, so it uses more tokens than a normal session; skip it
 for small changes. To upgrade EGM, change `ref` in `.claude/settings.json`
 and the version in `docs/release.md` → "Pinned tools".
+
+## Cloud Claude sessions (no Docker, no simulator)
+`./scripts/cloud_setup.sh` installs Flutter (`.fvmrc`), the dashboard's npm
+packages, Deno (the CI version) and a local PostgreSQL 16 + pgTAP. Database
+tests then run without Docker: `scripts/local_pgtap/run.sh
+supabase/tests/<file>.test.sql` (Supabase stand-ins in
+`scripts/local_pgtap/stubs.sql`; CI still runs the real stack). iOS
+integration tests run only in CI.

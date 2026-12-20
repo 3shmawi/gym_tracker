@@ -81,11 +81,21 @@ enum PushTapKind {
   /// The gym answered a request of the member (`type: member_request`): My
   /// requests (docs/designs/member_requests.md R10).
   memberRequest,
+
+  /// A coach accepted the person (`type: coach_joined`): the coach's space,
+  /// on its home screen (docs/designs/online_coaching.md 6.1). The id is the
+  /// join request's.
+  coachJoined,
+
+  /// The weekly check-in is open (`type: checkin_due`): the check-in screen
+  /// of that coach (docs/designs/online_coaching.md 6.2). The id is the
+  /// membership's.
+  checkinDue,
 }
 
 /// What a notification opens: the gym and the announcement or request it
 /// came from. Built only by [tryParse], which accepts nothing but the two
-/// UUIDs and one of the two known words for `type`.
+/// UUIDs and one of the known words for `type`.
 @immutable
 class PushNewsTap {
   const new({
@@ -97,7 +107,8 @@ class PushNewsTap {
   final String gymId;
 
   /// The announcement's id, or the request's id for
-  /// [PushTapKind.memberRequest].
+  /// [PushTapKind.memberRequest] and [PushTapKind.coachJoined]; the
+  /// membership's id for [PushTapKind.checkinDue].
   final String announcementId;
   final PushTapKind kind;
 
@@ -110,6 +121,8 @@ class PushNewsTap {
     final kind = switch (data['type']) {
       'announcement' => PushTapKind.announcement,
       'member_request' => PushTapKind.memberRequest,
+      'coach_joined' => PushTapKind.coachJoined,
+      'checkin_due' => PushTapKind.checkinDue,
       _ => null,
     };
     if (kind == null) return null;
@@ -128,6 +141,8 @@ class PushNewsTap {
   String get wireType => switch (kind) {
     PushTapKind.announcement => 'announcement',
     PushTapKind.memberRequest => 'member_request',
+    PushTapKind.coachJoined => 'coach_joined',
+    PushTapKind.checkinDue => 'checkin_due',
   };
 
   @override

@@ -24,6 +24,14 @@ import {
   drainAnnouncements,
 } from "../notify_members/drain.ts";
 import {
+  type CheckinReminderClaim,
+  drainCheckinReminders,
+} from "../notify_members/checkin_reminders.ts";
+import {
+  type CoachJoinClaim,
+  drainCoachJoins,
+} from "../notify_members/coach_joins.ts";
+import {
   drainMemberRequests,
   type RequestClaim,
 } from "../notify_members/requests.ts";
@@ -371,6 +379,49 @@ function makeDeps(admin: Admin): Deps {
       async result(id, dead) {
         const { error } = await admin.rpc("member_request_result", {
           p_id: id,
+          p_dead_tokens: dead,
+        });
+        if (error) throw new Error("result failed");
+      },
+    });
+  // "Coach <name> accepted you" (notify_members/coach_joins.ts): off until
+  // FCM_SERVICE_ACCOUNT is set. The admin_push sweep calls it.
+  deps.drainCoachJoins = () =>
+    drainCoachJoins({
+      serviceAccount: () => Deno.env.get("FCM_SERVICE_ACCOUNT"),
+      now: () => Date.now(),
+      fetch: (url, init) => fetch(url, init),
+      async claim(limit) {
+        const { data, error } = await admin.rpc("coach_join_claim", {
+          p_limit: limit,
+        });
+        if (error || !Array.isArray(data)) throw new Error("claim failed");
+        return data as CoachJoinClaim[];
+      },
+      async result(id, dead) {
+        const { error } = await admin.rpc("coach_join_result", {
+          p_id: id,
+          p_dead_tokens: dead,
+        });
+        if (error) throw new Error("result failed");
+      },
+    });
+  // The weekly check-in reminder (notify_members/checkin_reminders.ts): off
+  // until FCM_SERVICE_ACCOUNT is set. The admin_push sweep calls it.
+  deps.drainCheckinReminders = () =>
+    drainCheckinReminders({
+      serviceAccount: () => Deno.env.get("FCM_SERVICE_ACCOUNT"),
+      now: () => Date.now(),
+      fetch: (url, init) => fetch(url, init),
+      async claim(limit) {
+        const { data, error } = await admin.rpc("checkin_reminder_claim", {
+          p_limit: limit,
+        });
+        if (error || !Array.isArray(data)) throw new Error("claim failed");
+        return data as CheckinReminderClaim[];
+      },
+      async result(dead) {
+        const { error } = await admin.rpc("checkin_reminder_result", {
           p_dead_tokens: dead,
         });
         if (error) throw new Error("result failed");

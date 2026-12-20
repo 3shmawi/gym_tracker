@@ -926,7 +926,7 @@ Migration `0028_staff_permissions.sql`. Docs read 2026-12-06 (Supabase RLS and
 column privileges, PostgREST error codes).
 
 An owner decides what each captain can do, and for which trainees. Owners
-always can everything. A captain's permissions are a few switches (`members_body` is server only until PR 5) and a scope.
+always can everything. A captain's permissions are a few switches (the sixth, `members_body`, is a separate "Body" switch) and a scope.
 
 | Permission | What it allows | Implies |
 |---|---|---|
@@ -934,7 +934,7 @@ always can everything. A captain's permissions are a few switches (`members_body
 | `members_view` | The Members list, a trainee's page, plan and progress, read only. | |
 | `members_plans` | Edit a plan, apply or save a template, copy a plan, quick plan actions. | `members_view` |
 | `members_manage` | Add trainees (RPC `add_trainee`), join and recovery codes, change names and what a trainee may edit, end a membership. | `members_view` |
-| `members_body` | Read and add body measurements (and read shared photos) of the trainees in scope, only for members who turned on sharing with their gym (migration 0055, [designs/body_progress.md](../designs/body_progress.md)). Off by default for every captain, never backfilled. Server only so far: the staff screen switch and the member's Body tab come in PR 5. | `members_view` |
+| `members_body` | Read and add body measurements (and read shared photos) of the trainees in scope, only for members who turned on sharing with their gym (migration 0055, [designs/body_progress.md](../designs/body_progress.md)). Off by default for every captain, never backfilled. On the owner web: the "Body measurements" switch on a captain's page and the Body section of a member's page (below). | `members_view` |
 
 - **Scope.** "All trainees" (also the ones added later) or "Only these" (rows
   in `captain_trainees`). A trainee not on the list does not exist for that
@@ -949,7 +949,10 @@ always can everything. A captain's permissions are a few switches (`members_body
   (RLS) is what enforces them.
 - **Presets** in the owner's panel: "Plans & exercises only" (templates and
   exercises, see trainees, change plans) and "Full captain" (all four).
-  Anything else shows "Custom". Existing captains were backfilled to all four
+  Anything else shows "Custom". A preset never includes `members_body` (it is
+  off unless the owner turns it on); a set that has it reads "Custom", and
+  picking a preset turns it off again (money and reports, `desk_reports`, are
+  the only switch a preset keeps). Existing captains were backfilled to all four
   and all trainees, so nothing changes for them on deploy.
 - **Recovery codes** are made only for a trainee whose account is anonymous
   (a phone with no email). A person who signs in with an email gets the
@@ -958,7 +961,9 @@ always can everything. A captain's permissions are a few switches (`members_body
 ### Where the owner changes it
 
 On a captain's page: "What this captain can do" (presets, the four checkboxes
-with their implications, scope All trainees / Only these with a searchable
+with their implications, the "Money and reports" switch, the "Body measurements"
+switch ("See and add body measurements of members who shared them with the
+gym."; it includes seeing trainees), scope All trainees / Only these with a searchable
 list, one Save). On a trainee's page: "Captains who see this trainee" (one
 checkbox per captain who has their own list; captains who see everyone are
 listed as such). Both are owner only. Source: `src/ui/StaffAccess.tsx`,
@@ -1032,6 +1037,61 @@ proven by `auth.users`, never by a claim or a parameter. The insert policy now
 allows trainees only; `create_invite` refuses captain rows. Captains who joined
 with a code before the migration stay; pending ones can be revoked.
 
+## Body section (member page, body progress PR 5, migration 0055)
+
+Design: [`docs/designs/body_progress.md`](../designs/body_progress.md) §3.9, D2, D3, D6. Feature
+doc: [`body_progress.md`](body_progress.md). No new migration: the server part is
+`get_body_entries_for`, `save_body_entry_for`, `body_photos` and the `body-photos` bucket.
+
+A "Body" panel on the member page (after "Progress"), only for an **active trainee** and only when
+`canFor(gym, 'members_body', role)` (the owner always; a captain with the switch and the trainee in
+scope). Without the permission there is no panel and nothing is asked of the server.
+
+- **Not shared:** the member has not turned on "Share with the gym" in the app. The panel says so and
+  where they turn it on ("Body → Share with {gym}"); no data, no form.
+- **Shared:** metric chips (only metrics that have a value, weight first), range 1M / 3M / 1Y / All,
+  the latest value and the change over the range (neutral colour, never good or bad), a line chart
+  (`LineChart` in `ui/Charts.tsx`, `role="img"` with a text summary such as "Weight, 3 months: from
+  84.2 kg to 81 kg"; in Arabic the time axis is mirrored) and the entries table, which is also the
+  text alternative: date, every metric that has data, source ("Gym · InBody", "Gym" or "Member"),
+  note, actions.
+- **Add / edit / delete** (gym entries only; the member's own are read only, the server refuses them
+  anyway): "Add measurement" opens a dialog: date (today by default, no future, 2015 or later), weight,
+  "More measurements" (body fat, muscle, waist, chest, hips, arm, thigh, neck), "InBody numbers" (body
+  water, visceral fat, BMR, score) and an optional note (200 characters). It is an `inbody` entry when
+  any InBody number is given, else `manual`. Metric units only (kg, cm): the form says so. A new day is
+  saved at noon UTC (the same day in Cairo); editing keeps the original time when the day is unchanged.
+  Numbers accept `,` or `٫` as the decimal sign and Arabic-Indic digits. Nothing else is accepted (no
+  sign, exponent, letters). The ranges and decimals are in one place, `METRICS` in
+  `src/members/body.ts`, copied from `private.body_entry_ok` and the column scales, and the server checks
+  again. Errors are inline per field; server refusals say `not_shared`, `invalid_body_entry` or
+  `too_many_body_entries` in words (`failureText`); a save retried after a failure reuses the same id.
+- **Photos** (when the member shared them): nothing is fetched until the person taps "Show photos".
+  Then `body_photos` rows of the entries are read (RLS), each of the newest 24 is signed
+  (`createSignedUrl(<person>/<photo>.jpg, 120)`) and shown as `<img src>` with
+  `referrerpolicy="no-referrer"`. The URL lives in memory only: never a link, never a download button,
+  never logged or put in the address bar or storage; "Hide photos" drops them. The CSP `img-src` gains
+  only `https://<project>.supabase.co/storage/v1/object/sign/body-photos/` (`build/headers.ts`,
+  `scripts/check_dist.mjs`).
+- **States:** loading, error with Retry, offline (adding and photos are disabled with a note), the empty
+  state with the add button.
+- **Live refresh:** the member page reloads the panel quietly on the `body` signal (a staff or member
+  change; `body` is now a known kind in `src/core/realtime.ts`), on the 30 s timer and on focus, like the
+  other panels.
+- **Code:** `src/members/body.ts` (`BodyRepository`, parsing, the rules, series for the chart),
+  `src/ui/MemberBody.tsx`, wired in `src/pages/MemberPage.tsx` (`body` prop from `App`).
+  Strings in `src/i18n/bodyEn.ts` and `bodyAr.ts`.
+- **Activity:** `body_entry_added`, `body_entry_edited`, `body_entry_deleted` (group "Body measurements"),
+  logged by the server without numbers: "{actor} added a body measurement for {member}".
+- **Counter InBody:** the InBody machine's printout is typed at the desk PC on this page (the owner web,
+  open in the PC's browser): date, weight, body fat, muscle and the InBody numbers.
+- **Tests:** `test/body.test.ts` (rules, hostile input, parsing, RPC payloads, errors, photos),
+  `test/member-body-ui.test.tsx` (every state, the form with hostile input, edit, delete, photos, who
+  sees the panel), `test/permissions.test.ts`, `test/staff-access-ui.test.tsx`, `test/activity*.test.ts*`,
+  `test/headers.test.ts`; e2e `e2e/member-body.spec.ts` (add, edit, delete, validation, not shared,
+  captain with and without the switch, photos, Arabic RTL, the staff switch, axe in en/ar light/dark) and
+  three screens in `e2e/members-a11y.spec.ts`.
+
 ## Activity (PR 3 of gym_staff_roles, migration 0031)
 
 - **Who sees it:** the gym's owner only (nav "Activity", `/g/<gym>/activity`,
@@ -1054,7 +1114,8 @@ with a code before the migration stay; pending ones can be revoked.
   `captain_invite_declined`, `captain_joined`, `plan_saved`,
   `plan_template_applied`, `template_created|updated|deleted`,
   `exercise_pictures_saved`, `exercise_video_set|removed`,
-  `invite_created`, `invite_revoked`, `gym_settings_changed`.
+  `invite_created`, `invite_revoked`, `gym_settings_changed`, `desk_pairing_created`,
+  `desk_revoked`, and (body progress) `body_entry_added|edited|deleted`.
 - **Code:** `src/activity/activity.ts` (`ActivityRepository.page`, keyset
   paging, parsing that skips unknown kinds), `src/ui/activityText.ts`
   (sentences in English and Arabic). Tests: `test/activity.test.ts`,
@@ -1072,7 +1133,7 @@ the person is editing, a dialog is open or a save is running
 - **Signals:** the database sends `{ kind }` (and nothing else) on the private Realtime
   Broadcast channel `gym:<gym id>`, event `changed` (migration 0052,
   `docs/designs/realtime.md`). `src/core/realtime.ts` keeps one channel per gym for the
-  whole page, ignores any payload that is not one of the 8 known kinds, and never throws:
+  whole page, ignores any payload that is not one of the 9 known kinds (`desk`, `alerts`, `requests`, `members`, `plan`, `news`, `workouts`, `card`, `body`), and never throws:
   a refused or failed join just means no signals and the timer carries on. A matching
   signal reloads after a 1 s debounce (several in a second give one reload); while the tab
   is hidden it only marks the page stale and the reload runs when it is visible again.
@@ -1086,7 +1147,7 @@ the person is editing, a dialog is open or a save is running
 | Requests | `requests` |
 | Alerts | `alerts` |
 | Members | `members`, `plan`, `workouts`, `card` |
-| Member | `members`, `plan`, `workouts`, `requests` |
+| Member | `members`, `plan`, `workouts`, `requests`, `body` |
 | Activity | `workouts`, `members` (only while "Show more" was not used) |
 | Announcements | `news` (not while sending or confirming) |
 | Templates | none: timer and visibility only |
@@ -1352,6 +1413,63 @@ column means `'gym'`) gets a coach version of the dashboard. Gyms with
   `src/pages/ClientsPage.tsx`, `CoachWeekPage.tsx`.
 - **Tests:** `test/coaching*.test.ts(x)` and `e2e/coaching.spec.ts`
   (flow, errors, Arabic RTL, axe, hidden routes, normal gym unchanged).
+
+### Check-ins (C2b)
+Server: migration 0058 (see [`online_coaching.md`](online_coaching.md) →
+"Weekly check-ins"); spec §6.2, §6.5, §9.2, §10.
+
+- **This week** (`CoachWeekView`): "Weekly check-ins" above the "didn't
+  train" list. Four counts (Submitted, Waiting, Not yet, Missed) from
+  `coach_week_checkins` and one row per active client with its state. A
+  submitted row links to the client's Check-ins tab at that week; one the
+  coach has not opened shows a dot **and** the word "New" (the seen flag is
+  read from `coach_checkins.seen_by_coach_at`; if that read fails the week
+  still shows, with no dots). The check-in read fails on its own: the clients
+  and the "didn't train" list stay.
+- **Client page → Check-ins tab** (coach space, owner, active client only):
+  links "Overview" / "Check-ins" under the name. Paths
+  `/g/<id>/members/<membership>/checkins` and `.../checkins/<YYYY-MM-DD>`
+  (the week; a bad date is dropped). Newest first (12): "Week of <date>",
+  mood as a face **and** a word, energy / sleep / hunger as "n of 5",
+  adherence %, notes (text, new lines kept, `dir="auto"`), the body numbers
+  the client shared (units kg / cm / %, one decimal; only known keys), up to
+  three photos, "Logged 3 of 4 planned" for that week (workouts of
+  `member_session_stats` in that gym week against the plan's day count), and
+  the reply box. Nothing shown for what the client left out or took back.
+- **Reply:** 1–1000 characters after trimming, a counter, no control or
+  bidi characters (the same rule as `private.checkin_text_ok`, checked
+  before the call); errors show inline; a saved reply shows with "Edit
+  reply". Opening the tab marks the week the coach came for (else the newest
+  unseen one) as seen (`mark_checkin_seen`, fire and forget).
+- **Photos:** `createSignedUrls` on bucket `body-photos` for the ids of the
+  parsed check-in and its person id only, **60 seconds**, fetched each time a
+  card shows and again when a photo is opened large. URLs live only in
+  component state and are used as `<img src>` (`referrerpolicy=no-referrer`);
+  never a link, never stored or logged. A photo that can't be signed shows
+  "Photo can't be shown". The large view is a `Dialog` (Escape, Close, focus
+  trap, focus returns to the thumbnail). Pose isn't stored on a check-in, so
+  the alt text is "Photo 1/2/3, week of <date>".
+- **Check-in day:** a select on the tab (Space default, Saturday … Friday →
+  `set_checkin_day`) and, in Settings, "Weekly check-in day"
+  (`set_space_checkin_day`). The coach can't read either setting back
+  (`checkin_weekday` and `checkin_day` are in no grant), so the selects start on
+  a prompt; the tab shows the weekday of this week's `due` date ("Check-ins
+  open on Friday") and the empty state uses it ("The first one opens on
+  Friday").
+- **Real time:** kind `checkins` reloads This week and the tab (1 s
+  debounce, 30 s timer, tab focus).
+- **Not in C2b:** the coach's daily Web Push ("3 check-ins waiting") needs
+  the owner-alert machinery, which is tied to desks; it is step C2d.
+- **Privacy:** no new data is collected or kept (website/privacy.html needs
+  no change). No analytics events. Nothing here logs a URL, path, id or text.
+- **Files:** `src/coaching/checkins.ts` (types, parsing, reply rule),
+  `coaching.ts` (repository methods), `CheckinsTab.tsx` (data),
+  `CheckinsView.tsx` (screen), `SpaceCheckinDayPanel.tsx`,
+  `checkinsText.ts`, `src/i18n/checkinsEn.ts` / `checkinsAr.ts`.
+- **Tests:** `test/checkins.test.ts`, `test/checkins-ui.test.tsx`,
+  `test/coaching-pages.test.tsx`, `e2e/coach-checkins.spec.ts` (desktop +
+  phone: counts → open → photos → reply, day selects, errors, hostile text,
+  Arabic RTL, axe).
 
 ## What's next
 All planned phases (D0–D6) are built. Open items are listed in each phase's

@@ -711,7 +711,7 @@ Pages headers and Git integration. Feature doc:
 - **Headers** are written to `dist/_headers` by `dashboard/build/headers.ts`
   at build time, for every path (`/*`). The CSP, with the real project ref in
   place of `<project-ref>`:
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://<project-ref>.supabase.co wss://<project-ref>.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; upgrade-insecure-requests`.
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://<project-ref>.supabase.co/storage/v1/object/sign/body-photos/; font-src 'self'; connect-src 'self' https://<project-ref>.supabase.co wss://<project-ref>.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; upgrade-insecure-requests`.
   With `VITE_TURNSTILE_SITE_KEY` set, the build adds
   `https://challenges.cloudflare.com` to `script-src` and replaces
   `frame-src 'none'` with `frame-src https://challenges.cloudflare.com`
@@ -719,7 +719,8 @@ Pages headers and Git integration. Feature doc:
   changes. The site key is publishable; the Turnstile secret lives only in
   Supabase → Authentication → Attack Protection.
   With `VITE_CLOUDINARY_CLOUD_NAME` set (D2, exercise pictures), the build
-  adds **one path prefix** to `img-src`:
+  adds **one path prefix** to `img-src`
+  (next to the body-photos one below):
   `https://res.cloudinary.com/<cloud>/image/upload/` (never the whole host,
   never `connect-src`). Picture URLs are built only from a library
   `public_id` and fixed transformations (`src/exercises/pictures.ts`), images
@@ -727,6 +728,13 @@ Pages headers and Git integration. Feature doc:
   request to YouTube: a gym video is stored as its 11-character id, and
   "Open on YouTube" is a plain link (`rel="noopener noreferrer"`) that only
   the captain's click follows. `scripts/check_dist.mjs` checks `img-src`.
+  `img-src` also has **one path prefix** for body photos (body progress, owner
+  web): `https://<project-ref>.supabase.co/storage/v1/object/sign/body-photos/`,
+  the signed-URL path of the private bucket and nothing else of Storage. A
+  member's photo shows only after the owner or captain with `members_body`
+  taps "Show photos"; the 120-second signed URL lives in memory only, is used
+  as an `<img src>` (never a link, never logged, never in the address bar or
+  storage), and no download button is offered.
   Also: `Strict-Transport-Security: max-age=31536000; includeSubDomains`,
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`,
@@ -1287,6 +1295,39 @@ characters) before it leaves, and a phone read from `my_coaching` is shown
 only if it looks like one. No code, name or phone goes to analytics or
 monitoring (`test/security/deep_link_test.dart`, `store_pages_test.dart`).
 Migration 0056 keeps a client's role fixed inside a coach space.
+
+### Online coaching check-ins, the app (C2c)
+- The phone checks a check-in with the server's rules before sending (mood required; 1–5 and 0–100 step 10 ranges; a note of 1–1000 characters, no control characters except a new line, no direction controls) so a hostile or pasted text is stopped with a message; the server still refuses it. `toString` of the entities never prints notes or numbers.
+- The payload holds only known keys; `photo_ids` is never sent; `entry_id` must be a UUID and is the person's own newest live entry from the last 10 days. A reply from the coach is cleaned of control and direction characters before it is shown.
+- `/coach/checkin/<id>` opens only for the person's own active coach memberships; anything else is Profile (`test/security/deep_link_test.dart`). The route is behind the account gate and the `online_coaching` flag.
+- No note, number, name or id goes to analytics, logs or monitoring (`test/security/gym_account_app_test.dart` lists the four events). The `checkin_due` push carries no answers. Privacy policy: "Weekly check-ins", 2026-12-19 (`ConsentStore.current` bumped, so members agree again).
+
+### Online coaching push (C1d, migration 0057)
+- The "Coach <name> accepted you" push carries the coach space name and a fixed sentence only: no phone, e-mail or
+  person name, and nothing in analytics. Logs are counts only (`coach_joins joins=.. sent=.. dead=.. failed=..`).
+- `coach_join_claim` and `coach_join_result` are `service_role` only (pgTAP: `coach_joined_push.test.sql`);
+  `notify_pending` and `notify_claimed_at` are on a table no client can read or write.
+- The `notify_members` handler accepts `{ coach_request_id }` only from the active owner of that coaching space;
+  an unknown id, a non-owner and a guest get the same 403, and extra keys are a 400.
+
+### Online coaching check-ins (C2a, migration 0058)
+Docs read 2026-12-19 (PostgreSQL 16, Supabase Storage access control).
+- **Who reads**: `coach_checkins` has RLS, `select` for `authenticated` only and no write policy. The client reads their own rows (also after
+  leaving); the owner of the coaching space reads those of an *active* client (`private.coach_can_read`). A gym owner never reads a coach check-in of a
+  person who is also their trainee; coach B never reads coach A's (pgTAP `coach_checkins_rls.test.sql`).
+- **Writes** are the definer RPCs only (empty `search_path`). Input rules: unknown keys, wrong JSON types, floats, strings for numbers, out-of-range
+  values, text over 1000 characters, control characters (a new line is allowed) and bidi controls (U+200E/F, U+202A–E, U+2066–9) are refused; the
+  entry and photos must be live and the caller's own; the client never sends body numbers (a server-made snapshot from their own entry).
+  A check-in can be sent 20 times at most (`too_many`).
+- **Photos**: no new Storage policy and no Edge Function. `private.can_see_body_object` (used by the existing staff select policy, which allows only
+  sign / get, never list) is also true for a photo id listed in a check-in the caller may read. The coach sees only those photos, only while the
+  client is active; `stop_sharing_checkin`, tombstoning or deleting the photo, and leaving end the access at once. Open limit: a signed URL is a bearer
+  link for its lifetime (the privacy policy says so).
+- **Stop sharing**: `stop_sharing_checkin` works any time, also after the window closed or the client left. "Delete my body data" (and `delete_my_backup`) also clears the body snapshot, entry and photo ids of every check-in of that person (the answers and replies stay).
+- **Reminder push**: `checkin_reminder_claim` and `checkin_reminder_result` are `service_role` only; `memberships.checkin_weekday` and
+  `checkin_reminded_week` are in no grant (a client reads their own due date through `my_checkin_state`). The push carries the coach space name and a
+  fixed sentence, logs are counts only. Account deletion needs nothing new: check-ins go with the membership or the person (cascade) and
+  `account_deletion_blockers` looks at owners only.
 
 ## Body progress (migration 0055)
 Body weight, body fat, InBody numbers, tape measurements and progress photos are the most sensitive data in the app (health data; photos of a body). Spec: `docs/designs/body_progress.md`. Docs read 2026-12-18: Supabase Storage access-control, permissions, helper-functions, delete-objects; Realtime authorization.

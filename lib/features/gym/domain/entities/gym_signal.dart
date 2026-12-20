@@ -19,7 +19,10 @@ enum GymSignal {
 
   /// The member's body measurements (the gym added or changed one, or the
   /// sharing changed).
-  body;
+  body,
+
+  /// A coach replied to a check-in of the member, or the check-in changed.
+  checkins;
 
   /// The signal for a `kind` from the wire; null for anything else (an
   /// unknown kind, another type, a string longer than any kind).

@@ -89,7 +89,8 @@ export interface Point {
   readonly tip: string;
 }
 
-export function LineChart({ points, label, recordLabel }: { readonly points: readonly Point[]; readonly label: string; readonly recordLabel: string }) {
+/** `rtl`: the time axis runs right to left (Arabic), so the newest point is on the left. */
+export function LineChart({ points, label, recordLabel, rtl = false }: { readonly points: readonly Point[]; readonly label: string; readonly recordLabel: string; readonly rtl?: boolean }) {
   const { ref, W } = useChartWidth();
   const values = points.map((p) => p.value);
   const lo = Math.min(...values);
@@ -99,7 +100,7 @@ export function LineChart({ points, label, recordLabel }: { readonly points: rea
   const max = hi + span * 0.15;
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
-  const x = (i: number) => PAD.left + (points.length === 1 ? innerW / 2 : (i / (points.length - 1)) * innerW);
+  const x = (i: number) => PAD.left + (points.length === 1 ? innerW / 2 : ((rtl ? points.length - 1 - i : i) / (points.length - 1)) * innerW);
   const y = (v: number) => PAD.top + innerH - ((v - min) / (max - min)) * innerH;
   const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const fmt = (v: number) => (Math.round(v * 10) / 10).toString();

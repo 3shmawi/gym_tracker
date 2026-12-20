@@ -203,7 +203,7 @@ describe('ClientsView', () => {
 });
 
 // A repository whose calls answer as the test says.
-function fakeRepo(over: Partial<Record<'requests' | 'clients' | 'linkStatus' | 'decide' | 'createLink' | 'pauseLink' | 'setPhone' | 'close', () => unknown>> = {}) {
+function fakeRepo(over: Partial<Record<'requests' | 'clients' | 'linkStatus' | 'decide' | 'createLink' | 'pauseLink' | 'setPhone' | 'close' | 'weekStates', () => unknown>> = {}) {
   const repo = {
     requests: vi.fn(over.requests ?? (() => Promise.resolve(ok([])))),
     clients: vi.fn(over.clients ?? (() => Promise.resolve(ok([])))),
@@ -213,6 +213,7 @@ function fakeRepo(over: Partial<Record<'requests' | 'clients' | 'linkStatus' | '
     pauseLink: vi.fn(over.pauseLink ?? (() => Promise.resolve(ok({ ok: true, value: undefined })))),
     setPhone: vi.fn(over.setPhone ?? (() => Promise.resolve(ok({ ok: true, value: undefined })))),
     close: vi.fn(over.close ?? (() => Promise.resolve(ok({ ok: true, value: 2 })))),
+    weekStates: vi.fn(over.weekStates ?? (() => Promise.resolve(ok([])))),
   };
   return repo as unknown as CoachingRepository & typeof repo;
 }

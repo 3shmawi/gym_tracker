@@ -9,6 +9,7 @@ export 'app_controls.dart';
 export 'app_dashed_button.dart';
 export 'app_gym_controls.dart';
 export 'app_line_chart.dart';
+export 'app_pinned_action.dart';
 export 'azm_level_figure.dart';
 export 'azm_logo_animation.dart';
 

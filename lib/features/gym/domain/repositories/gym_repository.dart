@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
@@ -36,4 +37,27 @@ abstract interface class GymRepository {
   /// Ends the person's own membership (`leave_gym`). The person keeps their
   /// workouts.
   Future<Result<void>> leave(String membershipId);
+
+  /// This week's check-in window and whether it was sent
+  /// (`my_checkin_state`).
+  Future<Result<CheckinState>> loadCheckinState(String membershipId);
+
+  /// The person's own check-ins with this coach, newest week first (at most
+  /// [limit]); rows that don't read right are left out.
+  Future<Result<List<Checkin>>> loadCheckins(
+    String membershipId, {
+    int limit = 12,
+  });
+
+  /// Sends (or, inside the same window, sends again) the week's check-in
+  /// (`submit_checkin`). Closed, too many sends and a measurement the account
+  /// doesn't have are `CheckinFailure`s.
+  Future<Result<CheckinReceipt>> submitCheckin(
+    String membershipId,
+    CheckinDraft draft,
+  );
+
+  /// Takes the body numbers back out of a sent check-in
+  /// (`stop_sharing_checkin`, `body`).
+  Future<Result<void>> stopSharingCheckinBody(String checkinId);
 }

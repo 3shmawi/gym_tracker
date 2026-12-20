@@ -27,6 +27,7 @@ import type { GymSectionsRepository } from '../exercises/gymSections';
 import type { PlansRepository } from '../plans/plans';
 import type { TemplatesRepository } from '../plans/templates';
 import type { ProgressRepository } from '../progress/progress';
+import type { BodyRepository } from '../members/body';
 import type { GymSettingsRepository } from '../gyms/settings';
 import { ActivityPage } from '../pages/ActivityPage';
 import { ClientsPage } from '../pages/ClientsPage';
@@ -73,6 +74,8 @@ export interface AppServices {
   readonly templates: TemplatesRepository;
   /** Members' progress (D5, views of migration 0012). */
   readonly progress: ProgressRepository;
+  /** Members' body measurements (migration 0055), for a person with `members_body`. */
+  readonly body: BodyRepository;
   /** Gym settings: name, logo, history after a membership ends (D5). */
   readonly gymSettings: GymSettingsRepository;
   /** Who changed what in the gym, owner only (migration 0031). */
@@ -411,7 +414,7 @@ export function App({ services }: { readonly services: AppServices }) {
                 {route.name === 'members' && gym.kind === 'coach' && <ClientsPage key={gym.id} gym={gym} coaching={services.coaching} loadLogo={services.loadLogo} />}
                 {route.name === 'members' && gym.kind !== 'coach' && <MembersPage gym={gym} members={services.members} progress={services.progress} plans={services.plans} captainInvites={services.captainInvites} />}
                 {route.name === 'member' && (
-                  <MemberPage gym={gym} memberId={route.memberId} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} captainInvites={services.captainInvites} coaching={services.coaching} />
+                  <MemberPage gym={gym} memberId={route.memberId} tab={route.tab} week={route.week} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} captainInvites={services.captainInvites} coaching={services.coaching} body={services.body} />
                 )}
                 {route.name === 'member_plan' && (
                   <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} sections={services.gymSections} cloudName={services.cloudName} online={online} />
