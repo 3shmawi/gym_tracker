@@ -73,10 +73,8 @@ Future<void> coachMessagesFlow(
   await beat(tester, 1500);
 
   // Write back and send.
-  final composer = find.descendant(
-    of: find.byKey(const Key('messages_composer')),
-    matching: find.byType(TextField),
-  );
+  // The key is on the TextField itself (a descendant finder found nothing).
+  final composer = find.byKey(const Key('messages_composer'));
   await tester.enterText(composer, 'Great week, trained four times');
   await tester.pump();
   await beat(tester, 1200);
