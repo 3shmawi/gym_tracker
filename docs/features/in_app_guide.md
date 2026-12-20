@@ -1,7 +1,7 @@
 # Feature: in-app guide (AI assistant)
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: planned, not started.** This page holds the plan and every
+> **Status: spec approved 2026-12-20 ([designs/in_app_guide.md](../designs/in_app_guide.md)); PR 1 (help search + spotlight) in progress.** This page holds the plan and every
 > recommendation agreed so far (2026-12-20). Nothing is built yet. Before any
 > code: run EGM (`/egm:egm-brainstorm` → draft → review → resolve), get the
 > owner's approval, and save the spec as `docs/designs/in_app_guide.md`.
@@ -163,7 +163,8 @@ enum AssistantAction {
 
 ## Store & privacy (before G1 ships)
 - Privacy policy and terms in `website/`: questions are sent to an AI
-  provider to answer them and are not stored.
+  provider (Google Gemini, free tier) to answer them; we don't store them, and
+  on the free tier Google may use them to improve its products.
 - `store/play_app_content.json` (Data safety) and Apple's privacy labels;
   G3 adds health/fitness data, shared only when the user turns it on.
 - Check Apple's and Google's current policies on AI features and health data
@@ -215,7 +216,7 @@ not only the guide. `guide_action_completed` is the real success rate.
   update). Re-check when the spec is written.
 - No live YouTube search; only checked library and gym videos.
 - Progress summary is opt-in, computed on the phone, never raw data.
-- Spec: `docs/designs/in_app_guide.md` (to write with EGM).
+- Spec: [`docs/designs/in_app_guide.md`](../designs/in_app_guide.md) (approved 2026-12-20).
 
 ## Demo & post
 <!-- Filled when the feature is done. -->
