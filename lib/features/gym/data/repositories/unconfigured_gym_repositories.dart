@@ -2,6 +2,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
@@ -51,6 +52,10 @@ class UnconfiguredGymRepository implements GymRepository {
 
   @override
   Future<Result<CheckinState>> loadCheckinState(String membershipId) async =>
+      const Failed(NetworkFailure());
+
+  @override
+  Future<Result<CoachFeeStatus?>> loadCoachFee(String membershipId) async =>
       const Failed(NetworkFailure());
 
   @override

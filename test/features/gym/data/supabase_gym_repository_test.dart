@@ -5,6 +5,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_repository.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
@@ -680,6 +681,36 @@ void main() {
       expect(state.checkinId, 'c1');
       expect(calls.single.$1, 'my_checkin_state');
       expect(calls.single.$2, {'p_membership': 'm1'});
+    });
+
+    test('my_coach_fee reads a date and nothing else', () async {
+      answer = {'ok': true, 'paid_until': '2027-01-15'};
+      final fee = (await repo(
+        rpc: rpc(),
+      ).loadCoachFee('m1') as Success<CoachFeeStatus?>).value;
+      expect(fee?.paidUntil, DateTime(2027, 1, 15));
+      expect(calls.single.$1, 'my_coach_fee');
+      expect(calls.single.$2, {'p_membership': 'm1'});
+      answer = {'ok': true, 'paid_until': null};
+      expect(
+        (await repo(
+          rpc: rpc(),
+        ).loadCoachFee('m1') as Success<CoachFeeStatus?>).value,
+        isNull,
+      );
+    });
+
+    test('my_coach_fee: not found and a wrong shape are failures', () async {
+      answer = {'ok': false, 'error': 'not_found'};
+      expect(
+        (await repo(rpc: rpc()).loadCoachFee('m1') as Failed).failure,
+        isA<NotFoundFailure>(),
+      );
+      answer = {'ok': true, 'paid_until': 'tomorrow'};
+      expect(
+        (await repo(rpc: rpc()).loadCoachFee('m1') as Failed).failure,
+        isA<ValidationFailure>(),
+      );
     });
 
     test('a window of the wrong shape is a validation failure', () async {

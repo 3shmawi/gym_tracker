@@ -9,6 +9,7 @@ import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
@@ -54,6 +55,7 @@ class ProfileView extends StatelessWidget {
     this.onCheckin,
     this.messagesUnread,
     this.onMessages,
+    this.coachFee,
     this.now,
     this.onRefresh,
     super.key,
@@ -84,6 +86,10 @@ class ProfileView extends StatelessWidget {
   /// unread. Null [onMessages] hides the row.
   final AsyncValue<int>? messagesUnread;
   final VoidCallback? onMessages;
+
+  /// The date the coach recorded as paid until, for the one line under the
+  /// check-in row; null (or no value) hides it.
+  final AsyncValue<CoachFeeStatus?>? coachFee;
   final DateTime? now;
 
   /// Each gym's own colour for its letters, by gym id.
@@ -175,6 +181,7 @@ class ProfileView extends StatelessWidget {
           onCheckin: onCheckin,
           messagesUnread: messagesUnread,
           onMessages: onMessages,
+          coachFee: coachFee,
           now: now,
           onRefresh: onRefresh,
         ),
@@ -221,6 +228,7 @@ class _Content extends StatelessWidget {
     required this.onCheckin,
     required this.messagesUnread,
     required this.onMessages,
+    required this.coachFee,
     required this.now,
     required this.onRefresh,
   });
@@ -237,6 +245,7 @@ class _Content extends StatelessWidget {
   final VoidCallback? onCheckin;
   final AsyncValue<int>? messagesUnread;
   final VoidCallback? onMessages;
+  final AsyncValue<CoachFeeStatus?>? coachFee;
   final DateTime? now;
   final Future<void> Function()? onRefresh;
   final Widget? bodyShare;
@@ -364,6 +373,7 @@ class _Content extends StatelessWidget {
                     onCheckin: onCheckin,
                     messagesUnread: messagesUnread,
                     onMessages: onMessages,
+                    coachFee: coachFee,
                     now: now,
                   ),
                 if (onGymCard != null) ...[

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
 import 'package:gym_tracker/features/gym/presentation/profile_view.dart';
@@ -21,6 +22,7 @@ ProfileView view(
   AsyncValue<CheckinState>? checkin, {
   DateTime? now,
   VoidCallback? onCheckin,
+  AsyncValue<CoachFeeStatus?>? coachFee,
 }) => ProfileView(
   session: emailSession,
   state: AsyncData(GymSnapshot(memberships: [member(), coachMember()])),
@@ -32,11 +34,13 @@ ProfileView view(
   coaching: const AsyncData(CoachingInfo()),
   checkin: checkin,
   onCheckin: onCheckin,
+  coachFee: coachFee,
   now: now ?? inside,
 );
 
 void main() {
   messagesRowTests();
+  coachFeeLineTests();
   group('the coach card check-in row', () {
     testWidgets('no row without the check-in data (flag off)', (tester) async {
       await tester.pumpApp(view(null));
@@ -124,6 +128,18 @@ void main() {
     'coach_checkin_row_closed': () =>
         view(AsyncData(openCheckinState(open: false)), now: after),
     'coach_checkin_row_loading': () => view(const AsyncLoading()),
+    'coach_fee_paid': () => view(
+      AsyncData(openCheckinState()),
+      coachFee: _fee(DateTime(2027, 1, 15)),
+    ),
+    'coach_fee_due_1_day': () => view(
+      AsyncData(openCheckinState()),
+      coachFee: _fee(DateTime(2026, 12, 18)),
+    ),
+    'coach_fee_due_5_days': () => view(
+      AsyncData(openCheckinState()),
+      coachFee: _fee(DateTime(2026, 12, 14)),
+    ),
   });
 }
 
@@ -192,6 +208,103 @@ void messagesRowTests() {
       expect(find.byKey(const Key('coach_messages_badge')), findsNothing);
       await tester.tap(find.byKey(const Key('coach_messages_row')));
       expect(taps, 2);
+    });
+  });
+}
+
+AsyncValue<CoachFeeStatus?> _fee(DateTime paidUntil) =>
+    AsyncData(CoachFeeStatus(paidUntil: paidUntil));
+
+/// Words a store reviewer would read as selling or asking to pay.
+final _moneyWords = RegExp(
+  r'pay(?!ed)|renew|subscri|buy|purchase|price|EGP|[$£€]|ادفع|سدد|جدد|اشترك|اشتري|جنيه|ج\.م|سعر',
+  caseSensitive: false,
+);
+
+void coachFeeLineTests() {
+  group('the coach card paid-until line', () {
+    testWidgets('paid: the date, with its spoken label', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpApp(
+        view(
+          AsyncData(openCheckinState()),
+          coachFee: _fee(DateTime(2027, 1, 15)),
+        ),
+      );
+      expect(find.byKey(const Key('coach_fee_status')), findsOneWidget);
+      expect(find.text('Paid until Jan 15'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(const Key('coach_fee_status'))).label,
+        'Paid until Jan 15',
+      );
+      await tester.expectAccessible();
+      handle.dispose();
+    });
+
+    testWidgets('paid until today is still paid', (tester) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(openCheckinState()),
+          coachFee: _fee(DateTime(2026, 12, 19)),
+        ),
+      );
+      expect(find.text('Paid until Dec 19'), findsOneWidget);
+    });
+
+    testWidgets('due 1 day and due 5 days, in words', (tester) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(openCheckinState()),
+          coachFee: _fee(DateTime(2026, 12, 18)),
+        ),
+      );
+      expect(find.text('Due since 1 day'), findsOneWidget);
+      await tester.pumpApp(
+        view(
+          AsyncData(openCheckinState()),
+          coachFee: _fee(DateTime(2026, 12, 14)),
+        ),
+      );
+      expect(find.text('Due since 5 days'), findsOneWidget);
+    });
+
+    testWidgets('no date, loading, failed, flag off: no line', (tester) async {
+      for (final fee in <AsyncValue<CoachFeeStatus?>?>[
+        const AsyncData(null),
+        const AsyncLoading(),
+        const AsyncError(NetworkFailure(), StackTrace.empty),
+        null,
+      ]) {
+        await tester.pumpApp(
+          view(AsyncData(openCheckinState()), coachFee: fee),
+        );
+        expect(find.byKey(const Key('coach_fee_status')), findsNothing);
+        expect(find.byKey(const Key('coach_card')), findsOneWidget);
+      }
+    });
+
+    testWidgets('store guard: no amount, no word about paying, in EN and AR', (
+      tester,
+    ) async {
+      for (final locale in const [Locale('en'), Locale('ar')]) {
+        for (final day in [DateTime(2027, 1, 15), DateTime(2026, 12, 14)]) {
+          await tester.pumpApp(
+            view(AsyncData(openCheckinState()), coachFee: _fee(day)),
+            locale: locale,
+          );
+          final line = tester.widget<Text>(
+            find.descendant(
+              of: find.byKey(const Key('coach_fee_status')),
+              matching: find.byType(Text),
+            ),
+          );
+          final text = line.data!;
+          expect(_moneyWords.hasMatch(text), isFalse, reason: text);
+          // The only digits are the day and the count of days.
+          expect(RegExp(r'\d{3,}').hasMatch(text), isFalse, reason: text);
+          expect(find.byType(TextButton), findsNothing);
+        }
+      }
     });
   });
 }

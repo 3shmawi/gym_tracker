@@ -2,6 +2,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_fee.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_repository.dart';
 
 /// This week's check-in window for a coach membership.
@@ -69,4 +70,14 @@ class StopSharingCheckin {
 
   Future<Result<void>> call(String checkinId, {required bool withPhotos}) =>
       _gyms.stopSharingCheckin(checkinId, withPhotos: withPhotos);
+}
+
+/// The date the coach recorded as paid until, for the coach card's line.
+class LoadCoachFee {
+  const new(this._gyms);
+
+  final GymRepository _gyms;
+
+  Future<Result<CoachFeeStatus?>> call(String membershipId) =>
+      _gyms.loadCoachFee(membershipId);
 }

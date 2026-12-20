@@ -1,4 +1,4 @@
-# Handoff: online coaching (as of 2026-12-20, after C3c)
+# Handoff: online coaching (as of 2026-12-20, after C4a3)
 
 For the next person or Claude session picking up online coaching. Read
 `CLAUDE.md` first, then this page, then the design
@@ -26,7 +26,7 @@ built, step by step).
 | C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | merged #283 |
 | C4a1 | Fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary / `my_coach_fee` RPCs, purge (0062), spec [`c4a1.md`](online_coaching_specs/c4a1.md) | merged #282 |
 | C4a2 | Fees on the coach's web: Payments tab, "Due to renew" on This week, monthly total, Due chips on Clients, privacy text; spec [`c4a2.md`](online_coaching_specs/c4a2.md) | merged #284 |
-| C4a3 | Fee status line in the app (a date only), behind flag `coach_fee_status` | not started |
+| C4a3 | Fee status line in the app (a date only), behind flag `coach_fee_status`, spec [`c4a3.md`](online_coaching_specs/c4a3.md) | merged #285 |
 
 Everything is behind the feature flag `online_coaching`, **off**. Coaching
 spaces exist only when the developer runs `admin_create_coach_space(email,
@@ -49,10 +49,12 @@ name)` with the secret key.
   screen asks it once, as Q12 says; add it if it doesn't.
 
 ## Next steps, in order
-1. **C4a3 fees status in the app** (the server C4a1 and the coach web C4a2 are done; C3c app messages: spec
-   [`online_coaching_specs/c3c.md`](online_coaching_specs/c3c.md)), per the design. Each is a "big
-   feature" by `CLAUDE.md`: check the design section, write a build spec,
-   build, test, ship.
+1. **Owner decisions before the flags go on**: legal review (Q13), the pilot
+   coaches, the 18+ check (Q12), bump `ConsentStore.current` and the privacy /
+   terms dates to that day (the messages and fees texts were added on
+   2026-12-20, the same day as the last consent date), then turn on
+   `online_coaching` and, later, `coach_fee_status` in PostHog (staging first).
+2. **C4b** (payments in the app) has its own spec and needs owner Q9 first.
 
 ## Known small issues (not bugs that block anything)
 - C3a: a client who leaves and rejoins keeps the thread row, so an old

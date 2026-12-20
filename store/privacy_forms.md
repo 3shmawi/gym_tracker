@@ -179,6 +179,12 @@ Notes for the form:
   gym's owner and allowed staff see them), App functionality; erased 90 days
   after the request closes. Azm takes no payment, so "Payment info" and
   "Financial features" stay as they are.
+- Paid-until date (online coaching C4a3, checked 2026-12-20): a coach records
+  on their web page the date a client has paid until, and the client's app
+  shows only that date on the coach card ("Paid until 15 Jan" / "Due since 3
+  days"). The app collects no financial information from the user, shows no
+  amount and takes no payment, so no new row is declared for the app and
+  "Financial features" stays none. Coaches bill outside the app.
 - "Diagnostics" covers Sentry's performance traces and ML Kit's usage
   metrics (Move games, the QR scanner on Android).
 - "Photos" and the body measurements in "Fitness info" / "Health info" (body

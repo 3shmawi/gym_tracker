@@ -24,7 +24,7 @@ There is no user-generated content shared between users: no feed, chat or public
 - Google ML Kit: on-device pose detection for Move games (no data leaves the phone)
 - Sentry: crash reports
 - PostHog: usage analytics without personal data, and feature flags
-No payment processor and no AI or chat service.
+No payment processor, no AI. Coaches bill outside the app; it shows only a date they record.
 
 5. REGIONS
 The app works the same in every region. The only difference is language: Arabic (right to left) or English, from the phone's language or Settings.
