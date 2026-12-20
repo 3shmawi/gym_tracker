@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/presentation/join_view.dart';
 
@@ -175,6 +176,72 @@ void main() {
       );
       await tester.expectAccessible();
     });
+    group('18+ question', () {
+      final adult = find.byKey(const Key('join_adult'));
+      final join = find.byKey(const Key('join_submit'));
+      bool joinOn(WidgetTester t) =>
+          t.widget<AppPrimaryButton>(join).onPressed != null;
+
+      testWidgets('a 6-letter code never asks', (tester) async {
+        await tester.pumpApp(
+          JoinView(initialCode: 'K7M2QX', coachLinks: true, onSubmit: (_) {}),
+        );
+        expect(adult, findsNothing);
+        expect(joinOn(tester), isTrue);
+      });
+
+      testWidgets('a coach link needs the tick, then submits', (tester) async {
+        InviteCode? submitted;
+        await tester.pumpApp(
+          JoinView(
+            initialCode: 'K7M2QXHJ',
+            coachLinks: true,
+            onSubmit: (c) => submitted = c,
+          ),
+        );
+        expect(adult, findsOneWidget);
+        expect(joinOn(tester), isFalse);
+        await tester.tap(adult);
+        await tester.pump();
+        expect(joinOn(tester), isTrue);
+        await tester.tap(join);
+        expect(submitted, InviteCode.tryParse('K7M2QXHJ'));
+      });
+
+      testWidgets('another coach link resets the tick', (tester) async {
+        await tester.pumpApp(
+          JoinView(initialCode: 'K7M2QXHJ', coachLinks: true, onSubmit: (_) {}),
+        );
+        await tester.tap(adult);
+        await tester.pump();
+        expect(joinOn(tester), isTrue);
+        await tester.enterText(field(), 'k7m2qxhk');
+        await tester.pump();
+        expect(joinOn(tester), isFalse);
+      });
+
+      testWidgets('coach links off: no row', (tester) async {
+        await tester.pumpApp(
+          JoinView(initialCode: 'K7M2QXHJ', onSubmit: (_) {}),
+        );
+        expect(adult, findsNothing);
+      });
+
+      testWidgets('busy disables the row', (tester) async {
+        await tester.pumpApp(
+          JoinView(
+            initialCode: 'K7M2QXHJ',
+            coachLinks: true,
+            busy: true,
+            onSubmit: (_) {},
+          ),
+        );
+        await tester.tap(adult, warnIfMissed: false);
+        await tester.pump();
+        expect(joinOn(tester), isFalse);
+        expect(tester.widget<AppCheckRow>(adult).onChanged, isNull);
+      });
+    });
   });
 
   screensUiTests({
@@ -185,6 +252,8 @@ void main() {
         JoinView(linkIncomplete: true, fromLink: true, onSubmit: (_) {}),
     'join_not_ready': () =>
         const JoinView(initialCode: 'K7M2QX', onSubmit: null),
+    'join_coach_link': () =>
+        JoinView(initialCode: 'K7M2QXHJ', coachLinks: true, onSubmit: (_) {}),
     'join_invalid_code': () =>
         JoinView(initialCode: 'K7M2QZ', invalid: true, onSubmit: (_) {}),
   });

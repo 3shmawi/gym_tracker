@@ -24,10 +24,11 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C4a1 | Coach fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary RPCs, `my_coach_fee` (a date only), retention (migration 0062). The flag stays off. See "Coach fees, the server (C4a1)" below | done |
 | C4a2 | Coach fees on the coach's web: the Payments tab (fee, record, void, paid until), "Due to renew" and the month total on This week, Due / Due soon chips on Clients. See "Coach fees on the web (C4a2)" below and [`dashboard.md`](dashboard.md) → "Payments (C4a2)" | done |
 | C4a3 | The paid-until line on the coach card (a date only), behind flag `coach_fee_status`. See "Paid until in the app (C4a3)" below | done |
+| C1d | The 18+ question on the join screen (design Q12), spec [`c1d_age.md`](../handoff/online_coaching_specs/c1d_age.md) | this PR |
 
-Nothing is visible to anyone yet: coaching spaces exist only when the
+Coaching spaces exist only when the
 developer creates one with `admin_create_coach_space` (secret key), and the
-app side is behind the `online_coaching` feature flag (off by default). Flags: `online_coaching` (the app side) and `coach_fee_status` (the paid-until line, C4a3, needs `online_coaching` too); both PostHog, both off by default.
+app side is behind the `online_coaching` feature flag (turned on in staging and prod on 2026-12-20 for the owner's testing). Flags: `online_coaching` (the app side) and `coach_fee_status` (the paid-until line, C4a3, needs `online_coaching` too); both PostHog, off by default in code, both on in PostHog since 2026-12-20.
 
 ## The app (C1c)
 Flag `online_coaching` (`Flags.onlineCoaching`). **Off**: an 8-letter code is
@@ -37,7 +38,10 @@ sent), no "My coaches", no coach card. **On**:
 1. **Join.** `/join/<8 letters>`, a scanned QR or a typed code (the boxes grow
    from 6 to 8 when more than 6 letters are typed) sends a request
    (`redeem_invite` answers `202`) and opens `/join/requested`. The app
-   never joins by itself: the person taps Join. Failures: coach has too many
+   never joins by itself: the person taps Join. For a coach link Join stays
+   off until "I'm 18 or older" is ticked (C1d, design Q12; the terms say 18+).
+   The tick resets when the code changes, is never stored or sent, and a
+   6-letter gym code never asks it. Failures: coach has too many
    open requests (`409 requests_full`), too many requests today
    (`429 too_many_requests`): each a sheet with one OK button.
 2. **Request sent.** "Your request is on its way" and an optional name for

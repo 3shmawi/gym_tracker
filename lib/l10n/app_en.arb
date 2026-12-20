@@ -682,6 +682,10 @@
     "description": "Screen-reader name of the 6-box invite code field."
   },
   "joinHint": "6 letters and numbers, printed under the QR code your captain gave you. Capital or small letters both work.",
+  "joinAdultLabel": "I'm 18 or older",
+  "@joinAdultLabel": {"description": "Join screen: tick required before joining a coach by link."},
+  "joinAdultDetail": "Online coaching is for adults only (see the terms).",
+  "@joinAdultDetail": {"description": "Join screen: detail under the 18+ tick."},
   "joinFromLink": "We opened the link and typed the code for you. Tap Join to confirm.",
   "@joinFromLink": {
     "description": "Shown when the screen was opened from an invite link: the link only fills in the code, the member still confirms."
