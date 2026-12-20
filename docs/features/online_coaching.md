@@ -20,7 +20,8 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C2c | Check-ins in the app: the card row, the form, past check-ins with the coach's reply, stop sharing a measurement, `checkin_due` taps. See "Weekly check-ins in the app (C2c)" below. Photos came in C2e (below) | done |
 | C3a | Messages, the server: threads, messages, reports, send / page / read / delete / mute / report RPCs, the `coach_message` pushes (FCM to the client, Web Push alert to the coach), retention (migration 0060). The flag stays off. See "Messages, the server (C3a)" below | done |
 | C3b | Messages on the web (dashboard): the Messages tab (thread, composer, pending / retry, Seen, delete, mute), unread and Muted badges on Clients. See [`dashboard.md`](dashboard.md) → "Messages (C3b)" | done |
-| C3c–C4 | Messages in the app, fees | after C3b (spec §16) |
+| C4a1 | Coach fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary RPCs, `my_coach_fee` (a date only), retention (migration 0062). The flag stays off. See "Coach fees, the server (C4a1)" below | done |
+| C3c, C4a2, C4a3 | Messages in the app; fees on the web and in the app | after C3b (spec §16) |
 
 Nothing is visible to anyone yet: coaching spaces exist only when the
 developer creates one with `admin_create_coach_space` (secret key), and the
@@ -196,3 +197,13 @@ No personal data, no codes, names or phones.
 - **The promise**: a report is answered within 24 hours (terms). The issue is the daily nudge; the check is on the developer.
 - If the repository becomes private later, the same workflow still works.
 - **Tests**: `supabase/tests/content_reports_summary.test.sql` (counts, the `new` window, handled leaves `open`, all five reasons, empty table, `anon` and `authenticated` get `42501`), `desk_api/handler.test.ts` (`admin_reports`).
+
+## Coach fees, the server (C4a1, migration 0062)
+- **What it is**: the coach records what a client paid, outside Azm (cash, InstaPay, wallet, bank, other). The app sells nothing and shows no way to pay (D10); the server never sends the client a price, an amount, a method or a note.
+- **Tables** (RLS, no grant, no policy; trainee of a coaching space only, trigger `coach_client_only`): `coach_fees` (`monthly_fee` in piastres, 0 to 100,000,000; currency `EGP`; `paid_until`) and `coach_payments` (amount 1 to 100,000,000 piastres, method, `paid_on`, `covers_months` 1 to 12, note up to 200 characters plain text, `client_key` idempotency key, `voided_at`).
+- **`paid_until`**: `private.coach_fee_recompute` replays the non-voided payments of the current stay (`created_at >= joined_at`) in `paid_on, created_at` order: each extends from the later of the previous end and its own date by `covers_months` (month ends clamp: Jan 31 + 1 month = Feb 28/29). Record, void and set fee all use it, so they cannot disagree. A fee row from an earlier stay reads as empty (`private.coach_fee_until`).
+- **RPCs** (`authenticated`, `{ok, error?}`; the coach of the space for an active client, else `not_found`; bad input `invalid`): `set_coach_fee(membership, monthly_fee)`; `record_coach_payment(membership, client_key, amount, method, paid_on, covers_months, note)` (`paid_on` from 366 days ago to tomorrow in the coach's time zone; the same key again answers `duplicate`; 200 a day per space, `rate_limited`; signals `person:<client>` kind `fees`); `void_coach_payment(payment)` (once, then `duplicate`; current stay only); `coach_payments_page(membership, before_paid_on, before_created, limit)` (keyset, newest first, up to 50, voided ones flagged); `coach_fees_summary(gym)` (`today`, `month_total` of live payments this coach-local month, and per active client `monthly_fee`, `paid_until`, `state` = `none` / `paid` / `due_soon` (today to today + 7) / `due`); `my_coach_fee(membership)` (the client, active only: `{ok, paid_until}` and nothing else).
+- **Retention**: `private.purge_coach_fees()` runs from `private.purge_coach_threads()` (daily 04:07): fees and payments of clients who left more than 30 days ago. Account deletion cascades; `account_deletion_blockers` needs no change.
+- **Not yet visible**: the coach's web (C4a2) and the app status line (C4a3, flag `coach_fee_status`) come next. Q8 ("I paid" from the app) is not built.
+- **Tests**: `supabase/tests/coach_fees.test.sql`, `coach_fees_rls.test.sql`, `coach_payments_rls.test.sql`.
+- **Analytics**: none on the server.

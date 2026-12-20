@@ -24,7 +24,9 @@ built, step by step).
 | C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20; 0061, `content-reports.yml`) | merged #275 |
 | C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | merged #280 |
 | C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | not started |
-| C4a | Fees recorded by the coach (no payment in the app) | not started (design §6.4) |
+| C4a1 | Fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary / `my_coach_fee` RPCs, purge (0062), spec [`c4a1.md`](online_coaching_specs/c4a1.md) | merged #282 |
+| C4a2 | Fees on the coach's web: Payments tab, "Due to renew" on This week, monthly total | not started |
+| C4a3 | Fee status line in the app (a date only), behind flag `coach_fee_status` | not started |
 
 Everything is behind the feature flag `online_coaching`, **off**. Coaching
 spaces exist only when the developer runs `admin_create_coach_space(email,
@@ -37,16 +39,18 @@ name)` with the secret key.
 - **Legal review** of body photos and health data under Egyptian law
   151/2020 (design Q13): must happen before `online_coaching` is turned on.
 - **When to turn the flag on** for pilot coaches.
-- **Re-read Google Play's Payments policy** before C4 (only search results
-  were reachable when the design was written; Apple's rules were read on
-  2026-12-18).
+- **Google Play's Payments policy** was re-read on 2026-12-20 for C4a (design
+  §11.1); **C4b** (payments in the app) needs its own read.
+- **Privacy text**: C4a2/C4a3 must add "payments the coach records" to
+  `website/privacy.html` (and the Play data safety / App Store forms) when the
+  web and app show them.
 - **Age 18+ (Q12):** the terms say 18+ for coaching. Check that the join
   screen asks it once, as Q12 says; add it if it doesn't.
 
 ## Next steps, in order
 1. **C3c** app messages (the server is C3a, the coach web is C3b; spec
    [`online_coaching_specs/c3b.md`](online_coaching_specs/c3b.md) shows the
-   format), then **C4a fees**, per the design. Each is a "big
+   format), then **C4a2/C4a3 fees** (the server, C4a1, is done), per the design. Each is a "big
    feature" by `CLAUDE.md`: check the design section, write a build spec,
    build, test, ship.
 
