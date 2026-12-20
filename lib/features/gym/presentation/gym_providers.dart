@@ -159,6 +159,8 @@ class AccountActions {
       push: _ref.read(pushServiceProvider),
     )();
     if (result is Success<void>) {
+      // Downloaded copies of photos from the account go with the session.
+      unawaited(_ref.read(bodyPhotoFilesProvider).clearCache());
       unawaited(Analytics.capture('account_signed_out'));
       // Analytics.reset() makes a new anonymous id for the next person.
       unawaited(_resetAnalytics());
@@ -179,6 +181,7 @@ class AccountActions {
       eraseBody: EraseBodyOnPhone(
         _ref.read(bodyRepositoryProvider),
         _ref.read(bodyQueueProvider),
+        _ref.read(bodyPhotoFilesProvider),
       ).call,
       push: _ref.read(pushServiceProvider),
     )(eraseLocalWorkouts: eraseLocalWorkouts);

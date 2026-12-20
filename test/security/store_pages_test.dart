@@ -19,9 +19,10 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-12-19 (online coaching: weekly
-    // check-ins and a shared body measurement; before that the coach-space
-    // phone and join requests); it must equal
+    // The privacy policy last changed 2026-12-19 (body progress: measurements
+    // and progress photos; online coaching: weekly check-ins and a shared
+    // body measurement; before that the coach-space phone and join
+    // requests); it must equal
     // ConsentStore.current, so a change asks members to agree again. The
     // terms: 2026-12-18 (the online coaching section).
     for (final (name, date) in [

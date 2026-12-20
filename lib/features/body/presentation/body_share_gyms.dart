@@ -22,6 +22,7 @@ class BodyShareGym {
     required this.name,
     required this.initials,
     required this.on,
+    this.photos = false,
     this.logo,
     this.color,
   });
@@ -30,6 +31,9 @@ class BodyShareGym {
   final String name;
   final String initials;
   final bool on;
+
+  /// Photos are shared too.
+  final bool photos;
   final ImageProvider? logo;
   final Color? color;
 }
@@ -51,6 +55,7 @@ final Provider<List<BodyShareGym>> bodyShareGymsProvider =
               name: m.gym.name,
               initials: m.gym.initials,
               on: data.isShared(m.id),
+              photos: data.sharesPhotos(m.id),
               logo: logos[m.gym.id],
               color: colors[m.gym.id],
             ),
@@ -64,6 +69,7 @@ Future<bool> changeBodyShare(
   WidgetRef ref,
   String membershipId, {
   required bool on,
+  bool photos = false,
 }) async {
   // Keep the controller alive while the account answers.
   final hold = ref.listenManual(bodyControllerProvider, (_, _) {});
@@ -71,7 +77,7 @@ Future<bool> changeBodyShare(
   try {
     final result = await ref
         .read(bodyControllerProvider.notifier)
-        .setShare(membershipId, on: on);
+        .setShare(membershipId, on: on, photos: photos);
     failure = switch (result) {
       Success() => null,
       Failed(:final failure) => failure,
@@ -106,10 +112,18 @@ class BodyShareSection extends ConsumerWidget {
               gymName: g.name,
               initials: g.initials,
               on: g.on,
+              photos: g.photos,
               logo: g.logo,
               color: g.color,
               onChanged: ({required on}) =>
                   changeBodyShare(context, ref, g.membershipId, on: on),
+              onPhotosChanged: ({required on}) => changeBodyShare(
+                context,
+                ref,
+                g.membershipId,
+                on: true,
+                photos: on,
+              ),
             ),
           ),
       ],

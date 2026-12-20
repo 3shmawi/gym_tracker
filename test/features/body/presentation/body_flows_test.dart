@@ -185,11 +185,11 @@ void main() {
       await tester.tap(find.byKey(const Key('body_share_switch')));
       await tester.pumpAndSettle();
       expect(remote.calls.single, (id: 'm1', on: true, photos: false));
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
       await tester.tap(find.byKey(const Key('body_share_switch')));
       await tester.pumpAndSettle();
       expect(remote.calls.last.on, isFalse);
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
     });
 
     testWidgets('offline: the switch goes back and says why', (tester) async {
@@ -198,7 +198,7 @@ void main() {
       await app.pump(tester, overrides: overrides(), at: '/profile');
       await tester.tap(find.byKey(const Key('body_share_switch')));
       await tester.pumpAndSettle();
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
       expect(find.text(l10nEn.errorNetwork), findsOneWidget);
       AppToast.dismiss();
     });

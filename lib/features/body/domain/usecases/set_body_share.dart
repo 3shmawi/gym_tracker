@@ -27,16 +27,26 @@ class SetBodyShare {
   }
 }
 
-/// Removes everything body-related from the phone: entries, the pull cursor
-/// and the cached shares (sign-out "remove from this phone", delete account).
+/// Removes everything body-related from the phone: entries, photos, the pull
+/// cursors and the cached shares (sign-out "remove from this phone", delete
+/// account).
 class EraseBodyOnPhone {
-  const new(this._repo, this._queue);
+  const new(this._repo, this._queue, [this._files]);
 
   final BodyRepository _repo;
   final BodyQueue _queue;
 
+  /// The progress photos' files go too.
+  final BodyPhotoFiles? _files;
+
   Future<void> call() async {
     await _repo.clear();
+    try {
+      await _files?.deleteAll();
+    } on Object {
+      // Files that can't be removed are only space; the rows are gone.
+    }
+    await _queue.setPhotoPullCursor(null);
     await _queue.setPullCursor(null);
     await _queue.setCachedShares(const []);
   }

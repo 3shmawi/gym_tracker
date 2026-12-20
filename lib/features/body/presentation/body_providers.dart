@@ -8,6 +8,7 @@ import 'package:gym_tracker/features/body/data/body_share_asked_store.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/body/presentation/body_analytics.dart';
+import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 
 /// The measurements on this phone; unavailable (every call fails with
 /// `BodyUnavailableFailure`) when the database didn't open. Override in tests
@@ -22,6 +23,41 @@ final bodyQueueProvider = Provider<BodyQueue>((ref) => Dependencies.bodyQueue);
 final bodyRemoteProvider = Provider<BodyRemote>(
   (ref) => Dependencies.bodyRemote,
 );
+
+/// The progress photos' files (private storage on the phone).
+final bodyPhotoFilesProvider = Provider<BodyPhotoFiles>(
+  (ref) => Dependencies.bodyPhotoFiles,
+);
+
+final bodyPhotoPrefsProvider = Provider<BodyPhotoPrefs>(
+  (ref) => Dependencies.bodyPhotoPrefs,
+);
+
+/// "Back up progress photos": off by default. Photos leave the phone only
+/// when this is on while backup is on, or when a gym is shared with photos.
+final bodyPhotosBackupProvider = NotifierProvider<BodyPhotosBackup, bool>(
+  BodyPhotosBackup.new,
+);
+
+class BodyPhotosBackup extends Notifier<bool> {
+  @override
+  bool build() => ref.read(bodyPhotoPrefsProvider).backupOn;
+
+  Future<void> set({required bool value}) async {
+    if (value == state) return;
+    await ref.read(bodyPhotoPrefsProvider).setBackupOn(value: value);
+    if (!ref.mounted) return;
+    state = value;
+    unawaited(
+      Analytics.capture(
+        'body_photos_backup_changed',
+        BodyAnalytics.photosBackupChanged(on: value),
+      ),
+    );
+    // Turned on: what waited on the phone can go now.
+    if (value) ref.read(bodySyncProvider).nudge();
+  }
+}
 
 final bodyUnitsStoreProvider = Provider<BodyUnitsStore>(
   (ref) => Dependencies.bodyUnitsStore,

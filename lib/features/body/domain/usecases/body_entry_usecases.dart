@@ -5,6 +5,7 @@ import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/body/domain/usecases/body_entry_rules.dart';
+import 'package:gym_tracker/features/body/domain/usecases/body_photo_usecases.dart';
 
 /// Writes a new entry by the rules of `BodyEntryRules`:
 /// `ValidationFailure` for data that can't be saved, `BodyLimitFailure` over
@@ -119,9 +120,26 @@ class EditBodyEntry {
 
 /// Deletes an entry (the member's or the gym's).
 class DeleteBodyEntry {
-  const new(this._repo);
+  const new(this._repo, [this._files]);
 
   final BodyRepository _repo;
 
-  Future<Result<void>> call(String id) => _repo.markDeleted(id);
+  /// With the picture files, the entry's photos go with it.
+  final BodyPhotoFiles? _files;
+
+  Future<Result<void>> call(String id) async {
+    final files = _files;
+    if (files != null) {
+      switch (await _repo.photosOf(id)) {
+        case Failed(:final failure):
+          return Failed(failure);
+        case Success(:final value):
+          for (final photo in value) {
+            final gone = await DeleteBodyPhoto(_repo, files)(photo.id);
+            if (gone is Failed<void>) return gone;
+          }
+      }
+    }
+    return await _repo.markDeleted(id);
+  }
 }

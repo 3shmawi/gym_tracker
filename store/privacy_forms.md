@@ -86,9 +86,10 @@ Sources read 2026-11-13:
 What changes in the forms:
 - **Google Play:** no new data type. *App info and performance →
   Diagnostics* and *Device or other IDs* are already declared (collected,
-  not shared, purpose Analytics); ML Kit is one more source. *Photos and
-  videos* stay **not collected**: the camera image is processed only on the
-  device, which Google's form doesn't count as collection.
+  not shared, purpose Analytics); ML Kit is one more source. *Videos* stay
+  **not collected**: the camera image is processed only on the device, which
+  Google's form doesn't count as collection. (Progress photos are declared
+  since PR 4 of body progress: see "Photos" in the table below.)
 - **Apple:** add **Diagnostics → Other Diagnostic Data** (not linked,
   Analytics) for ML Kit's event types, API configuration and error codes;
   add **Analytics** as a purpose of **Performance Data** (ML Kit's latency).
@@ -130,8 +131,9 @@ processing on our behalf).
 | Personal info → **Email address** | yes | no | no | optional | Account management |
 | Personal info → **Phone number** | yes | no | no | optional (only when a coach saves it for a client) | App functionality |
 | Personal info → **User IDs** | yes | no | no | optional (gym members) | App functionality, Account management |
-| Health and fitness → **Fitness info** | yes | no | no | optional (gym members; weekly check-ins and a shared body measurement to a coach) | App functionality |
-| Health and fitness → **Health info** | yes | no | no | optional (notes, only with backup on; weekly check-ins to a coach) | App functionality |
+| Health and fitness → **Fitness info** | yes | no | no | optional (gym members; body measurements: weight, body fat, tape, InBody, only with backup or a gym share on; weekly check-ins and a shared body measurement to a coach) | App functionality |
+| Health and fitness → **Health info** | yes | no | no | optional (notes, only with backup on; body measurements, only with backup or a gym share on; weekly check-ins to a coach) | App functionality |
+| Photos and videos → **Photos** | yes | no | no | optional (progress photos, only when "Back up progress photos" and backup are on, or a gym share includes photos) | App functionality |
 | App activity → **Other user-generated content** | yes | no | no | optional (notes, only with backup on) | App functionality |
 | App activity → **App interactions** | yes | no | no | required | Analytics |
 | App activity → **In-app search history** | yes | no | yes | optional | App functionality |
@@ -164,9 +166,21 @@ Notes for the form:
   "Financial features" stay as they are.
 - "Diagnostics" covers Sentry's performance traces and ML Kit's usage
   metrics (Move games, the QR scanner on Android).
+- "Photos" and the body measurements in "Fitness info" / "Health info" (body
+  progress, PR 4, checked 2026-12-19 against Play's Data safety help, "Provide
+  information for Google Play's Data safety section"): progress photos are
+  taken or picked in the app, shrunk and stripped of location and other
+  metadata on the phone, and kept on the phone. They are sent to our private
+  storage only when the member turns on "Back up progress photos" (with backup
+  on) or shares photos with a gym; only staff of a gym the member shared with
+  can see them, never other members. Optional, not shared (the gym is the
+  service the member chose, as for workouts), not ephemeral, App
+  functionality. **Health apps** stays "Activity and fitness" (Play's wording:
+  workout and activity tracking; Azm gives no medical advice). Photos stay out
+  of Android and iOS cloud device backups.
 - Not declared, because the app doesn't collect them: location, contacts,
-  photos/videos (the camera image never leaves the phone: QR scanner and
-  Move games), audio (the microphone is never used), files,
+  videos (the camera image of the QR scanner and Move games never leaves the
+  phone), audio (the microphone is never used), files,
   messages, web history, installed apps.
 - **Owner's decision (recorded 2026-11-03, unchanged):** IP addresses seen by
   Cloudinary and YouTube while serving a download are not declared. We don't
@@ -185,6 +199,7 @@ Notes for the form:
 ## Apple: App Privacy
 
 - **Do you or your third-party partners collect data from this app?** Yes
+- Body progress (checked 2026-12-19, Apple's App Privacy details page): the photos and measurements are linked to the user and **not used for tracking**; purpose App Functionality only.
 - **Tracking:** **No**. Nothing is linked with third-party data for
   advertising, and nothing goes to data brokers. No ATT prompt is needed.
 
@@ -196,8 +211,9 @@ Notes for the form:
 | Contact Info → **Phone Number** (only when a coach saves it for a client) | App Functionality |
 | Contact Info → **Email Address** | App Functionality |
 | Identifiers → **User ID** (account id, install id) | App Functionality |
-| Health & Fitness → **Fitness** (logged workouts; body progress shared in a check-in to a coach) | App Functionality |
-| Health & Fitness → **Health** (notes may mention an injury or how the member felt; only with backup on; weekly check-ins to a coach) | App Functionality |
+| Health & Fitness → **Fitness** (logged workouts, body measurements; body progress shared in a check-in to a coach) | App Functionality |
+| Health & Fitness → **Health** (notes may mention an injury or how the member felt; body measurements: weight, body fat, tape, InBody; only with backup or a gym share on; weekly check-ins to a coach) | App Functionality |
+| User Content → **Photos or Videos** (progress photos; only with "Back up progress photos" and backup on, or a gym share that includes photos) | App Functionality |
 | User Content → **Other User Content** (notes: free text, only with backup on) | App Functionality |
 
 **Data not linked to the user:**

@@ -3,16 +3,20 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
+import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_share.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/features/body/domain/usecases/body_entry_usecases.dart';
+import 'package:gym_tracker/features/body/domain/usecases/body_photo_usecases.dart';
 import 'package:gym_tracker/features/body/domain/usecases/body_series.dart';
 import 'package:gym_tracker/features/body/domain/usecases/set_body_share.dart';
 import 'package:gym_tracker/features/body/presentation/body_analytics.dart';
 import 'package:gym_tracker/features/body/presentation/body_format.dart';
+import 'package:gym_tracker/features/body/presentation/body_photo_changes.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
@@ -28,6 +32,7 @@ class BodyData {
     this.range = BodyRange.threeMonths,
     this.pendingCount = 0,
     this.shares = const [],
+    this.photoCounts = const {},
   });
 
   /// Live entries, newest first.
@@ -44,6 +49,9 @@ class BodyData {
 
   /// The member's shares with their gyms (the cached copy).
   final List<BodyShare> shares;
+
+  /// Live photos per entry id (entries without photos are not listed).
+  final Map<String, int> photoCounts;
 
   /// The metrics that have data, in the order of [BodyMetric] (weight first).
   List<BodyMetric> get metrics => [
@@ -80,6 +88,10 @@ class BodyData {
   bool isShared(String membershipId) =>
       shares.any((s) => s.membershipId == membershipId);
 
+  /// Whether the member also shares photos with this gym.
+  bool sharesPhotos(String membershipId) =>
+      shares.any((s) => s.membershipId == membershipId && s.photos);
+
   BodyData copyWith({
     List<BodyEntry>? entries,
     BodyUnits? units,
@@ -88,6 +100,7 @@ class BodyData {
     BodyRange? range,
     int? pendingCount,
     List<BodyShare>? shares,
+    Map<String, int>? photoCounts,
   }) => BodyData(
     entries: entries ?? this.entries,
     units: units ?? this.units,
@@ -96,6 +109,7 @@ class BodyData {
     range: range ?? this.range,
     pendingCount: pendingCount ?? this.pendingCount,
     shares: shares ?? this.shares,
+    photoCounts: photoCounts ?? this.photoCounts,
   );
 }
 
@@ -145,6 +159,16 @@ class BodyController extends AsyncNotifier<BodyData> {
       Failed(:final failure) => throw failure,
     };
     final queue = ref.read(bodyQueueProvider);
+    final photos = await ref.read(bodyRepositoryProvider).allPhotos();
+    final photoCounts = <String, int>{
+      if (photos case Success(:final value))
+        for (final p in value) p.entryId: 0,
+    };
+    if (photos case Success(:final value)) {
+      for (final p in value) {
+        photoCounts[p.entryId] = (photoCounts[p.entryId] ?? 0) + 1;
+      }
+    }
     return BodyData(
       entries: entries,
       units: BodyUnits(ref.read(bodyUnitsProvider)),
@@ -153,6 +177,7 @@ class BodyController extends AsyncNotifier<BodyData> {
       range: range ?? BodyRange.threeMonths,
       pendingCount: await queue.pendingCount(),
       shares: await queue.cachedShares(),
+      photoCounts: photoCounts,
     );
   }
 
@@ -202,22 +227,80 @@ class BodyController extends AsyncNotifier<BodyData> {
     required Map<BodyMetric, double> values,
     required DateTime measuredAt,
     String? note,
+    BodyPhotoChanges photos = BodyPhotoChanges.none,
   }) async {
+    final repo = ref.read(bodyRepositoryProvider);
     final kind = BodyMetricGroups.kindOf(values.keys);
-    final result = await AddBodyEntry(
-      ref.read(bodyRepositoryProvider),
-      now: ref.read(clockProvider),
-    )(values: values, measuredAt: measuredAt, note: note, kind: kind);
+    // The limits first: the entry and its photos are saved together or not
+    // at all.
+    if (photos.add.length > BodyPhotoRules.perEntry) {
+      return const Failed(BodyPhotoLimitFailure());
+    }
+    if (photos.add.isNotEmpty) {
+      final count = await repo.countLivePhotos();
+      if (count case Failed(:final failure)) return Failed(failure);
+      if ((count as Success<int>).value + photos.add.length >
+          BodyPhotoRules.perPerson) {
+        return const Failed(BodyPhotoLimitFailure());
+      }
+    }
+    final result = await AddBodyEntry(repo, now: ref.read(clockProvider))(
+      values: values,
+      measuredAt: measuredAt,
+      note: note,
+      kind: kind,
+    );
     if (result is Success<BodyEntry>) {
+      final saved = await _addPhotos(result.value.id, photos.add);
+      if (saved != null) {
+        // Back out: no entry without the photos the member chose.
+        await DeleteBodyEntry(repo, ref.read(bodyPhotoFilesProvider))(
+          result.value.id,
+        );
+        await _wrote();
+        return Failed(saved);
+      }
       await _wrote();
       unawaited(
         Analytics.capture(
           'body_entry_added',
-          BodyAnalytics.entryAdded(kind: kind, metricCount: values.length),
+          BodyAnalytics.entryAdded(
+            kind: kind,
+            metricCount: values.length,
+            photoCount: photos.add.length,
+          ),
         ),
       );
     }
     return result;
+  }
+
+  /// Saves [pending] for [entryId]; the failure when one couldn't be (the
+  /// ones saved before it are removed again).
+  Future<AppFailure?> _addPhotos(
+    String entryId,
+    List<PendingBodyPhoto> pending,
+  ) async {
+    final repo = ref.read(bodyRepositoryProvider);
+    final files = ref.read(bodyPhotoFilesProvider);
+    final saved = <String>[];
+    for (final photo in pending) {
+      final result = await AddBodyPhoto(
+        repo,
+        files,
+        now: ref.read(clockProvider),
+      )(entryId: entryId, pose: photo.pose, jpeg: photo.bytes);
+      switch (result) {
+        case Success(:final value):
+          saved.add(value.id);
+        case Failed(:final failure):
+          for (final id in saved) {
+            await DeleteBodyPhoto(repo, files)(id);
+          }
+          return failure;
+      }
+    }
+    return null;
   }
 
   /// Changes an entry the member wrote; a gym's entry refuses
@@ -227,7 +310,19 @@ class BodyController extends AsyncNotifier<BodyData> {
     required Map<BodyMetric, double> values,
     required DateTime measuredAt,
     String? note,
+    BodyPhotoChanges photos = BodyPhotoChanges.none,
   }) async {
+    final repo = ref.read(bodyRepositoryProvider);
+    if (!photos.isEmpty) {
+      final live = await repo.photosOf(id);
+      if (live case Failed(:final failure)) return Failed(failure);
+      final kept = (live as Success<List<BodyPhoto>>).value
+          .where((p) => !photos.removeIds.contains(p.id))
+          .length;
+      if (kept + photos.add.length > BodyPhotoRules.perEntry) {
+        return const Failed(BodyPhotoLimitFailure());
+      }
+    }
     final result =
         await EditBodyEntry(
           ref.read(bodyRepositoryProvider),
@@ -240,14 +335,32 @@ class BodyController extends AsyncNotifier<BodyData> {
           kind: BodyMetricGroups.kindOf(values.keys),
         );
     if (result is Success<BodyEntry>) {
+      final files = ref.read(bodyPhotoFilesProvider);
+      for (final photoId in photos.removeIds) {
+        await DeleteBodyPhoto(repo, files)(photoId);
+      }
+      final failure = await _addPhotos(id, photos.add);
       await _wrote();
+      if (failure != null) return Failed(failure);
       unawaited(Analytics.capture('body_entry_edited'));
     }
     return result;
   }
 
+  /// The live photos of one entry (for the edit sheet).
+  Future<List<BodyPhoto>> photosOf(String entryId) async {
+    final listed = await ref.read(bodyRepositoryProvider).photosOf(entryId);
+    return switch (listed) {
+      Success(:final value) => value,
+      Failed() => const [],
+    };
+  }
+
   Future<Result<void>> delete(String id) async {
-    final result = await DeleteBodyEntry(ref.read(bodyRepositoryProvider))(id);
+    final result = await DeleteBodyEntry(
+      ref.read(bodyRepositoryProvider),
+      ref.read(bodyPhotoFilesProvider),
+    )(id);
     if (result is Success<void>) {
       await _wrote();
       unawaited(Analytics.capture('body_entry_deleted'));
@@ -262,11 +375,15 @@ class BodyController extends AsyncNotifier<BodyData> {
 
   /// Turns sharing with a gym on or off; the failure when the account said
   /// no or there is no network (the switch goes back).
-  Future<Result<void>> setShare(String membershipId, {required bool on}) async {
+  Future<Result<void>> setShare(
+    String membershipId, {
+    required bool on,
+    bool photos = false,
+  }) async {
     final result = await SetBodyShare(
       ref.read(bodyRemoteProvider),
       ref.read(bodyQueueProvider),
-    )(membershipId, on: on);
+    )(membershipId, on: on, photos: photos);
     switch (result) {
       case Success(:final value):
         final current = state.value;
@@ -276,9 +393,11 @@ class BodyController extends AsyncNotifier<BodyData> {
         unawaited(
           Analytics.capture(
             'body_share_changed',
-            BodyAnalytics.shareChanged(on: on),
+            BodyAnalytics.shareChanged(on: on, photos: photos),
           ),
         );
+        // Photos may leave the phone now (or no longer): sync decides.
+        if (ref.mounted) ref.read(bodySyncProvider).nudge();
         return const Success(null);
       case Failed(:final failure):
         return Failed(failure);
@@ -288,9 +407,10 @@ class BodyController extends AsyncNotifier<BodyData> {
   /// Reads the shares from the account, in case another phone changed them.
   /// Offline or signed out: the cached copy stays.
   Future<void> refreshShares() async {
+    final queue = ref.read(bodyQueueProvider);
     final shares = await ref.read(bodyRemoteProvider).myShares();
     if (shares case Success(:final value)) {
-      await ref.read(bodyQueueProvider).setCachedShares(value);
+      await queue.setCachedShares(value);
       if (!ref.mounted) return;
       // Called right after build: wait for the first state.
       final BodyData? current;

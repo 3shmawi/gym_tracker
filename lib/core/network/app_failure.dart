@@ -325,6 +325,16 @@ final class BodyGymEntryFailure extends AppFailure {
   const new([super.cause]);
 }
 
+/// The member holds the most photos they may (3 per measurement, 300).
+final class BodyPhotoLimitFailure extends AppFailure {
+  const new([super.cause]);
+}
+
+/// A progress photo that can't be used: not an image, too big or damaged.
+final class BodyPhotoInvalidFailure extends AppFailure {
+  const new([super.cause]);
+}
+
 /// What went wrong with an email code (sign-in for backup). One of three
 /// things a person can act on; anything else is a normal failure.
 enum AuthCodeProblem {

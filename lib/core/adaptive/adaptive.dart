@@ -112,6 +112,61 @@ Future<DateTime?> showAdaptiveDatePicker({
   );
 }
 
+/// One choice of [showAdaptiveActionSheet].
+class AdaptiveAction<T> {
+  const new({required this.label, required this.value, this.icon});
+
+  final String label;
+  final T value;
+  final IconData? icon;
+}
+
+/// A short list of choices: the Cupertino action sheet on iOS, a Material
+/// bottom sheet on Android. Returns the chosen value, null when dismissed.
+Future<T?> showAdaptiveActionSheet<T>({
+  required BuildContext context,
+  required String title,
+  required List<AdaptiveAction<T>> actions,
+  required String cancelLabel,
+}) {
+  if (context.isCupertino) {
+    return showCupertinoModalPopup<T>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: Text(title),
+        actions: [
+          for (final a in actions)
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.of(sheet).pop(a.value),
+              child: Text(a.label),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.of(sheet).pop(),
+          child: Text(cancelLabel),
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final a in actions)
+            ListTile(
+              leading: a.icon == null ? null : Icon(a.icon),
+              title: Text(a.label),
+              onTap: () => Navigator.of(sheet).pop(a.value),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Adaptive icons for the few icons that differ between platforms.
 abstract final class AdaptiveIcons {
   static IconData settings(BuildContext context) =>
@@ -284,4 +339,12 @@ abstract final class AdaptiveIcons {
   /// Add (a measurement).
   static IconData add(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.add : Icons.add;
+
+  /// Progress photos (SF `photo`).
+  static IconData photo(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.photo : Icons.photo_outlined;
+
+  /// Take a photo (SF `camera`).
+  static IconData camera(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.camera : Icons.photo_camera_outlined;
 }

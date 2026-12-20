@@ -52,6 +52,8 @@ class BodySync {
         repo: _ref.read(bodyRepositoryProvider),
         queue: _ref.read(bodyQueueProvider),
         backupOn: () => _ref.read(backupSettingsProvider).enabled,
+        files: _ref.read(bodyPhotoFilesProvider),
+        photosBackupOn: () => _ref.read(bodyPhotosBackupProvider),
       )();
       if (!_ref.mounted) return;
       _retry?.cancel();

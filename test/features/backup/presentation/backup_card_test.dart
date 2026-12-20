@@ -12,6 +12,8 @@ Widget card(
   VoidCallback? onRetry,
   VoidCallback? onTurnOff,
   VoidCallback? onSwapPlan,
+  bool? photosBackup,
+  ValueChanged<bool>? onPhotosBackupChanged,
 }) => Scaffold(
   body: ListView(
     padding: const EdgeInsets.all(16),
@@ -22,6 +24,8 @@ Widget card(
         onRetry: onRetry ?? () {},
         onTurnOff: onTurnOff ?? () {},
         onSwapPlan: onSwapPlan,
+        photosBackup: photosBackup,
+        onPhotosBackupChanged: onPhotosBackupChanged,
       ),
     ],
   ),
@@ -30,6 +34,33 @@ Widget card(
 final _when = DateTime.utc(2026, 11, 12, 10, 30);
 
 void main() {
+  group('progress photos switch', () {
+    final on = BackupStatus(state: BackupState.upToDate, lastSyncedAt: _when);
+
+    testWidgets('not there when the body feature is off', (tester) async {
+      await tester.pumpApp(card(on));
+      expect(find.byKey(const Key('backup_photos_switch')), findsNothing);
+    });
+
+    testWidgets('off by default and reports the change', (tester) async {
+      final changes = <bool>[];
+      await tester.pumpApp(
+        card(on, photosBackup: false, onPhotosBackupChanged: changes.add),
+      );
+      expect(find.text(l10nEn.bodyPhotosBackupTitle), findsOneWidget);
+      expect(find.text(l10nEn.bodyPhotosBackupHelper), findsOneWidget);
+      await tester.tap(find.byKey(const Key('backup_photos_switch')));
+      expect(changes, [true]);
+    });
+
+    testWidgets('shows on when it is on', (tester) async {
+      await tester.pumpApp(
+        card(on, photosBackup: true, onPhotosBackupChanged: (_) {}),
+      );
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    });
+  });
+
   group('notes in the card', () {
     testWidgets('up to date: Back up now runs the backup', (tester) async {
       var runs = 0;
@@ -207,6 +238,11 @@ void main() {
   });
 
   screensUiTests({
+    'backup_card_photos': () => card(
+      BackupStatus(state: BackupState.upToDate, lastSyncedAt: _when),
+      photosBackup: true,
+      onPhotosBackupChanged: (_) {},
+    ),
     'backup_card_notes_waiting': () => card(
       BackupStatus(
         state: BackupState.waiting,

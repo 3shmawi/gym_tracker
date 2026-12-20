@@ -6,6 +6,7 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 export 'app_controls.dart';
+export 'app_dashed_button.dart';
 export 'app_gym_controls.dart';
 export 'app_line_chart.dart';
 export 'app_pinned_action.dart';

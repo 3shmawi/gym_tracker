@@ -23,6 +23,32 @@ void main() {
       expect(manifest, isNot(contains('android:debuggable="true"')));
     });
 
+    test('progress photos stay out of the cloud backup', () {
+      // Android 12+ reads dataExtractionRules, Android 11 and older
+      // fullBackupContent (docs/designs/body_progress.md §3.4).
+      expect(
+        manifest,
+        contains('android:dataExtractionRules="@xml/data_extraction_rules"'),
+      );
+      expect(
+        manifest,
+        contains('android:fullBackupContent="@xml/backup_rules"'),
+      );
+      final extraction = File(
+        'android/app/src/main/res/xml/data_extraction_rules.xml',
+      ).readAsStringSync();
+      final full = File('android/app/src/main/res/xml/backup_rules.xml')
+          .readAsStringSync();
+      const exclude = '<exclude domain="file" path="body_photos/"/>';
+      expect(
+        RegExp('<cloud-backup[^>]*>[^]*${RegExp.escape(exclude)}')
+            .hasMatch(extraction),
+        isTrue,
+      );
+      expect(full, contains('<full-backup-content>'));
+      expect(full, contains(exclude));
+    });
+
     test('the azm:// scheme and only azmm.pages.dev/join/ open the app', () {
       expect(manifest, isNot(contains('gymtracker')));
       expect(manifest, contains('<data android:scheme="azm"/>'));
@@ -325,23 +351,44 @@ void main() {
       );
     });
 
-    test('says why the camera is used, in English and Arabic', () {
-      // The QR scanner and Move games (docs/designs/move_games.md §11).
+    test('says why the camera and the photo library are used', () {
+      // The QR scanner, Move games (docs/designs/move_games.md §11) and the
+      // progress photos (docs/designs/body_progress.md §3.4).
       const en =
-          "Azm uses the camera to scan your gym's QR code and, in Move "
-          'games, to count your reps on your phone. Nothing is recorded, '
-          'saved or sent.';
+          "Azm uses the camera to scan your gym's QR code, to count your "
+          'reps in Move games (nothing is recorded), and to take progress '
+          'photos that you choose to save.';
       const ar =
-          'يستخدم عزم الكاميرا لقراءة رمز QR الخاص بالجيم، وفي ألعاب '
-          'الحركة لعدّ تكراراتك على هاتفك. لا يتم تسجيل أي صور أو '
-          'حفظها أو إرسالها.';
+          'يستخدم عزم الكاميرا لقراءة رمز QR الخاص بالجيم، ولعدّ تكراراتك '
+          'في ألعاب الحركة (مفيش أي حاجة بتتسجّل)، ولتصوير صور التقدّم '
+          'اللي أنت بتختار تحفظها.';
+      const enLibrary =
+          'Azm lets you pick progress photos from your library. They are '
+          'saved in the app on your phone and only leave it if you turn on '
+          'photo backup or share them with your gym.';
+      const arLibrary =
+          'عزم بيخليك تختار صور التقدّم من مكتبة الصور. بتتحفظ في التطبيق '
+          'على موبايلك، ومبتسيبوش غير لو فعّلت النسخ الاحتياطي للصور أو '
+          'شاركتها مع الجيم.';
       expect(has('NSCameraUsageDescription', '<string>$en</string>'), isTrue);
+      expect(
+        has('NSPhotoLibraryUsageDescription', '<string>$enLibrary</string>'),
+        isTrue,
+      );
       final strings = {
         'en': File('ios/Runner/en.lproj/InfoPlist.strings').readAsStringSync(),
         'ar': File('ios/Runner/ar.lproj/InfoPlist.strings').readAsStringSync(),
       };
       expect(strings['en'], contains('"NSCameraUsageDescription" = "$en";'));
       expect(strings['ar'], contains('"NSCameraUsageDescription" = "$ar";'));
+      expect(
+        strings['en'],
+        contains('"NSPhotoLibraryUsageDescription" = "$enLibrary";'),
+      );
+      expect(
+        strings['ar'],
+        contains('"NSPhotoLibraryUsageDescription" = "$arLibrary";'),
+      );
       // The files are part of the app: a variant group in the Runner target.
       final pbxproj = File('ios/Runner.xcodeproj/project.pbxproj')
           .readAsStringSync();
@@ -355,9 +402,9 @@ void main() {
       );
     });
 
+    // The photo library is asked for progress photos only.
     test('asks for no other private data', () {
       for (final key in [
-        'NSPhotoLibraryUsageDescription',
         'NSMicrophoneUsageDescription',
         'NSLocationWhenInUseUsageDescription',
         'NSContactsUsageDescription',

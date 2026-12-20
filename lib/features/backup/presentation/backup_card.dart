@@ -8,6 +8,7 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/settings/presentation/widgets/settings_tiles.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:intl/intl.dart';
@@ -23,6 +24,8 @@ class BackupCardView extends StatelessWidget {
     required this.onRetry,
     required this.onTurnOff,
     this.onSwapPlan,
+    this.photosBackup,
+    this.onPhotosBackupChanged,
     super.key,
   });
 
@@ -35,6 +38,11 @@ class BackupCardView extends StatelessWidget {
 
   /// "Use the other plan": only while a plan that lost a conflict is kept.
   final VoidCallback? onSwapPlan;
+
+  /// "Back up progress photos" (off by default); the switch is only there
+  /// when [onPhotosBackupChanged] is given (body progress on).
+  final bool? photosBackup;
+  final ValueChanged<bool>? onPhotosBackupChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +178,14 @@ class BackupCardView extends StatelessWidget {
                   label: l10n.backupNow,
                   onPressed: onRetry,
                 ),
+              if (onPhotosBackupChanged != null)
+                AppSwitchRow(
+                  key: const Key('backup_photos_switch'),
+                  label: l10n.bodyPhotosBackupTitle,
+                  detail: l10n.bodyPhotosBackupHelper,
+                  value: photosBackup ?? false,
+                  onChanged: onPhotosBackupChanged,
+                ),
               if (onSwapPlan != null)
                 AppSecondaryButton(
                   key: const Key('backup_swap_plan'),
@@ -204,7 +220,14 @@ class BackupCard extends ConsumerWidget {
         status.state != BackupState.off;
     if (!show) return const SizedBox.shrink();
     final sync = ref.read(backupSyncProvider);
+    final bodyOn = ref.watch(bodyEnabledProvider);
     return BackupCardView(
+      photosBackup: bodyOn ? ref.watch(bodyPhotosBackupProvider) : null,
+      onPhotosBackupChanged: bodyOn
+          ? (value) => unawaited(
+              ref.read(bodyPhotosBackupProvider.notifier).set(value: value),
+            )
+          : null,
       status: status,
       onOpen: onOpen,
       onRetry: sync.run,
