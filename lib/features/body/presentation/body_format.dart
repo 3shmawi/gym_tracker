@@ -102,6 +102,24 @@ abstract final class BodyFormat {
     return shown.toStringAsFixed(metric.shownDecimals);
   }
 
+  /// A limit as "20 kg" / "400 kg" / "60%": the shown units, no useless
+  /// ".0", kept left to right inside Arabic text.
+  static String limit(
+    AppLocalizations l10n,
+    BodyUnits units,
+    BodyMetric metric,
+    num stored,
+  ) {
+    var n = number(units, metric, stored.toDouble());
+    if (n.contains('.')) {
+      n = n.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+    }
+    final shown = metric.unit == '%'
+        ? '$n%'
+        : '$n ${unit(l10n, units, metric)}';
+    return WorkoutFormat.ltr(shown);
+  }
+
   /// [stored] (metric units) as "81.0 kg" / "22.4%", the number kept left to
   /// right inside Arabic text.
   static String value(

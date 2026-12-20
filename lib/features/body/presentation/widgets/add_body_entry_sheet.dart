@@ -103,6 +103,11 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
   /// keeps its exact stored value (shown numbers are rounded).
   final _startText = <BodyMetric, String>{};
 
+  /// Room kept under the field being edited, so its error line shows above
+  /// the keyboard.
+  EdgeInsets get _fieldScroll =>
+      EdgeInsets.fromLTRB(20, 20, 20, AppDimens.xl * 2);
+
   bool get _editing => widget.initial != null;
 
   @override
@@ -172,8 +177,7 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
 
   String? _errorFor(AppLocalizations l10n, BodyMetric metric) {
     final problem = _read(metric).problem;
-    String bound(num v) =>
-        BodyFormat.number(widget.units, metric, v.toDouble());
+    String bound(num v) => BodyFormat.limit(l10n, widget.units, metric, v);
     return switch (problem) {
       null || BodyEntryProblem.empty => null,
       BodyEntryProblem.tooLong => l10n.bodyErrTooLong,
@@ -302,7 +306,7 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
       spacing: AppDimens.sm,
       children: [
         for (final p in kept)
-          _PhotoRow(
+          _PhotoBlock(
             key: Key('body_photo_existing_${p.id}'),
             number: kept.indexOf(p) + 1,
             pose: p.pose,
@@ -315,7 +319,7 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
             onRemove: () => setState(() => _removed.add(p.id)),
           ),
         for (var i = 0; i < _added.length; i++)
-          _PhotoRow(
+          _PhotoBlock(
             key: Key('body_photo_new_$i'),
             number: kept.length + i + 1,
             pose: _added[i].pose,
@@ -438,6 +442,7 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
     keyboardType: TextInputType.numberWithOptions(decimal: !metric.integer),
     textDirection: TextDirection.ltr,
     error: _errorFor(l10n, metric),
+    scrollPadding: _fieldScroll,
     onChanged: (_) => setState(() {}),
   );
 
@@ -469,133 +474,177 @@ class _AddBodyEntrySheetState extends State<AddBodyEntrySheet> {
       locale,
     )..useNativeDigits = false).format(_at);
     final noteProblem = _noteProblem;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return SafeArea(
+      // The keyboard already covers the home indicator's room.
+      bottom: keyboard == 0,
       child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SingleChildScrollView(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            AppDimens.md,
-            0,
-            AppDimens.md,
-            AppDimens.md,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppDimens.sm2,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  _editing ? l10n.bodyEditMeasurement : l10n.bodyAddMeasurement,
-                  style: AppTextStyles.title.copyWith(
-                    color: palette.textPrimary,
-                  ),
+        padding: EdgeInsets.only(bottom: keyboard),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  AppDimens.md,
+                  0,
+                  AppDimens.md,
+                  AppDimens.md,
                 ),
-              ),
-              _field(l10n, BodyMetricGroups.primary, first: true),
-              _Expander(
-                key: const Key('body_more_toggle'),
-                label: l10n.bodyMoreMeasurements,
-                open: _moreOpen,
-                onTap: () => setState(() => _moreOpen = !_moreOpen),
-              ),
-              if (_moreOpen) _grid(l10n, BodyMetricGroups.more),
-              _Expander(
-                key: const Key('body_inbody_toggle'),
-                label: l10n.bodyInbodyNumbers,
-                open: _inbodyOpen,
-                onTap: () => setState(() => _inbodyOpen = !_inbodyOpen),
-              ),
-              if (_inbodyOpen) _grid(l10n, BodyMetricGroups.inbody),
-              Semantics(
-                button: true,
-                label: '${l10n.bodyDate}: $date',
-                excludeSemantics: true,
-                child: InkWell(
-                  key: const Key('body_date_row'),
-                  onTap: () => unawaited(_pickDate()),
-                  borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: AppDimens.targetLog),
-                    child: Row(
-                      spacing: AppDimens.sm2,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppDimens.md,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        _editing
+                            ? l10n.bodyEditMeasurement
+                            : l10n.bodyAddMeasurement,
+                        style: AppTextStyles.title.copyWith(
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    _field(l10n, BodyMetricGroups.primary, first: true),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppDimens.sm,
                       children: [
-                        Icon(
-                          AdaptiveIcons.calendar(context),
-                          color: palette.textSecondary,
+                        _Expander(
+                          key: const Key('body_more_toggle'),
+                          label: l10n.bodyMoreMeasurements,
+                          open: _moreOpen,
+                          onTap: () => setState(() => _moreOpen = !_moreOpen),
                         ),
-                        Expanded(
-                          child: Text(
-                            l10n.bodyDate,
-                            style: AppTextStyles.body.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: palette.textPrimary,
-                            ),
-                          ),
-                        ),
-                        // The value sits at the end of the row: the label and
-                        // the value share the room, and the value's slot
-                        // aligns it to its end edge.
-                        Flexible(
-                          flex: 2,
-                          child: Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Text(
-                              date,
-                              key: const Key('body_date_value'),
-                              textAlign: TextAlign.end,
-                              style: AppTextStyles.body.copyWith(
-                                color: palette.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
+                        if (_moreOpen) _grid(l10n, BodyMetricGroups.more),
                       ],
                     ),
-                  ),
-                ),
-              ),
-              AppTextField(
-                key: const Key('body_note_field'),
-                label: l10n.bodyNote,
-                controller: _note,
-                maxLength: BodyEntryRules.maxNoteLength,
-                error: switch (noteProblem) {
-                  null => null,
-                  BodyEntryProblem.noteInvalid => l10n.bodyErrNoteInvalid,
-                  _ => l10n.bodyErrNoteLong,
-                },
-                textInputAction: TextInputAction.done,
-                onChanged: (_) => setState(() {}),
-              ),
-              if (widget.photoPicker != null) _photosSection(l10n),
-              if (_failure != null)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _failure!.message(l10n),
-                    key: const Key('body_save_error'),
-                    style: AppTextStyles.body.copyWith(
-                      color: palette.error,
-                      fontWeight: FontWeight.w700,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppDimens.sm,
+                      children: [
+                        _Expander(
+                          key: const Key('body_inbody_toggle'),
+                          label: l10n.bodyInbodyNumbers,
+                          open: _inbodyOpen,
+                          onTap: () =>
+                              setState(() => _inbodyOpen = !_inbodyOpen),
+                        ),
+                        if (_inbodyOpen) _grid(l10n, BodyMetricGroups.inbody),
+                      ],
                     ),
-                  ),
+                    Semantics(
+                      button: true,
+                      label: '${l10n.bodyDate}: $date',
+                      excludeSemantics: true,
+                      child: InkWell(
+                        key: const Key('body_date_row'),
+                        onTap: () => unawaited(_pickDate()),
+                        borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: AppDimens.targetLog,
+                          ),
+                          child: Row(
+                            spacing: AppDimens.sm2,
+                            children: [
+                              Icon(
+                                AdaptiveIcons.calendar(context),
+                                color: palette.textSecondary,
+                              ),
+                              Expanded(
+                                child: Text(
+                                  l10n.bodyDate,
+                                  style: AppTextStyles.body.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              // The value sits at the end of the row: the
+                              // label and the value share the room, and the
+                              // value's slot aligns it to its end edge.
+                              Flexible(
+                                flex: 2,
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Text(
+                                    date,
+                                    key: const Key('body_date_value'),
+                                    textAlign: TextAlign.end,
+                                    style: AppTextStyles.body.copyWith(
+                                      color: palette.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    AppTextField(
+                      key: const Key('body_note_field'),
+                      label: l10n.bodyNote,
+                      controller: _note,
+                      maxLength: BodyEntryRules.maxNoteLength,
+                      error: switch (noteProblem) {
+                        null => null,
+                        BodyEntryProblem.noteInvalid => l10n.bodyErrNoteInvalid,
+                        _ => l10n.bodyErrNoteLong,
+                      },
+                      textInputAction: TextInputAction.done,
+                      scrollPadding: _fieldScroll,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    if (widget.photoPicker != null) _photosSection(l10n),
+                    if (_editing && widget.onDelete != null)
+                      AppDangerButton(
+                        key: const Key('body_delete'),
+                        label: l10n.bodyDelete,
+                        onPressed: _busy ? null : () => unawaited(_delete()),
+                      ),
+                  ],
                 ),
-              AppPrimaryButton(
-                key: const Key('body_save'),
-                label: l10n.bodySave,
-                onPressed: _canSave ? () => unawaited(_save()) : null,
               ),
-              if (_editing && widget.onDelete != null)
-                AppDangerButton(
-                  key: const Key('body_delete'),
-                  label: l10n.bodyDelete,
-                  onPressed: _busy ? null : () => unawaited(_delete()),
-                ),
-            ],
-          ),
+            ),
+            // Pinned under the form, above the keyboard: always reachable.
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppDimens.md,
+                AppDimens.sm,
+                AppDimens.md,
+                AppDimens.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppDimens.sm,
+                children: [
+                  if (_failure != null)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _failure!.message(l10n),
+                        key: const Key('body_save_error'),
+                        style: AppTextStyles.body.copyWith(
+                          color: palette.error,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  AppPrimaryButton(
+                    key: const Key('body_save'),
+                    label: l10n.bodySave,
+                    onPressed: _canSave ? () => unawaited(_save()) : null,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -655,9 +704,10 @@ class _Expander extends StatelessWidget {
   }
 }
 
-/// One photo of the entry: a thumbnail, the pose (chips for a new photo, the
-/// name for a saved one) and a remove button (48 × 48).
-class _PhotoRow extends StatelessWidget {
+/// One photo of the entry as one block: the thumbnail with its remove button
+/// (48 × 48) on its top-end corner, and under it the pose (chips for a new
+/// photo, the name for a saved one).
+class _PhotoBlock extends StatelessWidget {
   const new({
     required this.number,
     required this.pose,
@@ -679,44 +729,102 @@ class _PhotoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = context.palette;
+    // The remove button's 48 × 48 target is centred on the thumbnail's
+    // top-end corner; the thumbnail is inset so the target stays inside the
+    // block.
+    const reach = AppDimens.minTouchTarget / 2;
     return Semantics(
       container: true,
       label: l10n.bodyPhotoThumb(number, BodyFormat.poseName(l10n, pose)),
-      child: Row(
-        spacing: AppDimens.sm2,
-        children: [
-          thumb,
-          Expanded(
-            child: onPose == null
-                ? Text(
-                    BodyFormat.poseName(l10n, pose),
-                    style: AppTextStyles.body.copyWith(
-                      color: palette.textPrimary,
-                      fontWeight: FontWeight.w700,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.fillSubtle,
+          borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+        ),
+        child: Padding(
+          padding: EdgeInsetsDirectional.all(AppDimens.sm2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppDimens.sm,
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: reach / 2),
+                      child: thumb,
                     ),
-                  )
-                : Wrap(
-                    spacing: AppDimens.xs,
-                    runSpacing: AppDimens.xs,
-                    children: [
-                      for (final p in BodyPose.values)
-                        AppChoiceChip(
-                          key: Key('body_photo_${number}_pose_${p.name}'),
-                          label: BodyFormat.poseName(l10n, p),
-                          selected: p == pose,
-                          onTap: () => onPose!(p),
+                    PositionedDirectional(
+                      top: -reach / 2,
+                      end: -reach / 2,
+                      child: Tooltip(
+                        message: l10n.bodyPhotoRemove,
+                        child: Semantics(
+                          button: true,
+                          label: l10n.bodyPhotoRemove,
+                          onTap: onRemove,
+                          child: ExcludeSemantics(
+                            child: InkResponse(
+                              key: Key('body_photo_remove_$number'),
+                              onTap: onRemove,
+                              radius: reach,
+                              child: SizedBox.square(
+                                dimension: AppDimens.minTouchTarget,
+                                child: Center(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: palette.surfaceSolid,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: palette.textSecondary,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: EdgeInsets.all(AppDimens.xs),
+                                      child: Icon(
+                                        AdaptiveIcons.close(context),
+                                        size: AppDimens.scaled(16),
+                                        color: palette.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                    ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (onPose == null)
+                Text(
+                  BodyFormat.poseName(l10n, pose),
+                  style: AppTextStyles.body.copyWith(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w700,
                   ),
+                )
+              else
+                Wrap(
+                  spacing: AppDimens.sm,
+                  runSpacing: AppDimens.sm,
+                  children: [
+                    for (final p in BodyPose.values)
+                      AppChoiceChip(
+                        key: Key('body_photo_${number}_pose_${p.name}'),
+                        label: BodyFormat.poseName(l10n, p),
+                        selected: p == pose,
+                        onTap: () => onPose!(p),
+                      ),
+                  ],
+                ),
+            ],
           ),
-          AppIconButton(
-            key: Key('body_photo_remove_$number'),
-            plain: true,
-            icon: AdaptiveIcons.close(context),
-            tooltip: l10n.bodyPhotoRemove,
-            onPressed: onRemove,
-          ),
-        ],
+        ),
       ),
     );
   }

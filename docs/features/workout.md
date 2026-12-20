@@ -129,6 +129,12 @@ Status: slice 3 started (rest notification), plus levels.
   corner. Screen readers: one
   button with the whole state ("Resume workout: Flat Dumbbell Press, 2 of 7
   exercises done"), and a "Tuck the workout button at the edge" action.
+- The pill steps aside (fades out, the rest timer keeps running) while a
+  sheet, dialog or action sheet is open (`PopupRouteTracker` on the router
+  counts every `PopupRoute`), while the keyboard is up, and while the page is
+  scrolled down (up, or the end of the list, brings it back; never hidden by
+  scroll with a screen reader on, and horizontal lists do not count). The
+  video mini player steps aside for sheets, dialogs and the keyboard too.
 - The "Rest over" alarm follows the pill: closing the workout screen
   mid-rest no longer cancels it (see Rules → Rest over notification).
   It does not depend on the pill being on screen: on home (no pill) a rest

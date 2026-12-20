@@ -1028,7 +1028,7 @@
   "bodyErrNumber": "اكتب رقم",
   "bodyErrTooLong": "الأرقام كتير",
   "bodyErrWhole": "أرقام صحيحة بس",
-  "bodyErrRange": "بين {min} و{max}",
+  "bodyErrRange": "بين {min} و {max}",
   "bodyErrNoteLong": "الملاحظة طويلة",
   "bodyErrNoteInvalid": "شيل الرموز الغريبة",
   "bodyUnitsTitle": "الوحدات بتاعة الجسم",

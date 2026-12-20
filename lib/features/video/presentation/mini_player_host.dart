@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/router/app_router.dart';
+import 'package:gym_tracker/core/router/popup_route_tracker.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/features/video/presentation/mini_player.dart';
 import 'package:gym_tracker/features/video/presentation/video_playback.dart';
@@ -192,22 +193,38 @@ class _FloatingState extends ConsumerState<_Floating> {
         ),
       ),
     );
-    if (!_docked) return card;
-    return Stack(
-      children: [
-        card,
-        PositionedDirectional(
-          top: atTop ? top : null,
-          bottom: atTop ? null : bottom,
-          start: atStart ? 0 : null,
-          end: atStart ? null : 0,
-          child: _EdgeTab(
-            atStart: atStart,
-            label: l10n.miniPlayerShow,
-            onTap: _undock,
+    // Steps aside for a sheet, a dialog or the keyboard (it floats above
+    // them and would cover their buttons); it keeps playing.
+    final aside =
+        ref.watch(openPopupCountProvider) > 0 || media.viewInsets.bottom > 0;
+    return AnimatedOpacity(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 150),
+      opacity: aside ? 0 : 1,
+      child: IgnorePointer(
+        ignoring: aside,
+        child: ExcludeSemantics(
+          excluding: aside,
+          child: Stack(
+            children: [
+              card,
+              if (_docked)
+                PositionedDirectional(
+                  top: atTop ? top : null,
+                  bottom: atTop ? null : bottom,
+                  start: atStart ? 0 : null,
+                  end: atStart ? null : 0,
+                  child: _EdgeTab(
+                    atStart: atStart,
+                    label: l10n.miniPlayerShow,
+                    onTap: _undock,
+                  ),
+                ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
