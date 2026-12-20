@@ -24,6 +24,7 @@ const KINDS = [
   "app_checkin_far",
   "member_request",
   "door_code_changed",
+  "checkins_waiting",
 ];
 
 Deno.test("every alert kind has a body in English and Arabic, with the gym as title", () => {
@@ -229,4 +230,24 @@ Deno.test("member_request: hostile refs never print as text", () => {
   }, "en").body;
   assertEquals(body, "A member sent a request");
   assert(!/<|payer|reference/i.test(body));
+});
+
+Deno.test("waiting check-ins: a count in both languages, none when it is 0 or missing, never a name", () => {
+  const t = (count: number | null | undefined, lang: "en" | "ar") =>
+    pushText({
+      kind: "checkins_waiting",
+      gymName: "Coach",
+      amount: null,
+      count,
+    }, lang)
+      .body;
+  assertEquals(
+    t(2, "en"),
+    "Check-ins are waiting for your reply — 2 waiting",
+  );
+  assertEquals(t(2, "ar"), "متابعات مستنية ردّك — 2 مستنيين");
+  for (const n of [0, null, undefined]) {
+    assertEquals(t(n, "en"), "Check-ins are waiting for your reply");
+    assertEquals(t(n, "ar"), "متابعات مستنية ردّك");
+  }
 });

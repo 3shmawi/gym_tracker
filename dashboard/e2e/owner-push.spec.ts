@@ -160,6 +160,16 @@ test.describe('owner: alerts on this phone (Web Push)', () => {
     expect(await noSideScroll(page)).toBe(true);
   });
 
+  test('the coach\'s This week page offers the alerts, without the weekly summary switch', async ({ page }) => {
+    await fakeBrowser(page, { permission: 'granted', subscribed: true });
+    await open(page, { path: `/g/${GYM_A.id}/week`, gyms: [{ ...GYM_A, name: 'Coach Space', role: 'owner', kind: 'coach' }], push: { weekly: true } });
+    await expect(page.getByTestId('coach-week-page')).toBeVisible();
+    await expect(panel(page).getByRole('heading', { name: msg('en', 'owp.title') })).toBeVisible();
+    await expect(page.getByTestId('push-on')).toHaveText(msg('en', 'owp.on'));
+    await expect(panel(page)).toContainText(msg('en', 'owp.coachLead'));
+    await expect(page.getByTestId('push-weekly')).toHaveCount(0);
+  });
+
   test('already on: shows "On for this phone" without asking anything', async ({ page }) => {
     await fakeBrowser(page, { permission: 'granted', subscribed: true });
     await open(page, { path: ALERTS });

@@ -7,6 +7,8 @@ import { failed, ok } from '../src/core/result';
 import type { AlertsPage as AlertsData, DeskOwnerRepository, PushSubscriptionData } from '../src/desk-owner/api';
 import { AlertsPage } from '../src/desk-owner/AlertsPage';
 import { PushPanel } from '../src/desk-owner/PushPanel';
+import type { CoachingRepository } from '../src/coaching/coaching';
+import { CoachWeekPage } from '../src/pages/CoachWeekPage';
 import { PushService, type PushEnv, type PushRepo } from '../src/desk-owner/push';
 import type { ManagedGym } from '../src/gyms/gyms';
 import { ALL_PERMISSIONS } from '../src/gyms/permissions';
@@ -224,6 +226,16 @@ describe('the "Alerts on this phone" panel', () => {
     expect(host.textContent).not.toContain(SUB.p256dh);
   });
 
+  it('weeklySwitch={false} shows no switch and never reads it; `lead` replaces the text', async () => {
+    const s = service({ permission: 'granted', sub: SUB });
+    await mount(<PushPanel service={s.service} gymId={GYM_ID} online weeklySwitch={false} lead="Custom lead." />);
+    expect(q('[data-testid=push-on]')).not.toBeNull();
+    expect(q('[data-testid=push-weekly]')).toBeNull();
+    expect(s.repo.pushWeekly).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Custom lead.');
+    expect(host.textContent).not.toContain(en('owp.lead'));
+  });
+
   it('has English and Arabic text for every state', () => {
     for (const key of Object.keys(messageTables.en).filter((k) => k.startsWith('owp.'))) {
       expect(messageTables.ar[key as keyof typeof messageTables.ar], key).toBeTruthy();
@@ -245,6 +257,27 @@ describe('on the Alerts page', () => {
     await mount(<AlertsPage gym={owner} desk={desk} online push={null} />);
     expect(q('[data-testid=push-panel]')).toBeNull();
     await mount(<AlertsPage gym={owner} desk={desk} online />);
+    expect(q('[data-testid=push-panel]')).toBeNull();
+  });
+});
+
+describe('on the coach\'s This week page', () => {
+  const coachGym: ManagedGym = { ...owner, name: 'Coach Space', kind: 'coach' };
+  const coaching = { clients: vi.fn(() => Promise.resolve(ok([]))), weekStates: vi.fn(() => Promise.resolve(ok([]))) } as unknown as CoachingRepository;
+
+  it('shows "Alerts on this phone" without the weekly switch when there is a push service', async () => {
+    const s = service({ permission: 'granted', sub: SUB });
+    await mount(<CoachWeekPage gym={coachGym} coaching={coaching} push={s.service} online />);
+    expect(q('[data-testid=push-panel]')).not.toBeNull();
+    expect(host.textContent).toContain(en('owp.coachLead'));
+    expect(q('[data-testid=push-weekly]')).toBeNull();
+    expect(s.repo.pushWeekly).not.toHaveBeenCalled();
+  });
+  it('shows the coach\'s text in Arabic, and no panel without a push service', async () => {
+    const s = service();
+    await mount(<CoachWeekPage gym={coachGym} coaching={coaching} push={s.service} online />, 'ar');
+    expect(host.textContent).toContain(ar('owp.coachLead'));
+    await mount(<CoachWeekPage gym={coachGym} coaching={coaching} push={null} online />);
     expect(q('[data-testid=push-panel]')).toBeNull();
   });
 });

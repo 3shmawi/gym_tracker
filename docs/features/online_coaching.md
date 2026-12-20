@@ -14,8 +14,8 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C1c | App: join by coach link (8-letter codes also on `website/assets/join-code.js`), request sent, My coaches, "Coach <name>" workspace, coach card, leave, sharing switch; migration 0056 (`my_coaching`, role lock) | done |
 | C1d | `coach_joined` push to the client when the coach accepts (migration 0057, `notify_members/coach_joins.ts`) | done |
 | C2a | Check-ins, the server: `coach_checkins`, submit / stop sharing / reply / seen / weekday RPCs, the coach's access to the photos of a check-in, the `checkin_due` reminder push (migration 0058, `notify_members/checkin_reminders.ts`) | done |
-| C2b | Check-ins on the web (dashboard): This week counts and states, client page Check-ins tab (photos, planned vs logged, reply), check-in day selects. See [`dashboard.md`](dashboard.md) → "Check-ins (C2b)". **Without** the coach's daily Web Push | this PR |
-| C2d | The coach's daily Web Push ("3 check-ins waiting"): needs the owner-alert machinery, which is tied to desks | after C2b |
+| C2b | Check-ins on the web (dashboard): This week counts and states, client page Check-ins tab (photos, planned vs logged, reply), check-in day selects. See [`dashboard.md`](dashboard.md) → "Check-ins (C2b)". | done |
+| C2d | The coach reads the saved check-in days, and gets one daily Web Push when check-ins wait for a reply (migration 0059). See "Daily alert and saved days (C2d)" below | this PR |
 | C2c | Check-ins in the app: the card row, the form, past check-ins with the coach's reply, stop sharing a measurement, `checkin_due` taps. See "Weekly check-ins in the app (C2c)" below. **No photos yet** (`photo_ids` is never sent) | done |
 | C3–C4 | Messages, fees | after C2 (spec §16) |
 
@@ -116,7 +116,7 @@ columns, no new grants on `gyms`).
   `desk_api/handler.test.ts`, dashboard `test/coaching.test.ts`, app `test/core/push`, `news_push_host_test.dart`.
 
 ## Weekly check-ins (C2a, migration 0058)
-The flag `online_coaching` stays off until the lawyer review (spec Q13). Server (C2a), the coach's web screens (C2b) and the app's screens (C2c) are built.
+The flag `online_coaching` stays off until the lawyer review (spec Q13). Server (C2a), the coach's web screens (C2b), the app's screens (C2c) and the coach's daily alert (C2d) are built.
 - **Window**: the due day (`set_checkin_day` per client, `set_space_checkin_day` default, Friday) and the two days after it, in the coach's zone (Saturday–Friday weeks).
 - **Client RPCs**: `my_checkin_state(membership)` (due, opens, closes, open, submitted), `submit_checkin(membership, payload)`
   (`mood` 1–5 required; `energy`, `sleep`, `hunger` 1–5; `adherence` 0–100 step 10; `notes` ≤ 1000; `entry_id`; `photo_ids` ≤ 3; any other key or a wrong type is `invalid`),
@@ -128,6 +128,15 @@ The flag `online_coaching` stays off until the lawyer review (spec Q13). Server 
 - **Real-time**: kind `checkins` on `gym:<space>` (a submit, a stop sharing, a reply) and `person:<client>` (a reply).
 - **Tests**: `supabase/tests/coach_checkins.test.sql`, `coach_checkins_rls.test.sql`, `notify_members/checkin_reminders.test.ts`, `desk_api/handler.test.ts`.
 - **Analytics**: none on the server (the app's events are listed under "Analytics events").
+
+## Daily alert and saved days (C2d, migration 0059)
+- **Saved days**: `coach_checkin_days(gym)` (owner of the space only; anyone else, a normal gym or `null` is `not_found`) answers `{ok, space_day, clients: [{membership_id, weekday|null}]}` for the active clients, ordered by name. The two columns stay in no table grant; this function is the only reader. The dashboard's selects now show the saved days: Settings → "Weekly check-in day" selects the space's day with a line "Now: Friday", and a client's Check-ins tab selects their own day or "Space default (Friday)". When the read fails the selects start on a prompt as before.
+- **Daily alert**: the hourly job `coach-checkins-alert` (`private.coach_checkins_alert_run`, scheduled by `schedule_maintenance()` at minute 23) makes one `gym_alerts` row of kind `checkins_waiting` per coaching space per local date. Rules: between 09:00 and 21:00 in the coach's zone; only when the coach has alerts turned on (an active owner membership with a push subscription; one added later in the day still gets that day's alert); the count is the check-ins with no reply from active clients, from their current stay (`submitted_at >= joined_at`), of the last 14 days (`week_start >= local date - 14`); zero waiting makes no alert (a check-in sent at 14:00 can still give that day's alert). `coach_spaces.checkins_alerted_on` and a row lock make it one per local date even when two runs overlap; an error in one space is a warning (gym id only) and the others go on. The alert is stored with `seen_at` (the coach has no Alerts page).
+- **Text**: the existing push (`push_claim` is unchanged; it sends any alert to the gym's active owner and reads `refs.count`): title the space's name, body "Check-ins are waiting for your reply — 2 waiting" / "متابعات مستنية ردّك — 2 مستنيين". No client name, ever. A tap opens This week (`/g/<id>/week`).
+- **Turning it on**: the panel "Alerts on this phone" sits under the heading of **This week** (`CoachWeekPage`), with its own sentence and without the weekly-summary switch (`PushPanel` props `weeklySwitch`, `lead`).
+- **Service worker**: a tap may open only `/g/<id>`, `/g/<id>/alerts`, `/g/<id>/requests` or `/g/<id>/week` of this origin (before: only `/alerts`, so the weekly summary and member requests fell back to the start page).
+- **Tests**: `supabase/tests/coach_checkin_alerts.test.sql`, `desk_api/push_text.test.ts`, `desk_api/push.test.ts`, `dashboard/scripts/sw.test.mjs`, `test/security/web_push_test.dart`, `dashboard/test/coaching.test.ts`, `checkins-ui.test.tsx`, `desk-owner-push-ui.test.tsx`, `dashboard/e2e/coach-checkins.spec.ts`, `owner-push.spec.ts`.
+- **Analytics**: none new.
 
 ## Weekly check-ins in the app (C2c)
 Behind the `online_coaching` flag, in the Coach workspace only.

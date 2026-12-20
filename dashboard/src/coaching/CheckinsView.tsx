@@ -25,6 +25,12 @@ export interface WeekWork {
 
 export type WorkLoad = { readonly state: 'none' } | { readonly state: 'loading' } | { readonly state: 'failed' } | { readonly state: 'ready'; readonly workouts: (weekStart: string) => WeekWork };
 
+/** The saved check-in day of one client: their own weekday (null = the space's day) and the space's day. */
+export interface DaySetting {
+  readonly own: number | null;
+  readonly space: number;
+}
+
 export interface CheckinsViewProps {
   readonly coaching: CoachingRepository;
   readonly online: boolean;
@@ -33,6 +39,8 @@ export interface CheckinsViewProps {
   readonly work: WorkLoad;
   /** The check-in weekday now (0 = Sunday), when known: from the due date of this week. */
   readonly dayNow: number | null;
+  /** The saved setting (migration 0059), or null when it could not be read: then the select starts on a prompt. */
+  readonly daySetting: DaySetting | null;
   /** The week ('YYYY-MM-DD') the coach came for from This week. */
   readonly focusWeek: string | undefined;
   readonly onRetry: () => void;
@@ -297,6 +305,7 @@ function DayPanel({ props }: { readonly props: CheckinsViewProps }) {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ readonly tone: 'ok' | 'err'; readonly text: string } | null>(null);
+  const { daySetting } = props;
   const change = (raw: string) => {
     if (raw === '' || busy) return;
     const weekday = raw === 'default' ? null : Number(raw);
@@ -315,9 +324,9 @@ function DayPanel({ props }: { readonly props: CheckinsViewProps }) {
       {props.dayNow !== null ? <p class="sub" data-testid="checkin-day-now">{t('coach.ci.day.hint', { day: weekdayName(lang, props.dayNow) })}</p> : null}
       <div class="field">
         <label for="ci-day-select" class="sr-only">{t('coach.ci.day.label')}</label>
-        <select id="ci-day-select" class="in" value={value} disabled={!props.online || busy} data-testid="checkin-day-select" onChange={(event) => { change(event.currentTarget.value); }}>
-          <option value="">{t('coach.ci.day.change')}</option>
-          <option value="default">{t('coach.ci.day.default')}</option>
+        <select id="ci-day-select" class="in" value={daySetting ? (daySetting.own === null ? 'default' : String(daySetting.own)) : value} disabled={!props.online || busy} data-testid="checkin-day-select" onChange={(event) => { change(event.currentTarget.value); }}>
+          {daySetting ? null : <option value="">{t('coach.ci.day.change')}</option>}
+          <option value="default">{daySetting ? t('coach.ci.day.defaultWith', { day: weekdayName(lang, daySetting.space) }) : t('coach.ci.day.default')}</option>
           {WEEKDAY_ORDER.map((d) => (
             <option key={d} value={String(d)}>{weekdayName(lang, d)}</option>
           ))}

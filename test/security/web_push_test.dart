@@ -44,8 +44,8 @@ void main() {
     expect(sw, isNot(contains('onfetch')));
     expect(sw, isNot(contains('caches')));
     expect(sw, isNot(matches(RegExp(r'\bimport\s*[({]'))));
-    // A tap opens only a gym's alerts page of this origin.
-    expect(sw, contains(r'/^\/g\/[0-9a-f-]{36}\/alerts$/'));
+    // A tap opens only a gym's own pages of this origin.
+    expect(sw, contains(r'/^\/g\/[0-9a-f-]{36}(\/(alerts|requests|week))?$/'));
   });
 
   test('the manifest has no remote URL', () {

@@ -60,6 +60,7 @@ export const checkinsAr: Record<keyof typeof checkinsEn, string> = {
   'coach.ci.day.hint': 'المتابعة بتفتح يوم {day}. العميل عنده تلات أيام يبعتها.',
   'coach.ci.day.change': 'غيّر اليوم…',
   'coach.ci.day.default': 'يوم المساحة',
+  'coach.ci.day.defaultWith': 'يوم المساحة ({day})',
   'coach.ci.day.saved': 'يوم المتابعة اتحفظ.',
   'coach.ci.day.savedDefault': 'العميل ده بقى على يوم مساحتك.',
   'coach.ci.empty': 'مفيش متابعات لسه. أول واحدة بتفتح يوم {day}.',
@@ -68,4 +69,5 @@ export const checkinsAr: Record<keyof typeof checkinsEn, string> = {
   'coach.ci.space.body': 'اليوم اللي بتفتح فيه متابعات عملائك. العميل اللي حدّدت له يوم بنفسك بيفضل على يومه.',
   'coach.ci.space.choose': 'اختار يوم…',
   'coach.ci.space.saved': 'المتابعات بقت بتفتح يوم {day}.',
+  'coach.ci.space.current': 'دلوقتي: {day}',
 };

@@ -1,4 +1,4 @@
-# Handoff: online coaching (as of 2026-12-19, after C2c)
+# Handoff: online coaching (as of 2026-12-20, after C2d)
 
 For the next person or Claude session picking up online coaching. Read
 `CLAUDE.md` first, then this page, then the design
@@ -18,7 +18,7 @@ built, step by step).
 | C2a | Check-ins server (0058) | merged #266 |
 | C2b | Check-ins on the coach's web | merged #267 |
 | C2c | Check-in screen in the app | merged #268 |
-| C2d | Coach's daily Web Push count + coach can read the saved check-in day | not started |
+| C2d | Coach reads the saved check-in days; coach's daily Web Push "check-ins waiting" (0059) | merged (this PR) |
 | C2 photos | Photos in check-ins (app side) | waits for body progress photos (PR 4 of `docs/designs/body_progress.md`) |
 | C3 | Messages | not started (design §6.3) |
 | C4a | Fees recorded by the coach (no payment in the app) | not started (design §6.4) |
@@ -38,17 +38,10 @@ name)` with the secret key.
   screen asks it once, as Q12 says; add it if it doesn't.
 
 ## Next steps, in order
-1. **C2d.** (a) A coach-only read of `memberships.checkin_weekday` and
-   `coach_spaces.checkin_day` (they are in no grant today, so the web's day
-   selects start empty — add a definer RPC like `my_coaching`, or include
-   the day in `coach_week_checkins`). (b) The coach's daily Web Push
-   "N check-ins waiting": the owner-alert Web Push (`docs/features/desk.md`
-   → "Owner alerts on the phone", migration 0043) is tied to desks; design
-   how a coach space (no desk) gets a subscription and one alert a day.
-2. **Photos in check-ins** once body progress photos land: the app sends
+1. **Photos in check-ins** once body progress photos land: the app sends
    `photo_ids` (≤ 3, the client's own live photos) in `submit_checkin`; the
    server (0058) and the coach web (signed URLs, 60 s) already handle them.
-3. **C3 messages**, then **C4a fees**, per the design. Each is a "big
+2. **C3 messages**, then **C4a fees**, per the design. Each is a "big
    feature" by `CLAUDE.md`: check the design section, write a build spec,
    build, test, ship.
 
@@ -58,12 +51,17 @@ name)` with the secret key.
 - The reminder claim updates `memberships`, so each reminder also fires a
   harmless `members` real-time signal.
 - Signed photo URLs have no per-hour cap (design §7.3 mentioned 300/hour).
+- C2d alert: the "N more alerts" summary of `desk_api` still opens `/alerts`,
+  which a coach space doesn't have; a coach gets at most one alert a day, so
+  it can't happen today. Revisit when C3 adds `coach_message` alerts.
+- C2d: the coach has no per-phone switch for the daily alert (only alerts
+  on/off); add one if pilot coaches ask.
 
 ## How the work was done (keep doing it this way)
 - **Master + builder** (`.claude/skills/master-builder/`): the main session
   writes an exact build spec, a cheaper model builds, the main session
   reviews the diff, re-runs the checks and ships. The specs used so far are
-  in [`online_coaching_specs/`](online_coaching_specs/) — copy their shape
+  in [`online_coaching_specs/`](online_coaching_specs/) (C1a … C2d) — copy their shape
   for the next step. (Paths in them like `/home/user/wt-…` and
   `/tmp/claude-0/…` were that session's machine; use your own.)
 - **One step = one PR**, squash-merged when every check is green

@@ -58,6 +58,7 @@ export const checkinsEn = {
   'coach.ci.day.hint': 'Check-ins open on {day}. The client has three days to send it.',
   'coach.ci.day.change': 'Change the day…',
   'coach.ci.day.default': "Space default",
+  'coach.ci.day.defaultWith': 'Space default ({day})',
   'coach.ci.day.saved': 'Check-in day saved.',
   'coach.ci.day.savedDefault': "This client now follows your space's day.",
   'coach.ci.empty': 'No check-ins yet. The first one opens on {day}.',
@@ -66,4 +67,5 @@ export const checkinsEn = {
   'coach.ci.space.body': 'The day check-ins open for your clients. A client whose day you set yourself keeps it.',
   'coach.ci.space.choose': 'Choose a day…',
   'coach.ci.space.saved': 'Check-ins now open on {day}.',
+  'coach.ci.space.current': 'Now: {day}',
 } as const;

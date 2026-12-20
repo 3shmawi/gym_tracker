@@ -2239,6 +2239,7 @@ const base = {
   'owa.weeklyInactive': '{n} stopped coming',
   // Owner alerts on the phone (W7, Web Push)
   'owp.title': 'Alerts on this phone',
+  'owp.coachLead': 'Get one notification a day when check-ins are waiting for your reply, even when Azm is closed. It shows how many, never a client\'s name.',
   'owp.lead': 'Get a notification when something needs a look, even when Azm is closed. It shows what happened and the amount, never a member\'s name.',
   'owp.enable': 'Turn on alerts on this phone',
   'owp.on': 'On for this phone',

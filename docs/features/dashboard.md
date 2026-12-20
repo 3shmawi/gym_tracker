@@ -1451,15 +1451,19 @@ Server: migration 0058 (see [`online_coaching.md`](online_coaching.md) →
   the alt text is "Photo 1/2/3, week of <date>".
 - **Check-in day:** a select on the tab (Space default, Saturday … Friday →
   `set_checkin_day`) and, in Settings, "Weekly check-in day"
-  (`set_space_checkin_day`). The coach can't read either setting back
-  (`checkin_weekday` and `checkin_day` are in no grant), so the selects start on
-  a prompt; the tab shows the weekday of this week's `due` date ("Check-ins
-  open on Friday") and the empty state uses it ("The first one opens on
-  Friday").
+  (`set_space_checkin_day`). Since C2d (migration 0059) the saved days are read
+  with `coach_checkin_days` (the columns stay in no grant): the tab's select
+  shows the client's own day or "Space default (Friday)" and Settings selects
+  the space's day with a line "Now: Friday". If that read fails the selects
+  start on a prompt as before. The tab also shows the weekday of this week's
+  `due` date ("Check-ins open on Friday") and the empty state uses it ("The
+  first one opens on Friday").
 - **Real time:** kind `checkins` reloads This week and the tab (1 s
   debounce, 30 s timer, tab focus).
-- **Not in C2b:** the coach's daily Web Push ("3 check-ins waiting") needs
-  the owner-alert machinery, which is tied to desks; it is step C2d.
+- **C2d:** **This week** shows the panel "Alerts on this phone" under the
+  heading (no weekly-summary switch) for the coach's daily Web Push "Check-ins
+  are waiting for your reply — 2 waiting"; see
+  [`online_coaching.md`](online_coaching.md) → "Daily alert and saved days".
 - **Privacy:** no new data is collected or kept (website/privacy.html needs
   no change). No analytics events. Nothing here logs a URL, path, id or text.
 - **Files:** `src/coaching/checkins.ts` (types, parsing, reply rule),

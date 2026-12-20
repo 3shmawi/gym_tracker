@@ -346,7 +346,7 @@ describe('CoachWeekView and page', () => {
   });
   it('the page loads the clients and reloads on a retry', async () => {
     const repo = fakeRepo({ clients: () => Promise.resolve(ok([client(1, { lastWorkoutAt: null })])) });
-    await mount(<CoachWeekPage gym={coach} coaching={repo} />);
+    await mount(<CoachWeekPage gym={coach} coaching={repo} push={null} online />);
     expect(q('h1')?.textContent).toBe(en('coach.week.title'));
     expect(repo.clients).toHaveBeenCalledWith(GYM_ID);
     expect(text()).toContain('Client 1');

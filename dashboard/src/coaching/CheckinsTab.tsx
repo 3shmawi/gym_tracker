@@ -7,7 +7,7 @@ import type { PlansRepository } from '../plans/plans';
 import type { ProgressRepository, Workout } from '../progress/progress';
 import { gymWeek, weekOfStart } from '../progress/weeks';
 import type { Load } from './ClientsView';
-import { CheckinsView, failureOrRefusal, type WorkLoad } from './CheckinsView';
+import { CheckinsView, failureOrRefusal, type DaySetting, type WorkLoad } from './CheckinsView';
 import { weekdayOf, type Checkin } from './checkins';
 import type { CoachingRepository } from './coaching';
 
@@ -19,7 +19,7 @@ export interface WorkDeps {
 
 /**
  * The client's Check-ins tab: loads the check-ins, the plan and workouts for "Logged 3 of 4 planned" and the
- * client's check-in day, marks the check-in the coach came for (else the newest unseen) as seen, reloads on the
+ * client's check-in day and its saved setting, marks the check-in the coach came for (else the newest unseen) as seen, reloads on the
  * space's `checkins` signal and every 30 s, and saves replies and the day.
  */
 export function CheckinsTab({ gym, membershipId, clientName, coaching, work, week }: { readonly gym: ManagedGym; readonly membershipId: string; readonly clientName: string; readonly coaching: CoachingRepository; readonly work?: WorkDeps | undefined; readonly week?: string | undefined }) {
@@ -27,6 +27,7 @@ export function CheckinsTab({ gym, membershipId, clientName, coaching, work, wee
   const online = useOnline();
   const [checkins, setCheckins] = useState<Load<readonly Checkin[]>>({ state: 'loading' });
   const [dayNow, setDayNow] = useState<number | null>(null);
+  const [daySetting, setDaySetting] = useState<DaySetting | null>(null);
   const [data, setData] = useState<{ readonly planned: number | null; readonly workouts: readonly Workout[] } | 'loading' | 'failed' | 'none'>(work ? 'loading' : 'none');
   const token = useRef(0);
   const marked = useRef(new Set<string>());
@@ -35,7 +36,7 @@ export function CheckinsTab({ gym, membershipId, clientName, coaching, work, wee
     async (quiet: boolean) => {
       const mine = ++token.current;
       if (!quiet) setCheckins({ state: 'loading' });
-      const [result, states] = await Promise.all([coaching.clientCheckins(membershipId), coaching.weekStates(gym.id)]);
+      const [result, states, days] = await Promise.all([coaching.clientCheckins(membershipId), coaching.weekStates(gym.id), coaching.checkinDays(gym.id)]);
       if (mine !== token.current) return;
       if (result.ok) {
         setCheckins({ state: 'ready', value: result.value });
@@ -50,6 +51,8 @@ export function CheckinsTab({ gym, membershipId, clientName, coaching, work, wee
         const mineState = states.value.find((s) => s.membershipId === membershipId);
         setDayNow(mineState ? weekdayOf(mineState.due) : null);
       }
+      // Unknown (null) when the read failed or this client is not in the list: the select starts on its prompt.
+      setDaySetting(days.ok && days.value.clients.has(membershipId) ? { own: days.value.clients.get(membershipId) ?? null, space: days.value.spaceDay } : null);
     },
     [coaching, gym.id, membershipId, week],
   );
@@ -105,7 +108,8 @@ export function CheckinsTab({ gym, membershipId, clientName, coaching, work, wee
     const result = await coaching.setClientDay(membershipId, weekday);
     const message = failureOrRefusal(t, result);
     if (message === null) {
-      // A weekday is known; "the space's day" is not readable by the coach, so it comes back with the next load.
+      // The saved day is known now; a weekday is also the day check-ins open, "the space's day" comes back with the reload.
+      setDaySetting((now) => (now ? { ...now, own: weekday } : now));
       if (weekday !== null) setDayNow(weekday);
       else void load(true);
     }
@@ -120,6 +124,7 @@ export function CheckinsTab({ gym, membershipId, clientName, coaching, work, wee
       checkins={checkins}
       work={workLoad}
       dayNow={dayNow}
+      daySetting={daySetting}
       focusWeek={week}
       onRetry={() => void load(false)}
       onReply={onReply}
