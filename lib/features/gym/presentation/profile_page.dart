@@ -19,6 +19,7 @@ import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_brand.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_logos.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/gym/presentation/message_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/profile_view.dart';
 import 'package:gym_tracker/features/gym/presentation/solo_import_controller.dart';
 import 'package:gym_tracker/features/gym/presentation/solo_import_sheet.dart';
@@ -72,6 +73,7 @@ class ProfilePage extends ConsumerWidget {
           await ref
               .read(checkinStateControllerProvider(coach.id).notifier)
               .refresh();
+          ref.invalidate(coachUnreadProvider(coach.id));
         }
       },
       coachRequests: coachingOn
@@ -94,6 +96,14 @@ class ProfilePage extends ConsumerWidget {
           ? null
           : () =>
                 unawaited(context.push<void>(AppRoutes.coachCheckin(coach.id))),
+      messagesUnread: coach == null
+          ? null
+          : ref.watch(coachUnreadProvider(coach.id)),
+      onMessages: coach == null
+          ? null
+          : () => unawaited(
+              context.push<void>(AppRoutes.coachMessages(coach.id)),
+            ),
       now: ref.watch(clockProvider)(),
       onLeaveCoach: () => unawaited(_leaveCoach(context, ref)),
       onSwitch: () => unawaited(openWorkspaceSwitcher(context, ref)),

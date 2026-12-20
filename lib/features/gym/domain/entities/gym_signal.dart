@@ -22,7 +22,10 @@ enum GymSignal {
   body,
 
   /// A coach replied to a check-in of the member, or the check-in changed.
-  checkins;
+  checkins,
+
+  /// A message in a thread with the member's coach (new, deleted or read).
+  messages;
 
   /// The signal for a `kind` from the wire; null for anything else (an
   /// unknown kind, another type, a string longer than any kind).

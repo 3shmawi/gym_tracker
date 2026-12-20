@@ -117,6 +117,13 @@ void main() {
       'checkin_submitted',
       'checkin_failed',
       'checkin_body_unshared',
+      // Messages with the coach: the source, "queued" and a reason word;
+      // never a text, a name or an id.
+      'messages_opened',
+      'message_sent',
+      'message_failed',
+      'message_deleted',
+      'message_reported',
     });
     // `via`: scan | link | code. `reason`: a word. `to`: solo | gym. Never a
     // code, a name, an id or an email. Sync: booleans and counts only.

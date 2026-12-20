@@ -52,6 +52,8 @@ class ProfileView extends StatelessWidget {
     this.onRetryCoaching,
     this.checkin,
     this.onCheckin,
+    this.messagesUnread,
+    this.onMessages,
     this.now,
     this.onRefresh,
     super.key,
@@ -77,6 +79,11 @@ class ProfileView extends StatelessWidget {
   /// The coach card's "Weekly check-in" row; null hides it.
   final AsyncValue<CheckinState>? checkin;
   final VoidCallback? onCheckin;
+
+  /// The coach card's "Messages" row: how many of the coach's messages are
+  /// unread. Null [onMessages] hides the row.
+  final AsyncValue<int>? messagesUnread;
+  final VoidCallback? onMessages;
   final DateTime? now;
 
   /// Each gym's own colour for its letters, by gym id.
@@ -166,6 +173,8 @@ class ProfileView extends StatelessWidget {
           onRetryCoaching: onRetryCoaching,
           checkin: checkin,
           onCheckin: onCheckin,
+          messagesUnread: messagesUnread,
+          onMessages: onMessages,
           now: now,
           onRefresh: onRefresh,
         ),
@@ -210,6 +219,8 @@ class _Content extends StatelessWidget {
     required this.onRetryCoaching,
     required this.checkin,
     required this.onCheckin,
+    required this.messagesUnread,
+    required this.onMessages,
     required this.now,
     required this.onRefresh,
   });
@@ -224,6 +235,8 @@ class _Content extends StatelessWidget {
   final VoidCallback? onRetryCoaching;
   final AsyncValue<CheckinState>? checkin;
   final VoidCallback? onCheckin;
+  final AsyncValue<int>? messagesUnread;
+  final VoidCallback? onMessages;
   final DateTime? now;
   final Future<void> Function()? onRefresh;
   final Widget? bodyShare;
@@ -349,6 +362,8 @@ class _Content extends StatelessWidget {
                     onRetry: onRetryCoaching ?? () {},
                     checkin: checkin,
                     onCheckin: onCheckin,
+                    messagesUnread: messagesUnread,
+                    onMessages: onMessages,
                     now: now,
                   ),
                 if (onGymCard != null) ...[

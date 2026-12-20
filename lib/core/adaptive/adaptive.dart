@@ -347,4 +347,17 @@ abstract final class AdaptiveIcons {
   /// Take a photo (SF `camera`).
   static IconData camera(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.camera : Icons.photo_camera_outlined;
+
+  /// Messages with a coach (SF `bubble.left`).
+  static IconData chat(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.chat_bubble_2
+      : Icons.chat_bubble_outline;
+
+  /// Report a message (SF `flag`).
+  static IconData report(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.flag : Icons.flag_outlined;
+
+  /// A message waiting to be sent (SF `clock`).
+  static IconData clock(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.clock : Icons.schedule;
 }

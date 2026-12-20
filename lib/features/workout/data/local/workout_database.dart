@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:gym_tracker/features/gym/data/sqlite_coach_message_store.dart';
 import 'package:gym_tracker/features/workout/data/local/stored_json.dart';
 import 'package:gym_tracker/features/workout/data/local/workout_stores.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
@@ -61,12 +62,14 @@ class DatabaseUpgradeException implements Exception {
   String toString() => 'DatabaseUpgradeException($from → $to: $cause)';
 }
 
-/// The phone's database for the workout repository (schema version 3):
+/// The phone's database for the workout repository (schema version 4):
 /// `sessions` (one row per finished workout, keyed by its content hash),
 /// `kv` (plan, draft, chosen day, level and markers), `quarantine` (what
 /// could not be read), `notes` (version 2, docs/designs/notes.md §2) and
 /// `body_entries` + `body_photos` (version 3, docs/designs/body_progress.md
-/// §3.6).
+/// §3.6) and `coach_message_cache` + `coach_message_outbox` (version 4,
+/// docs/designs/online_coaching.md §10: the newest messages with a coach and
+/// the messages waiting to be sent).
 /// Design: docs/designs/never_lose_history.md §1.
 class WorkoutDatabase {
   new _(this.database, this.kv, this.sessions, this.report);
@@ -76,7 +79,7 @@ class WorkoutDatabase {
   final SqliteSessionStore sessions;
   final DatabaseOpenReport report;
 
-  static const version = 3;
+  static const version = 4;
   static const fileName = 'azm.db';
 
   /// Marker of the move from preferences, and the fingerprints of what was
@@ -172,6 +175,7 @@ class WorkoutDatabase {
     try {
       if (from < 2) await createNotesTable(db);
       if (from < 3) await createBodyTables(db);
+      if (from < 4) await SqliteCoachMessageStore.createTables(db);
     } on Object catch (error) {
       throw DatabaseUpgradeException(from, to, error.runtimeType.toString());
     }
@@ -274,6 +278,7 @@ CREATE TABLE quarantine(
 )''');
     await createNotesTable(db);
     await createBodyTables(db);
+    await SqliteCoachMessageStore.createTables(db);
   }
 
   static Future<void> _setAside(

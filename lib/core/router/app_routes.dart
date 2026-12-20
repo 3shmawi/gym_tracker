@@ -66,6 +66,17 @@ abstract final class AppRoutes {
   /// `/coach/checkin/:membershipId`).
   static const coachCheckinBase = '/coach/checkin';
 
+  /// The messages with a coach (`online_coaching` flag, signed-in people
+  /// only). The id is one of the person's own trainee memberships of a coach
+  /// space (active, or ended less than 30 days ago); a link with any other id
+  /// opens Profile. The id is encoded, so any id is safe.
+  static String coachMessages(String membershipId) =>
+      '$coachMessagesBase/${Uri.encodeComponent(membershipId)}';
+
+  /// The path of [coachMessages] without the id (the route is
+  /// `/coach/messages/:membershipId`).
+  static const coachMessagesBase = '/coach/messages';
+
   /// The invite link path for a valid code (the code is encoded, so any
   /// text is safe).
   static String joinCode(String code) => '$join/${Uri.encodeComponent(code)}';

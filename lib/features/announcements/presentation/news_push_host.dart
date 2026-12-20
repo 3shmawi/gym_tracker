@@ -12,6 +12,7 @@ import 'package:gym_tracker/features/gym/presentation/checkin_analytics.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/live_updates.dart';
+import 'package:gym_tracker/features/gym/presentation/message_analytics.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
@@ -86,6 +87,22 @@ Membership? checkinDueMembershipFor(
     )
     .firstOrNull;
 
+/// The membership a `coach_message` tap opens: the active trainee membership
+/// of the coaching space [gymId], or null (left, ended, another space, not
+/// there) when the tap goes to Profile. The push carries no membership id.
+Membership? coachMessageMembershipFor(
+  String gymId,
+  List<Membership> memberships,
+) => memberships
+    .where(
+      (m) =>
+          m.isActive &&
+          m.role == GymRole.trainee &&
+          m.gym.isCoach &&
+          m.gym.id == gymId,
+    )
+    .firstOrNull;
+
 /// Starts the gym news push when the app starts (registers again when it was
 /// on; listens for taps) and opens the right screen on a tap. Nothing happens
 /// on a phone without push.
@@ -137,6 +154,10 @@ class _NewsPushHostState extends ConsumerState<NewsPushHost> {
     }
     if (tap.kind == PushTapKind.checkinDue) {
       await _openCheckinDue(tap, gyms);
+      return;
+    }
+    if (tap.kind == PushTapKind.coachMessage) {
+      await _openCoachMessage(tap, gyms);
       return;
     }
     final snapshot = await ref.read(gymControllerProvider.future);
@@ -219,6 +240,36 @@ class _NewsPushHostState extends ConsumerState<NewsPushHost> {
       appRouter.push<void>(
         AppRoutes.coachCheckin(membership.id),
         extra: CheckinSource.push,
+      ),
+    );
+  }
+
+  /// "New message from your coach": switch to that coach's space and open
+  /// the messages (back goes home). A coach the person left opens Profile.
+  Future<void> _openCoachMessage(PushNewsTap tap, GymController gyms) async {
+    final snapshot = await ref.read(gymControllerProvider.future);
+    if (!mounted) return;
+    final membership = coachMessageMembershipFor(
+      tap.gymId,
+      snapshot.memberships,
+    );
+    if (membership == null) {
+      appRouter.go(AppRoutes.profile);
+      return;
+    }
+    if (ref.read(activeMembershipProvider)?.id != membership.id) {
+      final switched = await gyms.switchTo(GymWorkspace(membership.id));
+      if (!mounted) return;
+      if (!switched) {
+        appRouter.go(AppRoutes.profile);
+        return;
+      }
+    }
+    appRouter.go(AppRoutes.home);
+    unawaited(
+      appRouter.push<void>(
+        AppRoutes.coachMessages(membership.id),
+        extra: MessagesSource.push,
       ),
     );
   }

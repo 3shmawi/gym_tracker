@@ -240,6 +240,8 @@ class CoachCard extends StatelessWidget {
     this.color,
     this.checkin,
     this.onCheckin,
+    this.messagesUnread,
+    this.onMessages,
     this.now,
     super.key,
   });
@@ -252,6 +254,12 @@ class CoachCard extends StatelessWidget {
   /// nothing about the week but still opens the screen.
   final AsyncValue<CheckinState>? checkin;
   final VoidCallback? onCheckin;
+
+  /// "Messages" row: the coach's messages not read yet (a badge while there
+  /// are some; while it loads or failed there is no badge). Null [onMessages]
+  /// hides the row.
+  final AsyncValue<int>? messagesUnread;
+  final VoidCallback? onMessages;
 
   /// The phone's clock, to tell before, inside and after the window.
   final DateTime? now;
@@ -296,6 +304,11 @@ class CoachCard extends StatelessWidget {
                   checkin: checkin!,
                   now: now ?? DateTime.now(),
                   onTap: onCheckin,
+                ),
+              if (onMessages != null)
+                _MessagesRow(
+                  unread: messagesUnread?.value ?? 0,
+                  onTap: onMessages,
                 ),
               switch (coaching) {
                 AsyncData(:final value) => Column(
@@ -386,6 +399,52 @@ class _CheckinRow extends StatelessWidget {
             ),
       onTap: onTap,
       divider: false,
+    );
+  }
+}
+
+/// The "Messages" row of the coach card: a badge with the number of unread
+/// messages. Opens the thread.
+class _MessagesRow extends StatelessWidget {
+  const new({required this.unread, required this.onTap});
+
+  final int unread;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Semantics(
+      label: unread > 0
+          ? l10n.messagesCardSemantics(unread)
+          : l10n.messagesCardTitle,
+      button: true,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: AppListRow(
+        key: const Key('coach_messages_row'),
+        leading: AppOrb(
+          icon: AdaptiveIcons.chat(context),
+          size: 40,
+          tone: unread > 0 ? AppOrbTone.primary : AppOrbTone.muted,
+        ),
+        title: l10n.messagesCardTitle,
+        detail: unread > 0 ? null : l10n.messagesCardDetail,
+        trailing: unread > 0
+            ? AppBadge(
+                key: const Key('coach_messages_badge'),
+                label: l10n.messagesCardNew(unread),
+                tone: AppTone.fresh,
+              )
+            : Icon(
+                AdaptiveIcons.forward(context),
+                textDirection: Directionality.of(context),
+                size: AppDimens.iconMd,
+                color: context.palette.textSecondary,
+              ),
+        onTap: onTap,
+        divider: false,
+      ),
     );
   }
 }

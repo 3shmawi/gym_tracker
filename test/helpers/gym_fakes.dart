@@ -97,6 +97,7 @@ Membership coachMember({
   String coach = 'Sara Ali',
   MembershipStatus status = MembershipStatus.active,
   String? name = 'Mohamed',
+  DateTime? endedAt,
 }) => Membership(
   id: id,
   gym: Gym(id: 'cg-$id', name: coach, kind: GymKind.coach),
@@ -104,6 +105,7 @@ Membership coachMember({
   status: status,
   permissions: const GymPermissions(editTargets: true),
   displayName: name,
+  endedAt: endedAt,
 );
 
 /// This week's check-in window, open (Friday 2026-12-18 .. Sunday), for tests.

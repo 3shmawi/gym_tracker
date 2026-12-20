@@ -39,6 +39,7 @@ import 'package:gym_tracker/features/body/data/supabase_body_remote.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/gym/data/datasources/secret_store.dart';
 import 'package:gym_tracker/features/gym/data/datasources/secure_install_id_store.dart';
+import 'package:gym_tracker/features/gym/data/in_memory_coach_message_store.dart';
 import 'package:gym_tracker/features/gym/data/repositories/file_gym_logo_store.dart';
 import 'package:gym_tracker/features/gym/data/repositories/in_memory_gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/in_memory_gym_logos.dart';
@@ -51,6 +52,7 @@ import 'package:gym_tracker/features/gym/data/repositories/prefs_gym_media_store
 import 'package:gym_tracker/features/gym/data/repositories/prefs_gym_plan_store.dart';
 import 'package:gym_tracker/features/gym/data/repositories/prefs_solo_import_store.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_account_repository.dart';
+import 'package:gym_tracker/features/gym/data/repositories/supabase_coach_messages_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_logo_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_media_repository.dart';
@@ -60,9 +62,12 @@ import 'package:gym_tracker/features/gym/data/repositories/supabase_picture_cata
 import 'package:gym_tracker/features/gym/data/repositories/supabase_session_uploader.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_signal_source.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_solo_import_repository.dart';
+import 'package:gym_tracker/features/gym/data/repositories/unconfigured_coach_messages.dart';
 import 'package:gym_tracker/features/gym/data/repositories/unconfigured_gym_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/unconfigured_gym_repositories.dart';
+import 'package:gym_tracker/features/gym/data/sqlite_coach_message_store.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
+import 'package:gym_tracker/features/gym/domain/repositories/coach_messages_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_catalog_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_logo_repository.dart';
@@ -212,6 +217,14 @@ abstract final class Dependencies {
   static GymLocalRepository gymLocalRepository = InMemoryGymLocalRepository();
   static SoloImportRepository soloImportRepository =
       const UnconfiguredSoloImportRepository();
+
+  /// Messages with a coach (online coaching): the server calls and what the
+  /// phone keeps (the newest messages and the outbox). The store holds
+  /// message text and is cleared with the gym state on sign-out and on
+  /// account deletion.
+  static CoachMessagesRepository coachMessagesRepository =
+      const UnconfiguredCoachMessagesRepository();
+  static CoachMessageStore coachMessageStore = InMemoryCoachMessageStore();
   static SoloImportStore soloImportStore = InMemorySoloImportStore();
 
   /// The gym's plan (server + the phone's copy) and the queue of finished
@@ -331,10 +344,14 @@ abstract final class Dependencies {
     gymCardCache = PrefsGymCardCache(prefs, reminders: gymCardReminders);
     announcementsSeen = PrefsAnnouncementsSeen(prefs);
     gymLogoStore = FileGymLogoStore(prefs, getApplicationSupportDirectory);
+    coachMessageStore = db == null
+        ? InMemoryCoachMessageStore()
+        : SqliteCoachMessageStore(db.database);
     gymLocalRepository = PrefsGymLocalRepository(
       prefs,
       logos: gymLogoStore,
       cards: gymCardCache,
+      messages: coachMessageStore,
     );
     soloImportStore = PrefsSoloImportStore(prefs);
     gymPlanStore = PrefsGymPlanStore(prefs);
@@ -357,6 +374,7 @@ abstract final class Dependencies {
             : const TurnstileCaptcha(siteKey: Env.turnstileSiteKey).token,
       );
       soloImportRepository = SupabaseSoloImportRepository(Backend.client);
+      coachMessagesRepository = SupabaseCoachMessagesRepository(Backend.client);
       gymCardRepository = SupabaseGymCardRepository(Backend.client);
       announcementsRepository = SupabaseAnnouncementsRepository(Backend.client);
       gymRequestsRepository = SupabaseGymRequestsRepository(Backend.client);
@@ -393,6 +411,7 @@ abstract final class Dependencies {
       gymRepository = const UnconfiguredGymRepository();
       accountRepository = const UnconfiguredAccountRepository();
       soloImportRepository = const UnconfiguredSoloImportRepository();
+      coachMessagesRepository = const UnconfiguredCoachMessagesRepository();
       gymCardRepository = const UnconfiguredGymCardRepository();
       announcementsRepository = const UnconfiguredAnnouncementsRepository();
       gymRequestsRepository = const UnconfiguredGymRequestsRepository();
