@@ -199,7 +199,8 @@ Errors: `forbidden` (42501), `invalid_body_entry` / `invalid_body_items`
   separate switches, both off.
 - Picked or taken with `image_picker` (new dependency, version pinned after
   reading its changelog), then **re-encoded on the phone** with `image`
-  (max 1600 px long side, JPEG q80): this **drops EXIF, including GPS**.
+  (max 1280 px long side, JPEG q75; was 1600 px / q80, changed 2026-12-20
+  to save storage on the Supabase Free plan): this **drops EXIF, including GPS**.
   A test checks the output has no EXIF block.
 - Bucket **`body-photos`**: private, `image/jpeg` only, 2 MB limit. Path
   `<person_id>/<photo_id>.jpg` only (policy checks the regex).

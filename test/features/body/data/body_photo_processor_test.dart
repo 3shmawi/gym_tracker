@@ -74,12 +74,28 @@ void main() {
       expect(out.exif.imageIfd.hasOrientation, isFalse);
     });
 
-    test('the long side is at most 1600 and the file at most 2 MB', () {
+    test('the long side is at most 1280 and the file at most 2 MB', () {
       final out = processBodyPhoto(jpegWithExif(width: 3000, height: 2000));
       final image = img.decodeJpg(out)!;
       // Orientation 6 swaps the sides: 2000 x 3000 -> long side is height.
-      expect(max(image.width, image.height), 1600);
+      expect(max(image.width, image.height), BodyPhotoLimits.longSide);
+      expect(BodyPhotoLimits.longSide, 1280);
       expect(out.length, lessThanOrEqualTo(BodyPhotoLimits.maxOutputBytes));
+    });
+
+    test('1280 px / q75 is smaller than the old 1600 px / q80', () {
+      final input = jpegWithExif(width: 3200, height: 2400, orientation: 1);
+      final now = processBodyPhoto(input);
+      final decoded = img.decodeJpg(input)!;
+      final old = img.encodeJpg(
+        img.copyResize(
+          decoded,
+          width: 1600,
+          interpolation: img.Interpolation.average,
+        ),
+        quality: 80,
+      );
+      expect(now.length, lessThan(old.length * 0.7));
     });
 
     test('a small photo is not scaled up', () {
