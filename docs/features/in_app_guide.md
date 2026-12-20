@@ -1,7 +1,7 @@
 # Feature: in-app guide (AI assistant)
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: planned, not started.** This page holds the plan and every
+> **Status: spec drafted and reviewed ([designs/in_app_guide.md](../designs/in_app_guide.md)), waiting for approval; no code yet.** This page holds the plan and every
 > recommendation agreed so far (2026-12-20). Nothing is built yet. Before any
 > code: run EGM (`/egm:egm-brainstorm` → draft → review → resolve), get the
 > owner's approval, and save the spec as `docs/designs/in_app_guide.md`.
@@ -215,7 +215,7 @@ not only the guide. `guide_action_completed` is the real success rate.
   update). Re-check when the spec is written.
 - No live YouTube search; only checked library and gym videos.
 - Progress summary is opt-in, computed on the phone, never raw data.
-- Spec: `docs/designs/in_app_guide.md` (to write with EGM).
+- Spec: [`docs/designs/in_app_guide.md`](../designs/in_app_guide.md) (EGM-reviewed draft, waiting for the owner's approval).
 
 ## Demo & post
 <!-- Filled when the feature is done. -->
