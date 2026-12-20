@@ -54,6 +54,17 @@ export interface FakeCoachRequest {
   created_at: string;
 }
 
+/** Migration 0060: one message of a coach thread, as the table holds it (the fixture answers the RPCs from these). */
+export interface FakeThreadMessage {
+  id: string;
+  membership_id: string;
+  sender: 'coach' | 'client';
+  body: string | null;
+  deleted: boolean;
+  created_at: string;
+  client_id: string | null;
+}
+
 /** Migration 0058: one row of coach_checkins as the coach reads it. */
 export interface FakeCheckin {
   id: string;
@@ -737,6 +748,13 @@ export interface MockOptions {
     checkinsFail?: boolean;
     /** `photos: 'error'` makes the signed-URL call answer an error for every path. */
     photos?: 'ok' | 'error';
+    /** Migration 0060: the messages of the threads (in memory: sends, deletes, mutes and reads change them), and the ones muted at the start. */
+    messages?: FakeThreadMessage[];
+    muted?: string[];
+    /** When the coach last read each thread (membership id → time); absent = never. */
+    coachReadAt?: Record<string, string>;
+    /** `coach_messages_page` answers 500. */
+    messagesFail?: boolean;
   };
 }
 
@@ -803,7 +821,7 @@ export interface Mock {
   readonly body: Record<string, { shared: boolean; photos: boolean; entries: FakeBodyEntry[]; photoRows: NonNullable<FakeBody['photoRows']> }>;
   readonly bodySaves: Record<string, unknown>[];
   /** Migration 0054: the open join requests, the live link and the codes handed out (the codes are shown once, so the test needs them). */
-  readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean; checkins: FakeCheckin[]; clientDays: Record<string, number | null>; spaceDay: number | null };
+  readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean; checkins: FakeCheckin[]; clientDays: Record<string, number | null>; spaceDay: number | null; thread: { messages: FakeThreadMessage[]; muted: Record<string, boolean>; coachReadAt: Record<string, string | null>; clientReadAt: Record<string, string | null> } };
   /** Changes failure options in the middle of a test. */
   set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pushSetWeeklyFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
@@ -912,7 +930,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     myInvites: options.myInvites ?? [],
     body: Object.fromEntries(Object.entries(options.body ?? {}).map(([id, b]) => [id, { shared: b.shared, photos: b.photos ?? false, entries: [...(b.entries ?? [])], photoRows: [...(b.photoRows ?? [])] }])),
     bodySaves: [],
-    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false, checkins: (options.coaching?.checkins ?? []).map((c) => ({ ...c })), clientDays: {}, spaceDay: null },
+    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false, checkins: (options.coaching?.checkins ?? []).map((c) => ({ ...c })), clientDays: {}, spaceDay: null, thread: { messages: (options.coaching?.messages ?? []).map((m) => ({ ...m })), muted: Object.fromEntries((options.coaching?.muted ?? []).map((id) => [id, true])), coachReadAt: { ...options.coaching?.coachReadAt }, clientReadAt: {} } },
     uploads: [],
     removed: [],
     set: (change) => {
@@ -1280,6 +1298,69 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (mock.coach.link) mock.coach.link.paused = true;
       mock.coach.closed = true;
       return json(route, 200, { ok: true, ended });
+    }
+    // ---- Migration 0060: messages (the coach's side), answered from an in-memory thread ----
+    if (path.startsWith('/rest/v1/rpc/') && ['coach_messages_page', 'send_coach_message', 'mark_thread_read', 'delete_my_message', 'set_thread_muted', 'coach_threads_summary'].includes(path.slice('/rest/v1/rpc/'.length))) {
+      const name = path.slice('/rest/v1/rpc/'.length);
+      if (name !== 'coach_messages_page' && name !== 'coach_threads_summary') mock.rpcs.push({ name, body: record });
+      const thread = mock.coach.thread;
+      const coachOf = (gymId: unknown): boolean => {
+        const g = mine(String(gymId));
+        return g?.role === 'owner' && g.kind === 'coach';
+      };
+      const activeClient = (id: unknown) => mock.members.find((m) => m.id === id && m.role === 'trainee' && m.status === 'active' && coachOf(m.gym_id));
+      const notFound = { ok: false, error: 'not_found' };
+      if (name === 'coach_threads_summary') {
+        if (!coachOf(record.p_gym)) return json(route, 200, []);
+        const ids = new Set(thread.messages.map((m) => m.membership_id));
+        return json(
+          route,
+          200,
+          [...ids].filter((id) => activeClient(id)).map((id) => {
+            const read = thread.coachReadAt[id] ?? '';
+            const own = thread.messages.filter((m) => m.membership_id === id);
+            return { membership_id: id, unread: own.filter((m) => m.sender === 'client' && !m.deleted && m.created_at > read).length, last_message_at: own.map((m) => m.created_at).sort().at(-1) ?? null, muted: thread.muted[id] === true };
+          }),
+        );
+      }
+      if (name === 'delete_my_message') {
+        const row = thread.messages.find((m) => m.id === record.p_message);
+        if (!row || row.sender !== 'coach' || !activeClient(row.membership_id)) return json(route, 200, notFound);
+        if (Date.now() - new Date(row.created_at).getTime() > DAY) return json(route, 200, { ok: false, error: 'too_late' });
+        row.deleted = true;
+        row.body = null;
+        return json(route, 200, { ok: true });
+      }
+      const member = activeClient(record.p_membership);
+      if (name === 'coach_messages_page') {
+        if (options.coaching?.messagesFail) return error(route, 500, 'XX000', 'boom');
+        if (!member) return json(route, 200, notFound);
+        const all = thread.messages.filter((m) => m.membership_id === member.id).sort((a, b) => (a.created_at === b.created_at ? (a.id < b.id ? 1 : -1) : a.created_at < b.created_at ? 1 : -1));
+        const before = typeof record.p_before_at === 'string' ? record.p_before_at : null;
+        const rows = before ? all.filter((m) => m.created_at < before) : all;
+        const limit = Math.min(Number(record.p_limit ?? 50), 50);
+        return json(route, 200, {
+          ok: true, role: 'coach', can_send: true, muted: thread.muted[member.id] === true, other_read_at: thread.clientReadAt[member.id] ?? null, more: rows.length > limit,
+          messages: rows.slice(0, limit).map((m) => ({ id: m.id, sender: m.sender, body: m.body, deleted: m.deleted, created_at: m.created_at, mine: m.sender === 'coach', ...(m.sender === 'coach' ? { client_id: m.client_id } : {}) })),
+        });
+      }
+      if (!member) return json(route, 200, notFound);
+      if (name === 'mark_thread_read') {
+        thread.coachReadAt[member.id] = new Date().toISOString();
+        return json(route, 200, { ok: true });
+      }
+      if (name === 'set_thread_muted') {
+        thread.muted[member.id] = record.p_muted === true;
+        return json(route, 200, { ok: true });
+      }
+      // send_coach_message: idempotent by client id, 1 to 2000 characters.
+      const dup = thread.messages.find((m) => m.membership_id === member.id && m.client_id === record.p_client_id);
+      if (dup) return json(route, 200, { ok: true, id: dup.id, created_at: dup.created_at, duplicate: true });
+      const body = typeof record.p_body === 'string' ? record.p_body.trim() : '';
+      if (body.length < 1 || body.length > 2000) return json(route, 200, { ok: false, error: 'invalid' });
+      const row: FakeThreadMessage = { id: `bbbbbbbb-0000-4000-8000-${String(900 + thread.messages.length).padStart(12, '0')}`, membership_id: member.id, sender: 'coach', body, deleted: false, created_at: new Date().toISOString(), client_id: String(record.p_client_id) };
+      thread.messages.push(row);
+      return json(route, 200, { ok: true, id: row.id, created_at: row.created_at });
     }
     // ---- Migration 0058: weekly check-ins (the coach's side) ----
     if (path.startsWith('/rest/v1/rpc/') && ['coach_week_checkins', 'coach_checkin_days', 'reply_checkin', 'mark_checkin_seen', 'set_checkin_day', 'set_space_checkin_day'].includes(path.slice('/rest/v1/rpc/'.length))) {

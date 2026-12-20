@@ -9,6 +9,9 @@ import { can, canFor } from '../gyms/permissions';
 import { useI18n } from '../i18n';
 import type { CaptainInvitesRepository } from '../members/captainInvites';
 import { CheckinsTab } from '../coaching/CheckinsTab';
+import { useThreadSummary } from '../coaching/useThreadSummary';
+import { MessagesTab } from '../coaching/MessagesTab';
+import type { MessagesRepository } from '../coaching/messages';
 import { CoachPhonePanel } from '../coaching/CoachPhonePanel';
 import type { CoachingRepository } from '../coaching/coaching';
 import { NAME_MAX, normalizePermissions, validName, type Member, type MembersRepository, type NewCode, type Permissions, type Role } from '../members/members';
@@ -57,6 +60,7 @@ export function MemberPage({
   progressDeps,
   captainInvites,
   coaching,
+  messages,
   body,
   tab,
   week,
@@ -70,10 +74,12 @@ export function MemberPage({
   readonly captainInvites?: CaptainInvitesRepository;
   /** A coaching space's owner: the client's phone for WhatsApp (migration 0054). */
   readonly coaching?: CoachingRepository;
+  /** A coaching space's owner: the thread with the client (migration 0060, C3b). */
+  readonly messages?: MessagesRepository;
   /** Body measurements (migration 0055): the Body section, for a person with `members_body`. */
   readonly body?: BodyRepository;
   /** A coaching space: the open tab (C2b). Absent = the overview. */
-  readonly tab?: 'checkins' | undefined;
+  readonly tab?: 'checkins' | 'messages' | undefined;
   /** The week ('YYYY-MM-DD') the Check-ins tab opens at. */
   readonly week?: string | undefined;
 }) {
@@ -81,6 +87,8 @@ export function MemberPage({
   const online = useOnline();
   const coach = gym.kind === 'coach';
   const { data, reload, refresh } = useMembersList(members, gym.id);
+  // The unread count of the Messages tab (the owner of a coaching space only); null leaves the count out.
+  const summary = useThreadSummary(coach && gym.role === 'owner' ? messages : undefined, gym.id);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -216,6 +224,10 @@ export function MemberPage({
   const checkinsCoaching = coach && gym.role === 'owner' && member.role === 'trainee' && member.status === 'active' ? coaching : undefined;
   const checkinsTab = checkinsCoaching !== undefined;
   const onCheckins = checkinsTab && tab === 'checkins';
+  // The Messages tab shows under the same rule (C3b); its label counts what the client wrote since the coach last read.
+  const messagesRepo = checkinsTab ? messages : undefined;
+  const onMessages = messagesRepo !== undefined && tab === 'messages';
+  const unread = summary?.get(member.id)?.unread ?? 0;
   const locked = !manageable || ended;
   // A pending captain is waiting for an answer to an email invite, not for a code.
   const pendingCaptain = member.role === 'captain' && member.status === 'pending';
@@ -271,17 +283,26 @@ export function MemberPage({
 
         {checkinsTab ? (
           <nav class="seg" aria-label={t('coach.tab.label')} data-testid="member-tabs">
-            {([['overview', 'coach.tab.overview'], ['checkins', 'coach.tab.checkins']] as const).map(([name, label]) => {
-              const r: Route = name === 'checkins' ? { name: 'member', gymId: gym.id, memberId: member.id, tab: 'checkins' } : { name: 'member', gymId: gym.id, memberId: member.id };
-              const on = (name === 'checkins') === onCheckins;
+            {([['overview', 'coach.tab.overview'], ['checkins', 'coach.tab.checkins'], ...(messagesRepo ? ([['messages', 'coach.tab.messages']] as const) : [])] as const).map(([name, label]) => {
+              const r: Route = name === 'overview' ? { name: 'member', gymId: gym.id, memberId: member.id } : { name: 'member', gymId: gym.id, memberId: member.id, tab: name };
+              const on = name === 'overview' ? !onCheckins && !onMessages : name === 'checkins' ? onCheckins : onMessages;
               return (
-                <a key={name} class={on ? 'on' : ''} href={pathOf(r)} aria-current={on ? 'page' : undefined} data-testid={`member-tab-${name}`} onClick={linkHandler(r)}>{t(label)}</a>
+                <a key={name} class={on ? 'on' : ''} href={pathOf(r)} aria-current={on ? 'page' : undefined} data-testid={`member-tab-${name}`} onClick={linkHandler(r)}>
+                  {t(label)}
+                  {name === 'messages' && unread > 0 ? (
+                    <>
+                      <span aria-hidden="true"> · {unread}</span>
+                      <span class="sr-only"> {t('coach.msg.unread', { n: unread })}</span>
+                    </>
+                  ) : null}
+                </a>
               );
             })}
           </nav>
         ) : null}
         {onCheckins ? <CheckinsTab gym={gym} membershipId={member.id} clientName={member.name} coaching={checkinsCoaching} work={progressDeps ? { progress: progressDeps.progress, plans: progressDeps.plans } : undefined} week={week} /> : null}
-        {onCheckins ? null : (<>
+        {messagesRepo && tab === 'messages' ? <MessagesTab gym={gym} membershipId={member.id} clientName={member.name} messages={messagesRepo} /> : null}
+        {onCheckins || onMessages ? null : (<>
         {viewable && !ended ? (
           <section class="panel" aria-labelledby="s-plan">
             <h2 class="h2" id="s-plan">{t('member.sectionPlan')}</h2>
@@ -396,7 +417,7 @@ export function MemberPage({
 
         {/* The person's own details come last: the plan and progress are what a captain opens this page for. */}
         </>)}
-        {onCheckins ? null : <MemberForm
+        {onCheckins || onMessages ? null : <MemberForm
           key={formKey(member)}
           member={member}
           isOwner={gym.role === 'owner'}

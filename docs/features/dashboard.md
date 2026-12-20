@@ -99,6 +99,7 @@ dashboard/
 | `/g/<gym-uuid>/members` | members page (`/g/<gym-uuid>` is the same) |
 | `/g/<gym-uuid>/members/<member-uuid>` | one member (D1) |
 | `/g/<gym-uuid>/members/<member-uuid>/plan` | that member's plan (D3) |
+| `/g/<gym-uuid>/members/<member-uuid>/messages` | a coach client's Messages tab (C3b); `/checkins[/<YYYY-MM-DD>]` is the Check-ins tab (C2b) |
 | `/g/<gym-uuid>/members/add` | add trainees (D1) |
 | `/g/<gym-uuid>/members/add-captain` | add a captain by email, owners only (migration 0030) |
 | `/g/<gym-uuid>/templates` | the gym's plan templates (D4) |
@@ -1474,6 +1475,70 @@ Server: migration 0058 (see [`online_coaching.md`](online_coaching.md) →
   `test/coaching-pages.test.tsx`, `e2e/coach-checkins.spec.ts` (desktop +
   phone: counts → open → photos → reply, day selects, errors, hostile text,
   Arabic RTL, axe).
+
+### Messages (C3b)
+Spec: [`../handoff/online_coaching_specs/c3b.md`](../handoff/online_coaching_specs/c3b.md); the server is in
+[`online_coaching.md`](online_coaching.md) → "Messages, the server (C3a)".
+
+| Path | Page |
+|---|---|
+| `/g/<id>/members/<membership>/messages` | The client page, **Messages** tab (route `member`, `tab: 'messages'`) |
+
+- **Who sees it:** the owner of a coaching space, on an active client, under the
+  same rule as Check-ins (and only when the page has the messages repository).
+  Tabs: Overview / Check-ins / Messages. The Messages label shows the unread
+  count ("Messages · 3", with "3 unread" for a screen reader) from
+  `coach_threads_summary`; a failed summary just leaves the count out.
+- **Thread:** the newest 50 messages, oldest at the top, scrolled to the bottom on
+  open and when you send. "Show earlier messages" loads older pages with the
+  keyset (`created_at` exactly as the server sent it, plus the id) and keeps the
+  scroll position. Each line has the sender ("You" or the client's first name),
+  the time and the text. My lines sit on the end side, the client's on the start
+  side, with a different background **and** the sender label.
+- **Plain text only:** the text is rendered as text (`white-space: pre-wrap`,
+  `dir="auto"`, never `innerHTML`). **Links are not clickable**, `<img>` or
+  `javascript:` stay as typed, direction-control characters are dropped on
+  parse. A deleted message shows "Message deleted" in italics.
+- **Reading:** opening the tab, and new client lines while it is open and visible,
+  call `mark_thread_read`. A hidden line (`aria-live="polite"`) says "New message
+  from <name>", never the text. Under my newest message: **Seen** when the
+  client's read time is at or after it.
+- **Writing:** a box labelled "Message to <name>", 1–2000 characters (counter
+  from 1900), Send or Ctrl/⌘+Enter (Enter alone is a new line). The line shows
+  at once as pending ("Sending…", clock icon) with a client id made once with
+  `crypto.randomUUID()`. Lines go out in order, one at a time. A failed line
+  says "Not sent. Try again" (and the reason for `muted` / `rate_limited`) and the
+  retry reuses the **same** client id, so a duplicate answer counts as sent. The
+  box is cleared when the line is queued; the text stays in the pending line.
+  **Offline** the Send button is disabled and "You're offline. Connect to send."
+  is shown.
+- **Delete:** on my lines younger than 24 hours, a Delete button ("Delete message
+  sent at <time>") and a confirm ("The client will see "Message deleted""). After
+  24 hours the server says `too_late` ("Messages can only be deleted within 24
+  hours").
+- **Mute:** "Mute <name>" asks first ("<name> won't be able to send you messages
+  until you unmute. They will see that messages are turned off."), then
+  `set_thread_muted`. A muted thread shows a "Muted" badge and "Unmute"; the coach
+  can still write. A client who left makes the thread read-only ("This client
+  left. Messages are read-only."); the coach normally can't open it (`not_found`).
+- **Clients list:** each row gets a badge "3 new messages" (plural rules in
+  `i18n/plural.ts`, Arabic one/two/few) and "Muted"; with unread the row links to
+  the Messages tab. The list reloads the summary on the `messages` signal and
+  every 30 s.
+- **Real time:** kind `messages` reloads the thread and the Clients list (1 s
+  debounce, then every 30 s).
+- **Privacy:** no new data is kept in the browser; message text is never logged,
+  never put in an error, never sent to analytics (the dashboard has none, so no
+  `coach_message_sent` here: that is the app's, C3c).
+- **Files:** `src/coaching/messages.ts` (`MessagesRepository`, parsing, text
+  rule), `MessagesTab.tsx` (data, queue), `MessagesView.tsx` (screen),
+  `messagesText.ts`, `useThreadSummary.ts`, `ClientsView.tsx` (badges),
+  `src/i18n/messagesEn.ts` / `messagesAr.ts`.
+- **Tests:** `test/messages.test.ts` (parsing, the repository, routes, plurals),
+  `test/messages-ui.test.tsx` (every state, pending / failed / retry, order,
+  Seen, delete, mute, counter, Ctrl+Enter, offline, hostile text, Arabic, badges,
+  the tab count), `e2e/coach-messages.spec.ts` (desktop + phone, en + ar: badge →
+  thread → reply → Seen → delete → mute / unmute, failed send, states, axe).
 
 ## What's next
 All planned phases (D0–D6) are built. Open items are listed in each phase's

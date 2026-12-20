@@ -10,6 +10,7 @@ import { formatDate } from '../ui/memberText';
 import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 import type { CoachClient, JoinRequest, LinkStatus } from './coaching';
 import { whenText } from './coachingText';
+import type { ThreadSummary } from './messages';
 
 /** A load in the page's hands: loading, failed (with why), or ready. */
 export type Load<T> = { readonly state: 'loading' } | { readonly state: 'failed'; readonly failure: Failure } | { readonly state: 'ready'; readonly value: T };
@@ -32,6 +33,8 @@ export interface ClientsViewProps {
   readonly clients: Load<readonly CoachClient[]>;
   readonly requests: Load<readonly JoinRequest[]>;
   readonly link: Load<LinkStatus>;
+  /** Unread and muted per client (C3b); null when unknown: no badges. */
+  readonly threads?: ReadonlyMap<string, ThreadSummary> | null | undefined;
   readonly shown: ShownLink | null;
   /** The request being answered, or 'link' while a link call runs. */
   readonly busy: string | null;
@@ -206,9 +209,11 @@ function LinkCard({ props }: { readonly props: ClientsViewProps }) {
   );
 }
 
-function ClientRow({ client, gymId }: { readonly client: CoachClient; readonly gymId: string }) {
+function ClientRow({ client, gymId, thread }: { readonly client: CoachClient; readonly gymId: string; readonly thread: ThreadSummary | undefined }) {
   const { t, lang } = useI18n();
-  const route: Route = { name: 'member', gymId, memberId: client.membershipId };
+  const unread = client.status === 'active' ? (thread?.unread ?? 0) : 0;
+  // New messages: the row opens the Messages tab.
+  const route: Route = unread > 0 ? { name: 'member', gymId, memberId: client.membershipId, tab: 'messages' } : { name: 'member', gymId, memberId: client.membershipId };
   const last = client.lastWorkoutAt ? t('coach.list.last', { date: formatDate(lang, client.lastWorkoutAt) }) : t('coach.list.never');
   return (
     <li>
@@ -220,6 +225,8 @@ function ClientRow({ client, gymId }: { readonly client: CoachClient; readonly g
             {client.status === 'pending' ? <span class="badge warn">{t('coach.chip.pending')}</span> : null}
             {client.sharesSolo ? <span class="badge">{t('coach.chip.solo')}</span> : null}
             {!client.hasPlan ? <span class="badge">{t('coach.chip.noPlan')}</span> : null}
+            {unread > 0 ? <span class="badge new" data-testid="client-unread">{t('coach.msg.newCount', { n: unread })}</span> : null}
+            {thread?.muted ? <span class="badge" data-testid="client-muted">{t('coach.msg.muted')}</span> : null}
           </span>
         </span>
       </Link>
@@ -246,7 +253,7 @@ export function ClientsView(props: ClientsViewProps) {
     list = (
       <ul class="mcards" aria-label={t('coach.list.title')} data-testid="coach-clients">
         {props.clients.value.map((client) => (
-          <ClientRow key={client.membershipId} client={client} gymId={props.gymId} />
+          <ClientRow key={client.membershipId} client={client} gymId={props.gymId} thread={props.threads?.get(client.membershipId)} />
         ))}
       </ul>
     );

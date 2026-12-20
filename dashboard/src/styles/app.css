@@ -832,3 +832,22 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .panel.ci-row .meta{align-items:flex-start;text-align:start}
 .panel.ci-row .row-icon{flex-wrap:wrap;justify-content:flex-end}
 .stack-xs>.ci-facts,.stack-xs>.ci-photos{align-self:stretch}
+
+/* Messages (C3b): logical properties only; mine on the end side, the client's on the start side. */
+.badge.new{color:var(--on-p);background:var(--p)}
+.msg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.msg-panel{gap:12px}
+.msg-list{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style:none}
+.msg{display:flex;flex-direction:column;gap:4px;max-inline-size:min(34rem,88%);padding:10px 14px;border-radius:16px;border:1px solid var(--edge);min-inline-size:0}
+.msg.mine{align-self:flex-end;background:color-mix(in srgb,var(--p) 18%,var(--surface));border-start-end-radius:4px}
+.msg.theirs{align-self:flex-start;background:var(--chip);border-start-start-radius:4px}
+.msg.pending{border-style:dashed}
+.msg-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.msg-from{font-size:13px;font-weight:700;color:var(--t1)}
+.msg-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;unicode-bidi:plaintext;text-align:start}
+.msg-gone{font-style:italic;color:var(--t2)}
+.msg-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;justify-content:flex-end}
+.msg-foot .cap svg{inline-size:14px;block-size:14px;vertical-align:-2px}
+.msg-earlier{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+.msg-compose textarea.in{min-block-size:84px;padding:12px 14px;line-height:1.5;resize:vertical}
+.msg-compose .acts-row{display:flex;flex-wrap:wrap;gap:8px}
