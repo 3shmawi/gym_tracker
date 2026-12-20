@@ -19,7 +19,7 @@ built, step by step).
 | C2b | Check-ins on the coach's web | merged #267 |
 | C2c | Check-in screen in the app | merged #268 |
 | C2d | Coach reads the saved check-in days; coach's daily Web Push "check-ins waiting" (0059) | merged #273 |
-| C2 photos | Photos in check-ins (app side), spec [`c2e.md`](online_coaching_specs/c2e.md) | merged (this PR) |
+| C2 photos | Photos in check-ins (app side), spec [`c2e.md`](online_coaching_specs/c2e.md) | merged #281 |
 | C3a | Messages server: threads, messages, reports, limits, purge, push claim (0060) | merged #274 |
 | C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20; 0061, `content-reports.yml`) | merged #275 |
 | C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | merged #280 |
