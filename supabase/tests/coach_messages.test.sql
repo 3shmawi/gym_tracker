@@ -403,12 +403,12 @@ select is((select count(*)::int from public.gym_alerts where kind = 'coach_messa
 -- Real time ----------------------------------------------------------------------------------------------
 delete from rt_sent;
 select pg_temp.login(12);
-select pg_temp.send(pg_temp.m(12), pg_temp.cid(124), 'rt');
+select is(pg_temp.send(pg_temp.m(12), pg_temp.cid(124), 'rt'), 'ok', 'the client sends (real time)');
 select pg_temp.back();
 select is((select array_agg(topic || '/' || kind) from rt_sent), array['gym:' || pg_temp.gid()::text || '/messages'], 'a client send signals the gym topic');
 delete from rt_sent;
 select pg_temp.login(1);
-select pg_temp.send(pg_temp.m(12), pg_temp.cid(125), 'rt2');
+select is(pg_temp.send(pg_temp.m(12), pg_temp.cid(125), 'rt2'), 'ok', 'the coach sends (real time)');
 select pg_temp.back();
 select is((select array_agg(topic || '/' || kind) from rt_sent), array['person:c9600000-0000-4000-8000-000000000012/messages'], 'a coach send signals the client''s person topic');
 delete from rt_sent;

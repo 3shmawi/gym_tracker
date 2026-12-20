@@ -114,6 +114,9 @@ name)` with the secret key.
   `PW_CHROMIUM=$(ls -d /opt/pw-browsers/chromium-*/chrome-linux64/chrome | head -1)`).
 - Database: `scripts/local_pgtap/run.sh supabase/tests/<file>.test.sql`
   (fast, no Docker; two known stand-in failures, see the script's header).
+  It now runs psql like `pg_prove` (no headers) and fails a file whose test
+  numbers are out of sequence: a bare `select f()` whose row is `ok` breaks
+  CI's `pg_prove` (#274). Wrap such calls in `is(...)` or `perform`.
   CI runs the real Supabase stack.
 - Edge Functions: in `supabase/functions/<name>`: `deno lint && deno fmt
   --check && deno test --frozen --no-prompt`.
