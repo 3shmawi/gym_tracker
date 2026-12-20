@@ -623,6 +623,16 @@ network allow-list), so its text was read through search results only:
   purchase (Apple/Google take 15–30 %; Azm becomes the seller and pays coaches
   out: tax and contract work) or a web checkout that the app never links to.
   Owner's decision, Q9; needs a fresh read of both stores' rules at the time.
+- **Re-read 2026-12-20**: Google Play Payments policy
+  (support.google.com/googleplay/android-developer/answer/9858738, no date on
+  the page). Billing is required for apps "requiring or accepting payment for
+  access to in-app features or services" (§2, subscriptions including
+  fitness); apps "may not lead users to a payment method other than Google
+  Play's billing system" (§4: buttons, links, messaging, calls to action).
+  C4a takes no payment, shows no price and no way to pay, and unlocks nothing,
+  so it stays outside both; any future price, "pay" button or link would not.
+  This closes the owner item "Re-read Google Play's Payments policy before C4"
+  for C4a (C4b needs its own read).
 - **Azm charging coaches** (§12): coaches pay on the web (the dashboard),
   and the app has no "become a coach" purchase or link, so no store rule
   applies to it.

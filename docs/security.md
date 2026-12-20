@@ -1389,3 +1389,10 @@ Body weight, body fat, InBody numbers, tape measurements and progress photos are
 - **Push**: the text is never in a push (FCM or Web Push); the coach's alert has no client name.
 - **Reports**: a client can report a coach message; the copy (`content_reports`) is read by the developer with SQL only and deleted after 90 days; the log line holds the id only.
 - **Retention**: threads 30 days after the client leaves, old-stay messages and reports 90 days (`private.purge_coach_threads`); a deleted account takes its thread and messages with it.
+
+### Online coaching fees (migration 0062, C4a1)
+- **Tables**: `coach_fees` and `coach_payments` have RLS on and no grant or policy (the `_rls` pgTAP files prove `42501` for `anon` and `authenticated`); every access goes through definer functions. Only the owner of the coaching space reads or writes them, for an active client of the current stay; another coach, a captain, a normal gym owner, the client and an ended client get `not_found`.
+- **The client sees a date only** (`my_coach_fee`): no amount, fee, method or note (D10; Google Play's anti-steering rule).
+- **Input**: amounts, methods, dates and months are range-checked; the note is plain text up to 200 characters (no control or bidi characters); `client_key` makes a retry idempotent; 200 payments a day per space.
+- **Logs**: money amounts are not personal data in themselves, but they are never logged; no push carries them.
+- **Retention**: 30 days after the client leaves (`private.purge_coach_fees`); a deleted account takes them with it.
