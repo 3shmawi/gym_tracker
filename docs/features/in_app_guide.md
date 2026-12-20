@@ -163,7 +163,8 @@ enum AssistantAction {
 
 ## Store & privacy (before G1 ships)
 - Privacy policy and terms in `website/`: questions are sent to an AI
-  provider to answer them and are not stored.
+  provider (Google Gemini, free tier) to answer them; we don't store them, and
+  on the free tier Google may use them to improve its products.
 - `store/play_app_content.json` (Data safety) and Apple's privacy labels;
   G3 adds health/fitness data, shared only when the user turns it on.
 - Check Apple's and Google's current policies on AI features and health data

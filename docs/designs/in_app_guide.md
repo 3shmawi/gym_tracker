@@ -6,11 +6,13 @@ Owner decisions (2026-12-20):
 - Entry points: a help icon on home **and** a "Help" row in Settings.
 - Design: built from the Design System (`app_ui.dart` pieces and tokens), no
   separate boards; the owner reviews the screenshots in the PR.
-- AI model: **Claude Haiku 5.5**; the owner creates the Anthropic Console
-  account, sets a spend limit and adds the `ANTHROPIC_API_KEY` GitHub secret
-  before PR 2 ships.
-- AI for signed-in users only in v1; limits 30 a day per user, 3000 a day in
-  total.
+- AI model (changed by the owner the same day, 2026-12-20): **Gemini, free
+  tier** (no Anthropic key). The owner creates a key in Google AI Studio in a
+  Google Cloud project with **no billing account linked**, and adds it as
+  the GitHub secret `GEMINI_API_KEY`. Moving to a paid tier or another
+  provider later is a one-file change (§7.2 `ModelClient`).
+- AI for signed-in users only in v1; limits 30 a day per user, 200 a day in
+  total (kept under the free tier's rate limits).
 
 Previous status: draft. Reviewed by three EGM
 reviewers (design, implementation readiness, code accuracy) on 2026-12-20;
@@ -25,11 +27,14 @@ External facts checked 2026-12-20 (re-check before the PR that uses them):
 - Supabase Edge Function secrets: `supabase secrets set`, only Owner/Admin
   roles can create them, names can't start with `SUPABASE_`, functions pick
   up new secrets without a redeploy.
-- Anthropic Messages API: structured outputs through `output_config.format`
-  (a JSON schema, `enum` allowed), official TypeScript SDK
-  `@anthropic-ai/sdk`. The model list and prices below come from a list
-  cached on 2026-11-03: **re-check on the pricing page before PR 2** and
-  write the date here.
+- Gemini API free tier (Google's pricing page, checked via search
+  2026-12-20): free of charge, and the free tier's data is **"used to improve
+  our products"** (No on paid tiers). Rate limits are per project and shown
+  in Google AI Studio (third-party reports: about 5–15 requests per minute on
+  free). Free tier = a project with no Cloud Billing account linked.
+  **Before PR 2: read Google's current Gemini API docs (model names,
+  structured output with a response schema and `enum`, rate limits, terms
+  and region availability) and write the model id, versions and date here.**
 
 ## 1. Goal
 A trainee asks "how do I change my plan?" (in English, Egyptian Arabic or
@@ -97,8 +102,8 @@ desk guide (G4, its own spec section once G1 ships).
 | PR | Phase | Content | Needs first |
 |---|---|---|---|
 | 1 | G0 | Route-name enum, shared route access, action registry, help sheet (search), spotlight, entry points, tests, docs | Owner: entry points, design (§11) |
-| 2 | G1 + G2 backend | `guide` Edge Function, quota migration + pgTAP, prompt + knowledge file, eval set + script, workflow step, docs | Owner: model + `ANTHROPIC_API_KEY` secret (§11) |
-| 3 | G1 + G2 app | AI answer in the sheet, consent sheet, exercise how-to, privacy policy / terms / Play Data safety / Apple labels, integration test | PR 2 deployed; provider's data-retention policy re-checked |
+| 2 | G1 + G2 backend | `guide` Edge Function, quota migration + pgTAP, prompt + knowledge file, eval set + script, workflow step, docs | Owner: `GEMINI_API_KEY` secret (§11); the function ships either way (503 `not_configured` without it) |
+| 3 | G1 + G2 app | AI answer in the sheet, consent sheet, exercise how-to, privacy policy / terms / Play Data safety / Apple labels, integration test | PR 2 deployed; Gemini free-tier data terms re-checked |
 | 4 | G3a | Opt-in training summary (workouts) | Owner approves the summary fields |
 | 5 | G3b | Body numbers in the summary | `body_progress` on for everyone |
 | later | G4 | Owner web + desk guide | Its own spec section |
@@ -280,18 +285,25 @@ consent, also changes `_homeGate`/`_accountGate` (they treat any session as
   401 if the RPC finds no user) → model call → re-check → 200. If the model
   call fails (502 `model_failed`, 504 `timeout`), the handler calls
   `guide_give_back_quota()`, so only answered questions count.
-- Model call: `@anthropic-ai/sdk` through an npm specifier pinned to the
-  exact latest version on the day of PR 2 (written in `deno.json`).
-  `client.messages.parse` with **one fixed JSON schema** (stable, so the
-  prompt cache works):
+- Model call: behind a small interface in `model.ts`,
+  `interface ModelClient { answer(system, user, schema, signal): Promise<unknown> }`,
+  so the handler tests use a fake and a later provider change touches one
+  file. PR 2 implements `GeminiClient`: the Gemini API's REST
+  `generateContent` over `fetch` (or Google's official JS SDK if its docs on
+  the day show it works in Deno; pinned exact version in `deno.json`), with
+  JSON output and a response schema; the key is sent in a header, never in
+  the URL (so it can't land in logs). **One fixed JSON schema** (stable on
+  every request):
   ```json
   { "answer": "string",
     "action": "<enum of every actions.json id> | null",
     "exercise_id": "<enum of every catalog id> | null" }
   ```
-  `maxRetries: 1`, request timeout 8 s, overall deadline 12 s. `max_tokens`
-  400. Effort / thinking settings follow the chosen model's documented
-  options (checked in PR 2).
+  At most 1 retry (only on a network error or 5xx, never on 429), request
+  timeout 8 s, overall deadline 12 s, output capped at about 400 tokens.
+  A 429 from Gemini (free-tier rate limit) → our 429 `busy`, quota given
+  back, and the app shows G0 with "The guide is busy, try again in a
+  minute". Thinking/other settings follow the chosen model's docs (PR 2).
 - After the reply, the server keeps `action` only if it is in the request's
   `actions`, and `exercise_id` only if `action` is `howToExercise`. It trims
   `answer` to 400 characters and strips control and bidi characters. A
@@ -307,7 +319,7 @@ consent, also changes `_homeGate`/`_accountGate` (they treat any session as
   actions, and `summary`, in tags.
 - **Nothing is stored or logged** by us: no question, answer or summary in
   the database, function logs or Sentry. Errors log only their kind.
-- Secret `ANTHROPIC_API_KEY`: a new step "Set the guide key" in
+- Secret `GEMINI_API_KEY`: a new step "Set the guide key" in
   `.github/workflows/supabase.yml`, built like the existing ones (`env:`
   only, `umask 077`, env file, `mask_secrets.sh`, `trap` cleanup,
   `::warning::` and skip when empty). `test/security/workflow_secrets_test.dart`
@@ -321,7 +333,8 @@ consent, also changes `_homeGate`/`_accountGate` (they treat any session as
   default 0)`. Keyed on `auth.uid()`, not person, so it works for any
   session.
 - `private.guide_daily_limit()` returns 30 and `private.guide_total_limit()`
-  returns 3000: the only places the limits live.
+  returns 200: the only places the limits live (raise it if the project
+  moves to a paid tier).
 - `public.guide_take_quota()` returns boolean: `security definer`,
   `set search_path = ''`, `revoke … from public, anon`, `grant … to
   authenticated`. Day = `(now() at time zone 'utc')::date`. It increments
@@ -364,8 +377,9 @@ tests with a fake model only.
 - **Consent (Apple 5.1.2(i))**: the first time the user presses Ask, a
   sheet (not inline text) says what is sent (the question, the screen name,
   the app language, and with G3 the summary if switched on), to whom (the
-  provider, named), that **we** don't store it, and the provider's retention
-  in one line (checked from its policy in PR 3). **Allow** / **Not now**. Not
+  provider, named: Google Gemini), that **we** don't store it, and that on
+  the free tier **Google may use it to improve its products, so don't type
+  personal details** (re-checked from Google's terms in PR 3). **Allow** / **Not now**. Not
   now → G0 only. The choice is kept (`guide.ai_consent` in preferences) and
   can be changed in Settings → Help.
 - Offline: `deviceOnlineProvider` moves to `lib/core/network/` (the library
@@ -411,15 +425,13 @@ Before PR 1:
    pattern (spotlight).
 
 Before PR 2:
-3. **Model**: recommendation **Claude Haiku 5.5** (`claude-haiku-5-5`,
-   listed at $0.10 / $0.50 per million input / output tokens on 2026-11-03;
-   re-check). Move to Claude Sonnet 5.5 (`claude-sonnet-5-5`, $2 / $10) only
-   if the eval set shows weak Egyptian Arabic or Franco-Arabic answers. A
-   question costs well under one US cent on Haiku with a cached prompt.
-4. **API key**: an Anthropic Console account, a spend limit set there, and a
-   GitHub secret `ANTHROPIC_API_KEY`.
+3. **Model**: decided, **Gemini free tier** (a Flash-class model; the exact
+   id is picked from Google's docs in PR 2 and checked with the eval set for
+   Egyptian Arabic and Franco-Arabic).
+4. **API key**: a Google AI Studio key in a project with no billing linked,
+   as the GitHub secret `GEMINI_API_KEY`.
 5. **Who can use the AI**: signed-in users only (recommended), see §7.1.
-6. **Limits**: 30 questions a day per user, 3000 a day in total.
+6. **Limits**: 30 questions a day per user, 200 a day in total.
 
 ## 12. Analytics (no question text, no personal data)
 `guide_opened{screen}`, `guide_suggestion_tapped{screen, action}`,
