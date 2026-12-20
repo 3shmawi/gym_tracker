@@ -4,6 +4,8 @@ import { openLink } from '../desk-owner/followupLink';
 import { ClientsView, type Load, type Notice, type ShownLink } from '../coaching/ClientsView';
 import type { CoachClient, CoachingRepository, JoinRequest, LinkStatus } from '../coaching/coaching';
 import { coachingErrorText, coachingFailureText } from '../coaching/coachingText';
+import type { MessagesRepository } from '../coaching/messages';
+import { useThreadSummary } from '../coaching/useThreadSummary';
 import { shareWaLink } from '../coaching/waLink';
 import { useOnline } from '../core/online';
 import type { ManagedGym } from '../gyms/gyms';
@@ -17,7 +19,7 @@ import { useLeaveWarning } from './useMembersList';
  * accept or decline, the invite link, and the clients. Thin: it loads, asks and hands data to the view.
  * The link's code is held only here, in memory, and shown once.
  */
-export function ClientsPage({ gym, coaching, loadLogo }: { readonly gym: ManagedGym; readonly coaching: CoachingRepository; readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null> }) {
+export function ClientsPage({ gym, coaching, messages, loadLogo }: { readonly gym: ManagedGym; readonly coaching: CoachingRepository; readonly messages?: MessagesRepository | undefined; readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null> }) {
   const { t } = useI18n();
   const online = useOnline();
   const [clients, setClients] = useState<Load<readonly CoachClient[]>>({ state: 'loading' });
@@ -27,6 +29,8 @@ export function ClientsPage({ gym, coaching, loadLogo }: { readonly gym: Managed
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [now, setNow] = useState(() => new Date());
+  // Unread and muted per client; unknown (null) leaves the badges out and the list as it is.
+  const threads = useThreadSummary(messages, gym.id);
   const alive = useRef(true);
   // A function: the flag may change between two awaits, which a narrowed property read would not show.
   const live = () => alive.current;
@@ -171,6 +175,7 @@ export function ClientsPage({ gym, coaching, loadLogo }: { readonly gym: Managed
         clients={clients}
         requests={requests}
         link={link}
+        threads={threads}
         shown={shown}
         busy={busy}
         notice={notice}

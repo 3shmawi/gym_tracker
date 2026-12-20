@@ -50,11 +50,11 @@ const NAME_CAP = 80;
 /** The server refuses a phone longer than this (set_client_phone). */
 export const PHONE_MAX = 64;
 
-const asRecord = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+export const asRecord = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
-const uuid = (value: unknown): string | null => (typeof value === 'string' && isGymId(value) ? value : null);
+export const uuid = (value: unknown): string | null => (typeof value === 'string' && isGymId(value) ? value : null);
 
-function when(value: unknown): Date | null {
+export function when(value: unknown): Date | null {
   if (typeof value !== 'string' || value.length > 40) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
@@ -64,7 +64,7 @@ function nameOf(value: unknown): string {
   return Array.from(cleanName(value)).slice(0, NAME_CAP).join('');
 }
 
-function rows(data: unknown): unknown[] {
+export function rows(data: unknown): unknown[] {
   return Array.isArray(data) ? (data as unknown[]) : [];
 }
 

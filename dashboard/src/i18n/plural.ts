@@ -6,6 +6,7 @@ import type { Lang } from '../core/prefs';
 // (11 and more use the plain text, "{n} يوم"). Zero is Arabic only ("مفيش ...").
 export const PLURALS: Record<Lang, Readonly<Record<string, string>>> = {
   en: {
+  'coach.msg.newCount_one': '1 new message',
   'dk.chip.sending_one': 'Uploading 1 operation',
   'dk.ago.day_one': '1 day ago',
   'dk.banner.noBackup.title_one': 'No backup for 1 day',
@@ -19,6 +20,9 @@ export const PLURALS: Record<Lang, Readonly<Record<string, string>>> = {
   'dk.cash.ops_one': '1 operation in this shift',
   },
   ar: {
+  'coach.msg.newCount_one': 'رسالة جديدة',
+  'coach.msg.newCount_two': 'رسالتين جديدتين',
+  'coach.msg.newCount_few': '{n} رسايل جديدة',
   'dk.chip.sending_one': 'بيرفع عملية واحدة',
   'dk.chip.sending_two': 'بيرفع عمليتين',
   'dk.chip.sending_few': 'بيرفع {n} عمليات',

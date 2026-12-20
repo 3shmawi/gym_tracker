@@ -18,7 +18,8 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C2d | The coach reads the saved check-in days, and gets one daily Web Push when check-ins wait for a reply (migration 0059). See "Daily alert and saved days (C2d)" below | #273 |
 | C2c | Check-ins in the app: the card row, the form, past check-ins with the coach's reply, stop sharing a measurement, `checkin_due` taps. See "Weekly check-ins in the app (C2c)" below. **No photos yet** (`photo_ids` is never sent) | done |
 | C3a | Messages, the server: threads, messages, reports, send / page / read / delete / mute / report RPCs, the `coach_message` pushes (FCM to the client, Web Push alert to the coach), retention (migration 0060). The flag stays off. See "Messages, the server (C3a)" below | done |
-| C3b–C4 | Messages on the web and in the app, fees | after C3a (spec §16) |
+| C3b | Messages on the web (dashboard): the Messages tab (thread, composer, pending / retry, Seen, delete, mute), unread and Muted badges on Clients. See [`dashboard.md`](dashboard.md) → "Messages (C3b)" | done |
+| C3c–C4 | Messages in the app, fees | after C3b (spec §16) |
 
 Nothing is visible to anyone yet: coaching spaces exist only when the
 developer creates one with `admin_create_coach_space` (secret key), and the
