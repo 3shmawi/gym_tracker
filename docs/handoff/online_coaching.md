@@ -24,7 +24,7 @@ built, step by step).
 | C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20; 0061, `content-reports.yml`) | merged #275 |
 | C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | merged #280 |
 | C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | not started |
-| C4a1 | Fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary / `my_coach_fee` RPCs, purge (0062), spec [`c4a1.md`](online_coaching_specs/c4a1.md) | merged (this PR) |
+| C4a1 | Fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary / `my_coach_fee` RPCs, purge (0062), spec [`c4a1.md`](online_coaching_specs/c4a1.md) | merged #282 |
 | C4a2 | Fees on the coach's web: Payments tab, "Due to renew" on This week, monthly total | not started |
 | C4a3 | Fee status line in the app (a date only), behind flag `coach_fee_status` | not started |
 
