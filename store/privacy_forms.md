@@ -146,8 +146,15 @@ Notes for the form:
   the optional shared body measurement go only to the member's own coach, are
   optional, App functionality, and are deleted with the coach space or the
   account. They are covered by Fitness info and Health info; the note is Other
-  user-generated content. No new SDK, no location, no photos (check-in photos
-  are not in the app yet).
+  user-generated content. No new SDK, no location.
+- Check-in photos (online coaching C2e, checked 2026-12-20): up to 3 of the
+  member's progress photos, picked one by one for a check-in, are uploaded to
+  the member's own storage folder even with backup off, and only the coach
+  named in that check-in can open them (signed link, 60 seconds). Already
+  declared as Photos (optional, App functionality, linked to the user, not
+  used for tracking); the purpose "shared with the member's coach" is the same
+  as the gym share. Deleted with the coach space or the account; the member
+  can take them out of the check-in afterwards.
 - "Phone number" (online coaching, checked 2026-12-18): collected only when a
   coach saves it for a client in their coach space. Optional, not shared
   beyond that coach, App functionality; deleted with the space or the account.

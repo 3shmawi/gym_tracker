@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:meta/meta.dart';
 
 /// Where the person stands with this week's check-in
@@ -132,7 +133,7 @@ class Checkin {
     this.adherence,
     this.notes,
     this.bodyShared = false,
-    this.photoCount = 0,
+    this.photoIds = const [],
     this.coachReply,
     this.repliedAt,
   });
@@ -156,7 +157,7 @@ class Checkin {
     }
     final notes = json['notes'];
     final reply = json['coach_reply'];
-    final photos = json['photo_ids'];
+    final photoIds = _photoIds(json['photo_ids']);
     return Checkin(
       id: id,
       weekStart: week,
@@ -168,7 +169,7 @@ class Checkin {
       adherence: _scale(json['adherence'], 0, 100, 10),
       notes: notes is String && notes.length <= 4000 ? notes : null,
       bodyShared: json['entry_id'] is String,
-      photoCount: photos is List ? photos.length.clamp(0, 3) : 0,
+      photoIds: photoIds,
       coachReply: reply is String ? CheckinText.display(reply) : null,
       repliedAt: _instant(json['replied_at']),
     );
@@ -186,7 +187,11 @@ class Checkin {
 
   /// The body numbers of a measurement are in this check-in.
   final bool bodyShared;
-  final int photoCount;
+
+  /// The photos of a measurement that are in this check-in (at most 3).
+  final List<String> photoIds;
+
+  int get photoCount => photoIds.length;
   final String? coachReply;
   final DateTime? repliedAt;
 
@@ -205,7 +210,7 @@ class Checkin {
       other.adherence == adherence &&
       other.notes == notes &&
       other.bodyShared == bodyShared &&
-      other.photoCount == photoCount &&
+      listEquals(other.photoIds, photoIds) &&
       other.coachReply == coachReply &&
       other.repliedAt == repliedAt;
 
@@ -221,7 +226,7 @@ class Checkin {
     adherence,
     notes,
     bodyShared,
-    photoCount,
+    Object.hashAll(photoIds),
     coachReply,
     repliedAt,
   );
@@ -229,6 +234,18 @@ class Checkin {
   /// Nothing the person wrote or measured.
   @override
   String toString() => 'Checkin(replied: $hasReply, body: $bodyShared)';
+}
+
+/// The `photo_ids` of a row: a list of at most 3 UUIDs. Anything else is
+/// "none" (a bad row is never shown half).
+List<String> _photoIds(Object? raw) {
+  if (raw is! List || raw.length > CheckinDraft.maxPhotos) return const [];
+  final ids = <String>[];
+  for (final item in raw) {
+    if (item is! String || !CheckinDraft.isUuid(item)) return const [];
+    ids.add(item);
+  }
+  return List.unmodifiable(ids);
 }
 
 /// An integer in [min]..[max] in steps of [step]; null for anything else
@@ -305,6 +322,7 @@ enum CheckinDraftProblem {
   adherence,
   notes,
   entry,
+  photos,
 }
 
 /// What the person fills in, before it is sent. Validated like the server
@@ -319,6 +337,7 @@ class CheckinDraft {
     this.adherence,
     this.notes,
     this.entryId,
+    this.photoIds = const [],
   });
 
   /// 1..5, required.
@@ -337,6 +356,15 @@ class CheckinDraft {
 
   /// The body entry whose numbers go in (the server copies them).
   final String? entryId;
+
+  /// The photos of that measurement to share with the coach: at most
+  /// [maxPhotos], distinct, and only together with an [entryId].
+  final List<String> photoIds;
+
+  static const maxPhotos = 3;
+
+  /// A UUID in the canonical text form.
+  static bool isUuid(String value) => _uuid.hasMatch(value);
 
   static final _uuid = RegExp(
     '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}'
@@ -375,14 +403,22 @@ class CheckinDraft {
     if (entry != null && !_uuid.hasMatch(entry)) {
       return CheckinDraftProblem.entry;
     }
+    if (photoIds.isNotEmpty &&
+        (entry == null ||
+            photoIds.length > maxPhotos ||
+            photoIds.toSet().length != photoIds.length ||
+            !photoIds.every(isUuid))) {
+      return CheckinDraftProblem.photos;
+    }
     return null;
   }
 
   bool get isValid => problem == null;
 
-  /// The `p_payload` of `submit_checkin`: only the keys the server knows
-  /// (never `photo_ids` in this version), and only the answers that are set.
-  /// A key left out clears that answer when a check-in is sent again.
+  /// The `p_payload` of `submit_checkin`: only the keys the server knows,
+  /// and only the answers that are set. A key left out clears that answer
+  /// when a check-in is sent again. `photo_ids` goes whenever a measurement
+  /// is shared (an empty list clears the photos on an edit), never without.
   Map<String, Object?> toPayload() {
     assert(isValid, 'a draft the server would refuse');
     return {
@@ -393,6 +429,7 @@ class CheckinDraft {
       'adherence': ?adherence,
       'notes': ?cleanNotes,
       'entry_id': ?entryId,
+      if (entryId != null) 'photo_ids': photoIds,
     };
   }
 

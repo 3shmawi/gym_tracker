@@ -1160,5 +1160,14 @@
   "checkinStopSharingKeep": "كمّل المشاركة",
   "checkinErrClosed": "متابعة الأسبوع ده اتقفلت.",
   "checkinErrTooMany": "بعتّ المتابعة دي مرات كتير النهارده. جرّب بكرة.",
-  "checkinErrInvalidEntry": "القياس لسه ماوصلش حسابك. جرّب كمان شوية."
+  "checkinErrInvalidEntry": "القياس لسه ماوصلش حسابك. جرّب كمان شوية.",
+  "checkinPhotosTitle": "أضف صور",
+  "checkinPhotosHint": "الكوتش بس هو اللي بيشوف الصور اللي تختارها.",
+  "checkinPhotoSelected": "صورة {pose}، متحددة",
+  "checkinPhotoNotSelected": "صورة {pose}، مش متحددة",
+  "checkinBodyDroppedPhotos": "لو بعتّ تاني الصور كمان هتتشال.",
+  "checkinBodySharedPhotos": "القياس اتشارك · {count, plural, =1{صورة واحدة} =2{صورتين} few{{count} صور} other{{count} صورة}}",
+  "checkinPhotosShared": "{count, plural, =1{صورة واحدة اتشاركت} =2{صورتين اتشاركوا} few{{count} صور اتشاركت} other{{count} صورة اتشاركت}}",
+  "checkinStopSharingBodyPhotos": "الكوتش مش هيشوف القياس ده وصوره تاني.",
+  "checkinErrPhotosMissing": "صورة مش موجودة على الموبايل ده. شيلها وابعت تاني."
 }

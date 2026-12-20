@@ -19,7 +19,7 @@ built, step by step).
 | C2b | Check-ins on the coach's web | merged #267 |
 | C2c | Check-in screen in the app | merged #268 |
 | C2d | Coach reads the saved check-in days; coach's daily Web Push "check-ins waiting" (0059) | merged #273 |
-| C2 photos | Photos in check-ins (app side) | ready to build: body progress photos merged (#272) |
+| C2 photos | Photos in check-ins (app side), spec [`c2e.md`](online_coaching_specs/c2e.md) | merged (this PR) |
 | C3a | Messages server: threads, messages, reports, limits, purge, push claim (0060) | merged #274 |
 | C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20; 0061, `content-reports.yml`) | merged #275 |
 | C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | merged (this PR) |
@@ -44,10 +44,7 @@ name)` with the secret key.
   screen asks it once, as Q12 says; add it if it doesn't.
 
 ## Next steps, in order
-1. **Photos in check-ins** (body progress photos merged in #272): the app sends
-   `photo_ids` (≤ 3, the client's own live photos) in `submit_checkin`; the
-   server (0058) and the coach web (signed URLs, 60 s) already handle them.
-2. **C3c** app messages (the server is C3a, the coach web is C3b; spec
+1. **C3c** app messages (the server is C3a, the coach web is C3b; spec
    [`online_coaching_specs/c3b.md`](online_coaching_specs/c3b.md) shows the
    format), then **C4a fees**, per the design. Each is a "big
    feature" by `CLAUDE.md`: check the design section, write a build spec,

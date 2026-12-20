@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
@@ -5,18 +7,33 @@ import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/router/app_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/features/body/presentation/body_photo_picker.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_view.dart';
 import 'package:gym_tracker/main.dart' as app;
+import 'package:image/image.dart' as img;
 
 import '../../test/helpers/gym_fakes.dart';
+import '../../test/helpers/memory_body.dart';
 import '../helpers/demo.dart';
+
+/// A plain JPEG the fake photo library hands over.
+Uint8List _photo() {
+  final image = img.Image(width: 240, height: 320);
+  img.fill(image, color: img.ColorRgb8(90, 120, 170));
+  return Uint8List.fromList(img.encodeJpg(image));
+}
+
+class _FakeLibrary implements BodyPhotoPicker {
+  @override
+  Future<Uint8List?> pick(BodyPhotoSource source) async => _photo();
+}
 
 /// Online coaching, the weekly check-in, from the client's phone: the coach
 /// card says "Open now", fill the faces, sleep, the plan slider and a note,
-/// add a measurement and share it, send, see "Sent", then the coach's reply
-/// arrives. The server is a fake; screens, router and controllers are the
-/// real ones.
+/// add a measurement with a photo, share both, send, see "Sent", then the
+/// coach's reply arrives. The server is a fake; screens, router and
+/// controllers are the real ones.
 ///
 /// [freshInstall] comes from `app_test.dart`: it is passed in so this file
 /// stays free of that one.
@@ -28,8 +45,13 @@ Future<void> coachCheckinFlow(
   FeatureFlags.overrides[Flags.onlineCoaching] = true;
   FeatureFlags.overrides[Flags.bodyProgress] = true;
   addTearDown(FeatureFlags.overrides.clear);
+  bodyPhotoPickerOverride = _FakeLibrary();
+  addTearDown(() => bodyPhotoPickerOverride = null);
   await freshInstall(tester);
   await app.main();
+  // The account takes what a check-in puts on it (the real one needs a
+  // backend).
+  Dependencies.bodyRemote = MemoryBodyRemote();
 
   // The window is open "now": built from the phone's own clock.
   final now = DateTime.now();
@@ -121,12 +143,20 @@ Future<void> coachCheckinFlow(
   await tester.enterText(find.byKey(const Key('body_field_weight')), '82.4');
   await tester.pump();
   await beat(tester, 1000);
+  // A progress photo with it (the fake library), to send with the check-in.
+  await tap('body_add_photo', 1200);
+  await tester.tap(find.text('Choose from library'));
+  await tester.pumpAndSettle();
+  await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+  await tester.pumpAndSettle();
   await tap('body_save', 1500);
   FocusManager.instance.primaryFocus?.unfocus();
   await tester.pumpAndSettle();
   await tester.pageBack();
   await tester.pumpAndSettle();
   await tap('checkin_share_body', 1200);
+  // Pick the photo for the coach.
+  await tap('checkin_photo_0', 1200);
 
   // Send.
   await tap('checkin_submit', 1500);
@@ -136,6 +166,7 @@ Future<void> coachCheckinFlow(
   expect(sent.sleep, 5);
   expect(sent.hunger, isNull);
   expect(sent.entryId, isNotNull);
+  expect(sent.photoIds, hasLength(1));
   expect(find.byKey(const Key('checkin_sent')), findsOneWidget);
   await beat(tester, 2000);
 

@@ -182,7 +182,7 @@ class MemoryBodyRemote implements BodyRemote {
 
   @override
   Future<Result<BodySaved>> saveEntries(List<BodyEntry> entries) async =>
-      const Success(BodySaved());
+      Success(BodySaved(stored: {for (final e in entries) e.id}));
 
   @override
   Future<Result<BodyPage>> pull(int afterSeq, {int limit = 200}) async =>
@@ -212,7 +212,18 @@ class MemoryBodyRemote implements BodyRemote {
 
   @override
   Future<Result<BodySaved>> savePhotoRows(List<BodyPhotoItem> items) async =>
-      const Success(BodySaved());
+      Success(
+        BodySaved(
+          stored: {
+            for (final i in items)
+              if (!i.deleted) i.id,
+          },
+          deleted: {
+            for (final i in items)
+              if (i.deleted) i.id,
+          },
+        ),
+      );
 
   @override
   Future<Result<void>> uploadPhoto(String id, Uint8List bytes) async {

@@ -196,6 +196,7 @@ extension AppFailureMessage on AppFailure {
       CheckinProblem.closed => l10n.checkinErrClosed,
       CheckinProblem.tooMany => l10n.checkinErrTooMany,
       CheckinProblem.invalidEntry => l10n.checkinErrInvalidEntry,
+      CheckinProblem.photosMissing => l10n.checkinErrPhotosMissing,
     },
     LastOwnerFailure() => l10n.errorLastOwner,
     PlanChangedFailure() => l10n.errorPlanChanged,
