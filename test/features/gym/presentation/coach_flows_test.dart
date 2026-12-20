@@ -33,7 +33,13 @@ void main() {
     await tester.pump();
   }
 
+  // A coach link asks "I'm 18 or older" first (C1d, design Q12).
   Future<void> join(WidgetTester tester) async {
+    final adult = find.byKey(const Key('join_adult'));
+    if (adult.evaluate().isNotEmpty) {
+      await tester.tap(adult);
+      await tester.pump();
+    }
     await tester.tap(find.byKey(const Key('join_submit')));
     await tester.pumpAndSettle();
   }
