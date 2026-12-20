@@ -75,6 +75,19 @@ commits) to `app_versions`; the app shows an optional update as a sheet
 ("Update" / "Later") and a forced one as a full screen with "Update" only.
 Credentials: [backend.md](backend.md) → "CI credentials".
 
+## Message reports
+The daily **Message reports** workflow (06:17 UTC) opens or updates one GitHub issue
+"New message reports to review" (label `content-reports`) when clients reported
+messages; it holds numbers only, because the repository is public. It uses the same
+secrets as the retention workflow (`ENV_PROD_JSON`, `DESK_ADMIN_TOKEN`) and only warns
+without them. GitHub e-mails the issue to whoever watches the repository. To get it at
+a specific address, use GitHub → Settings → Notifications → Custom routing (GitHub's
+notification docs checked 2026-12-20: they say a repository's notifications can go to a
+chosen verified address, but that page does not use the words "Custom routing", so
+check the label in the settings). Reading and closing a report:
+docs/features/online_coaching.md → "Message reports". If the repository becomes private,
+nothing changes.
+
 ## Social posts
 `.github/workflows/social.yml` announces updates on LinkedIn, the Facebook
 Page, Instagram, YouTube and TikTok — and, once you add them to

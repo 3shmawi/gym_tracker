@@ -1,0 +1,143 @@
+# Azm message reports: a daily GitHub issue (docs/features/online_coaching.md
+# → "Message reports"). Every day it calls the desk_api admin route
+# `admin_reports`, which answers the NUMBERS of the reports that wait for the
+# developer. When there are new ones, one issue "New message reports to
+# review" is opened, or commented on if it is already open. The repository is
+# public, so the issue carries numbers only: never a message text, a gym, a
+# person, a report id or a reason note. If the repository becomes private
+# later, this workflow still works as it is.
+# Needs two repository secrets: ENV_PROD_JSON (its SUPABASE_URL) and
+# DESK_ADMIN_TOKEN (the same value the Supabase deploy sets as a function
+# secret). Without them it only warns. The token reaches the script through
+# env: only and is masked; the request carries it in a header that never
+# appears on a command line. If the call fails the run is red (the retention
+# workflow already opens the "backend health check" issue).
+name: Message reports
+
+on:
+  schedule:
+    - cron: '17 6 * * *'   # every day, 06:17 UTC (08:17 Cairo)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      failed: ${{ steps.call.outputs.failed }}
+      new: ${{ steps.call.outputs.new }}
+      open: ${{ steps.call.outputs.open }}
+      oldest: ${{ steps.call.outputs.oldest }}
+      spam: ${{ steps.call.outputs.spam }}
+      abuse: ${{ steps.call.outputs.abuse }}
+      sexual: ${{ steps.call.outputs.sexual }}
+      danger: ${{ steps.call.outputs.danger }}
+      other: ${{ steps.call.outputs.other }}
+    steps:
+      - name: Call admin_reports
+        id: call
+        shell: bash
+        env:
+          ENV_PROD_JSON: ${{ secrets.ENV_PROD_JSON }}
+          DESK_ADMIN_TOKEN: ${{ secrets.DESK_ADMIN_TOKEN }}
+        run: |
+          echo "failed=false" >> "$GITHUB_OUTPUT"
+          if [ -z "$ENV_PROD_JSON" ] || [ -z "$DESK_ADMIN_TOKEN" ]; then
+            echo "::warning::ENV_PROD_JSON or DESK_ADMIN_TOKEN is not set: message report check skipped (docs/features/online_coaching.md → Message reports)."
+            exit 0
+          fi
+          echo "::add-mask::$DESK_ADMIN_TOKEN"
+          url=$(printf '%s' "$ENV_PROD_JSON" | jq -r '.SUPABASE_URL // empty')
+          if [ -z "$url" ]; then
+            echo "::warning::SUPABASE_URL is missing in ENV_PROD_JSON: message report check skipped."
+            exit 0
+          fi
+          body_file=$(mktemp)
+          # -H @<(...) reads the header from a pipe: the token is never in argv.
+          code=$(curl -sS -o "$body_file" -w '%{http_code}' --max-time 90 \
+            -X POST "${url%/}/functions/v1/desk_api/admin_reports" \
+            -H 'content-type: application/json' \
+            -H @<(printf 'x-desk-admin: %s\n' "$DESK_ADMIN_TOKEN") \
+            --data '{}') || true
+          case "$code" in
+            2??) echo "Reports answered HTTP $code" ;;
+            *)
+              echo "failed=true" >> "$GITHUB_OUTPUT"
+              echo "::error::Reports answered HTTP ${code:-none}: is the project paused, or the function or its token wrong?"
+              exit 1
+              ;;
+          esac
+          # Every value is checked before it reaches the outputs (digits only).
+          num() {
+            v=$(jq -r "$1 // empty" "$body_file" 2>/dev/null || true)
+            case "$v" in
+              ''|*[!0-9]*) echo 0 ;;
+              *) echo "$v" ;;
+            esac
+          }
+          oldest=$(jq -r '.oldest_open_at // empty' "$body_file" 2>/dev/null || true)
+          oldest=${oldest:0:13}
+          if ! printf '%s' "$oldest" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}$'; then
+            oldest=unknown
+          fi
+          {
+            echo "new=$(num '.new')"
+            echo "open=$(num '.open')"
+            echo "oldest=$oldest"
+            echo "spam=$(num '.reasons.spam')"
+            echo "abuse=$(num '.reasons.abuse')"
+            echo "sexual=$(num '.reasons.sexual')"
+            echo "danger=$(num '.reasons.danger')"
+            echo "other=$(num '.reasons.other')"
+          } >> "$GITHUB_OUTPUT"
+          rm -f "$body_file"
+
+  notify:
+    needs: check
+    if: ${{ needs.check.outputs.new != '' && needs.check.outputs.new != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write   # open or comment on the reports issue
+    steps:
+      - name: Open or update the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NEW: ${{ needs.check.outputs.new }}
+          OPEN: ${{ needs.check.outputs.open }}
+          OLDEST: ${{ needs.check.outputs.oldest }}
+          SPAM: ${{ needs.check.outputs.spam }}
+          ABUSE: ${{ needs.check.outputs.abuse }}
+          SEXUAL: ${{ needs.check.outputs.sexual }}
+          DANGER: ${{ needs.check.outputs.danger }}
+          OTHER: ${{ needs.check.outputs.other }}
+        run: |
+          # Numbers only: anything that is not digits becomes 0 (or "unknown").
+          for v in NEW OPEN SPAM ABUSE SEXUAL DANGER OTHER; do
+            case "${!v}" in
+              ''|*[!0-9]*) printf -v "$v" '%s' 0 ;;
+            esac
+          done
+          if printf '%s' "$OLDEST" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}$'; then
+            oldest_text="${OLDEST%T*} ${OLDEST#*T}:00 UTC"
+          else
+            oldest_text="an unknown time"
+          fi
+          title="New message reports to review"
+          body="$NEW new message report(s) since yesterday; $OPEN open in all; oldest open since $oldest_text. Reasons (open): spam $SPAM, abuse $ABUSE, sexual $SEXUAL, danger $DANGER, other $OTHER. Read them in Supabase: SQL editor → select * from public.content_reports where handled_at is null order by created_at; answer within 24 hours (terms), then select public.content_report_handled('<id>'). See docs/features/online_coaching.md → \"Message reports\"."
+          number=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+            --jq "[.[] | select(.pull_request == null and .title == \"$title\")][0].number // empty")
+          if [ -n "$number" ]; then
+            gh api -X POST "repos/$REPO/issues/$number/comments" -f body="$body" >/dev/null
+          else
+            # The label may exist already: that is not an error.
+            gh api -X POST "repos/$REPO/labels" -f name=content-reports \
+              -f color=d93f0b -f description="Message reports to review" >/dev/null 2>&1 || true
+            gh api -X POST "repos/$REPO/issues" -f title="$title" -f body="$body" \
+              -f 'labels[]=content-reports' >/dev/null
+          fi

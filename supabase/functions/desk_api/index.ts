@@ -411,6 +411,16 @@ function makeDeps(admin: Admin): Deps {
         if (error) throw new Error("result failed");
       },
     });
+  // The daily message-report numbers (admin_reports): numbers only, 25 h window.
+  deps.contentReports = async () => {
+    const { data, error } = await admin.rpc("content_reports_summary", {
+      p_since: new Date(Date.now() - 25 * 3600 * 1000).toISOString(),
+    });
+    if (error || data === null || typeof data !== "object") {
+      throw new Error("summary failed");
+    }
+    return data;
+  };
   const runtime = (globalThis as { EdgeRuntime?: EdgeRuntimeLike }).EdgeRuntime;
   if (typeof runtime?.waitUntil === "function") {
     deps.waitUntil = (work) => runtime.waitUntil!(work);

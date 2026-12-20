@@ -177,3 +177,12 @@ No personal data, no codes, names or phones.
 - **Retention**: `private.purge_coach_threads()` (daily 04:07): threads of clients who left more than 30 days ago, messages of an old stay, reports older than 90 days. Account deletion cascades (person, membership, thread, messages); reports keep their copy; `account_deletion_blockers` needs no change.
 - **Tests**: `supabase/tests/coach_messages.test.sql`, `coach_threads_rls.test.sql`, `coach_messages_rls.test.sql`, `content_reports_rls.test.sql`, `notify_members/coach_messages.test.ts`, `desk_api/handler.test.ts`, `desk_api/push.test.ts`, `desk_api/push_text.test.ts`, `dashboard/scripts/sw.test.mjs`, `test/security/web_push_test.dart`, `test/core/push/push_service_test.dart`.
 - **Analytics**: none on the server.
+
+## Message reports (C3a2, migration 0061)
+- **How a report reaches the developer**: a client's report (`report_message`) is a row in `content_reports`. Every day at 06:17 UTC (08:17 Cairo) the workflow `.github/workflows/content-reports.yml` calls `desk_api/admin_reports`, which answers numbers from `public.content_reports_summary(now() - 25 hours)`: `open`, `new`, `oldest_open_at` (to the hour) and the open count per reason. When `new` is above 0 it opens the issue **New message reports to review** (label `content-reports`) or comments on it if it is already open. No new report: no issue, no comment.
+- **Numbers only**: the repository is public, so the issue never has a message text, a gym, a person, a report id or a reason note. Each number is checked as digits before it is written.
+- **Read one**: Supabase → SQL editor → `select * from public.content_reports where handled_at is null order by created_at;`
+- **Close one** after answering: `select public.content_report_handled('<id>');` (sets `handled_at`; service role only, so it works in the SQL editor).
+- **The promise**: a report is answered within 24 hours (terms). The issue is the daily nudge; the check is on the developer.
+- If the repository becomes private later, the same workflow still works.
+- **Tests**: `supabase/tests/content_reports_summary.test.sql` (counts, the `new` window, handled leaves `open`, all five reasons, empty table, `anon` and `authenticated` get `42501`), `desk_api/handler.test.ts` (`admin_reports`).

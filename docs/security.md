@@ -562,6 +562,15 @@ Docs read 2026-12-09: Supabase Edge Functions and Storage signed URLs.
   command line). `supabase.yml` writes the token to a `umask 077` file, runs
   `scripts/mask_secrets.sh`, calls `supabase secrets set --env-file` and
   deletes the file.
+- **Admin route** `desk_api/admin_reports` and **workflow** `content-reports.yml`
+  (message reports): same token rules as `admin_retention`. The database function
+  `content_reports_summary` is `service_role` only and answers numbers. The workflow:
+  `permissions: contents: read`; the issue job alone has `issues: write`; no
+  checkout, no third-party action; the token only through `env:`, masked, header
+  read from a pipe. It never prints a message text, a gym, a person, a report id
+  or a reason note (the repository is public): the issue body is built from
+  digits-only values and one `YYYY-MM-DDTHH` date. On failure the run is red and
+  nothing else is written.
 
 #### Desk staff PINs (W1b)
 - **Storage**: `staff_pins` holds an Argon2id PHC string (`argon2` 0.6.0,
