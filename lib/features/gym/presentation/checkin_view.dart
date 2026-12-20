@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/adaptive/adaptive.dart';
@@ -7,8 +9,10 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/features/body/presentation/body_format.dart';
+import 'package:gym_tracker/features/body/presentation/widgets/body_photo_tile.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_format.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
@@ -33,6 +37,9 @@ class CheckinView extends StatefulWidget {
     required this.onAdherence,
     required this.onNotes,
     required this.onShareBody,
+    required this.onTogglePhoto,
+    required this.loadPhotoBytes,
+    required this.onDownloadPhoto,
     required this.onSubmit,
     required this.onRetry,
     required this.onRefresh,
@@ -60,6 +67,15 @@ class CheckinView extends StatefulWidget {
   final ValueChanged<int?> onAdherence;
   final ValueChanged<String> onNotes;
   final ValueChanged<bool> onShareBody;
+
+  /// Picks or unpicks a photo of the measurement (by id).
+  final ValueChanged<String> onTogglePhoto;
+
+  /// The picture of a photo from this phone (or a downloaded copy).
+  final Future<Uint8List?> Function(String id) loadPhotoBytes;
+
+  /// Downloads a photo this phone doesn't have; true when it is there now.
+  final Future<bool> Function(String id) onDownloadPhoto;
   final VoidCallback onSubmit;
   final VoidCallback onRetry;
   final Future<void> Function() onRefresh;
@@ -363,8 +379,10 @@ class _CheckinViewState extends State<CheckinView> {
                 onChanged: data.submit is CheckinSending
                     ? null
                     : (on) => widget.onShareBody(on),
-              )
-            else ...[
+              ),
+            if (entry != null && form.shareBody && data.photos.isNotEmpty)
+              _photos(context, data)
+            else if (entry == null) ...[
               Text(
                 l10n.checkinBodyNone,
                 key: const Key('checkin_body_none'),
@@ -374,7 +392,10 @@ class _CheckinViewState extends State<CheckinView> {
               ),
               if (data.bodyWouldBeDropped)
                 Text(
-                  l10n.checkinBodyDropped,
+                  data.photosWouldBeDropped
+                      ? '${l10n.checkinBodyDropped} '
+                            '${l10n.checkinBodyDroppedPhotos}'
+                      : l10n.checkinBodyDropped,
                   key: const Key('checkin_body_dropped'),
                   style: AppTextStyles.caption.copyWith(
                     color: palette.textSecondary,
@@ -391,6 +412,58 @@ class _CheckinViewState extends State<CheckinView> {
         ),
       ),
     ];
+  }
+
+  /// The photos of the shared measurement, to pick up to 3 for the coach.
+  Widget _photos(BuildContext context, CheckinPageData data) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final locked = data.submit is CheckinSending;
+    return Column(
+      key: const Key('checkin_photos'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppDimens.xs,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.checkinPhotosTitle,
+            style: AppTextStyles.body.copyWith(
+              color: palette.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        Text(
+          l10n.checkinPhotosHint,
+          style: AppTextStyles.caption.copyWith(color: palette.textSecondary),
+        ),
+        // Three squares across the card, whatever its width.
+        LayoutBuilder(
+          builder: (context, box) {
+            final gap = AppDimens.sm;
+            final size = (box.maxWidth - 2 * gap) / CheckinDraft.maxPhotos;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final (i, p) in data.photos.indexed)
+                  _PickablePhoto(
+                    key: Key('checkin_photo_$i'),
+                    photo: p,
+                    size: size.floorToDouble(),
+                    selected: data.form.photoIds.contains(p.id),
+                    dateLabel: CheckinFormat.day(l10n, p.createdAt.toLocal()),
+                    loadBytes: widget.loadPhotoBytes,
+                    onDownload: widget.onDownloadPhoto,
+                    onToggle: locked ? null : () => widget.onTogglePhoto(p.id),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
   }
 
   Widget _past(BuildContext context, CheckinPageData data) {
@@ -476,6 +549,98 @@ class _StatusCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A photo of the measurement that can be picked: the tile with a check badge
+/// when picked. The whole square is the touch target.
+class _PickablePhoto extends StatelessWidget {
+  const new({
+    required this.photo,
+    required this.size,
+    required this.selected,
+    required this.dateLabel,
+    required this.loadBytes,
+    required this.onDownload,
+    required this.onToggle,
+    super.key,
+  });
+
+  final BodyPhoto photo;
+  final double size;
+  final bool selected;
+  final String dateLabel;
+  final Future<Uint8List?> Function(String id) loadBytes;
+  final Future<bool> Function(String id) onDownload;
+  final VoidCallback? onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final pose = BodyFormat.poseName(l10n, photo.pose);
+    final side = size < AppDimens.minTouchTarget
+        ? AppDimens.minTouchTarget
+        : size;
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onToggle != null,
+      label: selected
+          ? l10n.checkinPhotoSelected(pose)
+          : l10n.checkinPhotoNotSelected(pose),
+      onTap: onToggle,
+      excludeSemantics: true,
+      child: SizedBox(
+        width: side,
+        height: side,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            BodyPhotoTile(
+              photo: photo,
+              size: side,
+              dateLabel: dateLabel,
+              loadBytes: loadBytes,
+              onDownload: onDownload,
+              onOpen: (_) => onToggle?.call(),
+            ),
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppDimens.radiusSm),
+                  border: Border.all(
+                    color: selected ? palette.brand : palette.fillSubtle,
+                    width: selected ? 3 : 1,
+                  ),
+                ),
+              ),
+            ),
+            if (selected)
+              PositionedDirectional(
+                top: AppDimens.xs,
+                end: AppDimens.xs,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: palette.brand,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.all(AppDimens.scaled(2)),
+                      child: Icon(
+                        AdaptiveIcons.check(context),
+                        size: AppDimens.scaled(16),
+                        color: palette.onBrand,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -4,11 +4,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
+import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/ui/app_toast.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
+import 'package:gym_tracker/features/body/presentation/body_photos_controller.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
@@ -80,6 +82,7 @@ class _CheckinPageState extends ConsumerState<CheckinPage> {
     final id = widget.membershipId;
     final provider = checkinPageControllerProvider(id);
     final controller = ref.read(provider.notifier);
+    final photos = ref.read(bodyPhotosControllerProvider.notifier);
     final online = ref.watch(checkinOnlineProvider).value ?? true;
     return CheckinView(
       coachName: membership.gym.name,
@@ -94,6 +97,21 @@ class _CheckinPageState extends ConsumerState<CheckinPage> {
       onAdherence: controller.setAdherence,
       onNotes: controller.setNotes,
       onShareBody: (on) => controller.setShareBody(on: on),
+      onTogglePhoto: controller.togglePhoto,
+      loadPhotoBytes: photos.bytes,
+      onDownloadPhoto: (id) async {
+        final result = await photos.download(id);
+        if (result case Failed(:final failure)) {
+          if (context.mounted) {
+            AppToast.show(
+              failure.message(context.l10n),
+              direction: Directionality.of(context),
+            );
+          }
+          return false;
+        }
+        return true;
+      },
       onSubmit: () => unawaited(controller.submit()),
       onRetry: () => ref.invalidate(provider),
       onRefresh: controller.refresh,

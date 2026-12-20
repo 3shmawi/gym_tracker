@@ -66,8 +66,10 @@ class UnconfiguredGymRepository implements GymRepository {
   ) async => const Failed(NetworkFailure());
 
   @override
-  Future<Result<void>> stopSharingCheckinBody(String checkinId) async =>
-      const Failed(NetworkFailure());
+  Future<Result<void>> stopSharingCheckin(
+    String checkinId, {
+    required bool withPhotos,
+  }) async => const Failed(NetworkFailure());
 }
 
 /// Signed out, always; every action fails with a network failure.

@@ -7,7 +7,10 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/connectivity.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
+import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/body/domain/usecases/latest_body_entry.dart';
+import 'package:gym_tracker/features/body/domain/usecases/share_for_checkin.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
@@ -29,6 +32,20 @@ final checkinBodySyncProvider = Provider<Future<void> Function()>(
   (ref) =>
       () => ref.read(bodySyncProvider).run(),
 );
+
+/// Puts the measurement a check-in shares, and the photos picked for it, on
+/// the account (even with backup and shares off: sending is the consent).
+/// Override in tests.
+final checkinUploadProvider =
+    Provider<Future<Result<void>> Function(BodyEntry, List<String>)>(
+      (ref) =>
+          (entry, photoIds) => UploadForCheckin(
+            repo: ref.read(bodyRepositoryProvider),
+            remote: ref.read(bodyRemoteProvider),
+            queue: ref.read(bodyQueueProvider),
+            files: ref.read(bodyPhotoFilesProvider),
+          )(entry: entry, photoIds: photoIds),
+    );
 
 /// This week's check-in window for a coach membership (the family argument),
 /// for the coach card. A refresh keeps what is shown until the answer comes.
@@ -85,10 +102,16 @@ class CheckinForm {
     this.adherence,
     this.notes = '',
     this.shareBody = false,
+    this.photoIds = const [],
   });
 
-  /// The form of an already sent check-in, to change it.
-  factory fromSent(Checkin sent, {required bool shareBody}) => CheckinForm(
+  /// The form of an already sent check-in, to change it. Only the photos
+  /// that are still [photos] of the measurement stay picked.
+  factory fromSent(
+    Checkin sent, {
+    required bool shareBody,
+    List<BodyPhoto> photos = const [],
+  }) => CheckinForm(
     mood: sent.mood,
     energy: sent.energy,
     sleep: sent.sleep,
@@ -96,6 +119,12 @@ class CheckinForm {
     adherence: sent.adherence,
     notes: sent.notes ?? '',
     shareBody: shareBody,
+    photoIds: shareBody
+        ? [
+            for (final id in sent.photoIds)
+              if (photos.any((p) => p.id == id)) id,
+          ]
+        : const [],
   );
 
   final int? mood;
@@ -106,6 +135,9 @@ class CheckinForm {
   final String notes;
   final bool shareBody;
 
+  /// The photos picked to go with the measurement (at most 3).
+  final List<String> photoIds;
+
   CheckinForm copyWith({
     int? Function()? mood,
     int? Function()? energy,
@@ -114,6 +146,7 @@ class CheckinForm {
     int? Function()? adherence,
     String? notes,
     bool? shareBody,
+    List<String>? photoIds,
   }) => CheckinForm(
     mood: mood == null ? this.mood : mood(),
     energy: energy == null ? this.energy : energy(),
@@ -122,6 +155,7 @@ class CheckinForm {
     adherence: adherence == null ? this.adherence : adherence(),
     notes: notes ?? this.notes,
     shareBody: shareBody ?? this.shareBody,
+    photoIds: photoIds ?? (shareBody == false ? const [] : this.photoIds),
   );
 
   /// What would be sent; [entryId] is the measurement to share (or null).
@@ -133,6 +167,7 @@ class CheckinForm {
     adherence: adherence,
     notes: notes,
     entryId: shareBody ? entryId : null,
+    photoIds: shareBody && entryId != null ? photoIds : const [],
   );
 
   /// The notes are too long or have characters the server refuses.
@@ -178,6 +213,7 @@ class CheckinPageData {
     required this.past,
     required this.form,
     this.entry,
+    this.photos = const [],
     this.submit = const CheckinIdle(),
   });
 
@@ -188,6 +224,9 @@ class CheckinPageData {
 
   /// The newest measurement of the last 10 days, to offer.
   final BodyEntry? entry;
+
+  /// The live photos of [entry], newest first, at most 3.
+  final List<BodyPhoto> photos;
   final CheckinForm form;
   final CheckinSubmit submit;
 
@@ -205,16 +244,22 @@ class CheckinPageData {
   /// (none in the last 10 days): sending again takes it out.
   bool get bodyWouldBeDropped => entry == null && (sent?.bodyShared ?? false);
 
+  /// Photos in the sent check-in that sending again would take out too.
+  bool get photosWouldBeDropped =>
+      bodyWouldBeDropped && (sent?.photoCount ?? 0) > 0;
+
   CheckinPageData copyWith({
     CheckinState? state,
     List<Checkin>? past,
     BodyEntry? Function()? entry,
+    List<BodyPhoto>? photos,
     CheckinForm? form,
     CheckinSubmit? submit,
   }) => CheckinPageData(
     state: state ?? this.state,
     past: past ?? this.past,
     entry: entry == null ? this.entry : entry(),
+    photos: photos ?? this.photos,
     form: form ?? this.form,
     submit: submit ?? this.submit,
   );
@@ -249,11 +294,13 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
       state: loaded.state,
       past: loaded.past,
       entry: loaded.entry,
+      photos: loaded.photos,
       form: sent == null
           ? const CheckinForm()
           : CheckinForm.fromSent(
               sent,
               shareBody: sent.bodyShared && loaded.entry != null,
+              photos: loaded.photos,
             ),
     );
   }
@@ -267,13 +314,21 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
     return null;
   }
 
-  Future<({CheckinState state, List<Checkin> past, BodyEntry? entry})>
+  Future<
+    ({
+      CheckinState state,
+      List<Checkin> past,
+      BodyEntry? entry,
+      List<BodyPhoto> photos,
+    })
+  >
   _loadAll() async {
     final gyms = ref.read(gymRepositoryProvider);
+    final body = ref.read(bodyRepositoryProvider);
     final results = await Future.wait([
       LoadCheckinState(gyms)(membershipId),
       LoadCheckins(gyms)(membershipId),
-      LatestBodyEntry(ref.read(bodyRepositoryProvider))(_now),
+      LatestBodyEntry(body)(_now),
     ]);
     final stateResult = results[0]! as Result<CheckinState>;
     final pastResult = results[1]! as Result<List<Checkin>>;
@@ -282,7 +337,33 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
       case (Failed(:final failure), _) || (_, Failed(:final failure)):
         throw failure;
       case (Success(value: final state), Success(value: final past)):
-        return (state: state, past: past, entry: entry);
+        return (
+          state: state,
+          past: past,
+          entry: entry,
+          photos: entry == null
+              ? const <BodyPhoto>[]
+              : await _photosOf(body, entry),
+        );
+    }
+  }
+
+  /// The live photos of [entry], newest first, at most 3. A failure is "no
+  /// photos", not an error.
+  Future<List<BodyPhoto>> _photosOf(
+    BodyRepository body,
+    BodyEntry entry,
+  ) async {
+    try {
+      final listed = await body.photosOf(entry.id);
+      if (listed is! Success<List<BodyPhoto>>) return const <BodyPhoto>[];
+      final photos = [
+        for (final p in listed.value)
+          if (!p.deleted) p,
+      ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return photos.take(BodyPhotoRules.perEntry).toList();
+    } on Object {
+      return const <BodyPhoto>[];
     }
   }
 
@@ -304,6 +385,7 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
           state: loaded.state,
           past: loaded.past,
           entry: () => loaded.entry,
+          photos: loaded.photos,
         ),
       );
     } on Object {
@@ -329,6 +411,21 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
   void setShareBody({required bool on}) =>
       _edit((f) => f.copyWith(shareBody: on));
 
+  /// Picks or unpicks one photo of the measurement. A photo that is not one
+  /// of the offered ones, or a fourth pick, is ignored.
+  void togglePhoto(String id) => _edit((f) {
+    if (!f.shareBody) return f;
+    if (f.photoIds.contains(id)) {
+      return f.copyWith(photoIds: [...f.photoIds.where((p) => p != id)]);
+    }
+    final offered = state.value?.photos ?? const <BodyPhoto>[];
+    if (!offered.any((p) => p.id == id) ||
+        f.photoIds.length >= CheckinDraft.maxPhotos) {
+      return f;
+    }
+    return f.copyWith(photoIds: [...f.photoIds, id]);
+  });
+
   /// Sends the form. The result is in the state: sent, or the failure with
   /// the form untouched.
   Future<void> submit() async {
@@ -342,7 +439,8 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
     final result = await SubmitCheckin(
       ref.read(gymRepositoryProvider),
       syncBody: ref.read(checkinBodySyncProvider),
-    )(membershipId, draft);
+      upload: ref.read(checkinUploadProvider),
+    )(membershipId, draft, entry: entry);
     if (!ref.mounted) return;
     switch (result) {
       case Success():
@@ -353,6 +451,7 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
               edited: data.state.submitted,
               withBody: entry != null,
               fields: draft.optionalCount,
+              photos: draft.photoIds.length,
             ),
           ),
         );
@@ -392,21 +491,34 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
     ref.invalidate(checkinStateControllerProvider(membershipId));
   }
 
-  /// Takes the measurement back out of a sent check-in. Null on success,
-  /// else the failure to show.
+  /// Takes the measurement (and its photos, when the check-in has some) back
+  /// out of a sent check-in. Null on success, else the failure to show.
   Future<AppFailure?> stopSharing(String checkinId) async {
-    final result = await StopSharingCheckinBody(
-      ref.read(gymRepositoryProvider),
-    )(checkinId);
+    final data = state.value;
+    var withPhotos = false;
+    for (final c in data?.past ?? const <Checkin>[]) {
+      if (c.id == checkinId) withPhotos = c.photoCount > 0;
+    }
+    final result = await StopSharingCheckin(ref.read(gymRepositoryProvider))(
+      checkinId,
+      withPhotos: withPhotos,
+    );
     if (!ref.mounted) return null;
     switch (result) {
       case Success():
-        unawaited(Analytics.capture('checkin_body_unshared'));
-        final data = state.value;
+        unawaited(
+          Analytics.capture(
+            'checkin_body_unshared',
+            CheckinAnalytics.bodyUnshared(withPhotos: withPhotos),
+          ),
+        );
+        final now = state.value;
         // Editing this week's check-in must not put it back by itself.
-        if (data != null && data.state.checkinId == checkinId) {
+        if (now != null && now.state.checkinId == checkinId) {
           state = AsyncData(
-            data.copyWith(form: data.form.copyWith(shareBody: false)),
+            now.copyWith(
+              form: now.form.copyWith(shareBody: false, photoIds: const []),
+            ),
           );
         }
         await refresh();

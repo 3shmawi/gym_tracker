@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
@@ -19,6 +20,8 @@ void main() {
   late FakeGymRepository gyms;
   late MemoryBodyRepository body;
   late List<String> events;
+  late List<(String, List<String>)> uploads;
+  Result<void> uploadResult = const Success(null);
 
   ProviderContainer make() {
     final container = ProviderContainer(
@@ -28,6 +31,10 @@ void main() {
         clockProvider.overrideWithValue(() => now),
         checkinBodySyncProvider.overrideWithValue(() async {
           events.add('sync:${gyms.checkinsSent.length}');
+        }),
+        checkinUploadProvider.overrideWithValue((e, ids) async {
+          uploads.add((e.id, ids));
+          return uploadResult;
         }),
       ],
     );
@@ -39,6 +46,8 @@ void main() {
     gyms = FakeGymRepository();
     body = MemoryBodyRepository();
     events = [];
+    uploads = [];
+    uploadResult = const Success(null);
   });
 
   final provider = checkinPageControllerProvider('cm1');
@@ -296,6 +305,162 @@ void main() {
     });
   });
 
+  group('photos', () {
+    const p1 = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+    const p2 = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
+    const p3 = 'cccccccc-3333-4333-8333-cccccccccccc';
+    const p4 = 'dddddddd-4444-4444-8444-dddddddddddd';
+
+    BodyPhoto photo(String id, int minute, {bool deleted = false}) => BodyPhoto(
+      id: id,
+      entryId: uuid(1),
+      pose: BodyPose.front,
+      createdAt: DateTime.utc(2026, 12, 17, 9, minute),
+      deleted: deleted,
+    );
+
+    Future<void> seed({int count = 3}) async {
+      await body.upsert(entry(1, at: DateTime.utc(2026, 12, 17)));
+      body.photos
+        ..[p1] = photo(p1, 1)
+        ..[p2] = photo(p2, 2)
+        ..[p3] = photo(p3, 3)
+        ..[p4] = photo(p4, 4);
+      [p4, p3, p2, p1].take(4 - count).forEach(body.photos.remove);
+    }
+
+    test('load with the measurement: live, newest first, at most 3', () async {
+      await seed(count: 4);
+      final c = make();
+      await open(c);
+      expect(data(c).photos.map((p) => p.id), [p4, p3, p2]);
+    });
+
+    test('a failing photo read is no photos, not an error', () async {
+      await seed();
+      final failing = _FailingPhotos(body);
+      final c = ProviderContainer(
+        overrides: [
+          gymRepositoryProvider.overrideWithValue(gyms),
+          bodyRepositoryProvider.overrideWithValue(failing),
+          clockProvider.overrideWithValue(() => now),
+        ],
+      );
+      addTearDown(c.dispose);
+      await open(c);
+      expect(data(c).photos, isEmpty);
+      expect(data(c).entry, isNotNull);
+    });
+
+    test('toggle picks and unpicks; the 4th pick and unknown ids are '
+        'ignored; the share switch off clears them', () async {
+      await seed();
+      final c = make();
+      final controller = await open(c);
+      controller.togglePhoto(p1);
+      expect(data(c).form.photoIds, isEmpty, reason: 'sharing is off');
+      controller
+        ..setShareBody(on: true)
+        ..togglePhoto(p1)
+        ..togglePhoto(p2)
+        ..togglePhoto('not-offered')
+        ..togglePhoto(p4);
+      expect(data(c).form.photoIds, [p1, p2], reason: 'p4 is not offered');
+      controller.togglePhoto(p2);
+      expect(data(c).form.photoIds, [p1]);
+      controller
+        ..togglePhoto(p2)
+        ..togglePhoto(p3);
+      expect(data(c).form.photoIds, [p1, p2, p3]);
+      controller.setShareBody(on: false);
+      expect(data(c).form.photoIds, isEmpty);
+      expect(data(c).form.toDraft(entryId: uuid(1)).photoIds, isEmpty);
+    });
+
+    test('submit uploads the entry and the picked photos, then sends their '
+        'ids', () async {
+      await seed();
+      final c = make();
+      final controller = await open(c);
+      controller
+        ..setMood(3)
+        ..setShareBody(on: true)
+        ..togglePhoto(p2)
+        ..togglePhoto(p3);
+      await controller.submit();
+      expect(uploads.single.$1, uuid(1));
+      expect(uploads.single.$2, [p2, p3]);
+      expect(gyms.checkinsSent.single.$2.photoIds, [p2, p3]);
+      expect(gyms.checkinsSent.single.$2.toPayload()['photo_ids'], [p2, p3]);
+    });
+
+    test('a failed upload keeps the form and sends nothing', () async {
+      await seed();
+      uploadResult = const Failed(CheckinFailure(CheckinProblem.photosMissing));
+      final c = make();
+      final controller = await open(c);
+      controller
+        ..setMood(3)
+        ..setShareBody(on: true)
+        ..togglePhoto(p1);
+      await controller.submit();
+      expect(gyms.checkinsSent, isEmpty);
+      expect(data(c).submit, isA<CheckinSendFailed>());
+      expect(data(c).form.photoIds, [p1]);
+    });
+
+    test(
+      'a sent check-in keeps only the photos that are still there',
+      () async {
+        await seed(); // p1..p3; p4 is gone
+        gyms
+          ..checkinStateResult = Success(openCheckinState(submitted: true))
+          ..checkinsResult = Success([
+            sentCheckin(bodyShared: true, photoIds: [p1, p3, p4]),
+          ]);
+        final c = make();
+        await open(c);
+        expect(data(c).form.shareBody, isTrue);
+        expect(data(c).form.photoIds, [p1, p3]);
+      },
+    );
+
+    test(
+      'sending again with the measurement gone says the photos go too',
+      () async {
+        gyms
+          ..checkinStateResult = Success(openCheckinState(submitted: true))
+          ..checkinsResult = Success([
+            sentCheckin(bodyShared: true, photoIds: [p1]),
+          ]);
+        final c = make();
+        await open(c);
+        expect(data(c).photosWouldBeDropped, isTrue);
+      },
+    );
+
+    test('stop sharing asks for all when the check-in has photos, else '
+        'body, and clears the picks', () async {
+      await seed();
+      gyms
+        ..checkinStateResult = Success(openCheckinState(submitted: true))
+        ..checkinsResult = Success([
+          sentCheckin(bodyShared: true, photoIds: [p1]),
+        ]);
+      final c = make();
+      final controller = await open(c);
+      expect(data(c).form.photoIds, [p1]);
+      gyms.checkinsResult = Success([sentCheckin()]);
+      expect(await controller.stopSharing('c1'), isNull);
+      expect(gyms.unsharedWithPhotos, [true]);
+      expect(data(c).form.photoIds, isEmpty);
+      expect(data(c).form.shareBody, isFalse);
+
+      await controller.stopSharing('c1');
+      expect(gyms.unsharedWithPhotos, [true, false], reason: 'no photos left');
+    });
+  });
+
   group('stop sharing', () {
     test(
       'asks for that check-in, reads again, and does not re-share',
@@ -345,4 +510,15 @@ void main() {
       await expectLater(c.read(p.future), throwsA(isA<NetworkFailure>()));
     });
   });
+}
+
+/// Photos can't be read; everything else is the memory store.
+class _FailingPhotos extends MemoryBodyRepository {
+  new(MemoryBodyRepository from) {
+    entries.addAll(from.entries);
+  }
+
+  @override
+  Future<Result<List<BodyPhoto>>> photosOf(String entryId) async =>
+      const Failed(UnknownFailure());
 }

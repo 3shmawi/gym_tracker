@@ -738,31 +738,36 @@ void main() {
       expect((result as Failed).failure, isA<UnauthorizedFailure>());
     });
 
-    test('submit_checkin sends exactly the draft keys, no photo_ids', () async {
-      answer = {'ok': true, 'id': 'c9', 'week_start': '2026-12-12'};
-      final result = await repo(rpc: rpc()).submitCheckin(
-        'm1',
-        const CheckinDraft(
-          mood: 4,
-          sleep: 2,
-          adherence: 70,
-          notes: ' good ',
-          entryId: entry,
-        ),
-      );
-      expect((result as Success<CheckinReceipt>).value.id, 'c9');
-      expect(calls.single.$1, 'submit_checkin');
-      expect(calls.single.$2, {
-        'p_membership': 'm1',
-        'p_payload': {
-          'mood': 4,
-          'sleep': 2,
-          'adherence': 70,
-          'notes': 'good',
-          'entry_id': entry,
-        },
-      });
-    });
+    test(
+      'submit_checkin sends exactly the draft keys, with photo_ids',
+      () async {
+        answer = {'ok': true, 'id': 'c9', 'week_start': '2026-12-12'};
+        final result = await repo(rpc: rpc()).submitCheckin(
+          'm1',
+          const CheckinDraft(
+            mood: 4,
+            sleep: 2,
+            adherence: 70,
+            notes: ' good ',
+            entryId: entry,
+            photoIds: ['aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'],
+          ),
+        );
+        expect((result as Success<CheckinReceipt>).value.id, 'c9');
+        expect(calls.single.$1, 'submit_checkin');
+        expect(calls.single.$2, {
+          'p_membership': 'm1',
+          'p_payload': {
+            'mood': 4,
+            'sleep': 2,
+            'adherence': 70,
+            'notes': 'good',
+            'entry_id': entry,
+            'photo_ids': ['aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'],
+          },
+        });
+      },
+    );
 
     test('a draft the server would refuse is not sent at all', () async {
       for (final draft in [
@@ -837,20 +842,28 @@ void main() {
       );
     });
 
-    test('stop_sharing_checkin asks for the body only', () async {
-      answer = {'ok': true};
-      expect(
-        await repo(rpc: rpc()).stopSharingCheckinBody('c1'),
-        isA<Success<void>>(),
-      );
-      expect(calls.single.$1, 'stop_sharing_checkin');
-      expect(calls.single.$2, {'p_checkin': 'c1', 'p_what': 'body'});
-      answer = {'ok': false, 'error': 'not_found'};
-      expect(
-        (await repo(rpc: rpc()).stopSharingCheckinBody('c1') as Failed).failure,
-        isA<NotFoundFailure>(),
-      );
-    });
+    test(
+      'stop_sharing_checkin asks for the body, or all with photos',
+      () async {
+        answer = {'ok': true};
+        expect(
+          await repo(rpc: rpc()).stopSharingCheckin('c1', withPhotos: false),
+          isA<Success<void>>(),
+        );
+        expect(calls.single.$1, 'stop_sharing_checkin');
+        expect(calls.single.$2, {'p_checkin': 'c1', 'p_what': 'body'});
+        calls.clear();
+        await repo(rpc: rpc()).stopSharingCheckin('c1', withPhotos: true);
+        expect(calls.single.$2, {'p_checkin': 'c1', 'p_what': 'all'});
+        answer = {'ok': false, 'error': 'not_found'};
+        expect(
+          (await repo(
+            rpc: rpc(),
+          ).stopSharingCheckin('c1', withPhotos: false) as Failed).failure,
+          isA<NotFoundFailure>(),
+        );
+      },
+    );
 
     test('offline is a network failure', () async {
       final result = await repo(

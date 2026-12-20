@@ -58,6 +58,9 @@ abstract interface class GymRepository {
   );
 
   /// Takes the body numbers back out of a sent check-in
-  /// (`stop_sharing_checkin`, `body`).
-  Future<Result<void>> stopSharingCheckinBody(String checkinId);
+  /// (`stop_sharing_checkin`): `body` alone, or with [withPhotos] `all`.
+  Future<Result<void>> stopSharingCheckin(
+    String checkinId, {
+    required bool withPhotos,
+  });
 }

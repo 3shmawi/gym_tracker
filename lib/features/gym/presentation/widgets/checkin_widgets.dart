@@ -409,12 +409,18 @@ class PastCheckinTile extends StatelessWidget {
                   ),
               ],
             ),
-            if (checkin.bodyShared)
+            if (checkin.bodyShared || checkin.photoCount > 0)
               Row(
                 children: [
                   Expanded(
                     child: Text(
-                      l10n.checkinBodyShared,
+                      checkin.bodyShared
+                          ? (checkin.photoCount > 0
+                                ? l10n.checkinBodySharedPhotos(
+                                    checkin.photoCount,
+                                  )
+                                : l10n.checkinBodyShared)
+                          : l10n.checkinPhotosShared(checkin.photoCount),
                       style: AppTextStyles.caption.copyWith(
                         color: palette.textSecondary,
                       ),
@@ -423,7 +429,10 @@ class PastCheckinTile extends StatelessWidget {
                   TextButton(
                     key: Key('checkin_stop_${checkin.id}'),
                     onPressed: () async {
-                      if (await askStopSharingCheckin(context)) {
+                      if (await askStopSharingCheckin(
+                        context,
+                        withPhotos: checkin.photoCount > 0,
+                      )) {
                         onStopSharing(checkin);
                       }
                     },
@@ -483,13 +492,18 @@ class PastCheckinTile extends StatelessWidget {
 }
 
 /// "Stop sharing this measurement?" Returns true when the person confirms.
-Future<bool> askStopSharingCheckin(BuildContext context) async {
+Future<bool> askStopSharingCheckin(
+  BuildContext context, {
+  bool withPhotos = false,
+}) async {
   final l10n = context.l10n;
   final answer = await showAppSheet<bool>(
     context: context,
     builder: (sheet) => CoachConfirmSheet(
       title: l10n.checkinStopSharingTitle,
-      body: l10n.checkinStopSharingBody,
+      body: withPhotos
+          ? l10n.checkinStopSharingBodyPhotos
+          : l10n.checkinStopSharingBody,
       confirmKey: const Key('checkin_stop_confirm'),
       confirmLabel: l10n.checkinStopSharingConfirm,
       stayKey: const Key('checkin_stop_keep'),

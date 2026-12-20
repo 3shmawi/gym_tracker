@@ -51,6 +51,11 @@ Map<String, Object?> _row({
   'replied_at': repliedAt,
 };
 
+const _p1 = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const _p2 = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
+const _p3 = 'cccccccc-3333-4333-8333-cccccccccccc';
+const _p4 = 'dddddddd-4444-4444-8444-dddddddddddd';
+
 void main() {
   group('CheckinState.fromJson (my_checkin_state)', () {
     test('reads the window', () {
@@ -101,11 +106,38 @@ void main() {
   });
 
   group('Checkin.tryFromJson (own coach_checkins rows)', () {
+    test('photo_ids: a good list is kept, a bad one reads as none', () {
+      expect(Checkin.tryFromJson(_row(photos: [_p1, _p2, _p3]))!.photoCount, 3);
+      for (final bad in <Object?>[
+        [_p1, _p2, _p3, _p4],
+        ['x'],
+        [1],
+        [null],
+        'x',
+        {'a': 1},
+        ['a' * 10000],
+      ]) {
+        expect(
+          Checkin.tryFromJson(_row(photos: bad))!.photoIds,
+          isEmpty,
+          reason: '$bad'.length > 60 ? 'long' : '$bad',
+        );
+      }
+    });
+
+    test('equality includes the photos', () {
+      final a = Checkin.tryFromJson(_row(photos: [_p1]))!;
+      expect(a, Checkin.tryFromJson(_row(photos: [_p1])));
+      expect(a, isNot(Checkin.tryFromJson(_row(photos: [_p2]))));
+      expect(a.hashCode, Checkin.tryFromJson(_row(photos: [_p1]))!.hashCode);
+      expect(a.toString(), isNot(contains(_p1)));
+    });
+
     test('reads a full row', () {
       final c = Checkin.tryFromJson(
         _row(
           entry: _entry,
-          photos: ['a'],
+          photos: [_p1],
           reply: 'Great week',
           repliedAt: '2026-12-19T08:00:00+00:00',
         ),
@@ -118,6 +150,7 @@ void main() {
       expect(c.adherence, 80);
       expect(c.bodyShared, isTrue);
       expect(c.photoCount, 1);
+      expect(c.photoIds, [_p1]);
       expect(c.coachReply, 'Great week');
       expect(c.hasReply, isTrue);
       expect(c.repliedAt, DateTime.utc(2026, 12, 19, 8));
@@ -355,8 +388,8 @@ void main() {
         'adherence': 90,
         'notes': 'fine \n week',
         'entry_id': _entry,
+        'photo_ids': <String>[],
       });
-      expect(full.containsKey('photo_ids'), isFalse);
       const known = {
         'mood',
         'energy',
@@ -368,6 +401,51 @@ void main() {
         'photo_ids',
       };
       expect(full.keys.toSet().difference(known), isEmpty);
+    });
+
+    test('photo_ids go only with a measurement; [] clears them', () {
+      expect(
+        const CheckinDraft(
+          mood: 3,
+          entryId: _entry,
+          photoIds: [_p1, _p2],
+        ).toPayload()['photo_ids'],
+        [_p1, _p2],
+      );
+      expect(
+        const CheckinDraft(mood: 3, entryId: _entry).toPayload()['photo_ids'],
+        isEmpty,
+      );
+      expect(
+        const CheckinDraft(mood: 3).toPayload().containsKey('photo_ids'),
+        isFalse,
+      );
+    });
+
+    test('photos: at most 3, distinct, UUIDs, only with a measurement', () {
+      const base = CheckinDraft(mood: 3, entryId: _entry);
+      CheckinDraft with_(List<String> ids, {String? entry = _entry}) =>
+          CheckinDraft(mood: 3, entryId: entry, photoIds: ids);
+      expect(with_([_p1, _p2, _p3]).isValid, isTrue);
+      expect(base.isValid, isTrue);
+      expect(with_([_p1, _p2, _p3, _p4]).problem, CheckinDraftProblem.photos);
+      expect(with_([_p1, _p1]).problem, CheckinDraftProblem.photos);
+      expect(with_([_p1], entry: null).problem, CheckinDraftProblem.photos);
+      for (final bad in [
+        'x',
+        '',
+        "'; drop table coach_checkins; --",
+        '../../etc/passwd',
+        '<script>alert(1)</script>',
+        'a' * 10000,
+        'AAAAAAAA-1111-4111-8111-AAAAAAAAAAAA\n',
+      ]) {
+        expect(
+          with_([bad]).problem,
+          CheckinDraftProblem.photos,
+          reason: bad.length > 40 ? 'long' : bad,
+        );
+      }
     });
 
     test('optionalCount counts what is set, never what it is', () {

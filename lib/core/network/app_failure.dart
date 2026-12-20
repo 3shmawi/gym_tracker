@@ -265,7 +265,11 @@ enum CheckinProblem {
 
   /// The measurement to share is not on the account (not synced yet), is
   /// deleted or is older than 10 days.
-  invalidEntry;
+  invalidEntry,
+
+  /// A picked photo is not on this phone any more and not on the account
+  /// (set by the app, never by the server).
+  photosMissing;
 
   /// The server's word for each, `null` for one this app does not know.
   static CheckinProblem? fromWire(Object? word) => switch (word) {

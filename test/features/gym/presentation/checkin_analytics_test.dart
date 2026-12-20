@@ -8,11 +8,29 @@ void main() {
     expect(CheckinAnalytics.opened(CheckinSource.push), {'source': 'push'});
   });
 
-  test('submitted: exactly three keys, booleans and a count', () {
+  test('submitted: exactly four keys, booleans and counts', () {
     expect(
-      CheckinAnalytics.submitted(edited: true, withBody: false, fields: 3),
-      {'edited': true, 'with_body': false, 'fields': 3},
+      CheckinAnalytics.submitted(
+        edited: true,
+        withBody: false,
+        fields: 3,
+        photos: 2,
+      ),
+      {'edited': true, 'with_body': false, 'fields': 3, 'photos': 2},
     );
+    expect(
+      CheckinAnalytics.submitted(edited: false, withBody: true, fields: 0),
+      containsPair('photos', 0),
+    );
+  });
+
+  test('body unshared: only whether photos went too', () {
+    expect(CheckinAnalytics.bodyUnshared(withPhotos: true), {
+      'with_photos': true,
+    });
+    expect(CheckinAnalytics.bodyUnshared(withPhotos: false), {
+      'with_photos': false,
+    });
   });
 
   test('failed: one word, never the cause', () {
@@ -26,6 +44,7 @@ void main() {
         const CheckinFailure(CheckinProblem.closed),
         const CheckinFailure(CheckinProblem.tooMany),
         const CheckinFailure(CheckinProblem.invalidEntry),
+        const CheckinFailure(CheckinProblem.photosMissing),
         const ValidationFailure(),
         const NotFoundFailure(),
         const ServerFailure(),
@@ -39,6 +58,7 @@ void main() {
       'closed',
       'too_many',
       'invalid_entry',
+      'photos_missing',
       'invalid',
       'not_found',
       'server',

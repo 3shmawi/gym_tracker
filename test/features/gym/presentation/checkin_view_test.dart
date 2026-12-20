@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +8,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_view.dart';
@@ -16,6 +20,30 @@ import '../../../helpers/ui_check.dart';
 
 /// Inside the window of [openCheckinState] (Fri 18 Dec – Sun 20 Dec).
 final inWindow = DateTime.utc(2026, 12, 19, 12);
+
+/// A 1×1 PNG: enough for `Image.memory` to decode.
+final Uint8List photoBytes = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDw'
+  'ADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
+const _p1 = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const _p2 = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
+const _p3 = 'cccccccc-3333-4333-8333-cccccccccccc';
+
+final List<BodyPhoto> photos = [
+  for (final (id, pose) in [
+    (_p1, BodyPose.front),
+    (_p2, BodyPose.side),
+    (_p3, BodyPose.back),
+  ])
+    BodyPhoto(
+      id: id,
+      entryId: measurement.id,
+      pose: pose,
+      createdAt: DateTime.utc(2026, 12, 17, 8),
+    ),
+];
 
 final measurement = BodyEntry(
   id: '11111111-2222-4333-8444-555555555555',
@@ -30,12 +58,14 @@ CheckinPageData data({
   List<Checkin> past = const [],
   CheckinForm form = const CheckinForm(),
   BodyEntry? entry,
+  List<BodyPhoto> photos = const [],
   CheckinSubmit submit = const CheckinIdle(),
 }) => CheckinPageData(
   state: state ?? openCheckinState(),
   past: past,
   form: form,
   entry: entry,
+  photos: photos,
   submit: submit,
 );
 
@@ -64,6 +94,9 @@ CheckinView view(
     onAdherence: (v) => c.log.add('plan:$v'),
     onNotes: (v) => c.log.add('notes:$v'),
     onShareBody: (v) => c.log.add('share:$v'),
+    onTogglePhoto: (v) => c.log.add('photo:$v'),
+    loadPhotoBytes: (id) async => photoBytes,
+    onDownloadPhoto: (id) async => true,
     onSubmit: () => c.log.add('submit'),
     onRetry: () => c.log.add('retry'),
     onRefresh: () async => c.log.add('refresh'),
@@ -83,6 +116,21 @@ const filled = CheckinForm(
   notes: 'Good week, the knee felt fine.',
   shareBody: true,
 );
+
+final List<Checkin> pastWithPhotos = [
+  sentCheckin(
+    id: 'c5',
+    bodyShared: true,
+    photoIds: const [_p1, _p2],
+    week: DateTime(2026, 12, 12),
+  ),
+  sentCheckin(
+    id: 'c4',
+    mood: 3,
+    photoIds: const [_p3],
+    week: DateTime(2026, 12, 5),
+  ),
+];
 
 final List<Checkin> past = [
   sentCheckin(
@@ -282,6 +330,73 @@ void main() {
       expect(find.textContaining('Dec 17'), findsOneWidget);
       await tester.tap(row);
       expect(calls.log, ['share:true']);
+    });
+
+    testWidgets('photos: hidden when sharing is off or there are none', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(
+          ready(
+            data(
+              entry: measurement,
+              photos: photos,
+              form: const CheckinForm(mood: 3),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('checkin_photos')), findsNothing);
+
+      await tester.pumpApp(
+        view(
+          ready(
+            data(
+              entry: measurement,
+              form: const CheckinForm(mood: 3, shareBody: true),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('checkin_photos')), findsNothing);
+    });
+
+    testWidgets('photos: tap picks, the picked one says so', (tester) async {
+      final calls = Calls();
+      await tester.pumpApp(
+        view(
+          ready(
+            data(
+              entry: measurement,
+              photos: photos,
+              form: const CheckinForm(
+                mood: 3,
+                shareBody: true,
+                photoIds: [_p2],
+              ),
+            ),
+          ),
+          calls: calls,
+        ),
+      );
+      final first = find.byKey(const Key('checkin_photo_0'));
+      await tester.ensureVisible(first);
+      await tester.pumpAndSettle();
+      expect(find.text(l10nEn.checkinPhotosTitle), findsOneWidget);
+      expect(find.text(l10nEn.checkinPhotosHint), findsOneWidget);
+      expect(find.byKey(const Key('checkin_photo_2')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(l10nEn.checkinPhotoSelected('Side')),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(l10nEn.checkinPhotoNotSelected('Front')),
+        findsOneWidget,
+      );
+      expect(tester.getSize(first).shortestSide, greaterThanOrEqualTo(48));
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(calls.log, ['photo:$_p1']);
     });
 
     testWidgets('no measurement: says so and links to add one', (tester) async {
@@ -511,6 +626,29 @@ void main() {
       expect(direction('أحسنت، كمّل بنفس الخطة'), TextDirection.rtl);
     });
 
+    testWidgets('a check-in with photos says how many and stops with them', (
+      tester,
+    ) async {
+      final calls = Calls();
+      await tester.pumpApp(
+        view(
+          ready(
+            data(state: openCheckinState(open: false), past: pastWithPhotos),
+          ),
+          now: DateTime.utc(2026, 12, 22),
+          calls: calls,
+        ),
+      );
+      expect(find.text('Measurement shared · 2 photos'), findsOneWidget);
+      expect(find.text('1 photo shared'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('checkin_stop_c4')));
+      await tester.pumpAndSettle();
+      expect(find.text(l10nEn.checkinStopSharingBodyPhotos), findsOneWidget);
+      await tester.tap(find.byKey(const Key('checkin_stop_confirm')));
+      await tester.pumpAndSettle();
+      expect(calls.log, ['stop:c4']);
+    });
+
     testWidgets('Stop sharing asks first, then reports the check-in', (
       tester,
     ) async {
@@ -609,6 +747,19 @@ void main() {
           submit: const CheckinSentNow(),
         ),
       ),
+    ),
+    'checkin_photos_picked': () => view(
+      ready(
+        data(
+          form: const CheckinForm(mood: 4, shareBody: true, photoIds: [_p2]),
+          entry: measurement,
+          photos: photos,
+        ),
+      ),
+    ),
+    'checkin_past_photos': () => view(
+      ready(data(state: openCheckinState(open: false), past: pastWithPhotos)),
+      now: DateTime.utc(2026, 12, 22),
     ),
     'checkin_not_yet': () => view(
       ready(data(state: openCheckinState(open: false), past: past)),

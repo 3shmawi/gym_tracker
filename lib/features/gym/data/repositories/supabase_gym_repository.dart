@@ -299,15 +299,17 @@ class SupabaseGymRepository implements GymRepository {
   }, retries: retries);
 
   @override
-  Future<Result<void>> stopSharingCheckinBody(String checkinId) =>
-      guard(() async {
-        _checkinAnswer(
-          await _call('stop_sharing_checkin', {
-            'p_checkin': checkinId,
-            'p_what': 'body',
-          }),
-        );
-      }, retries: retries);
+  Future<Result<void>> stopSharingCheckin(
+    String checkinId, {
+    required bool withPhotos,
+  }) => guard(() async {
+    _checkinAnswer(
+      await _call('stop_sharing_checkin', {
+        'p_checkin': checkinId,
+        'p_what': withPhotos ? 'all' : 'body',
+      }),
+    );
+  }, retries: retries);
 
   /// Like [_answer], with the check-in words: `closed`, `too_many` and
   /// `invalid_entry` are failures the screen explains; `invalid` (and

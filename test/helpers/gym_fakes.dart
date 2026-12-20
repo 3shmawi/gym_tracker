@@ -131,6 +131,7 @@ Checkin sentCheckin({
   int? adherence = 80,
   String? notes = 'Good week',
   bool bodyShared = false,
+  List<String> photoIds = const [],
   String? reply,
   DateTime? week,
 }) => Checkin(
@@ -144,6 +145,7 @@ Checkin sentCheckin({
   adherence: adherence,
   notes: notes,
   bodyShared: bodyShared,
+  photoIds: photoIds,
   coachReply: reply,
   repliedAt: reply == null ? null : DateTime.utc(2026, 12, 19, 8),
 );
@@ -185,6 +187,7 @@ class FakeGymRepository implements GymRepository {
   Result<void> stopSharingResult = const Success(null);
   final List<(String, CheckinDraft)> checkinsSent = [];
   final List<String> bodyUnshared = [];
+  final List<bool> unsharedWithPhotos = [];
 
   /// Like the server: a send that worked makes the week "submitted".
   bool serverRecordsCheckin = false;
@@ -275,8 +278,12 @@ class FakeGymRepository implements GymRepository {
   }
 
   @override
-  Future<Result<void>> stopSharingCheckinBody(String checkinId) async {
+  Future<Result<void>> stopSharingCheckin(
+    String checkinId, {
+    required bool withPhotos,
+  }) async {
     bodyUnshared.add(checkinId);
+    unsharedWithPhotos.add(withPhotos);
     return stopSharingResult;
   }
 
