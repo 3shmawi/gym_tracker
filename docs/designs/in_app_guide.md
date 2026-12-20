@@ -1,6 +1,18 @@
 # Design: in-app guide (help search + AI guide)
 
-Status: **draft, waiting for the owner's approval.** Reviewed by three EGM
+Status: **approved by the owner 2026-12-20** with the recommended defaults.
+
+Owner decisions (2026-12-20):
+- Entry points: a help icon on home **and** a "Help" row in Settings.
+- Design: built from the Design System (`app_ui.dart` pieces and tokens), no
+  separate boards; the owner reviews the screenshots in the PR.
+- AI model: **Claude Haiku 5.5**; the owner creates the Anthropic Console
+  account, sets a spend limit and adds the `ANTHROPIC_API_KEY` GitHub secret
+  before PR 2 ships.
+- AI for signed-in users only in v1; limits 30 a day per user, 3000 a day in
+  total.
+
+Previous status: draft. Reviewed by three EGM
 reviewers (design, implementation readiness, code accuracy) on 2026-12-20;
 their findings are folded in (see "Review log"). Plan and agreed
 recommendations: `docs/features/in_app_guide.md`.
