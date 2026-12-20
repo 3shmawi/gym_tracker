@@ -74,6 +74,21 @@ void main() {
       }
     });
 
+    test('ignores a coach_message push until the app handles it (C3c)', () {
+      expect(
+        PushNewsTap.tryParse({'type': 'coach_message', 'gym_id': gymA}),
+        isNull,
+      );
+      expect(
+        PushNewsTap.tryParse({
+          'type': 'coach_message',
+          'gym_id': gymA,
+          'id': annA,
+        }),
+        isNull,
+      );
+    });
+
     test('accepts a check-in due message, with the same id checks', () {
       final tap = PushNewsTap.tryParse({
         'type': 'checkin_due',

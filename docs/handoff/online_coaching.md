@@ -1,4 +1,4 @@
-# Handoff: online coaching (as of 2026-12-20, after C2d)
+# Handoff: online coaching (as of 2026-12-20, after C3a)
 
 For the next person or Claude session picking up online coaching. Read
 `CLAUDE.md` first, then this page, then the design
@@ -20,7 +20,10 @@ built, step by step).
 | C2c | Check-in screen in the app | merged #268 |
 | C2d | Coach reads the saved check-in days; coach's daily Web Push "check-ins waiting" (0059) | merged #273 |
 | C2 photos | Photos in check-ins (app side) | waits for body progress photos (PR 4 of `docs/designs/body_progress.md`) |
-| C3 | Messages | not started (design §6.3) |
+| C3a | Messages server: threads, messages, reports, limits, purge, push claim (0060) | merged #274 |
+| C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20) | next |
+| C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | not started |
+| C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | not started |
 | C4a | Fees recorded by the coach (no payment in the app) | not started (design §6.4) |
 
 Everything is behind the feature flag `online_coaching`, **off**. Coaching
@@ -28,6 +31,9 @@ spaces exist only when the developer runs `admin_create_coach_space(email,
 name)` with the secret key.
 
 ## Owner decisions still open
+- **Message reports** reach the developer as a daily GitHub issue (decided
+  2026-12-20; C3a2). The repo is public for now; if it goes private, check
+  Actions minutes and branch protection first.
 - **Legal review** of body photos and health data under Egyptian law
   151/2020 (design Q13): must happen before `online_coaching` is turned on.
 - **When to turn the flag on** for pilot coaches.
@@ -41,11 +47,14 @@ name)` with the secret key.
 1. **Photos in check-ins** once body progress photos land: the app sends
    `photo_ids` (≤ 3, the client's own live photos) in `submit_checkin`; the
    server (0058) and the coach web (signed URLs, 60 s) already handle them.
-2. **C3 messages**, then **C4a fees**, per the design. Each is a "big
+2. **C3a2** (spec: [`online_coaching_specs/c3a2.md`](online_coaching_specs/c3a2.md): `content_reports_summary`, desk_api `admin_reports`, workflow `content-reports.yml` opening or commenting on the issue "New message reports to review" with numbers only, because the repo is public), then **C3b** web, **C3c** app, then **C4a fees**, per the design. Each is a "big
    feature" by `CLAUDE.md`: check the design section, write a build spec,
    build, test, ship.
 
 ## Known small issues (not bugs that block anything)
+- C3a: a client who leaves and rejoins keeps the thread row, so an old
+  `muted_at` and read times come back with them (old messages stay hidden:
+  only `created_at >= joined_at` is shown).
 - Check-in form: the "Skip" chip wraps onto its own line under 1–5.
 - A client who leaves and rejoins keeps their old `checkin_weekday`.
 - The reminder claim updates `memberships`, so each reminder also fires a
@@ -61,7 +70,7 @@ name)` with the secret key.
 - **Master + builder** (`.claude/skills/master-builder/`): the main session
   writes an exact build spec, a cheaper model builds, the main session
   reviews the diff, re-runs the checks and ships. The specs used so far are
-  in [`online_coaching_specs/`](online_coaching_specs/) (C1a … C2d) — copy their shape
+  in [`online_coaching_specs/`](online_coaching_specs/) (C1a … C3a) — copy their shape
   for the next step. (Paths in them like `/home/user/wt-…` and
   `/tmp/claude-0/…` were that session's machine; use your own.)
 - **One step = one PR**, squash-merged when every check is green
@@ -105,6 +114,9 @@ name)` with the secret key.
   `PW_CHROMIUM=$(ls -d /opt/pw-browsers/chromium-*/chrome-linux64/chrome | head -1)`).
 - Database: `scripts/local_pgtap/run.sh supabase/tests/<file>.test.sql`
   (fast, no Docker; two known stand-in failures, see the script's header).
+  It now runs psql like `pg_prove` (no headers) and fails a file whose test
+  numbers are out of sequence: a bare `select f()` whose row is `ok` breaks
+  CI's `pg_prove` (#274). Wrap such calls in `is(...)` or `perform`.
   CI runs the real Supabase stack.
 - Edge Functions: in `supabase/functions/<name>`: `deno lint && deno fmt
   --check && deno test --frozen --no-prompt`.

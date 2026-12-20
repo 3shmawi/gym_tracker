@@ -378,6 +378,15 @@ and the app (C2c) come next.
 - Real-time: `person:` and `gym:` kind `messages`; the open thread reloads
   its newest page.
 
+**As built (C3a, migration 0060, 2026-12-20)** — the server only; the web (C3b) and the app (C3c) come next.
+- **Access** is one function, `private.thread_role(membership)`: `client` (the caller's own trainee row, active, or ended less than 30 days ago = read-only, D9), `coach` (owner of the space and `coach_can_read`, so active clients only), else null. Every RPC answers `not_found` when it is null, so nothing tells whether a membership exists. Writes (send, delete, mute) need an active membership. Both sides see only messages made since `joined_at` (a client who comes back starts an empty thread).
+- Tables `coach_threads`, `coach_messages`, `content_reports`: RLS on, no grant, no policy (functions only). `closed_at` is **not** a column: it is derived from the membership (ended = closed).
+- A **muted** client gets the answer `muted` on send (the client is told; nothing is hidden or silently dropped, no text is stored). The coach can still send. `set_thread_muted` is the coach's only.
+- **Idempotency**: a retry with the same `client_id` answers the stored row (`duplicate: true`) and skips the checks and limits.
+- **Pushes**: the client gets FCM `coach_message` ("New message from your coach", never the text; one per thread per 5 minutes; claimed in the database like `checkin_due`). The coach gets a `coach_message` gym alert (Web Push) grouped per client for 5 minutes, and its text is **"New message from a client" with no name** (D14 over D8: a lock screen can be read by others).
+- **Reports**: `report_message` (the client, on a coach message, also during the 30 read-only days) saves a copy in `content_reports` (90 days) and logs `content_report <id>` (ids only). The developer reads them with SQL (Supabase dashboard) or the Postgres log. **How the developer is told within 24 hours is an owner decision, still open.**
+- **Retention**: `private.purge_coach_threads()` daily at 04:07 (threads 30 days after the client left, messages of an old stay, reports after 90 days).
+
 ### 6.4 Phase 4 — payment (C4)
 
 **C4a, manual (record only)**

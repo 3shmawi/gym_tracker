@@ -17,7 +17,8 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C2b | Check-ins on the web (dashboard): This week counts and states, client page Check-ins tab (photos, planned vs logged, reply), check-in day selects. See [`dashboard.md`](dashboard.md) → "Check-ins (C2b)". | done |
 | C2d | The coach reads the saved check-in days, and gets one daily Web Push when check-ins wait for a reply (migration 0059). See "Daily alert and saved days (C2d)" below | #273 |
 | C2c | Check-ins in the app: the card row, the form, past check-ins with the coach's reply, stop sharing a measurement, `checkin_due` taps. See "Weekly check-ins in the app (C2c)" below. **No photos yet** (`photo_ids` is never sent) | done |
-| C3–C4 | Messages, fees | after C2 (spec §16) |
+| C3a | Messages, the server: threads, messages, reports, send / page / read / delete / mute / report RPCs, the `coach_message` pushes (FCM to the client, Web Push alert to the coach), retention (migration 0060). The flag stays off. See "Messages, the server (C3a)" below | done |
+| C3b–C4 | Messages on the web and in the app, fees | after C3a (spec §16) |
 
 Nothing is visible to anyone yet: coaching spaces exist only when the
 developer creates one with `admin_create_coach_space` (secret key), and the
@@ -165,3 +166,14 @@ No personal data, no codes, names or phones.
 | `checkin_submitted` | `edited`: bool, `with_body`: bool, `fields`: how many optional answers were given (a count) |
 | `checkin_failed` | `reason`: `offline` \| `closed` \| `too_many` \| `invalid_entry` \| `invalid` \| `not_found` \| `server` \| `unknown` |
 | `checkin_body_unshared` | — |
+
+## Messages, the server (C3a, migration 0060)
+- **Access**: `private.thread_role(membership)`: `client` (own trainee row; active, or ended less than 30 days ago = read-only) or `coach` (owner of the space, active clients only). Anything else, an unknown id, another coach, a captain, a coach on an anonymous session: `not_found`. Both sides see only messages since the client's `joined_at`. Writes need an active membership.
+- **Tables** (RLS, no grant, no policy): `coach_threads` (read markers, `muted_at`, `client_push_claimed_at`), `coach_messages` (1–2000 characters, plain text, no control or bidi characters; `client_id` idempotency key; a deleted message keeps no text), `content_reports` (developer only).
+- **RPCs** (`authenticated`, answers `{ok, error?}`): `send_coach_message(membership, client_id, body)` (`invalid`, `muted`, `rate_limited` = 60 an hour per sender per thread and 500 a day per space, `duplicate`), `coach_messages_page(membership, before_at, before_id, limit)` (keyset, newest first, `role`, `can_send`, `muted`, `other_read_at`, `more`), `mark_thread_read`, `delete_my_message` (sender, within 24 hours, leaves a stub; `too_late`), `set_thread_muted` (coach), `report_message(message, reason, note)` (client, on a coach message), `coach_threads_summary(gym)` (coach: unread, last message, muted per active client) and `my_thread_unread(membership)` (client).
+- **Pushes**: the client gets FCM `coach_message` (title `Coach <name>`, body "New message from your coach", data `{type: coach_message, gym_id}`; never the text), at most one per thread per 5 minutes, sent by `notify_members` (`coach_messages.ts`) and the `admin_push` sweep (`public.coach_message_claim` / `coach_message_result`, service role). The coach gets a `coach_message` alert (Web Push "New message from a client", no name; a tap opens `/g/<id>/members`), one per client per 5 minutes.
+- **The app** ignores a `coach_message` push until C3c (`PushNewsTap.tryParse` returns null for an unknown type, and this one has no `id`).
+- **Real-time**: kind `messages` on `gym:<space>` (a client sends or deletes, the coach reads) and `person:<client>` (the coach sends or deletes). Nobody listens yet (C3b, C3c); an unknown kind is ignored.
+- **Retention**: `private.purge_coach_threads()` (daily 04:07): threads of clients who left more than 30 days ago, messages of an old stay, reports older than 90 days. Account deletion cascades (person, membership, thread, messages); reports keep their copy; `account_deletion_blockers` needs no change.
+- **Tests**: `supabase/tests/coach_messages.test.sql`, `coach_threads_rls.test.sql`, `coach_messages_rls.test.sql`, `content_reports_rls.test.sql`, `notify_members/coach_messages.test.ts`, `desk_api/handler.test.ts`, `desk_api/push.test.ts`, `desk_api/push_text.test.ts`, `dashboard/scripts/sw.test.mjs`, `test/security/web_push_test.dart`, `test/core/push/push_service_test.dart`.
+- **Analytics**: none on the server.

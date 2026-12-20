@@ -390,3 +390,8 @@ two new reasons).
 ## Analytics
 None from the backend. The app step adds `gym_join_started`, `gym_joined`,
 `gym_join_failed` (decision doc §9).
+
+## Online coaching messages (migration 0060, C3a)
+- Tables `coach_threads`, `coach_messages`, `content_reports` (RLS, no grant, no policy); `private.thread_role`, `private.plain_text_ok`, `private.message_text_ok`; `gym_alerts` kind `coach_message`.
+- RPCs for `authenticated`: `send_coach_message`, `coach_messages_page`, `mark_thread_read`, `delete_my_message`, `set_thread_muted`, `report_message`, `coach_threads_summary`, `my_thread_unread`; for `service_role`: `coach_message_claim(p_limit)` `(membership_id, gym_id, coach_name, tokens)`, `coach_message_result(p_dead_tokens)`; `private.coach_message_due(at, limit)`, `private.purge_coach_threads()` (cron `purge-coach-threads`, 04:07, in `schedule_maintenance()`).
+- Tests: `supabase/tests/coach_messages.test.sql`, `coach_threads_rls`, `coach_messages_rls`, `content_reports_rls`. See [`online_coaching.md`](online_coaching.md).

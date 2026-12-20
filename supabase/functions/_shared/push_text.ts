@@ -92,6 +92,8 @@ const EN: Record<string, string> = {
   member_request: "A member sent a request",
   door_code_changed: "The door check-in code was changed",
   checkins_waiting: "Check-ins are waiting for your reply",
+  // D14: no client name (a lock screen can be seen by others), unlike D8.
+  coach_message: "New message from a client",
 };
 
 const AR: Record<string, string> = {
@@ -120,6 +122,7 @@ const AR: Record<string, string> = {
   member_request: "عضو بعت طلب",
   door_code_changed: "كود QR الحضور اتغيّر",
   checkins_waiting: "متابعات مستنية ردّك",
+  coach_message: "رسالة جديدة من عميل",
 };
 
 const REQUEST_EN = {

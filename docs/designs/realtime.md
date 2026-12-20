@@ -86,6 +86,8 @@ Anything malformed, null, longer than 80 characters or with an unknown prefix is
 | `body` | `body_shares` insert/update/delete | `gym:` of the membership, `person:` of the sharer |
 | `checkins` | `submit_checkin`, `stop_sharing_checkin` (RPC, not a trigger) | `gym:` of the coaching space |
 | `checkins` | `reply_checkin` | `person:` of the client, `gym:` of the space |
+| `messages` | `send_coach_message`, `delete_my_message` by the client; `mark_thread_read` by the coach (RPC, not a trigger) | `gym:` of the coaching space |
+| `messages` | `send_coach_message`, `delete_my_message` by the coach | `person:` of the client |
 
 The app (C2c) listens to `person:` kind `checkins` (a coach reply): it reloads the check-in card row and, when open, the check-in page.
 

@@ -1367,3 +1367,10 @@ Body weight, body fat, InBody numbers, tape measurements and progress photos are
 - Secret found → **rotate the key first**, then remove it from history.
 - Vulnerable package → `flutter pub upgrade <package>`; if no fix exists,
   document the risk in `docs/decisions/`.
+
+### Online coaching messages (migration 0060, C3a)
+- **Who reads**: only the two sides of a thread, through definer functions (`coach_threads`, `coach_messages`, `content_reports` have RLS on and no grant or policy; `test/security` and the `_rls` pgTAP files prove it). `private.thread_role` is the one rule: the client's own trainee row (active, or read-only for 30 days after leaving) or the owner of the space for an active client. Others, including another coach, a captain and a coach on an anonymous session, get `not_found`. Both sides see only the current stay.
+- **Input**: 1–2000 characters, plain text (HTML is shown as text), no control or bidi characters; a retry key makes sends idempotent; 60 an hour per sender per thread and 500 a day per space; a muted client is told (`muted`).
+- **Push**: the text is never in a push (FCM or Web Push); the coach's alert has no client name.
+- **Reports**: a client can report a coach message; the copy (`content_reports`) is read by the developer with SQL only and deleted after 90 days; the log line holds the id only.
+- **Retention**: threads 30 days after the client leaves, old-stay messages and reports 90 days (`private.purge_coach_threads`); a deleted account takes its thread and messages with it.

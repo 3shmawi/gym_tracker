@@ -61,6 +61,7 @@ type Opts = {
   members?: () => Promise<unknown>;
   coachJoins?: () => Promise<unknown>;
   checkinReminders?: () => Promise<unknown>;
+  coachMessages?: () => Promise<unknown>;
 };
 
 function setup(opts: Opts = {}) {
@@ -95,6 +96,7 @@ function setup(opts: Opts = {}) {
     members: 0,
     coachJoins: 0,
     checkinReminders: 0,
+    coachMessages: 0,
     record: [] as { deskId: string; version: string }[],
     feed: 0,
     drained: 0,
@@ -212,6 +214,10 @@ function setup(opts: Opts = {}) {
         calls.checkinReminders++;
         return opts.checkinReminders!();
       },
+    drainCoachMessages: opts.coachMessages === undefined ? undefined : () => {
+      calls.coachMessages++;
+      return opts.coachMessages!();
+    },
     updateFeed: () => {
       boom("updateFeed");
       calls.feed++;
@@ -1454,6 +1460,51 @@ Deno.test("admin_push also sends the check-in reminders, and a failure there cha
   );
   assertEquals(failing.res.status, 200);
   assertEquals(failing.json.checkinReminders, undefined);
+  assert(!JSON.stringify(failing.json).includes(KEY));
+});
+
+Deno.test("admin_push also sends the coach message pushes, and a failure there changes nothing", async () => {
+  const ok = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      drain: () => Promise.resolve({ sent: 1 }),
+      checkinReminders: () => Promise.resolve({ reminders: 1 }),
+      coachMessages: () => Promise.resolve({ threads: 1, sent: 2 }),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(ok.res.status, 200);
+  assertEquals(ok.calls.coachMessages, 1);
+  assertEquals(ok.json.coachMessages, { threads: 1, sent: 2 });
+  assertEquals(ok.json.checkinReminders, { reminders: 1 });
+  assertEquals(ok.json.sent, 1);
+  const only = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      coachMessages: () => Promise.resolve({ threads: 0 }),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(only.res.status, 200);
+  assertEquals(only.json.skipped, "not_configured");
+  assertEquals(only.json.coachMessages, { threads: 0 });
+  const failing = await call(
+    "admin_push",
+    {},
+    {
+      adminToken: "T".repeat(40),
+      drain: () => Promise.resolve({ sent: 1 }),
+      coachMessages: () => Promise.reject(new Error("secret " + KEY)),
+    },
+    { "x-desk-admin": "T".repeat(40) },
+  );
+  assertEquals(failing.res.status, 200);
+  assertEquals(failing.json.coachMessages, undefined);
+  assertEquals(failing.json.sent, 1);
   assert(!JSON.stringify(failing.json).includes(KEY));
 });
 

@@ -25,6 +25,7 @@ const KINDS = [
   "member_request",
   "door_code_changed",
   "checkins_waiting",
+  "coach_message",
 ];
 
 Deno.test("every alert kind has a body in English and Arabic, with the gym as title", () => {

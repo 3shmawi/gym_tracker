@@ -43,6 +43,7 @@ adding Firebase Analytics, config files with keys, or a second backend?
   (Arabic "الكوتش <name>" / "وقت المتابعة الأسبوعية"), data `{type: checkin_due, gym_id, id: membership id}`; same channel and
   privacy. Once per week per client at 10:00 local on the due day (claimed in the database, a failed send is not retried), sent by
   `notify_members` and the `admin_push` sweep. The app handles it since C2c: `PushNewsTap.tryParse` accepts the type (both ids must be UUIDs); a tap switches to that coach space and opens `/coach/checkin/<membership id>`, or Profile when the person is no longer an active client of it. No answers are ever in the push.
+- **`coach_message`** (online coaching C3a, migration 0060): FCM to the **client**: title `Coach <coach space name>` (Arabic "الكوتش <name>"), body "New message from your coach" (Arabic "رسالة جديدة من الكوتش"), data `{type: coach_message, gym_id}`; never the message text; same channel and privacy as `checkin_due`. At most one per thread per 5 minutes (claimed in the database, a failed send is not retried), sent by `notify_members` and the `admin_push` sweep. The app ignores it until C3c (`PushNewsTap.tryParse` returns null). The **coach** gets a Web Push alert of kind `coach_message` ("New message from a client", Arabic "رسالة جديدة من عميل", no name, D14), one per client per 5 minutes; a tap opens `/g/<id>/members`.
 
 ## Limits and deviations
 - Android has no localized "public version" text in FCM or in
