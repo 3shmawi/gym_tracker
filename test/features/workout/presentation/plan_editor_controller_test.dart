@@ -216,26 +216,39 @@ void main() {
     expect(next!.day.id, 'day-3');
   });
 
-  test('the day of the workout in progress is locked', () async {
-    await repo.savePlan(PlanTemplates.fiveDaySplit);
-    await repo.saveDraft(
-      WorkoutDraft(dayId: 'day-1', startedAt: DateTime(2026, 11, 5, 17)),
-    );
-    final c = container(repo);
-    final e = await editor(c);
-    expect(state(c).lockedDayId, 'day-1');
-    expect(await e.deleteDay('day-1'), PlanEditError.lockedDay);
-    expect(
-      await e.setTargets('day-1', 'flat_db_press', sets: 5),
-      PlanEditError.lockedDay,
-    );
-    // Nothing changed on the phone.
-    expect(_ok(await repo.loadPlan())!.days, hasLength(5));
-    // Other days stay editable, and the locked one can move.
-    expect(await e.deleteDay('day-5'), isNull);
-    expect(await e.moveDay(0, 1), isNull);
-    expect(_ok(await repo.loadPlan())!.days[1].id, 'day-1');
-  });
+  test(
+    'the day of the workout in progress can be edited, not deleted',
+    () async {
+      await repo.savePlan(PlanTemplates.fiveDaySplit);
+      await repo.saveDraft(
+        WorkoutDraft(dayId: 'day-1', startedAt: DateTime(2026, 11, 5, 17)),
+      );
+      final c = container(repo);
+      final e = await editor(c);
+      expect(state(c).lockedDayId, 'day-1');
+      expect(await e.deleteDay('day-1'), PlanEditError.lockedDay);
+      expect(_ok(await repo.loadPlan())!.days, hasLength(5));
+      expect(await e.setTargets('day-1', 'flat_db_press', sets: 5), isNull);
+      expect(
+        await e.renameDay('day-1', const LocalizedName(ar: 'أ', en: 'A')),
+        isNull,
+      );
+      expect(await e.moveDay(0, 1), isNull);
+      final saved = _ok(await repo.loadPlan())!;
+      expect(saved.days[1].id, 'day-1');
+      expect(saved.dayById('day-1')!.name.en, 'A');
+      expect(
+        saved
+            .dayById('day-1')!
+            .exercises
+            .firstWhere((x) => x.id == 'flat_db_press')
+            .targetSets,
+        5,
+      );
+      // Other days stay editable.
+      expect(await e.deleteDay('day-5'), isNull);
+    },
+  );
 
   test('a failed save keeps the change on screen; retry saves it', () async {
     await repo.savePlan(PlanTemplates.fiveDaySplit);

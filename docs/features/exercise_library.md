@@ -28,7 +28,8 @@ exercise screen then shows them first: `docs/features/gym_exercise_images.md`.
 - Rights: adding needs the right to change the plan's structure
   (`PlanPermissions.editStructure`); without it the picker says the captain
   manages the exercises. Reading an exercise is always allowed. Same rules as
-  the editor (locked day, full day, `save_plan` for gyms).
+  the editor (full day, `save_plan` for gyms; the day of a workout in
+  progress is editable like any other).
 
 ## Exercises beyond the templates
 Added 2026-11-22 (field test: a coach moved a member to free weights, and the
@@ -120,7 +121,7 @@ The library is bundled, so there is no loading, error or offline state of its
 own (it works offline; the global offline banner still shows). Other states:
 no results, an exercise already in the day, an unknown exercise ("isn't in the
 library"), an unknown day, a gym that keeps the exercises to the captain, a
-locked or full day (toast).
+full day (toast).
 
 ## Analytics events
 | Event | When | Properties |
@@ -161,7 +162,7 @@ Design: `docs/designs/exercise_sections.md` (Q3). Behind
 - **Hidden rule:** a library exercise the gym hid is removed from the whole
   picker (groups, search, filters), never deleted.
 - **Adding** a gym exercise reuses `addLibraryExercise` (same duplicate / day
-  full / locked rules) with an `Exercise` built from the row: id, name, sets,
+  full rules) with an `Exercise` built from the row: id, name, sets,
   reps, rest, weight step, unit. Its guide opens like a plan-written exercise.
 - **Rollout:** deploy the app, then turn the flag on for one gym in PostHog,
   check its picker, then widen.
@@ -197,7 +198,7 @@ Design: `docs/designs/exercise_sections.md` (Q3). Behind
   sheet, guide, guide with add, added, long steps, not found).
 - Flows on the real router: add, same exercise in another day, read then add,
   "write your own" with the typed text, a day in progress, a gym without the
-  right, crafted ids and days.
+  right, crafted ids and days (the day in progress takes an exercise).
 - Security: new routes in `test/security/deep_link_test.dart`; the library
   stays offline and sends fixed words only (`exercise_library_test.dart`).
 - Integration: `integration_test/flows/build_plan_flow.dart` writes one

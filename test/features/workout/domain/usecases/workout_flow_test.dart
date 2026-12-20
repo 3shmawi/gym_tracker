@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/workout_flow.dart';
 
@@ -164,6 +165,47 @@ void main() {
       final e = day1.exercises[0];
       final r = flow.afterLog(day1, [set(e.id)], 0, focused: e.id);
       expect((r.next, r.restSeconds), (null, e.restSeconds));
+    });
+  });
+
+  group('the plan changes mid-workout', () {
+    const name = LocalizedName(ar: 'س', en: 'S');
+    WorkoutDay pair({int aSets = 3, int bSets = 3}) => WorkoutDay(
+      id: 'd',
+      name: name,
+      exercises: [
+        Exercise(
+          id: 'a',
+          name: name,
+          targetSets: aSets,
+          supersetWithNext: true,
+        ),
+        Exercise(id: 'b', name: name, targetSets: bSets),
+      ],
+    );
+
+    test('afterLog: targets lowered below what was logged does not throw', () {
+      final logged = [for (var i = 0; i < 3; i++) set('a'), set('b')];
+      final r = flow.afterLog(pair(aSets: 1, bSets: 1), logged, 0);
+      expect(r.next, isNull);
+      expect(r.restSeconds, isNonNegative);
+    });
+
+    test('afterLog: an index that is no longer in the day does not throw', () {
+      final r = flow.afterLog(pair(), [set('a')], 5);
+      expect(r.next, isNull);
+    });
+
+    test('next: focus on a deleted exercise is ignored', () {
+      final c = flow.next(pair(), [set('a')], const {}, focus: 'gone')!;
+      expect(c.exerciseIndex, 1);
+    });
+
+    test('next: sets logged above a lowered target finish the day', () {
+      final logged = [
+        for (var i = 0; i < 3; i++) ...[set('a'), set('b')],
+      ];
+      expect(flow.next(pair(aSets: 1, bSets: 2), logged, const {}), isNull);
     });
   });
 }

@@ -43,6 +43,15 @@ Status: slice 3 started (rest notification), plus levels.
    **Finish** (flag icon, or the dock when every set is done) → summary
    (sets, volume, records) → saved to history, plan advances, back home.
    Closing the screen keeps the workout; Start resumes it.
+   **Done today** (2026-12-20): once a workout is finished, home shows a
+   card under the waiting workout: "Done today", the day and time of each
+   workout finished today (newest first; Move rounds left out), and its
+   exercises with their sets. With notes on, an exercise opens the notes
+   sheet the workout uses (so a note can still be written after Finish),
+   with a hint "Tap an exercise to add a note"; with notes off a row opens
+   the exercise's history. Built by `GetNextWorkout` (`NextWorkout.doneToday`);
+   exercises no longer in the plan are left out. Shown even while another
+   workout is in progress.
 3. Skip a day → the same workout is shown with "waiting since <day>".
 4. **Change day** → pick which plan day is next (e.g. joining mid-plan).
    While a workout is in progress, home shows that workout's day (the one
@@ -378,9 +387,18 @@ each change ("Saves as you go"); there is no Save button.
   waits. Done by pinning a `ChosenDay(byEdit: true)` only when the history
   alone would point elsewhere; the member's own choice is kept while its day
   exists.
-- **The day of a workout in progress is locked**: no rename, delete or
-  exercise/target change (banner + lock icons, "Continue the workout"). It
-  can still move: the draft points at it by id. Other days stay editable.
+- **The day of a workout in progress is editable** (2026-12-20; it used to
+  be locked, owner: "I can't edit while a workout runs"): rename, add /
+  delete / reorder exercises, targets, rest, ranges, supersets, library
+  exercises. Only deleting the day itself is refused
+  (`PlanEditError.lockedDay`, `EditPlan.deleteDay(lockedDayId:)`): the
+  workout would have no day. The day shows an info banner ("Changes show in
+  it right away") and "Continue the workout". Why it is safe: the workout
+  points at ids and every plan save invalidates
+  `activeWorkoutControllerProvider`, which reloads the plan;
+  `WorkoutFlow` recomputes the cursor from the day + logged sets and stays
+  safe when targets drop below what was logged, a focused exercise is
+  deleted or a superset changes.
 - **New ids are new**: `day-<time36>` / `ex-<time36>`, checked against every
   id in the plan, the history and ids already issued (`newPlanId`,
   `takenIds`). A deleted exercise's id is never reused, so a new exercise
@@ -637,6 +655,7 @@ plugin README.
 | `progress_opened` | Progress screen opened | none |
 | `exercise_history_opened` | An exercise's history opened | none (the id comes from a link) |
 | `level_reached` | A new best level (once per level) | `level` (`intermediate` / `pro`) |
+| `today_note_opened` | An exercise of "Done today" opened its notes sheet | `exercises` (count in that workout; no names or ids) |
 | `workout_pill_tapped` | The floating workout pill was tapped | `state` (`start` / `resume` / `rest` / `rest_over`) |
 | `rest_alarm_answered` | The first rest's permission question was answered | `allowed` (notifications on), `on_time` (and exact alarms on), `mode: service` (Android: `on_time` then means notifications on) |
 | `rest_alarm_reminded` | The first rest of a workout found notifications or Alarms & reminders off | `status` (`off` / `late`), `mode: service` (Android) |
@@ -708,14 +727,15 @@ None. (`active_workout` was removed when the workout screen shipped.)
   `test/core/ui/azm_level_*_test.dart` (figure vs. the design).
 
 - Plan editor: `plan_rules_test.dart` (names, hostile and huge input,
-  limits, ids), `edit_plan_test.dart` (every edit, lock, last day,
+  limits, ids), `edit_plan_test.dart` (every edit incl. the day in progress,
+  only `deleteDay` refused, last day,
   supersets, clamping, `KeepNextWorkout`: reorder, delete the waiting / last
   finished day, the member's choice, the banner, migrated history),
   repository (round trip with ids, hostile names, refused invalid plans,
   migration of plan / sessions / draft / old int chosen day, hostile stored
   chosen day), `plan_editor_controller_test.dart` (build from nothing, ids
   never reused, rename keeps history, next stays after reorder/delete, the
-  locked day, failed save + retry, load error), widget tests
+  day in progress, failed save + retry, load error), widget tests
   `plan_view_test.dart`, `plan_day_view_test.dart`,
   `plan_exercise_view_test.dart` (every state + sheets in
   `screensUiTests`), home (plan button, Build your plan, empty day) and
@@ -753,7 +773,16 @@ None. (`active_workout` was removed when the workout screen shipped.)
   exercise that is on two days (abs on days 1 and 4); their history is
   shared.
 - Day ids instead of blocking edits: reordering is free, only the day of a
-  workout in progress is locked, and the waiting workout never jumps.
+  workout in progress can't be deleted, and the waiting workout never jumps.
+- **Sets of an exercise deleted mid-workout are kept and saved**: they stay
+  in the draft, the summary counts them and the saved session has them, so
+  history never loses sets (they just have no row on the workout screen).
+- **Only the day itself can't be deleted** while its workout runs.
+- **Done today** tests: `get_next_workout_test.dart` (`doneToday`),
+  `next_workout_view_test.dart` (card with notes on / off, Arabic wrap,
+  hostile name, `screensUiTests` states), `workout_flow_test.dart` and
+  `active_workout_controller_test.dart` (plan edited during the workout),
+  integration `notes_flow.dart`.
 - Numbers use Western digits in both languages, like gym plates.
 
 ## Demo & post

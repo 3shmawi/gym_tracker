@@ -109,7 +109,6 @@ class PlanExerciseView extends StatelessWidget {
       view: this,
       day: day,
       index: index,
-      locked: editor.lockedDayId == dayId,
       permissions: editor.permissions,
     );
   }
@@ -120,14 +119,12 @@ class _Editor extends StatelessWidget {
     required this.view,
     required this.day,
     required this.index,
-    required this.locked,
     required this.permissions,
   });
 
   final PlanExerciseView view;
   final WorkoutDay day;
   final int index;
-  final bool locked;
   final PlanPermissions permissions;
 
   Exercise get e => day.exercises[index];
@@ -151,8 +148,8 @@ class _Editor extends StatelessWidget {
     final lang = Localizations.localeOf(context).languageCode;
     final hasNext = index < day.exercises.length - 1;
     // Targets and structure are separate rights in a gym.
-    final edit = !locked && permissions.editTargets;
-    final structure = !locked && permissions.editStructure;
+    final edit = permissions.editTargets;
+    final structure = permissions.editStructure;
     final steps = {...PlanLimits.weightSteps, e.weightStep}.toList()..sort();
     const restStep = PlanLimits.restStep;
 
@@ -172,25 +169,7 @@ class _Editor extends StatelessWidget {
           ),
         ),
         SizedBox(height: AppDimens.sm),
-        if (locked) ...[
-          AppCard(
-            child: Row(
-              spacing: AppDimens.sm2,
-              children: [
-                Icon(Icons.lock_outline, color: palette.trendDown),
-                Expanded(
-                  child: Text(
-                    l10n.planLocked,
-                    style: AppTextStyles.body.copyWith(
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: AppDimens.sm),
-        ] else if (!permissions.editStructure) ...[
+        if (!permissions.editStructure) ...[
           PlanManagedBanner(permissions: permissions),
           SizedBox(height: AppDimens.sm),
         ],

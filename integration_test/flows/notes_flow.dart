@@ -9,7 +9,9 @@ import '../helpers/demo.dart';
 /// "Seat on 4, grip a bit wider." → send (the bubble shows the exercise) →
 /// long press the first note → edit → save → back home: the bench press
 /// shows its note → start the workout → the note is on the card → Notes on
-/// it → "Drop 2.5 next time." → the card shows the new note.
+/// it → "Drop 2.5 next time." → the card shows the new note → log a set →
+/// finish → back home: "Done today" lists the bench press → tap it → write
+/// "Felt heavy today." → send → it shows under the row.
 /// Starts on the home screen with the 5-day plan and the `notes` flag on.
 Future<void> notesFlow(WidgetTester tester) async {
   Future<void> tap(Finder finder, [int pause = 900]) async {
@@ -76,4 +78,18 @@ Future<void> notesFlow(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await beat(tester, 1500);
   expect(find.text('Drop 2.5 next time.'), findsOneWidget);
+
+  // Finish the workout (one set is enough): the note can still be written
+  // from home, under "Done today".
+  await tap(find.byKey(const Key('log_set_button')), 1200);
+  await tap(find.byKey(const Key('workout_finish_menu')), 1200);
+  await tap(find.byKey(const Key('finish_confirm')), 1500);
+  expect(find.byKey(const Key('done_today')), findsOneWidget);
+  await tap(find.byKey(const Key('done_today_flat_db_press')), 1200);
+  await type('Felt heavy today.');
+  await tap(find.byKey(const Key('note_send')), 1500);
+  await tester.tapAt(const Offset(20, 80));
+  await tester.pumpAndSettle();
+  await beat(tester, 1500);
+  expect(find.text('Felt heavy today.'), findsOneWidget);
 }

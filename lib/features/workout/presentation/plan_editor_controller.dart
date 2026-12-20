@@ -144,7 +144,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
   }
 
   Future<PlanEditError?> renameDay(String dayId, LocalizedName name) => _apply(
-    (plan, locked) => _edit.renameDay(plan, dayId, name, lockedDayId: locked),
+    (plan, _) => _edit.renameDay(plan, dayId, name),
     'plan_day_renamed',
   );
 
@@ -161,8 +161,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
   Future<String?> addExercise(String dayId, LocalizedName name) async {
     final id = _newId('ex');
     final error = await _apply(
-      (plan, locked) =>
-          _edit.addExercise(plan, dayId, name, id: id, lockedDayId: locked),
+      (plan, _) => _edit.addExercise(plan, dayId, name, id: id),
       'plan_exercise_added',
       properties: const {'source': 'custom'},
     );
@@ -174,12 +173,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
   /// already in that day, the day is full or locked, the gym doesn't allow it).
   Future<PlanEditError?> addLibraryExercise(String dayId, Exercise exercise) =>
       _apply(
-        (plan, locked) => _edit.addLibraryExercise(
-          plan,
-          dayId,
-          exercise,
-          lockedDayId: locked,
-        ),
+        (plan, _) => _edit.addLibraryExercise(plan, dayId, exercise),
         'plan_exercise_added',
         properties: const {'source': 'library'},
       );
@@ -189,20 +183,13 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
     String exerciseId,
     LocalizedName name,
   ) => _apply(
-    (plan, locked) => _edit.renameExercise(
-      plan,
-      dayId,
-      exerciseId,
-      name,
-      lockedDayId: locked,
-    ),
+    (plan, _) => _edit.renameExercise(plan, dayId, exerciseId, name),
     'plan_exercise_renamed',
   );
 
   Future<PlanEditError?> deleteExercise(String dayId, String exerciseId) =>
       _apply(
-        (plan, locked) =>
-            _edit.deleteExercise(plan, dayId, exerciseId, lockedDayId: locked),
+        (plan, _) => _edit.deleteExercise(plan, dayId, exerciseId),
         'plan_exercise_deleted',
       );
 
@@ -210,8 +197,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
       from == to
       ? Future.value()
       : _apply(
-          (plan, locked) =>
-              _edit.moveExercise(plan, dayId, from, to, lockedDayId: locked),
+          (plan, _) => _edit.moveExercise(plan, dayId, from, to),
           'plan_exercise_moved',
         );
 
@@ -220,13 +206,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
     String exerciseId, {
     required bool withNext,
   }) => _apply(
-    (plan, locked) => _edit.setSuperset(
-      plan,
-      dayId,
-      exerciseId,
-      withNext: withNext,
-      lockedDayId: locked,
-    ),
+    (plan, _) => _edit.setSuperset(plan, dayId, exerciseId, withNext: withNext),
     'plan_superset_changed',
     properties: {'on': withNext},
   );
@@ -240,7 +220,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
     double? weightStep,
     ExerciseUnit? unit,
   }) => _apply(
-    (plan, locked) => _edit.setTargets(
+    (plan, _) => _edit.setTargets(
       plan,
       dayId,
       exerciseId,
@@ -249,7 +229,6 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
       restSeconds: restSeconds,
       weightStep: weightStep,
       unit: unit,
-      lockedDayId: locked,
     ),
     'plan_targets_changed',
     properties: {
@@ -272,8 +251,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
     String exerciseId, {
     required int? top,
   }) => _apply(
-    (plan, locked) =>
-        _edit.setRange(plan, dayId, exerciseId, top: top, lockedDayId: locked),
+    (plan, _) => _edit.setRange(plan, dayId, exerciseId, top: top),
     'plan_targets_changed',
     properties: {'field': 'range', 'on': top != null},
     targetsOnly: true,

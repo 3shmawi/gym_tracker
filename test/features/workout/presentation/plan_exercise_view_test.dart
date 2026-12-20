@@ -254,7 +254,7 @@ void main() {
       expect(calls.deletes, 1);
     });
 
-    testWidgets('locked: nothing can change', (tester) async {
+    testWidgets('in progress: the exercise can be changed', (tester) async {
       final calls = ExerciseCalls();
       await tester.pumpApp(
         view(
@@ -264,13 +264,11 @@ void main() {
           calls: calls,
         ),
       );
-      expect(find.byKey(const Key('plan_rename_exercise')), findsNothing);
-      expect(find.byKey(const Key('plan_delete_exercise')), findsNothing);
+      expect(find.byKey(const Key('plan_rename_exercise')), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('plan_target_sets')));
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('One set more'));
-      await tapKey(tester, const Key('plan_step_5.0'));
-      expect(calls.targets, isEmpty);
+      expect(calls.targets, isNotEmpty);
     });
 
     testWidgets('unknown or hostile ids: not in your plan', (tester) async {
@@ -379,7 +377,7 @@ void main() {
       expect(calls.ranges, [11, 9, null]);
     });
 
-    testWidgets('locked day: the switch is off-limits', (tester) async {
+    testWidgets('day in progress: the switch works', (tester) async {
       final calls = ExerciseCalls();
       await tester.pumpApp(
         view(
@@ -390,7 +388,7 @@ void main() {
         ),
       );
       await tapKey(tester, const Key('plan_rep_range_switch'));
-      expect(calls.ranges, isEmpty);
+      expect(calls.ranges, isNotEmpty);
     });
   });
 
@@ -413,7 +411,7 @@ void main() {
       dayId: 'day-1',
       exerciseId: 'flat_db_press',
     ),
-    'plan_exercise_locked': () => view(
+    'plan_exercise_in_progress': () => view(
       const AsyncData(lockedState),
       dayId: 'day-1',
       exerciseId: 'flat_db_press',

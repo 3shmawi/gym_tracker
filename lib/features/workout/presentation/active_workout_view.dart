@@ -399,10 +399,14 @@ class _WorkoutState extends State<_Workout> {
   }
 
   Future<void> _edit(BuildContext context, int index) async {
+    if (index < 0 || index >= workout.draft.sets.length) return;
     final set = workout.draft.sets[index];
-    final exercise = workout.day.exercises.firstWhere(
-      (e) => e.id == set.exerciseId,
-    );
+    final exercise = workout.day.exercises
+        .where((e) => e.id == set.exerciseId)
+        .firstOrNull;
+    // The exercise was deleted from the plan mid-workout: its sets stay in
+    // the draft (and are saved) but there is no row to fix them from.
+    if (exercise == null) return;
     final number = workout.draft.sets
         .take(index + 1)
         .where((s) => s.exerciseId == set.exerciseId)

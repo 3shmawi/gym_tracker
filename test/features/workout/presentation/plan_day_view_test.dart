@@ -158,18 +158,18 @@ void main() {
       expect(calls.supersets, isEmpty);
     });
 
-    testWidgets('the day of the workout in progress is read-only', (
+    testWidgets('the day of the workout in progress is editable', (
       tester,
     ) async {
       final calls = DayCalls();
       await tester.pumpApp(
         view(const AsyncData(lockedState), dayId: 'day-1', calls: calls),
       );
-      expect(find.text(l10nEn.planLocked), findsOneWidget);
-      expect(find.byKey(const Key('plan_rename_day')), findsNothing);
-      expect(find.byKey(const Key('plan_add_exercise')), findsNothing);
-      expect(find.byIcon(Icons.drag_indicator), findsNothing);
-      expect(find.byIcon(Icons.more_horiz), findsNothing);
+      expect(find.text(l10nEn.planInProgressEdit), findsOneWidget);
+      expect(find.byKey(const Key('plan_rename_day')), findsOneWidget);
+      expect(find.byKey(const Key('plan_add_exercise')), findsOneWidget);
+      expect(find.byIcon(Icons.drag_indicator), findsWidgets);
+      expect(find.byIcon(Icons.more_horiz), findsWidgets);
       await tester.tap(find.byKey(const Key('plan_resume_workout')));
       expect(calls.resumes, 1);
     });
@@ -237,7 +237,8 @@ void main() {
     'plan_day': () => view(const AsyncData(planState)),
     'plan_day_captain_only': () =>
         view(const AsyncData(captainOnlyState), dayId: 'day-1'),
-    'plan_day_locked': () => view(const AsyncData(lockedState), dayId: 'day-1'),
+    'plan_day_in_progress': () =>
+        view(const AsyncData(lockedState), dayId: 'day-1'),
     'plan_day_empty': () =>
         view(const AsyncData(emptyDayState), dayId: 'new-day'),
     'plan_day_not_found': () => view(const AsyncData(planState), dayId: 'nope'),

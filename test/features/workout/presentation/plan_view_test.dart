@@ -182,16 +182,20 @@ void main() {
       expect(calls.deleted, isEmpty);
     });
 
-    testWidgets('the day of the workout in progress says so', (tester) async {
+    testWidgets('the day of the workout in progress: rename, not delete', (
+      tester,
+    ) async {
       final calls = Calls();
       await tester.pumpApp(view(const AsyncData(lockedState), calls));
-      expect(find.text('In progress'), findsOneWidget);
+      expect(find.text('In progress'), findsWidgets);
       await openMore(tester, 'Chest & Back');
       await tester.tap(find.byKey(const Key('plan_action_delete')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('plan_delete_confirm')), findsNothing);
       await tester.tap(find.byKey(const Key('plan_action_rename')));
       await tester.pumpAndSettle();
       expect(calls.deleted, isEmpty);
-      expect(find.byKey(const Key('plan_name_save')), findsNothing);
+      expect(find.byKey(const Key('plan_name_save')), findsOneWidget);
     });
 
     testWidgets('empty plan: add the first day', (tester) async {
@@ -244,7 +248,7 @@ void main() {
 
   screensUiTests({
     'plan': () => view(const AsyncData(planState)),
-    'plan_locked': () => view(const AsyncData(lockedState)),
+    'plan_in_progress': () => view(const AsyncData(lockedState)),
     'plan_empty': () => view(const AsyncData(emptyPlanState)),
     'plan_captain_only': () => view(const AsyncData(captainOnlyState)),
     'plan_targets_only': () => view(const AsyncData(targetsOnlyState)),

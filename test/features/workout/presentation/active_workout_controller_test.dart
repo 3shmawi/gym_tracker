@@ -279,4 +279,91 @@ void main() {
     expect(state(c).cursor, isNull);
     expect(state(c).draft.restEndsAt, isNull);
   });
+
+  group('the plan is edited during the workout', () {
+    Future<void> reload(ProviderContainer c, WorkoutPlan plan) async {
+      await repo.savePlan(plan);
+      c.invalidate(activeWorkoutControllerProvider);
+      await c.read(activeWorkoutControllerProvider.future);
+    }
+
+    WorkoutDay day1() => PlanTemplates.fiveDaySplit.dayById('day-1')!;
+    WorkoutPlan withDay(WorkoutDay d) => WorkoutPlan(
+      days: [
+        for (final x in PlanTemplates.fiveDaySplit.days)
+          if (x.id == d.id) d else x,
+      ],
+    );
+
+    test('an exercise added shows up and the cursor stays', () async {
+      final c = await start(0);
+      await ctl(c).logSet(weight: 20, reps: 12);
+      final d = day1();
+      await reload(
+        c,
+        withDay(
+          d.copyWith(
+            exercises: [
+              ...d.exercises,
+              const Exercise(
+                id: 'new_one',
+                name: LocalizedName(ar: 'جديد', en: 'New'),
+              ),
+            ],
+          ),
+        ),
+      );
+      final s = state(c);
+      expect(s.day.exercises.last.id, 'new_one');
+      expect(s.draft.sets, hasLength(1));
+      expect((s.cursor!.exerciseIndex, s.cursor!.setNumber), (0, 2));
+      expect(s.exercisesDone, 0);
+    });
+
+    test(
+      'an exercise deleted keeps its logged sets, saved on finish',
+      () async {
+        final c = await start(0);
+        await ctl(c).logSet(weight: 20, reps: 12);
+        final d = day1();
+        await reload(
+          c,
+          withDay(d.copyWith(exercises: d.exercises.skip(1).toList())),
+        );
+        final s = state(c);
+        expect(s.day.exercises.any((e) => e.id == 'flat_db_press'), isFalse);
+        expect(s.draft.sets, hasLength(1));
+        expect(s.cursor!.exerciseIndex, 0);
+        expect(s.exercisesDone, 0);
+        expect(s.summary.sets, 1);
+        expect(await ctl(c).finish(), isTrue);
+        final saved = ok(await repo.loadHistory()).last;
+        expect(saved.sets.single.exerciseId, 'flat_db_press');
+      },
+    );
+
+    test('a target lowered below what is logged counts it done', () async {
+      final c = await start(0);
+      await ctl(c).logSet(weight: 20, reps: 12);
+      await ctl(c).logSet(weight: 20, reps: 12);
+      final d = day1();
+      await reload(
+        c,
+        withDay(
+          d.copyWith(
+            exercises: [
+              d.exercises.first.copyWith(targetSets: 1),
+              ...d.exercises.skip(1),
+            ],
+          ),
+        ),
+      );
+      final s = state(c);
+      expect(s.exercisesDone, 1);
+      expect(s.cursor!.exerciseIndex, 1);
+      await ctl(c).logSet(weight: 50, reps: 12);
+      expect(await ctl(c).finish(), isTrue);
+      expect(ok(await repo.loadHistory()).last.sets, hasLength(3));
+    });
+  });
 }
