@@ -37,6 +37,10 @@ on the phone at once, with no network.
    and today's day; "See all notes" opens `/notes?exercise=<id>`. Not on the
    other exercises' lines: a second button left no room for the name on a
    small phone with large text (pick the exercise, then write).
+6b. **After the workout (Done today)**: once a workout is finished, home
+   shows "Done today" with its exercises; tapping one opens the same sheet
+   as flow 6 (linked to the exercise and the day of that workout), so a
+   note can still be written after Finish. Event `today_note_opened`.
 7. **The latest note is read when it matters:** under the exercise being
    done ("Seat on 4") and under each exercise on the home list. The whole
    note, wrapping (the app never cuts text off), new lines as spaces.
@@ -139,6 +143,7 @@ next backup run sends every note.
 |---|---|---|
 | `notes_opened` | The Notes screen opened | `source`: `home` \| `link` |
 | `note_added` | A note was saved | `source`: `home` \| `link` \| `workout` \| `exercise`, `linked` (bool) |
+| `today_note_opened` | An exercise of "Done today" on home opened its sheet | `exercises` (count in that workout) |
 | `note_edited` | A note was changed | none |
 | `note_deleted` | A note was deleted | none |
 

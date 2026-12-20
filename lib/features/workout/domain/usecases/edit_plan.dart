@@ -6,7 +6,7 @@ import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
 
 /// Why an edit was refused.
 enum PlanEditError {
-  /// The day of the workout in progress: finish or discard it first.
+  /// The day of the workout in progress can't be deleted.
   lockedDay,
 
   /// A plan keeps at least one day.
@@ -39,9 +39,9 @@ class PlanEditException implements Exception {
 }
 
 /// Every change the plan editor makes, as pure functions: plan in, new plan
-/// out, or a [PlanEditException]. `lockedDayId` is the day of the workout in
-/// progress; its name and exercises can't change and it can't be deleted
-/// (it can still move: the workout points at it by id).
+/// out, or a [PlanEditException]. The day of the workout in progress can be
+/// edited like any other (the workout points at ids and reloads the plan);
+/// only deleting it is refused (`deleteDay`'s `lockedDayId`).
 ///
 /// Days and exercises are found by id. Targets are clamped to
 /// [PlanLimits]. The last exercise of a day never stays "superset with
@@ -66,23 +66,18 @@ class EditPlan {
     );
   }
 
-  WorkoutPlan renameDay(
-    WorkoutPlan plan,
-    String dayId,
-    LocalizedName name, {
-    String? lockedDayId,
-  }) {
+  WorkoutPlan renameDay(WorkoutPlan plan, String dayId, LocalizedName name) {
     _checkName(name);
-    return _updateDay(
-      plan,
-      dayId,
-      lockedDayId,
-      (day) => day.copyWith(name: name),
-    );
+    return _updateDay(plan, dayId, (day) => day.copyWith(name: name));
   }
 
+  /// Deleting is the one edit [lockedDayId] (the day of the workout in
+  /// progress) blocks: the workout would have no day.
   WorkoutPlan deleteDay(WorkoutPlan plan, String dayId, {String? lockedDayId}) {
-    _dayIndex(plan, dayId, lockedDayId);
+    _dayIndex(plan, dayId);
+    if (dayId == lockedDayId) {
+      throw const PlanEditException(PlanEditError.lockedDay);
+    }
     if (plan.days.length <= PlanLimits.minDays) {
       throw const PlanEditException(PlanEditError.lastDay);
     }
@@ -99,10 +94,9 @@ class EditPlan {
     String dayId,
     LocalizedName name, {
     required String id,
-    String? lockedDayId,
   }) {
     _checkName(name);
-    return _updateDay(plan, dayId, lockedDayId, (day) {
+    return _updateDay(plan, dayId, (day) {
       if (day.exercises.length >= PlanLimits.maxExercisesPerDay) {
         throw const PlanEditException(PlanEditError.tooMany);
       }
@@ -123,9 +117,8 @@ class EditPlan {
   WorkoutPlan addLibraryExercise(
     WorkoutPlan plan,
     String dayId,
-    Exercise exercise, {
-    String? lockedDayId,
-  }) => _updateDay(plan, dayId, lockedDayId, (day) {
+    Exercise exercise,
+  ) => _updateDay(plan, dayId, (day) {
     if (day.exercises.any((e) => e.id == exercise.id)) {
       throw const PlanEditException(PlanEditError.duplicate);
     }
@@ -139,15 +132,13 @@ class EditPlan {
     WorkoutPlan plan,
     String dayId,
     String exerciseId,
-    LocalizedName name, {
-    String? lockedDayId,
-  }) {
+    LocalizedName name,
+  ) {
     _checkName(name);
     return _updateExercise(
       plan,
       dayId,
       exerciseId,
-      lockedDayId,
       (e) => e.copyWith(name: name),
     );
   }
@@ -155,9 +146,8 @@ class EditPlan {
   WorkoutPlan deleteExercise(
     WorkoutPlan plan,
     String dayId,
-    String exerciseId, {
-    String? lockedDayId,
-  }) => _updateDay(plan, dayId, lockedDayId, (day) {
+    String exerciseId,
+  ) => _updateDay(plan, dayId, (day) {
     if (!day.exercises.any((e) => e.id == exerciseId)) {
       throw const PlanEditException(PlanEditError.notFound);
     }
@@ -166,30 +156,22 @@ class EditPlan {
     );
   });
 
-  WorkoutPlan moveExercise(
-    WorkoutPlan plan,
-    String dayId,
-    int from,
-    int to, {
-    String? lockedDayId,
-  }) => _updateDay(
-    plan,
-    dayId,
-    lockedDayId,
-    (day) => day.copyWith(exercises: _move(day.exercises, from, to)),
-  );
+  WorkoutPlan moveExercise(WorkoutPlan plan, String dayId, int from, int to) =>
+      _updateDay(
+        plan,
+        dayId,
+        (day) => day.copyWith(exercises: _move(day.exercises, from, to)),
+      );
 
   WorkoutPlan setSuperset(
     WorkoutPlan plan,
     String dayId,
     String exerciseId, {
     required bool withNext,
-    String? lockedDayId,
   }) => _updateExercise(
     plan,
     dayId,
     exerciseId,
-    lockedDayId,
     (e) => e.copyWith(supersetWithNext: withNext),
   );
 
@@ -205,7 +187,6 @@ class EditPlan {
     int? restSeconds,
     double? weightStep,
     ExerciseUnit? unit,
-    String? lockedDayId,
   }) {
     if (weightStep != null &&
         (!weightStep.isFinite ||
@@ -213,7 +194,7 @@ class EditPlan {
             weightStep > PlanLimits.maxWeightStep)) {
       throw const PlanEditException(PlanEditError.notFound);
     }
-    return _updateExercise(plan, dayId, exerciseId, lockedDayId, (e) {
+    return _updateExercise(plan, dayId, exerciseId, (e) {
       final changed = e.copyWith(
         targetSets: sets?.clamp(PlanLimits.minSets, PlanLimits.maxSets),
         targetReps: reps?.clamp(PlanLimits.minReps, PlanLimits.maxReps),
@@ -239,12 +220,10 @@ class EditPlan {
     String dayId,
     String exerciseId, {
     required int? top,
-    String? lockedDayId,
   }) => _updateExercise(
     plan,
     dayId,
     exerciseId,
-    lockedDayId,
     (e) => e.withRange(top?.clamp(e.targetReps, PlanLimits.maxReps)),
   );
 
@@ -254,22 +233,18 @@ class EditPlan {
     }
   }
 
-  static int _dayIndex(WorkoutPlan plan, String dayId, String? lockedDayId) {
+  static int _dayIndex(WorkoutPlan plan, String dayId) {
     final i = plan.indexOfDay(dayId);
     if (i < 0) throw const PlanEditException(PlanEditError.notFound);
-    if (dayId == lockedDayId) {
-      throw const PlanEditException(PlanEditError.lockedDay);
-    }
     return i;
   }
 
   static WorkoutPlan _updateDay(
     WorkoutPlan plan,
     String dayId,
-    String? lockedDayId,
     WorkoutDay Function(WorkoutDay day) change,
   ) {
-    final i = _dayIndex(plan, dayId, lockedDayId);
+    final i = _dayIndex(plan, dayId);
     final days = [...plan.days];
     days[i] = _endSupersets(change(days[i]));
     return WorkoutPlan(days: days);
@@ -279,9 +254,8 @@ class EditPlan {
     WorkoutPlan plan,
     String dayId,
     String exerciseId,
-    String? lockedDayId,
     Exercise Function(Exercise exercise) change,
-  ) => _updateDay(plan, dayId, lockedDayId, (day) {
+  ) => _updateDay(plan, dayId, (day) {
     final i = day.exercises.indexWhere((e) => e.id == exerciseId);
     if (i < 0) throw const PlanEditException(PlanEditError.notFound);
     final exercises = [...day.exercises];

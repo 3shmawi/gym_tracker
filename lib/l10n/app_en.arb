@@ -89,6 +89,30 @@
       }
     }
   },
+  "todayDoneTitle": "Done today",
+  "todayDoneSession": "{day} · {time}",
+  "@todayDoneSession": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "todayDoneNoteHint": "Tap an exercise to add a note",
+  "todayDoneRowLabel": "{name}, {sets}. Add a note",
+  "@todayDoneRowLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "sets": {
+        "type": "String"
+      }
+    }
+  },
   "todayStart": "Start workout",
   "todayContinue": "Continue workout",
   "todayRest": "Rest · \u2066{time}\u2069 left",
@@ -662,7 +686,8 @@
   },
   "planAdd": "Add",
   "planSave": "Save",
-  "planLocked": "This workout is in progress. Finish or close it to edit this day.",
+  "planLocked": "This workout is in progress. Finish or close it to delete this day.",
+  "planInProgressEdit": "This workout is in progress. Changes show in it right away.",
   "planLockedOthers": "You can still edit and reorder the other days.",
   "planResume": "Continue the workout",
   "planSaveFailed": "Couldn't save your plan",

@@ -63,14 +63,13 @@ class PlanDayView extends StatelessWidget {
     final lang = Localizations.localeOf(context).languageCode;
     final editor = state.value;
     final day = editor?.plan.dayById(dayId);
-    final locked = day != null && editor?.lockedDayId == dayId;
+    final inProgress = day != null && editor?.lockedDayId == dayId;
     final permissions = editor?.permissions ?? PlanPermissions.solo;
     return AppScaffold(
       title: day?.name.of(lang) ?? l10n.planTitle,
       padBottom: false,
       actions: [
         if (day != null &&
-            !locked &&
             permissions.editStructure &&
             editor?.saveFailure == null)
           AppIconButton(
@@ -108,23 +107,22 @@ class PlanDayView extends StatelessWidget {
               onPressed: onBackToPlan,
             ),
           ),
-          WorkoutDay(exercises: []) when !locked && permissions.editStructure =>
-            EmptyView(
-              icon: Icons.format_list_bulleted,
-              message: l10n.planDayEmptyTitle,
-              detail: l10n.planDayEmptyBody,
-              action: AppPrimaryButton(
-                key: const Key('plan_add_exercise'),
-                label: l10n.planAddExercise,
-                icon: Icons.add,
-                onPressed: () => _addExercise(context, day: day),
-              ),
+          WorkoutDay(exercises: []) when permissions.editStructure => EmptyView(
+            icon: Icons.format_list_bulleted,
+            message: l10n.planDayEmptyTitle,
+            detail: l10n.planDayEmptyBody,
+            action: AppPrimaryButton(
+              key: const Key('plan_add_exercise'),
+              label: l10n.planAddExercise,
+              icon: Icons.add,
+              onPressed: () => _addExercise(context, day: day),
             ),
+          ),
           _ => _Exercises(
             day: day,
             dayIndex: value.plan.indexOfDay(dayId),
             totalDays: value.plan.days.length,
-            locked: locked,
+            inProgress: inProgress,
             permissions: permissions,
             view: this,
             onAdd: () => _addExercise(context, day: day),
@@ -204,7 +202,7 @@ class _Exercises extends StatelessWidget {
     required this.day,
     required this.dayIndex,
     required this.totalDays,
-    required this.locked,
+    required this.inProgress,
     required this.permissions,
     required this.view,
     required this.onAdd,
@@ -213,14 +211,15 @@ class _Exercises extends StatelessWidget {
   final WorkoutDay day;
   final int dayIndex;
   final int totalDays;
-  final bool locked;
+
+  /// The day of the workout in progress (editable; shows a hint).
+  final bool inProgress;
   final PlanPermissions permissions;
   final PlanDayView view;
   final VoidCallback onAdd;
 
-  /// Days and exercises may be changed (the gym lets this member, and no
-  /// workout is in progress on this day).
-  bool get restructure => !locked && permissions.editStructure;
+  /// Days and exercises may be changed (the gym lets this member).
+  bool get restructure => permissions.editStructure;
 
   /// "A", "B", … inside a superset group, null outside one.
   List<String?> _markers() {
@@ -353,15 +352,15 @@ class _Exercises extends StatelessWidget {
                 ].join(' · '),
               ),
               SizedBox(height: AppDimens.sm2),
-              if (locked) ...[
+              if (inProgress) ...[
                 AppCard(
                   child: Row(
                     spacing: AppDimens.sm2,
                     children: [
-                      Icon(Icons.lock_outline, color: palette.trendDown),
+                      Icon(Icons.info_outline, color: palette.textSecondary),
                       Expanded(
                         child: Text(
-                          l10n.planLocked,
+                          l10n.planInProgressEdit,
                           style: AppTextStyles.body.copyWith(
                             color: palette.textPrimary,
                           ),
@@ -389,25 +388,9 @@ class _Exercises extends StatelessWidget {
                     ),
                   ),
                 ),
-                AppCard(
-                  child: Column(
-                    children: [
-                      for (final (i, _) in day.exercises.indexed) ...[
-                        if (i > 0)
-                          Divider(height: 1, color: palette.fillSubtle),
-                        _row(context, i, markers),
-                      ],
-                    ],
-                  ),
-                ),
                 SizedBox(height: AppDimens.sm),
-                Text(
-                  l10n.planLockedOthers,
-                  style: AppTextStyles.caption.copyWith(
-                    color: palette.textSecondary,
-                  ),
-                ),
-              ] else if (!restructure) ...[
+              ],
+              if (!restructure) ...[
                 PlanManagedBanner(permissions: permissions),
                 SizedBox(height: AppDimens.sm2),
                 AppCard(

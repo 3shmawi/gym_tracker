@@ -91,17 +91,9 @@ void main() {
       expect(only(edit.setTargets(p, 'd', 'bench', sets: 3)).repsTop, 10);
     });
 
-    test('a locked day refuses the range too', () {
-      expect(
-        () => edit.setRange(
-          planOf(bench),
-          'd',
-          'bench',
-          top: 12,
-          lockedDayId: 'd',
-        ),
-        throwsA(isA<PlanEditException>()),
-      );
+    test('the day of a workout in progress takes a range too', () {
+      final p = edit.setRange(planOf(bench), 'd', 'bench', top: 12);
+      expect(p.dayById('d')!.exercises.single.repsTop, 12);
     });
 
     test('the default top is the reps + 4', () {

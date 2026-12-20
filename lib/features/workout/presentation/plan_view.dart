@@ -141,13 +141,13 @@ class _Days extends StatelessWidget {
       context,
       title: day.name.of(lang),
       subtitle: locked
-          ? l10n.planLocked
+          ? l10n.planInProgress
           : days.length == 1
           ? l10n.planLastDay
           : l10n.todayDayOf(i + 1, days.length),
       deleteLabel: l10n.planDeleteDay,
       actions: {
-        PlanAction.rename: !locked,
+        PlanAction.rename: true,
         PlanAction.moveUp: i > 0,
         PlanAction.moveDown: i < days.length - 1,
         PlanAction.delete: !locked && days.length > 1,

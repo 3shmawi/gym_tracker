@@ -190,6 +190,11 @@ class WorkoutFlow {
     String? focused,
   }) {
     final exercises = day.exercises;
+    // The plan can change mid-workout (an exercise deleted): an index that
+    // is no longer there has nothing to rest or alternate after.
+    if (index < 0 || index >= exercises.length) {
+      return (next: null, restSeconds: 0);
+    }
     final group = groups(day).firstWhere((g) => g.contains(index));
     if (group.length == 1) {
       return (next: null, restSeconds: exercises[index].restSeconds);
@@ -203,8 +208,10 @@ class WorkoutFlow {
         return (next: i, restSeconds: 0);
       }
     }
+    // Targets lowered mid-workout can leave no one planned for this round.
     final lastInRound = group.lastWhere(
       (i) => exercises[i].targetSets >= round,
+      orElse: () => index,
     );
     final rest = exercises[lastInRound].restSeconds;
     if (focused != null && group.any((i) => exercises[i].id == focused)) {

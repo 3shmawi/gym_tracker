@@ -202,21 +202,19 @@ void main() {
     expect(savedPlan().dayById('day-3')!.exercises.last.name.en, 'Farmer walk');
   });
 
-  testWidgets('a day in progress refuses with a reason, nothing saved', (
+  testWidgets('the day in progress takes an exercise from the library', (
     tester,
   ) async {
     await LocalWorkoutRepository(prefs).saveDraft(
       WorkoutDraft(dayId: 'day-3', startedAt: DateTime(2026, 11, 2, 17)),
     );
-    // The day is locked, so the editor offers no "Add" there; a crafted link
-    // to the picker is refused too.
     await pumpApp(tester, at: AppRoutes.libraryFor('day-3'));
     await tester.enterText(find.byKey(const Key('library_search')), 'pec');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('library_add_pec_deck')));
     await tester.pumpAndSettle();
-    expect(find.text(l10nEn.planLocked), findsOneWidget);
-    expect(idsOf('day-3'), isNot(contains('pec_deck')));
+    expect(find.text(l10nEn.planLocked), findsNothing);
+    expect(idsOf('day-3'), contains('pec_deck'));
     AppToast.dismiss();
     await tester.pump();
   });
