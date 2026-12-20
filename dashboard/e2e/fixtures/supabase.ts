@@ -1282,9 +1282,9 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       return json(route, 200, { ok: true, ended });
     }
     // ---- Migration 0058: weekly check-ins (the coach's side) ----
-    if (path.startsWith('/rest/v1/rpc/') && ['coach_week_checkins', 'reply_checkin', 'mark_checkin_seen', 'set_checkin_day', 'set_space_checkin_day'].includes(path.slice('/rest/v1/rpc/'.length))) {
+    if (path.startsWith('/rest/v1/rpc/') && ['coach_week_checkins', 'coach_checkin_days', 'reply_checkin', 'mark_checkin_seen', 'set_checkin_day', 'set_space_checkin_day'].includes(path.slice('/rest/v1/rpc/'.length))) {
       const name = path.slice('/rest/v1/rpc/'.length);
-      if (name !== 'coach_week_checkins') mock.rpcs.push({ name, body: record });
+      if (name !== 'coach_week_checkins' && name !== 'coach_checkin_days') mock.rpcs.push({ name, body: record });
       const coaching = options.coaching ?? {};
       const coachOf = (gymId: unknown): boolean => {
         const g = mine(String(gymId));
@@ -1309,6 +1309,12 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
               return { membership_id: m.id, week_start: weekStart, due, state: sent ? 'submitted' : (coaching.states?.[m.id] ?? 'open'), checkin_id: sent?.id ?? null };
             }),
         );
+      }
+      if (name === 'coach_checkin_days') {
+        // Migration 0059: the saved days (the space's default 5 = Friday), active clients only.
+        if (!coachOf(record.p_gym)) return json(route, 200, { ok: false, error: 'not_found' });
+        const clients = mock.members.filter((m) => m.gym_id === record.p_gym && m.role === 'trainee' && m.status === 'active').map((m) => ({ membership_id: m.id, weekday: mock.coach.clientDays[m.id] ?? null }));
+        return json(route, 200, { ok: true, space_day: mock.coach.spaceDay ?? 5, clients });
       }
       if (name === 'set_space_checkin_day') {
         if (!coachOf(record.p_gym)) return json(route, 200, { ok: false, error: 'not_found' });

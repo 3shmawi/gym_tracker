@@ -106,7 +106,7 @@ function subjectOk(text: string | undefined): text is string {
     /^(https:\/\/[^\s]+|mailto:[^\s@]+@[^\s@]+)$/.test(text);
 }
 
-/** Where a tap goes: the owner's Today for the weekly summary, the requests page for a member request, the alerts otherwise. */
+/** Where a tap goes: the owner's Today for the weekly summary, the requests page for a member request, the coach's This week for waiting check-ins, the alerts otherwise. */
 function payloadOf(
   t: string,
   b: string,
@@ -118,6 +118,8 @@ function payloadOf(
     ? ""
     : kind === "member_request"
     ? "/requests"
+    : kind === "checkins_waiting"
+    ? "/week"
     : "/alerts";
   return new TextEncoder().encode(JSON.stringify({
     t,

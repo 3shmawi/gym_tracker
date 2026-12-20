@@ -141,20 +141,27 @@ test.describe('coach check-ins', () => {
   test('the Check-ins tab sets the client\'s day, and Settings sets the space\'s day', async ({ page }) => {
     const mock = await open(page, { ...options(), path: `/g/${GYM}/members/${uid(3)}/checkins` });
     await expect(page.getByTestId('checkin-empty')).toContainText(en('coach.ci.empty', { day: 'Friday' }));
+    // The saved setting is read: the client follows the space's day (Friday).
+    await expect(page.getByTestId('checkin-day-select')).toHaveValue('default');
+    await expect(page.getByTestId('checkin-day-select').locator('option').first()).toHaveText(en('coach.ci.day.defaultWith', { day: 'Friday' }));
     await page.getByTestId('checkin-day-select').selectOption('6');
     await expect(page.getByTestId('checkin-day-ok')).toHaveText(en('coach.ci.day.saved'));
     expect(calls(mock, 'set_checkin_day')[0]?.body).toEqual({ p_membership: uid(3), p_weekday: 6 });
     await expect(page.getByTestId('checkin-day-now')).toContainText('Saturday');
+    await expect(page.getByTestId('checkin-day-select')).toHaveValue('6');
     await page.getByTestId('checkin-day-select').selectOption('default');
     await expect(page.getByTestId('checkin-day-ok')).toHaveText(en('coach.ci.day.savedDefault'));
     expect(calls(mock, 'set_checkin_day')[1]?.body).toEqual({ p_membership: uid(3), p_weekday: null });
 
     await page.goto(`/g/${GYM}/settings`);
     await expect(page.getByTestId('space-checkin-day')).toBeVisible();
+    await expect(page.getByTestId('space-checkin-day-now')).toHaveText(en('coach.ci.space.current', { day: 'Friday' }));
+    await expect(page.getByTestId('space-checkin-day-select')).toHaveValue('5');
     await page.getByTestId('space-checkin-day-select').selectOption('0');
     await expect(page.getByTestId('space-checkin-day-ok')).toHaveText(en('coach.ci.space.saved', { day: 'Sunday' }));
     expect(calls(mock, 'set_space_checkin_day')[0]?.body).toEqual({ p_gym: GYM, p_weekday: 0 });
     expect(mock.coach.spaceDay).toBe(0);
+    await expect(page.getByTestId('space-checkin-day-now')).toHaveText(en('coach.ci.space.current', { day: 'Sunday' }));
   });
 
   test('a photo that can\'t be signed shows a placeholder, and a reply the server refuses shows inline', async ({ page }) => {

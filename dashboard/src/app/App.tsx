@@ -379,7 +379,7 @@ export function App({ services }: { readonly services: AppServices }) {
           case 'coach_week':
             return (
               <Shell {...shellBase} gyms={list} gym={gym} nav="coach_week">
-                <CoachWeekPage key={gym.id} gym={gym} coaching={services.coaching} />
+                <CoachWeekPage key={gym.id} gym={gym} coaching={services.coaching} push={services.push ?? null} online={online} />
               </Shell>
             );
           case 'activity':

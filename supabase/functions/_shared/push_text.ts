@@ -48,6 +48,7 @@ const COUNT_KINDS = new Set([
   "late_ops",
   "app_checkin_pending",
   "app_checkin_far",
+  "checkins_waiting",
 ]);
 
 /** "1,250" (Western digits in both languages); decimals only when not zero. */
@@ -90,6 +91,7 @@ const EN: Record<string, string> = {
   app_checkin_far: "Check-in from far away",
   member_request: "A member sent a request",
   door_code_changed: "The door check-in code was changed",
+  checkins_waiting: "Check-ins are waiting for your reply",
 };
 
 const AR: Record<string, string> = {
@@ -117,6 +119,7 @@ const AR: Record<string, string> = {
   app_checkin_far: "حضور من بعيد",
   member_request: "عضو بعت طلب",
   door_code_changed: "كود QR الحضور اتغيّر",
+  checkins_waiting: "متابعات مستنية ردّك",
 };
 
 const REQUEST_EN = {

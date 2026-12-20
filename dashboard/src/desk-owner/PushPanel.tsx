@@ -13,7 +13,11 @@ type View =
   | { readonly kind: 'working'; readonly from: PushState }
   | { readonly kind: 'error'; readonly was: PushState; readonly action: 'enable' | 'disable' };
 
-export function PushPanel({ service, gymId, online }: { readonly service: PushService; readonly gymId: string; readonly online: boolean }) {
+/**
+ * `weeklySwitch={false}` (a coach has no weekly summary) hides the weekly-summary switch and never reads it;
+ * `lead` replaces the sentence under the title.
+ */
+export function PushPanel({ service, gymId, online, weeklySwitch = true, lead }: { readonly service: PushService; readonly gymId: string; readonly online: boolean; readonly weeklySwitch?: boolean; readonly lead?: string }) {
   const { t, lang } = useI18n();
   const [view, setView] = useState<View>({ kind: 'checking' });
   // The page may be left while the browser's prompt is open.
@@ -34,7 +38,7 @@ export function PushPanel({ service, gymId, online }: { readonly service: PushSe
   const [weeklyFailed, setWeeklyFailed] = useState(false);
   const alertsOn = view.kind === 'ready' && view.state === 'on';
   useEffect(() => {
-    if (!alertsOn) {
+    if (!alertsOn || !weeklySwitch) {
       setWeekly(null);
       return;
     }
@@ -45,7 +49,7 @@ export function PushPanel({ service, gymId, online }: { readonly service: PushSe
     return () => {
       live = false;
     };
-  }, [service, alertsOn]);
+  }, [service, alertsOn, weeklySwitch]);
 
   const flipWeekly = useCallback(
     async (next: boolean) => {
@@ -146,7 +150,7 @@ export function PushPanel({ service, gymId, online }: { readonly service: PushSe
         <span class="rep-ic" aria-hidden="true"><Icon name="bell" /></span>
         <div class="grow">
           <h2 class="h2" id="owp-title">{t('owp.title')}</h2>
-          {state === 'off' || state === 'on' ? <p class="cap">{t('owp.lead')}</p> : null}
+          {state === 'off' || state === 'on' ? <p class="cap">{lead ?? t('owp.lead')}</p> : null}
         </div>
       </div>
       <div class="live" role="status">
