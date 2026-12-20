@@ -1,4 +1,4 @@
-# Handoff: online coaching (as of 2026-12-20, after C3a)
+# Handoff: online coaching (as of 2026-12-20, after C3a2)
 
 For the next person or Claude session picking up online coaching. Read
 `CLAUDE.md` first, then this page, then the design
@@ -21,7 +21,7 @@ built, step by step).
 | C2d | Coach reads the saved check-in days; coach's daily Web Push "check-ins waiting" (0059) | merged #273 |
 | C2 photos | Photos in check-ins (app side) | waits for body progress photos (PR 4 of `docs/designs/body_progress.md`) |
 | C3a | Messages server: threads, messages, reports, limits, purge, push claim (0060) | merged #274 |
-| C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20) | next |
+| C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20; 0061, `content-reports.yml`) | merged (this PR) |
 | C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | not started |
 | C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | not started |
 | C4a | Fees recorded by the coach (no payment in the app) | not started (design §6.4) |
@@ -47,7 +47,7 @@ name)` with the secret key.
 1. **Photos in check-ins** once body progress photos land: the app sends
    `photo_ids` (≤ 3, the client's own live photos) in `submit_checkin`; the
    server (0058) and the coach web (signed URLs, 60 s) already handle them.
-2. **C3a2** (spec: [`online_coaching_specs/c3a2.md`](online_coaching_specs/c3a2.md): `content_reports_summary`, desk_api `admin_reports`, workflow `content-reports.yml` opening or commenting on the issue "New message reports to review" with numbers only, because the repo is public), then **C3b** web, **C3c** app, then **C4a fees**, per the design. Each is a "big
+2. **C3b** web (spec: [`online_coaching_specs/c3b.md`](online_coaching_specs/c3b.md)), **C3c** app, then **C4a fees**, per the design. Each is a "big
    feature" by `CLAUDE.md`: check the design section, write a build spec,
    build, test, ship.
 
