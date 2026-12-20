@@ -15,7 +15,7 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C1d | `coach_joined` push to the client when the coach accepts (migration 0057, `notify_members/coach_joins.ts`) | done |
 | C2a | Check-ins, the server: `coach_checkins`, submit / stop sharing / reply / seen / weekday RPCs, the coach's access to the photos of a check-in, the `checkin_due` reminder push (migration 0058, `notify_members/checkin_reminders.ts`) | done |
 | C2b | Check-ins on the web (dashboard): This week counts and states, client page Check-ins tab (photos, planned vs logged, reply), check-in day selects. See [`dashboard.md`](dashboard.md) → "Check-ins (C2b)". | done |
-| C2d | The coach reads the saved check-in days, and gets one daily Web Push when check-ins wait for a reply (migration 0059). See "Daily alert and saved days (C2d)" below | this PR |
+| C2d | The coach reads the saved check-in days, and gets one daily Web Push when check-ins wait for a reply (migration 0059). See "Daily alert and saved days (C2d)" below | #273 |
 | C2c | Check-ins in the app: the card row, the form, past check-ins with the coach's reply, stop sharing a measurement, `checkin_due` taps. See "Weekly check-ins in the app (C2c)" below. **No photos yet** (`photo_ids` is never sent) | done |
 | C3–C4 | Messages, fees | after C2 (spec §16) |
 
