@@ -134,7 +134,7 @@ Status: slice 3 started (rest notification), plus levels.
   counts every `PopupRoute`), while the keyboard is up, and while the page is
   scrolled down (up, or the end of the list, brings it back; never hidden by
   scroll with a screen reader on, and horizontal lists do not count). The
-  video mini player steps aside for sheets, dialogs and the keyboard too.
+  video mini player is not changed (it can be dragged out of the way).
 - The "Rest over" alarm follows the pill: closing the workout screen
   mid-rest no longer cancels it (see Rules → Rest over notification).
   It does not depend on the pill being on screen: on home (no pill) a rest
