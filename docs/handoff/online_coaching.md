@@ -18,7 +18,7 @@ built, step by step).
 | C2a | Check-ins server (0058) | merged #266 |
 | C2b | Check-ins on the coach's web | merged #267 |
 | C2c | Check-in screen in the app | merged #268 |
-| C2d | Coach reads the saved check-in days; coach's daily Web Push "check-ins waiting" (0059) | merged (this PR) |
+| C2d | Coach reads the saved check-in days; coach's daily Web Push "check-ins waiting" (0059) | merged #273 |
 | C2 photos | Photos in check-ins (app side) | waits for body progress photos (PR 4 of `docs/designs/body_progress.md`) |
 | C3 | Messages | not started (design §6.3) |
 | C4a | Fees recorded by the coach (no payment in the app) | not started (design §6.4) |
