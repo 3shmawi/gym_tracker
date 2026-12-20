@@ -7,7 +7,8 @@
 // again here); the body is exactly `{ "announcement_id": "<uuid>" }` (sent right
 // after the owner sends news), exactly `{ "request_id": "<uuid>" }` (sent right
 // after the owner decides a member request) or exactly
-// `{ "coach_request_id": "<uuid>" }` (sent right after a coach accepts a client),
+// `{ "coach_request_id": "<uuid>" }` (sent right after a coach accepts a client) or exactly
+// `{ "coach_message_id": "<uuid>" }` (sent right after a coach sends a message to a client),
 // and only the OWNER of that gym or coaching space (a permanent session) is accepted: anyone else, and an unknown id, get the same
 // 403. Either way the drain sends everything that is waiting. The answer is 202 at once; the
 // sending runs after it (`waitUntil`). Without the secret FCM_SERVICE_ACCOUNT
@@ -35,6 +36,8 @@ export type Deps = {
   ownsRequest?(userId: string, requestId: string): Promise<boolean>;
   /** Whether [userId] is the active owner of the coaching space of this join request. */
   ownsCoachRequest?(userId: string, requestId: string): Promise<boolean>;
+  /** Whether [userId] is the active owner of the coaching space of this coach message (sender coach, not deleted). */
+  ownsCoachMessage?(userId: string, messageId: string): Promise<boolean>;
   /** Whether the secret FCM_SERVICE_ACCOUNT is set. */
   configured(): boolean;
   /** Sends what is waiting (drain.ts); answers counts only, may throw. */
@@ -163,6 +166,17 @@ export function coachRequestIdOf(body: unknown): string | null {
   return typeof id === "string" && UUID.test(id) ? id : null;
 }
 
+/** The body must be exactly `{ coach_message_id: <uuid> }`; returns the id. */
+export function coachMessageIdOf(body: unknown): string | null {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return null;
+  }
+  const keys = Object.keys(body);
+  if (keys.length !== 1 || keys[0] !== "coach_message_id") return null;
+  const id = (body as Record<string, unknown>).coach_message_id;
+  return typeof id === "string" && UUID.test(id) ? id : null;
+}
+
 export async function handleNotify(
   req: Request,
   deps: Deps,
@@ -199,8 +213,13 @@ export async function handleNotify(
   const coachRequestId = announcementId === null && requestId === null
     ? coachRequestIdOf(body.value)
     : null;
-  if (
+  const coachMessageId =
     announcementId === null && requestId === null && coachRequestId === null
+      ? coachMessageIdOf(body.value)
+      : null;
+  if (
+    announcementId === null && requestId === null && coachRequestId === null &&
+    coachMessageId === null
   ) {
     return fail("invalid_request", 400);
   }
@@ -208,6 +227,9 @@ export async function handleNotify(
     return fail("invalid_request", 400);
   }
   if (coachRequestId !== null && deps.ownsCoachRequest === undefined) {
+    return fail("invalid_request", 400);
+  }
+  if (coachMessageId !== null && deps.ownsCoachMessage === undefined) {
     return fail("invalid_request", 400);
   }
 
@@ -218,7 +240,9 @@ export async function handleNotify(
         ? await deps.ownsAnnouncement(caller.userId, announcementId)
         : requestId !== null
         ? await deps.ownsRequest!(caller.userId, requestId)
-        : await deps.ownsCoachRequest!(caller.userId, coachRequestId!);
+        : coachRequestId !== null
+        ? await deps.ownsCoachRequest!(caller.userId, coachRequestId)
+        : await deps.ownsCoachMessage!(caller.userId, coachMessageId!);
     } catch {
       console.error("notify_members: owner check failed");
       return fail("server_error", 500);

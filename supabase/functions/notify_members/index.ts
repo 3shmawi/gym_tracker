@@ -91,6 +91,29 @@ function makeDeps(admin: Admin, caller: Caller): Deps {
       if (membership.error) throw new Error("membership failed");
       return (membership.data ?? []).length > 0;
     },
+    async ownsCoachMessage(userId, messageId) {
+      const message = await admin.from("coach_messages")
+        .select("gym_id, sender, deleted_at").eq("id", messageId)
+        .maybeSingle();
+      if (message.error) throw new Error("message failed");
+      if (message.data === null) return false;
+      if (message.data.sender !== "coach" || message.data.deleted_at !== null) {
+        return false;
+      }
+      const person = await admin.from("people")
+        .select("id").eq("auth_user_id", userId).maybeSingle();
+      if (person.error) throw new Error("person failed");
+      if (person.data === null) return false;
+      const membership = await admin.from("memberships")
+        .select("id")
+        .eq("gym_id", message.data.gym_id)
+        .eq("person_id", person.data.id)
+        .eq("role", "owner")
+        .eq("status", "active")
+        .limit(1);
+      if (membership.error) throw new Error("membership failed");
+      return (membership.data ?? []).length > 0;
+    },
     configured: () => (serviceAccount() ?? "").trim() !== "",
     drain: () => drainWith(admin),
     async testTokens(userId, gymId) {
