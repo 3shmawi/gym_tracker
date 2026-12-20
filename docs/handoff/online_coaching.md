@@ -1,4 +1,4 @@
-# Handoff: online coaching (as of 2026-12-20, after C4a3)
+# Handoff: online coaching (as of 2026-12-20, after C1d)
 
 For the next person or Claude session picking up online coaching. Read
 `CLAUDE.md` first, then this page, then the design
@@ -27,10 +27,15 @@ built, step by step).
 | C4a1 | Fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary / `my_coach_fee` RPCs, purge (0062), spec [`c4a1.md`](online_coaching_specs/c4a1.md) | merged #282 |
 | C4a2 | Fees on the coach's web: Payments tab, "Due to renew" on This week, monthly total, Due chips on Clients, privacy text; spec [`c4a2.md`](online_coaching_specs/c4a2.md) | merged #284 |
 | C4a3 | Fee status line in the app (a date only), behind flag `coach_fee_status`, spec [`c4a3.md`](online_coaching_specs/c4a3.md) | merged #285 |
+| C1d | The 18+ question on the join screen (Q12), spec [`c1d_age.md`](online_coaching_specs/c1d_age.md) | this PR |
 
-Everything is behind the feature flag `online_coaching`, **off**. Coaching
-spaces exist only when the developer runs `admin_create_coach_space(email,
-name)` with the secret key.
+Everything is behind the feature flag `online_coaching`. **The owner turned
+`online_coaching` and `coach_fee_status` on in PostHog (staging and prod) on
+2026-12-20 for their own testing** (the only user so far). The decisions
+below still come before anyone else uses it. Coaching spaces exist only when
+the developer runs `admin_create_coach_space(email, name)` with the secret
+key (Supabase SQL editor); the coach's web pages show only inside such a
+space, and the PostHog flags don't affect the web.
 
 ## Owner decisions still open
 - **Message reports** reach the developer as a daily GitHub issue (decided
@@ -45,15 +50,15 @@ name)` with the secret key.
   `website/privacy.html` (EN + AR; the date stayed 2026-12-20, same day as the
   last change, so no new consent is asked). The Play data safety / App Store
   forms still need it when C4a3 shows the date in the app.
-- **Age 18+ (Q12):** the terms say 18+ for coaching. Check that the join
-  screen asks it once, as Q12 says; add it if it doesn't.
+- **Age 18+ (Q12):** done in C1d: a coach link on the join screen needs
+  "I'm 18 or older" ticked before Join (not stored, not sent).
 
 ## Next steps, in order
 1. **Owner decisions before the flags go on**: legal review (Q13), the pilot
-   coaches, the 18+ check (Q12), bump `ConsentStore.current` and the privacy /
+   coaches, bump `ConsentStore.current` and the privacy /
    terms dates to that day (the messages and fees texts were added on
-   2026-12-20, the same day as the last consent date), then turn on
-   `online_coaching` and, later, `coach_fee_status` in PostHog (staging first).
+   2026-12-20, the same day as the last consent date), before anyone but the
+   owner uses coaching (both flags are already on for the owner's own testing).
 2. **C4b** (payments in the app) has its own spec and needs owner Q9 first.
 
 ## Known small issues (not bugs that block anything)

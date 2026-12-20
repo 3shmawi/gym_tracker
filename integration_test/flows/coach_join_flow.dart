@@ -55,6 +55,9 @@ Future<void> coachJoinFlow(
   );
   await tester.pump();
   await beat(tester, 1200);
+  await tester.tap(find.byKey(const Key('join_adult')));
+  await tester.pump();
+  await beat(tester);
   await tester.tap(find.byKey(const Key('join_submit')));
   await tester.pumpAndSettle();
 

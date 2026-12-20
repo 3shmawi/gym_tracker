@@ -62,6 +62,9 @@ class JoinView extends StatefulWidget {
 class _JoinViewState extends State<JoinView> {
   late final TextEditingController _controller;
 
+  /// The 18+ tick for a coach link. Lives only here: never stored or sent.
+  bool _adult = false;
+
   @override
   void initState() {
     super.initState();
@@ -73,6 +76,7 @@ class _JoinViewState extends State<JoinView> {
       setState(() {});
       if (_controller.text != last) {
         last = _controller.text;
+        _adult = false;
         widget.onEdited?.call();
       }
     });
@@ -100,9 +104,12 @@ class _JoinViewState extends State<JoinView> {
     return code != null && code.isCoachLink && !widget.coachLinks ? null : code;
   }
 
+  bool get _needsAdult => _code?.isCoachLink == true;
+
   void _submit() {
     final code = _code;
-    if (code != null) widget.onSubmit?.call(code);
+    if (code == null || (_needsAdult && !_adult)) return;
+    widget.onSubmit?.call(code);
   }
 
   @override
@@ -199,6 +206,16 @@ class _JoinViewState extends State<JoinView> {
                     ),
                   },
                 ),
+                if (_needsAdult)
+                  AppCheckRow(
+                    key: const Key('join_adult'),
+                    label: l10n.joinAdultLabel,
+                    detail: l10n.joinAdultDetail,
+                    value: _adult,
+                    onChanged: widget.busy
+                        ? null
+                        : (v) => setState(() => _adult = v),
+                  ),
                 if (widget.onSubmit == null)
                   Text(
                     l10n.joinNotReady,
@@ -223,7 +240,10 @@ class _JoinViewState extends State<JoinView> {
                 key: const Key('join_submit'),
                 label: widget.busy ? l10n.joinInProgress : l10n.joinAction,
                 onPressed:
-                    widget.onSubmit != null && _code != null && !widget.busy
+                    widget.onSubmit != null &&
+                        _code != null &&
+                        (!_needsAdult || _adult) &&
+                        !widget.busy
                     ? _submit
                     : null,
               ),
