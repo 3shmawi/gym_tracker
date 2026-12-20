@@ -126,6 +126,47 @@ function makeDeps(admin: Admin): Deps {
       const { error } = await admin.storage.from(PHOTO_BUCKET).remove(paths);
       if (error) throw new Error("remove failed");
     },
+    bodySweep: {
+      async listTop(offset, limit) {
+        const { data, error } = await admin.storage.from(BODY_BUCKET).list("", {
+          limit,
+          offset,
+          sortBy: { column: "name", order: "asc" },
+        });
+        if (error) throw new Error("list failed");
+        return (data ?? []).map((e) => ({
+          name: e.name,
+          isFolder: e.id === null,
+        }));
+      },
+      async listFolder(folder, offset, limit) {
+        const { data, error } = await admin.storage.from(BODY_BUCKET).list(
+          folder,
+          { limit, offset, sortBy: { column: "name", order: "asc" } },
+        );
+        if (error) throw new Error("list failed");
+        return (data ?? []).map((e) => ({
+          name: e.name,
+          isFolder: e.id === null,
+        }));
+      },
+      async existingPeople(ids) {
+        const { data, error } = await admin.from("people").select("id").in(
+          "id",
+          ids,
+        );
+        if (error) throw new Error("people failed");
+        const found = new Set<string>();
+        for (const row of data ?? []) {
+          if (typeof row.id === "string") found.add(row.id.toLowerCase());
+        }
+        return found;
+      },
+      async remove(paths) {
+        const { error } = await admin.storage.from(BODY_BUCKET).remove(paths);
+        if (error) throw new Error("remove failed");
+      },
+    },
     randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
     async pair({ code, deviceName, ip, keyHash }) {
       const { data, error } = await admin.rpc("desk_pair", {
@@ -430,6 +471,7 @@ function makeDeps(admin: Admin): Deps {
 
 const SNAPSHOT_BUCKET = "desk-snapshots";
 const PHOTO_BUCKET = "desk-photos";
+const BODY_BUCKET = "body-photos";
 const PAGE = 100;
 const PAGE_ROWS = 1000;
 

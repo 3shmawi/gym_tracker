@@ -775,6 +775,8 @@ Docs checked 2026-12-15 (RFC 8291, RFC 8292, Apple, MDN). Your steps, once:
 3. Repo variable `VAPID_PUBLIC_KEY` = the printed public key (not secret). Optional repo variable `VAPID_SUBJECT` (default `https://azmm.pages.dev`).
 4. Cloudflare Pages project `azmm-dash`, Production and Preview: add `VITE_VAPID_PUBLIC_KEY` with the same public key, then redeploy.
 5. Re-run **Supabase deploy** (applies migration 0043, sets the function secret).
+The **Body photo sweep** workflow (`body-photos-sweep.yml`, Mondays 03:47 UTC) calls `desk_api/admin_body_photo_sweep` with `DESK_ADMIN_TOKEN` and removes the photo files of people who no longer exist (docs/security.md → Body progress). Without the key it only warns; a failed call opens or updates the issue "Body photo sweep failed".
+
 The **Desk push alerts** workflow (`desk-push.yml`, every 10 minutes) calls `desk_api/admin_push` with `DESK_ADMIN_TOKEN`; the function also drains right after a desk sync. Without the key it does nothing. Do not rotate the key casually: every phone must turn alerts on again.
 
 ### Gym news push (W8b): owner steps (one time)

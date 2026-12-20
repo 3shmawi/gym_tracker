@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older (android:fullBackupContent). Progress photos never
+     go to the cloud backup (developer.android.com/identity/data/autobackup,
+     checked 2026-12-19). -->
+<full-backup-content>
+  <exclude domain="file" path="body_photos/"/>
+</full-backup-content>

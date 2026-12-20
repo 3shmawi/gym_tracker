@@ -30,6 +30,7 @@ class BodyView extends StatelessWidget {
     required this.onPickRange,
     this.gyms = const [],
     this.onShare,
+    this.onOpenPhotos,
     super.key,
   });
 
@@ -46,7 +47,15 @@ class BodyView extends StatelessWidget {
   /// The gyms the member can share with, and the switch's callback (true
   /// when the account took the change).
   final List<BodyShareGym> gyms;
-  final Future<bool> Function(String membershipId, {required bool on})? onShare;
+  final Future<bool> Function(
+    String membershipId, {
+    required bool on,
+    bool photos,
+  })?
+  onShare;
+
+  /// The app bar's Photos button; null hides it.
+  final VoidCallback? onOpenPhotos;
 
   List<Widget> _shareCards() => [
     for (final g in gyms)
@@ -57,10 +66,14 @@ class BodyView extends StatelessWidget {
           gymName: g.name,
           initials: g.initials,
           on: g.on,
+          photos: g.photos,
           logo: g.logo,
           color: g.color,
           onChanged: ({required on}) async =>
               await onShare?.call(g.membershipId, on: on) ?? false,
+          onPhotosChanged: ({required on}) async =>
+              await onShare?.call(g.membershipId, on: true, photos: on) ??
+              false,
         ),
       ),
   ];
@@ -70,6 +83,15 @@ class BodyView extends StatelessWidget {
     final l10n = context.l10n;
     return AppScaffold(
       title: l10n.bodyTitle,
+      actions: [
+        if (onOpenPhotos != null)
+          AppIconButton(
+            key: const Key('body_photos_button'),
+            icon: AdaptiveIcons.photo(context),
+            tooltip: l10n.bodyPhotosAction,
+            onPressed: onOpenPhotos!,
+          ),
+      ],
       padBottom: false,
       body: switch (state) {
         AsyncError(:final error) => ErrorView(
@@ -406,6 +428,29 @@ class _EntryRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: AppDimens.sm,
         children: [
+          if (data.photoCounts[entry.id] case final count? when count > 0)
+            Semantics(
+              label: l10n.bodyEntryPhotoCount(count),
+              excludeSemantics: true,
+              child: Row(
+                key: Key('body_entry_photos_${entry.id}'),
+                mainAxisSize: MainAxisSize.min,
+                spacing: AppDimens.xs,
+                children: [
+                  Icon(
+                    AdaptiveIcons.photo(context),
+                    size: AppDimens.iconMd,
+                    color: palette.textSecondary,
+                  ),
+                  Text(
+                    '$count',
+                    style: AppTextStyles.caption.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (gym)
             AppBadge(
               label: entry.kind == BodyEntryKind.inbody

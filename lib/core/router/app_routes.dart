@@ -114,6 +114,11 @@ abstract final class AppRoutes {
   /// flag; off: opens the home screen). Deep link `azm://body`.
   static const body = '/body';
 
+  /// The progress photos: grid by date, full-screen viewer, compare (same
+  /// flag as [body]; off: opens the home screen). Deep link
+  /// `azm://body/photos`.
+  static const bodyPhotos = '/body/photos';
+
   /// One exercise's history. [exerciseId] is encoded, so any id is safe.
   static String exerciseHistory(String exerciseId) =>
       '$progress/${Uri.encodeComponent(exerciseId)}';

@@ -1,17 +1,50 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/cupertino.dart' show CupertinoActionSheet;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
+import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/body/data/body_photo_processor.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
+import 'package:gym_tracker/features/body/presentation/body_photo_changes.dart';
+import 'package:gym_tracker/features/body/presentation/body_photo_picker.dart';
 import 'package:gym_tracker/features/body/presentation/widgets/add_body_entry_sheet.dart';
 
 import '../../../helpers/pump_app.dart';
 
 final DateTime _now = DateTime(2026, 12, 19, 12);
 
-typedef _Saved = ({Map<BodyMetric, double> values, DateTime at, String? note});
+typedef _Saved = ({
+  Map<BodyMetric, double> values,
+  DateTime at,
+  String? note,
+  BodyPhotoChanges photos,
+});
+
+/// Gives the bytes it was told to, or fails like the plugin does.
+class _FakePicker implements BodyPhotoPicker {
+  Uint8List? bytes = Uint8List.fromList([1, 2, 3]);
+  Object? throws;
+  final asked = <BodyPhotoSource>[];
+
+  @override
+  Future<Uint8List?> pick(BodyPhotoSource source) async {
+    asked.add(source);
+    final error = throws;
+    if (error != null) {
+      // A fake can throw anything, as a plugin might.
+      // ignore: only_throw_errors
+      throw error;
+    }
+    return bytes;
+  }
+}
 
 void main() {
   final saved = <_Saved>[];
@@ -26,13 +59,20 @@ void main() {
     BodyUnits units = BodyUnits.metric,
     BodyEntry? initial,
     AppFailure? failure,
+    BodyPhotoPicker? picker,
+    List<BodyPhoto> existing = const [],
+    Future<Result<Uint8List>> Function(Uint8List)? process,
   }) => AppScaffold(
     body: AddBodyEntrySheet(
       units: units,
       now: _now,
       initial: initial,
-      onSave: (values, at, note) async {
-        saved.add((values: values, at: at, note: note));
+      photoPicker: picker,
+      existingPhotos: existing,
+      loadPhoto: (id) async => null,
+      processPhoto: process ?? (raw) async => Success(raw),
+      onSave: (values, at, note, photos) async {
+        saved.add((values: values, at: at, note: note, photos: photos));
         return failure;
       },
       onDelete: initial == null
@@ -329,6 +369,253 @@ void main() {
     testWidgets('a new entry has no Delete', (tester) async {
       await tester.pumpApp(sheet());
       expect(find.byKey(const Key('body_delete')), findsNothing);
+    });
+  });
+
+  group('progress photos', () {
+    late _FakePicker picker;
+    setUp(() => picker = _FakePicker());
+
+    Future<void> addPhoto(
+      WidgetTester tester, {
+      String from = 'Choose from library',
+    }) async {
+      await tester.ensureVisible(find.byKey(const Key('body_add_photo')));
+      await tester.tap(find.byKey(const Key('body_add_photo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(from));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('no picker: no photo section at all', (tester) async {
+      await tester.pumpApp(sheet());
+      expect(find.byKey(const Key('body_add_photo')), findsNothing);
+    });
+
+    testWidgets('the button says the photos stay on this phone', (
+      tester,
+    ) async {
+      await tester.pumpApp(sheet(picker: picker));
+      expect(find.text(l10nEn.bodyPhotosAddButton), findsOneWidget);
+      expect(
+        l10nEn.bodyPhotosAddButton,
+        'Add progress photos · only on this phone',
+      );
+    });
+
+    testWidgets('Take photo / Choose from library ask the right source', (
+      tester,
+    ) async {
+      await tester.pumpApp(sheet(picker: picker));
+      await addPhoto(tester, from: 'Take photo');
+      await addPhoto(tester);
+      expect(picker.asked, [BodyPhotoSource.camera, BodyPhotoSource.library]);
+    });
+
+    testWidgets('iOS: a Cupertino action sheet with a Cancel button', (
+      tester,
+    ) async {
+      // The app theme is cached across tests, so pin the platform here.
+      await tester.pumpApp(
+        Builder(
+          builder: (context) => Theme(
+            data: Theme.of(context).copyWith(platform: TargetPlatform.iOS),
+            child: sheet(picker: picker),
+          ),
+        ),
+      );
+      await tester.ensureVisible(find.byKey(const Key('body_add_photo')));
+      await tester.tap(find.byKey(const Key('body_add_photo')));
+      await tester.pumpAndSettle();
+      expect(find.byType(CupertinoActionSheet), findsOneWidget);
+      await tester.tap(find.text(l10nEn.commonCancel));
+      await tester.pumpAndSettle();
+      expect(picker.asked, isEmpty);
+      await tester.tap(find.byKey(const Key('body_add_photo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10nEn.bodyPhotoTake));
+      await tester.pumpAndSettle();
+      expect(picker.asked, [BodyPhotoSource.camera]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('backing out of the action sheet or the picker adds nothing', (
+      tester,
+    ) async {
+      await tester.pumpApp(sheet(picker: picker));
+      await tester.ensureVisible(find.byKey(const Key('body_add_photo')));
+      await tester.tap(find.byKey(const Key('body_add_photo')));
+      await tester.pumpAndSettle();
+      // Tap outside the sheet.
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(picker.asked, isEmpty);
+      picker.bytes = null;
+      await addPhoto(tester);
+      expect(find.byKey(const Key('body_photo_new_0')), findsNothing);
+    });
+
+    testWidgets('a picked photo shows with a pose and a remove button', (
+      tester,
+    ) async {
+      await tester.pumpApp(sheet(picker: picker));
+      await addPhoto(tester);
+      expect(find.byKey(const Key('body_photo_new_0')), findsOneWidget);
+      // The first photo starts as Front; the next ones take the next pose.
+      final front = tester.widget<AppChoiceChip>(
+        find.byKey(const Key('body_photo_1_pose_front')),
+      );
+      expect(front.selected, isTrue);
+      await addPhoto(tester);
+      expect(
+        tester
+            .widget<AppChoiceChip>(
+              find.byKey(const Key('body_photo_2_pose_side')),
+            )
+            .selected,
+        isTrue,
+      );
+      // The remove button is a 48 x 48 target with a label.
+      final size = tester.getSize(find.byKey(const Key('body_photo_remove_1')));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+      expect(find.bySemanticsLabel(l10nEn.bodyPhotoRemove), findsWidgets);
+    });
+
+    testWidgets('three photos at most: the button goes, a line says why', (
+      tester,
+    ) async {
+      await tester.pumpApp(sheet(picker: picker));
+      for (var i = 0; i < 3; i++) {
+        await addPhoto(tester);
+      }
+      expect(find.byKey(const Key('body_add_photo')), findsNothing);
+      expect(find.text(l10nEn.bodyPhotosMost), findsOneWidget);
+      // Removing one brings the button back.
+      await tester.ensureVisible(find.byKey(const Key('body_photo_remove_2')));
+      await tester.tap(find.byKey(const Key('body_photo_remove_2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('body_add_photo')), findsOneWidget);
+    });
+
+    testWidgets('saving gives the photos with the poses picked', (
+      tester,
+    ) async {
+      await tester.pumpApp(sheet(picker: picker));
+      await type(tester, field(BodyMetric.weight), '80');
+      await addPhoto(tester);
+      await addPhoto(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('body_photo_2_pose_other')),
+      );
+      await tester.tap(find.byKey(const Key('body_photo_2_pose_other')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('body_save')));
+      await tester.tap(find.byKey(const Key('body_save')));
+      await tester.pumpAndSettle();
+      expect(saved.single.photos.add.map((p) => p.pose), [
+        BodyPose.front,
+        BodyPose.other,
+      ]);
+      expect(saved.single.photos.removeIds, isEmpty);
+    });
+
+    testWidgets('a photo that can not be used says so and adds nothing', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        sheet(
+          picker: picker,
+          process: (_) async => const Failed(BodyPhotoInvalidFailure()),
+        ),
+      );
+      await addPhoto(tester);
+      expect(find.text(l10nEn.bodyPhotoInvalid), findsOneWidget);
+      expect(find.byKey(const Key('body_photo_new_0')), findsNothing);
+    });
+
+    testWidgets('a picker that refuses (too big) says the photo is invalid', (
+      tester,
+    ) async {
+      picker.throws = const BodyPhotoRejected('size');
+      await tester.pumpApp(sheet(picker: picker));
+      await addPhoto(tester);
+      expect(find.text(l10nEn.bodyPhotoInvalid), findsOneWidget);
+    });
+
+    testWidgets('no camera permission: a plain message, never the error', (
+      tester,
+    ) async {
+      picker.throws = Exception('PlatformException /var/mobile/secret/path');
+      await tester.pumpApp(sheet(picker: picker));
+      await addPhoto(tester, from: 'Take photo');
+      expect(find.text(l10nEn.bodyPhotoPickFailed), findsOneWidget);
+      expect(find.textContaining('secret'), findsNothing);
+    });
+
+    testWidgets('shows progress while the photo is prepared', (tester) async {
+      final gate = Completer<Result<Uint8List>>();
+      await tester.pumpApp(sheet(picker: picker, process: (_) => gate.future));
+      await tester.ensureVisible(find.byKey(const Key('body_add_photo')));
+      await tester.tap(find.byKey(const Key('body_add_photo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose from library'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('body_photo_preparing')), findsOneWidget);
+      expect(find.text(l10nEn.bodyPhotoPreparing), findsOneWidget);
+      gate.complete(Success(Uint8List(1)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('body_photo_preparing')), findsNothing);
+      expect(find.byKey(const Key('body_photo_new_0')), findsOneWidget);
+    });
+
+    testWidgets('edit: existing photos show, remove is saved as an id, '
+        'and they count toward the 3', (tester) async {
+      final existing = [
+        for (var i = 1; i <= 2; i++)
+          BodyPhoto(
+            id: 'p$i',
+            entryId: 'a',
+            pose: i == 1 ? BodyPose.front : BodyPose.side,
+            createdAt: DateTime.utc(2026, 12, 10, i),
+          ),
+      ];
+      final entry = BodyEntry(
+        id: 'a',
+        measuredAt: DateTime.utc(2026, 12, 10, 8),
+        values: const {BodyMetric.weight: 81},
+        createdAt: DateTime.utc(2026, 12, 10),
+        updatedAt: DateTime.utc(2026, 12, 10),
+      );
+      await tester.pumpApp(
+        sheet(initial: entry, picker: picker, existing: existing),
+      );
+      expect(find.byKey(const Key('body_photo_existing_p1')), findsOneWidget);
+      expect(find.byKey(const Key('body_photo_existing_p2')), findsOneWidget);
+      await addPhoto(tester);
+      expect(find.byKey(const Key('body_add_photo')), findsNothing);
+      // Remove the first saved photo (its row is the first remove button).
+      await tester.ensureVisible(find.byKey(const Key('body_photo_remove_1')));
+      await tester.tap(find.byKey(const Key('body_photo_remove_1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('body_photo_existing_p1')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('body_save')));
+      await tester.tap(find.byKey(const Key('body_save')));
+      await tester.pumpAndSettle();
+      expect(saved.single.photos.removeIds, {'p1'});
+      expect(saved.single.photos.add, hasLength(1));
+    });
+
+    testWidgets('the Date row puts the date at the END of the row', (
+      tester,
+    ) async {
+      await tester.pumpApp(sheet(picker: picker));
+      final row = tester.getRect(find.byKey(const Key('body_date_row')));
+      final value = tester.getRect(find.byKey(const Key('body_date_value')));
+      // LTR: the value's right edge is the row's right edge.
+      expect(value.right, closeTo(row.right, 1));
+      final label = tester.getRect(find.text(l10nEn.bodyDate));
+      expect(value.left, greaterThan(label.right));
     });
   });
 }

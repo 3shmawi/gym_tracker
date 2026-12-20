@@ -101,8 +101,9 @@ void main() {
         200,
       );
       expect(find.textContaining('Open now'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('coach_checkin_row')));
-      await tester.pumpAndSettle();
+      // Scrolled into view is not enough: Profile's sign-out button sits
+      // over the bottom of the list, so the row is brought fully in first.
+      await tapBelow(tester, const Key('coach_checkin_row'));
       expect(find.byType(CheckinView), findsOneWidget);
     });
 

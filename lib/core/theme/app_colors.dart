@@ -26,6 +26,11 @@ abstract final class AppColors {
   /// Darkens the camera picture behind a pause sheet or a refusal.
   static const cameraDim = Color(0xBB000000);
 
+  /// The strip with a pose on a progress photo, and its text: over a
+  /// picture, so the same in both themes (white on 67% black is above 7:1).
+  static const photoLabelScrim = Color(0xAA000000);
+  static const photoLabelInk = Color(0xFFFFFFFF);
+
   /// Lines and their outline drawn over the camera backdrop (Move games'
   /// body and joint dots): the backdrop is always dark, in both themes.
   static const cameraInk = Color(0xFFF2F7F3);

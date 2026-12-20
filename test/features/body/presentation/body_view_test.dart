@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,9 +8,11 @@ import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/features/body/domain/usecases/body_series.dart';
 import 'package:gym_tracker/features/body/presentation/body_controller.dart';
+import 'package:gym_tracker/features/body/presentation/body_photo_picker.dart';
 import 'package:gym_tracker/features/body/presentation/body_share_gyms.dart';
 import 'package:gym_tracker/features/body/presentation/body_view.dart';
 import 'package:gym_tracker/features/body/presentation/widgets/add_body_entry_sheet.dart';
@@ -61,7 +65,9 @@ BodyData _data({
   BodyMetric? picked,
   BodyRange range = BodyRange.threeMonths,
   int pending = 0,
+  Map<String, int> photoCounts = const {},
 }) => BodyData(
+  photoCounts: photoCounts,
   entries: entries ?? _entries,
   units: units,
   now: _now,
@@ -85,8 +91,10 @@ Widget view(
   ValueChanged<BodyMetric>? onPickMetric,
   ValueChanged<BodyRange>? onPickRange,
   List<BodyShareGym> gyms = const [],
-  Future<bool> Function(String id, {required bool on})? onShare,
+  Future<bool> Function(String id, {required bool on, bool photos})? onShare,
+  VoidCallback? onOpenPhotos,
 }) => BodyView(
+  onOpenPhotos: onOpenPhotos,
   state: state,
   onAdd: onAdd ?? () {},
   onRetry: onRetry ?? () {},
@@ -124,6 +132,11 @@ Finder textIs(String expected) => find.byWidgetPredicate(
       w.data!.replaceAll(RegExp('[\u2066\u2069]'), '') == expected,
   description: 'text "$expected"',
 );
+
+class _NoPicker implements BodyPhotoPicker {
+  @override
+  Future<Uint8List?> pick(BodyPhotoSource source) async => null;
+}
 
 void main() {
   group(BodyView, () {
@@ -273,20 +286,143 @@ void main() {
         view(
           AsyncData(_data()),
           gyms: _gyms,
-          onShare: (id, {required on}) async {
+          onShare: (id, {required on, photos = false}) async {
             asked.add(on);
             return false;
           },
         ),
       );
       await scrollTo(tester, find.byKey(const Key('body_share_m1')));
-      Switch sw() => tester.widget<Switch>(find.byType(Switch));
+      Switch sw() => tester.widget<Switch>(find.byType(Switch).first);
       expect(sw().value, isFalse);
       await tester.tap(find.byKey(const Key('body_share_switch')));
       await tester.pump();
       await tester.pump();
       expect(asked, [true]);
       expect(sw().value, isFalse);
+    });
+
+    testWidgets('an entry with photos shows a photo icon and the count', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(AsyncData(_data(photoCounts: {'e5': 2, 'e4': 1, 'e3': 0}))),
+      );
+      await scrollTo(tester, find.byKey(const Key('body_entry_e5')));
+      final two = find.byKey(const Key('body_entry_photos_e5'));
+      expect(two, findsOneWidget);
+      expect(find.descendant(of: two, matching: find.text('2')), findsOne);
+      expect(find.byKey(const Key('body_entry_photos_e4')), findsOneWidget);
+      expect(find.byKey(const Key('body_entry_photos_e3')), findsNothing);
+      expect(find.byKey(const Key('body_entry_photos_g1')), findsNothing);
+    });
+
+    testWidgets('the Photos button is in the app bar when it can open', (
+      tester,
+    ) async {
+      var opened = 0;
+      await tester.pumpApp(
+        view(AsyncData(_data()), onOpenPhotos: () => opened++),
+      );
+      await tester.tap(find.byKey(const Key('body_photos_button')));
+      expect(opened, 1);
+    });
+
+    testWidgets('no Photos button without a way to open it', (tester) async {
+      await tester.pumpApp(view(AsyncData(_data())));
+      expect(find.byKey(const Key('body_photos_button')), findsNothing);
+    });
+
+    testWidgets('Include photos: off and disabled while sharing is off', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(_data()),
+          gyms: _gyms,
+          onShare: (id, {required on, photos = false}) async => true,
+        ),
+      );
+      await scrollTo(tester, find.byKey(const Key('body_share_m1')));
+      final row = find.byKey(const Key('body_share_photos_switch'));
+      expect(row, findsOneWidget);
+      final switches = find.byType(Switch);
+      expect(tester.widget<Switch>(switches.at(1)).value, isFalse);
+      expect(tester.widget<Switch>(switches.at(1)).onChanged, isNull);
+    });
+
+    testWidgets('Include photos asks the account for photos with sharing on', (
+      tester,
+    ) async {
+      final asked = <(bool, bool)>[];
+      await tester.pumpApp(
+        view(
+          AsyncData(_data()),
+          gyms: const [
+            BodyShareGym(
+              membershipId: 'm1',
+              name: 'Iron Gym',
+              initials: 'IG',
+              on: true,
+            ),
+          ],
+          onShare: (id, {required on, photos = false}) async {
+            asked.add((on, photos));
+            return true;
+          },
+        ),
+      );
+      await scrollTo(tester, find.byKey(const Key('body_share_m1')));
+      await tester.tap(find.byKey(const Key('body_share_photos_switch')));
+      await tester.pump();
+      await tester.pump();
+      expect(asked, [(true, true)]);
+    });
+
+    testWidgets('Include photos goes back when the account says no', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(_data()),
+          gyms: const [
+            BodyShareGym(
+              membershipId: 'm1',
+              name: 'Iron Gym',
+              initials: 'IG',
+              on: true,
+            ),
+          ],
+          onShare: (id, {required on, photos = false}) async => false,
+        ),
+      );
+      await scrollTo(tester, find.byKey(const Key('body_share_m1')));
+      await tester.tap(find.byKey(const Key('body_share_photos_switch')));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<Switch>(find.byType(Switch).at(1)).value, isFalse);
+    });
+
+    testWidgets('Include photos shows on when the share includes photos', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(_data()),
+          gyms: const [
+            BodyShareGym(
+              membershipId: 'm1',
+              name: 'Iron Gym',
+              initials: 'IG',
+              on: true,
+              photos: true,
+            ),
+          ],
+          onShare: (id, {required on, photos = false}) async => true,
+        ),
+      );
+      await scrollTo(tester, find.byKey(const Key('body_share_m1')));
+      expect(tester.widget<Switch>(find.byType(Switch).at(1)).value, isTrue);
     });
 
     testWidgets('the share switch stays on when the account takes it', (
@@ -303,7 +439,7 @@ void main() {
               on: false,
             ),
           ],
-          onShare: (id, {required on}) async => true,
+          onShare: (id, {required on, photos = false}) async => true,
         ),
       );
       await scrollTo(tester, find.byKey(const Key('body_share_m1')));
@@ -312,10 +448,22 @@ void main() {
   });
 
   screensUiTests({
-    'body_data': () => view(AsyncData(_data())),
+    'body_data': () => view(
+      AsyncData(_data(photoCounts: {'e5': 2, 'e4': 1})),
+      onOpenPhotos: () {},
+    ),
     'body_data_shares': () => view(
       AsyncData(_data(pending: 2, picked: BodyMetric.bodyFat)),
-      gyms: _gyms,
+      gyms: const [
+        BodyShareGym(
+          membershipId: 'm1',
+          name: 'Iron Gym',
+          initials: 'IG',
+          on: true,
+          photos: true,
+        ),
+      ],
+      onShare: (id, {required on, photos = false}) async => true,
     ),
     'body_empty': () => view(AsyncData(_empty())),
     'body_error': () =>
@@ -326,7 +474,8 @@ void main() {
         now: DateTime(2026, 12, 19, 12),
         // The keyboard's selection handle would sit outside the sheet.
         autofocus: false,
-        onSave: (_, _, _) async => null,
+        photoPicker: _NoPicker(),
+        onSave: (_, _, _, _) async => null,
       ),
     ),
     'body_edit_sheet': () => sheetHost(
@@ -334,7 +483,25 @@ void main() {
         units: BodyUnits.imperial,
         now: DateTime(2026, 12, 19, 12),
         initial: _entries[1],
-        onSave: (_, _, _) async => null,
+        photoPicker: _NoPicker(),
+        existingPhotos: [
+          BodyPhoto(
+            id: 'p1',
+            entryId: 'e4',
+            pose: BodyPose.front,
+            createdAt: _now,
+          ),
+          BodyPhoto(
+            id: 'p2',
+            entryId: 'e4',
+            pose: BodyPose.side,
+            createdAt: _now,
+          ),
+        ],
+        // No picture bytes: the thumbnails are the quiet placeholders, so
+        // the screenshot never depends on image decoding.
+        loadPhoto: (_) async => null,
+        onSave: (_, _, _, _) async => null,
         onDelete: () async => null,
       ),
     ),

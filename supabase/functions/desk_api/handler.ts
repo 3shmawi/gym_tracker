@@ -8,7 +8,9 @@
 // request_decide and request_failed (member requests: docs/designs/member_requests.md
 // R6), update (the desk's update feed: docs/designs/desk_releases.md 6.6).
 // Three separate admin routes, `admin_retention` (snapshot and photo retention),
-// `admin_reports` (message-report numbers) and `admin_push` (sends the alerts that are waiting with Web Push; also what
+// `admin_reports` (message-report numbers),
+// `admin_body_photo_sweep` (removes the body progress photos of people who no
+// longer exist, docs/designs/body_progress.md §3.4) and `admin_push` (sends the alerts that are waiting with Web Push; also what
 // sends `desk_silent` and the other cron-made alerts), are for the scheduled
 // workflows only (see `adminRetention` and `adminPush` below).
 //
@@ -18,6 +20,7 @@
 // thing logged is one result word.
 import { opHash, payloadHash, sha256Hex } from "../_shared/desk/hash.ts";
 import { toDelete } from "./retention.ts";
+import { type BodySweepStore, sweepBodyPhotos } from "./body_sweep.ts";
 import { validateTx } from "../_shared/desk/rules.ts";
 import { decideUpdate, type UpdateFeed } from "./update.ts";
 import {
@@ -182,6 +185,8 @@ export type Deps = {
   livePhotoIds(gymId: string): Promise<Set<string>>;
   /** Deletes photo objects (at most 100 per call). */
   removePhotos(paths: string[]): Promise<void>;
+  /** The `body-photos` bucket and `public.people`, for `admin_body_photo_sweep`. */
+  bodySweep: BodySweepStore;
   /**
    * Sends the alerts that are waiting (Web Push, push.ts). Absent: Web Push is off.
    * Answers counts only; may throw (the caller never lets that change its answer).
@@ -363,6 +368,14 @@ export async function handleDesk(req: Request, deps: Deps): Promise<Response> {
       return await adminReports(req, deps, { cors: {} });
     } catch {
       console.log("reports_failed");
+      return failure(env, "error", 500);
+    }
+  }
+  if (name === "admin_body_photo_sweep") {
+    try {
+      // Never any CORS headers: this route is not for browsers.
+      return await adminBodyPhotoSweep(req, deps, { cors: {} });
+    } catch {
       return failure(env, "error", 500);
     }
   }
@@ -665,6 +678,22 @@ async function adminReports(
     { ok: true, ...(summary as Record<string, unknown>) },
     200,
   );
+}
+
+/**
+ * `POST admin_body_photo_sweep` (header `x-desk-admin`): removes the files in
+ * `body-photos/<person_id>/` of people that have no `people` row any more.
+ * Gated exactly like `admin_retention`; the answer has counts only.
+ */
+async function adminBodyPhotoSweep(
+  req: Request,
+  deps: Deps,
+  env: Env,
+): Promise<Response> {
+  const stop = await adminGate(req, deps, env);
+  if (stop !== null) return stop;
+  const result = await sweepBodyPhotos(deps.bodySweep);
+  return reply(env, { ok: true, ...result }, 200);
 }
 
 async function pair(req: Request, deps: Deps, env: Env): Promise<Response> {

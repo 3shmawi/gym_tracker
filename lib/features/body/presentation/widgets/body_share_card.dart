@@ -13,6 +13,8 @@ class BodyShareCard extends StatefulWidget {
     required this.initials,
     required this.on,
     required this.onChanged,
+    this.photos = false,
+    this.onPhotosChanged,
     this.logo,
     this.color,
     super.key,
@@ -27,6 +29,11 @@ class BodyShareCard extends StatefulWidget {
   /// true when saved; false when it failed.
   final Future<bool> Function({required bool on}) onChanged;
 
+  /// The gym also sees the progress photos. The switch is only there when
+  /// [onPhotosChanged] is given, and only works while sharing is on.
+  final bool photos;
+  final Future<bool> Function({required bool on})? onPhotosChanged;
+
   @override
   State<BodyShareCard> createState() => _BodyShareCardState();
 }
@@ -34,6 +41,7 @@ class BodyShareCard extends StatefulWidget {
 class _BodyShareCardState extends State<BodyShareCard> {
   /// What the member asked for, while the account answers.
   bool? _asked;
+  bool? _askedPhotos;
 
   Future<void> _change(bool on) async {
     setState(() => _asked = on);
@@ -44,31 +52,57 @@ class _BodyShareCardState extends State<BodyShareCard> {
     }
   }
 
+  Future<void> _changePhotos(bool on) async {
+    setState(() => _askedPhotos = on);
+    try {
+      await widget.onPhotosChanged!(on: on);
+    } finally {
+      if (mounted) setState(() => _askedPhotos = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final on = _asked ?? widget.on;
+    final busy = _asked != null || _askedPhotos != null;
     return AppCard(
-      child: Row(
-        spacing: AppDimens.sm2,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDimens.xs,
         children: [
-          ExcludeSemantics(
-            child: AppLogoTile(
-              initials: widget.initials,
-              size: 40,
-              image: widget.logo,
-              brandColor: widget.color,
-            ),
+          Row(
+            spacing: AppDimens.sm2,
+            children: [
+              ExcludeSemantics(
+                child: AppLogoTile(
+                  initials: widget.initials,
+                  size: 40,
+                  image: widget.logo,
+                  brandColor: widget.color,
+                ),
+              ),
+              Expanded(
+                child: AppSwitchRow(
+                  key: const Key('body_share_switch'),
+                  label: l10n.bodyShareTitle(widget.gymName),
+                  detail: l10n.bodyShareHelper,
+                  value: on,
+                  // One change at a time.
+                  onChanged: busy ? null : _change,
+                ),
+              ),
+            ],
           ),
-          Expanded(
-            child: AppSwitchRow(
-              key: const Key('body_share_switch'),
-              label: l10n.bodyShareTitle(widget.gymName),
-              detail: l10n.bodyShareHelper,
-              value: _asked ?? widget.on,
-              // One change at a time.
-              onChanged: _asked == null ? _change : null,
+          if (widget.onPhotosChanged != null)
+            AppSwitchRow(
+              key: const Key('body_share_photos_switch'),
+              label: l10n.bodySharePhotosTitle,
+              detail: l10n.bodySharePhotosHelper,
+              value: on && (_askedPhotos ?? widget.photos),
+              // Only while sharing is on.
+              onChanged: on && !busy ? _changePhotos : null,
             ),
-          ),
         ],
       ),
     );

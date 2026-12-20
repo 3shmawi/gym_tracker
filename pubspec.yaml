@@ -46,6 +46,9 @@ dependencies:
   http: ^1.6.0
   youtube_player_iframe: ^6.0.4
   sqflite: ^2.4.6
+  # Progress photos (checked 2026-12-19: image_picker 1.2.4, image 4.13.1).
+  image_picker: 1.2.4
+  image: 4.13.1
   flame: 1.38.2
   flame_audio: 2.12.2
   flutter_tts: 4.2.5

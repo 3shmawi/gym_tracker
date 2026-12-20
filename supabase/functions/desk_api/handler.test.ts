@@ -53,6 +53,9 @@ type Opts = {
   snapshots?: { gym: string; paths: string[] }[];
   photos?: { gym: string; files: { name: string; createdAt: number }[] }[];
   livePhotos?: Record<string, string[]>;
+  bodyFolders?: string[];
+  bodyFiles?: Record<string, string[]>;
+  bodyPeople?: string[];
   link?: LinkCodeResult;
   doorCheck?: DoorCheckResult;
   doorRotate?: DoorRotateResult;
@@ -82,6 +85,7 @@ function setup(opts: Opts = {}) {
     signed: [] as { bucket: string; path: string; seconds: number }[],
     removed: [] as string[][],
     removedPhotos: [] as string[][],
+    removedBody: [] as string[][],
     livePhotoGyms: [] as string[],
     link: [] as { deskId: string; customerId: string }[],
     doorCheck: [] as { deskId: string; code: string }[],
@@ -276,6 +280,30 @@ function setup(opts: Opts = {}) {
     removePhotos: (paths) => {
       calls.removedPhotos.push(paths);
       return Promise.resolve();
+    },
+    bodySweep: {
+      listTop: (offset) =>
+        Promise.resolve(
+          offset > 0 ? [] : (opts.bodyFolders ?? []).map((name) => ({
+            name,
+            isFolder: true,
+          })),
+        ),
+      listFolder: (folder, offset) =>
+        Promise.resolve(
+          offset > 0 ? [] : (opts.bodyFiles?.[folder] ?? []).map((name) => ({
+            name,
+            isFolder: false,
+          })),
+        ),
+      existingPeople: (ids) =>
+        Promise.resolve(
+          new Set(ids.filter((id) => (opts.bodyPeople ?? []).includes(id))),
+        ),
+      remove: (paths) => {
+        calls.removedBody.push(paths);
+        return Promise.resolve();
+      },
     },
   };
   return { deps, calls };
@@ -2357,4 +2385,87 @@ Deno.test("admin_reports: a failure is a plain 500 without details", async () =>
   );
   assertEquals(res.status, 500);
   assertEquals(JSON.stringify(json).includes("secret"), false);
+});
+
+// ---- admin_body_photo_sweep ----------------------------------------------------------------
+
+Deno.test("admin_body_photo_sweep: the route does not exist without a long enough token", async () => {
+  for (const adminToken of [undefined, "", "short", "a".repeat(31)]) {
+    const { res, json, calls } = await call(
+      "admin_body_photo_sweep",
+      {},
+      { adminToken },
+      adminHeaders("a".repeat(31)),
+    );
+    assertEquals(res.status, 404);
+    assertEquals(json, { ok: false, error: "not_found" });
+    assertEquals(calls.removedBody, []);
+  }
+});
+
+Deno.test("admin_body_photo_sweep: a wrong or missing token is 401, an Origin is 403", async () => {
+  const opts = { adminToken: ADMIN, bodyFolders: [U(1)] };
+  const wrong = await call("admin_body_photo_sweep", {}, opts, {
+    "x-desk-admin": "b".repeat(40),
+  });
+  const missing = await call("admin_body_photo_sweep", {}, opts, {});
+  assertEquals(wrong.res.status, 401);
+  assertEquals(missing.res.status, 401);
+  assertEquals(wrong.json, missing.json);
+  const browser = await call("admin_body_photo_sweep", {}, opts, {
+    ...adminHeaders(),
+    origin: ORIGIN,
+  });
+  assertEquals(browser.res.status, 403);
+  assertEquals(browser.calls.removedBody, []);
+});
+
+Deno.test("admin_body_photo_sweep: removes the files of people without a row and answers counts only", async () => {
+  const { res, json, calls } = await call(
+    "admin_body_photo_sweep",
+    {},
+    {
+      adminToken: ADMIN,
+      bodyFolders: [U(1), U(2)],
+      bodyFiles: { [U(1)]: [`${U(11)}.jpg`], [U(2)]: [`${U(21)}.jpg`] },
+      bodyPeople: [U(1)],
+    },
+    adminHeaders(),
+  );
+  assertEquals(res.status, 200);
+  assertEquals(json, {
+    ok: true,
+    folders_checked: 2,
+    orphans: 1,
+    files_removed: 1,
+  });
+  assertEquals(calls.removedBody, [[`${U(2)}/${U(21)}.jpg`]]);
+  assertEquals(calls.removed, []);
+  assertEquals(calls.removedPhotos, []);
+});
+
+Deno.test("admin_body_photo_sweep: needs a JSON body of {} and POST", async () => {
+  const opts = { adminToken: ADMIN };
+  assertEquals(
+    (await call("admin_body_photo_sweep", { x: 1 }, opts, adminHeaders())).res
+      .status,
+    400,
+  );
+  const { deps } = setup(opts);
+  const get = await handleDesk(
+    request("admin_body_photo_sweep", {}, adminHeaders(), "GET"),
+    deps,
+  );
+  assertEquals(get.status, 405);
+});
+
+Deno.test("admin_body_photo_sweep: a storage failure is a plain 500 without details", async () => {
+  const { deps } = setup({ adminToken: ADMIN });
+  deps.bodySweep.listTop = () => Promise.reject(new Error("secret " + ADMIN));
+  const res = await handleDesk(
+    request("admin_body_photo_sweep", {}, adminHeaders()),
+    deps,
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await res.json(), { ok: false, error: "error" });
 });
