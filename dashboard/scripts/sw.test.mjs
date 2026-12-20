@@ -1,6 +1,6 @@
 // The service worker (public/sw.js) is the one script that runs outside the page, so
 // its rules are pinned here: no imports, no fetch handler, no remote URL, and a tap
-// opens only a gym's alerts page of this origin. Run: node --test scripts/sw.test.mjs
+// opens only a gym's own pages (start, alerts, requests, week) of this origin. Run: node --test scripts/sw.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -70,14 +70,24 @@ test('push: a payload that is not JSON, or has the wrong shape, still shows a no
   }
 });
 
-test('push: a target that is not an alerts page becomes the start page', async () => {
-  const bad = ['https://evil.example/g/' + GYM + '/alerts', '//evil.example', 'javascript:alert(1)', `/g/${GYM}/alerts/../..`, `/g/${GYM}/members`, `/g/${GYM}/alerts?x=1`, `/g/${GYM}/alerts#x`, '/g/short/alerts', `/g/${GYM}/alerts\n`];
+test('push: a target that is not an allowed gym page becomes the start page', async () => {
+  const bad = ['https://evil.example/g/' + GYM + '/alerts', '//evil.example', 'javascript:alert(1)', `/g/${GYM}/alerts/../..`, `/g/${GYM}/members`, `/g/${GYM}/alerts?x=1`, `/g/${GYM}/alerts#x`, '/g/short/alerts', `/g/${GYM}/alerts\n`, `/g/${GYM}/week/x`, `/g/${GYM}/weeks`, `/g/${GYM}/`];
   for (const u of bad) {
     const sw = boot();
     const { event, waits } = pushEvent({ t: 'x', b: 'y', u });
     sw.handlers.push(event);
     await Promise.all(waits);
     assert.equal(sw.shown[0].options.data.u, '/', u);
+  }
+});
+
+test('push: the gym start page, requests and This week are allowed targets', async () => {
+  for (const u of [`/g/${GYM}`, `/g/${GYM}/requests`, `/g/${GYM}/week`]) {
+    const sw = boot();
+    const { event, waits } = pushEvent({ t: 'x', b: 'y', u });
+    sw.handlers.push(event);
+    await Promise.all(waits);
+    assert.equal(sw.shown[0].options.data.u, u);
   }
 });
 

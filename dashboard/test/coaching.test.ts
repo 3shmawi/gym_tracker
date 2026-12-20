@@ -154,6 +154,32 @@ describe('CoachingRepository', () => {
     answer(rpc, { ok: false, error: 'forbidden' });
     expect(await repo.close(GYM)).toEqual({ ok: true, value: { ok: false, error: 'forbidden' } });
   });
+  it('reads the check-in days, dropping bad client rows', async () => {
+    const { rpc, repo } = rpcFake();
+    const other = '1b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c22';
+    answer(rpc, { ok: true, space_day: 5, clients: [{ membership_id: ID, weekday: 2 }, { membership_id: other, weekday: null }, { membership_id: 'bad', weekday: 1 }, { membership_id: ID.replace('11', '33'), weekday: 7 }, { membership_id: ID.replace('11', '44'), weekday: '3' }, 7] });
+    const days = await repo.checkinDays(GYM);
+    expect(rpc).toHaveBeenLastCalledWith('coach_checkin_days', { p_gym: GYM });
+    expect(days).toEqual({ ok: true, value: { spaceDay: 5, clients: new Map([[ID, 2], [other, null]]) } });
+    answer(rpc, { ok: true, space_day: 0, clients: 'nope' });
+    expect(await repo.checkinDays(GYM)).toEqual({ ok: true, value: { spaceDay: 0, clients: new Map() } });
+  });
+  it('turns {ok:false} into not_found and a bad space day or answer into a failure', async () => {
+    const { rpc, repo } = rpcFake();
+    answer(rpc, { ok: false, error: 'not_found' });
+    expect(await repo.checkinDays(GYM)).toMatchObject({ ok: false, failure: { kind: 'not_found' } });
+    for (const bad of [7, -1, 2.5, '5', null]) {
+      answer(rpc, { ok: true, space_day: bad, clients: [] });
+      expect((await repo.checkinDays(GYM)).ok).toBe(false);
+    }
+    answer(rpc, 'garbage');
+    expect((await repo.checkinDays(GYM)).ok).toBe(false);
+  });
+  it('makes no call for a bad gym id', async () => {
+    const { rpc, repo } = rpcFake();
+    expect(await repo.checkinDays("'; drop table x; --")).toMatchObject({ ok: false, failure: { kind: 'not_found' } });
+    expect(rpc).not.toHaveBeenCalled();
+  });
   it('sends nothing for hostile input', async () => {
     const { rpc, repo } = rpcFake();
     expect((await repo.requests('nope')).ok).toBe(false);

@@ -115,6 +115,14 @@ function plain(raw: unknown): CoachingAnswer {
   return a.ok ? { ok: true, value: undefined } : a;
 }
 
+/** The check-in weekdays the coach has set (0 = Sunday ... 6 = Saturday): the space's, and each active client's own (null = the space's). */
+export interface CheckinDays {
+  readonly spaceDay: number;
+  readonly clients: ReadonlyMap<string, number | null>;
+}
+
+const isWeekday = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 6;
+
 export class CoachingRepository {
   constructor(private readonly supabase: SupabaseClient) {}
 
@@ -269,6 +277,23 @@ export class CoachingRepository {
     } catch {
       // Nothing to do: see above.
     }
+  }
+
+  /** The saved check-in days (migration 0059, coach_checkin_days). Rows that don't parse are dropped; a bad space day is a failure. */
+  async checkinDays(gymId: string): Promise<Result<CheckinDays>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => {
+      const body = asRecord(unwrap(await this.supabase.rpc('coach_checkin_days', { p_gym: gymId })));
+      if (body.ok === false) throw new CodedError('PGRST116', 'not_found');
+      if (body.ok !== true || !isWeekday(body.space_day)) throw new CodedError('XX000', 'bad_coaching_response');
+      const clients = new Map<string, number | null>();
+      for (const row of rows(body.clients)) {
+        const r = asRecord(row);
+        const id = uuid(r.membership_id);
+        if (id && (r.weekday === null || isWeekday(r.weekday))) clients.set(id, r.weekday);
+      }
+      return { spaceDay: body.space_day, clients };
+    });
   }
 
   /** The check-in weekday of one client: 0 = Sunday ... 6 = Saturday, or null for the space's day. */

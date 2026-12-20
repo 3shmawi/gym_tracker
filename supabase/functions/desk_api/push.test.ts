@@ -488,3 +488,20 @@ Deno.test("a member request opens the requests page; the text has the kind and t
     tag: "2",
   });
 });
+
+Deno.test("waiting check-ins open the coach's This week page, with the count and nothing else", async () => {
+  const p = await phone("m1", `${FCM}a`);
+  const { deps, calls } = await setup([
+    alert(p, 1, { kind: "checkins_waiting", amount: null, count: 2 }),
+  ], () => 201);
+  await drainPush(deps);
+  const body = JSON.parse(
+    await decrypt(calls.fetched[0].init.body as Uint8Array, p),
+  );
+  assertEquals(body, {
+    t: "Iron Gym",
+    b: "Check-ins are waiting for your reply — 2 waiting",
+    u: `/g/${GYM}/week`,
+    tag: "1",
+  });
+});

@@ -81,7 +81,7 @@ describe('Member page of a coaching space', () => {
     expect(text()).not.toContain('Gym card');
   });
   it('adds the Overview / Check-ins tabs to an active client, and opens the Check-ins tab from its path', async () => {
-    const checkins = { clients: coaching.clients, clientCheckins: vi.fn(() => Promise.resolve(ok([]))), weekStates: vi.fn(() => Promise.resolve(ok([]))), markSeen: vi.fn() } as unknown as CoachingRepository;
+    const checkins = { clients: coaching.clients, clientCheckins: vi.fn(() => Promise.resolve(ok([]))), weekStates: vi.fn(() => Promise.resolve(ok([]))), checkinDays: vi.fn(() => Promise.resolve(ok({ spaceDay: 5, clients: new Map() }))), markSeen: vi.fn() } as unknown as CoachingRepository;
     await mount(<MemberPage gym={gym('coach')} memberId={MEMBER} members={members} loadLogo={() => Promise.resolve(null)} coaching={checkins} />);
     const tabs = [...host.querySelectorAll('[data-testid=member-tabs] a')];
     expect(tabs.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([['Overview', `/g/${GYM_ID}/members/${MEMBER}`, 'page'], ['Check-ins', `/g/${GYM_ID}/members/${MEMBER}/checkins`, null]]);
@@ -110,7 +110,7 @@ describe('Member page of a coaching space', () => {
 
 describe('Settings of a coaching space', () => {
   const settings = { reviewSignInStatus: vi.fn(() => Promise.resolve(ok(null))) } as unknown as GymSettingsRepository;
-  const coaching = { close: vi.fn(() => Promise.resolve(ok({ ok: true, value: 4 }))) } as unknown as CoachingRepository;
+  const coaching = { close: vi.fn(() => Promise.resolve(ok({ ok: true, value: 4 }))), checkinDays: vi.fn(() => Promise.resolve(ok({ spaceDay: 5, clients: new Map() }))) } as unknown as CoachingRepository;
   const page = (g: ManagedGym) => <SettingsPage gym={g} settings={settings} loadLogo={() => Promise.resolve(null)} online onChanged={vi.fn()} coaching={coaching} />;
   it('hides the history choice and offers "Close my coaching" to the owner', async () => {
     await mount(page(gym('coach')));

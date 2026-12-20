@@ -70,7 +70,7 @@ async function choose(selector: string, value: string) {
 }
 const en = (key: keyof typeof messageTables.en, values: Record<string, string | number> = {}) => messageTables.en[key].replace(/\{(\w+)\}/g, (w, k: string) => String(values[k] ?? w));
 
-type Repo = Record<'weekStates' | 'clients' | 'clientCheckins' | 'reply' | 'markSeen' | 'setClientDay' | 'setSpaceDay' | 'photoUrls', ReturnType<typeof vi.fn>>;
+type Repo = Record<'weekStates' | 'clients' | 'clientCheckins' | 'reply' | 'markSeen' | 'setClientDay' | 'setSpaceDay' | 'photoUrls' | 'checkinDays', ReturnType<typeof vi.fn>>;
 function fakeRepo(over: Partial<Repo> = {}) {
   const repo: Repo = {
     weekStates: vi.fn(() => Promise.resolve(ok([]))),
@@ -80,6 +80,7 @@ function fakeRepo(over: Partial<Repo> = {}) {
     markSeen: vi.fn(),
     setClientDay: vi.fn(() => Promise.resolve(ok({ ok: true, value: undefined }))),
     setSpaceDay: vi.fn(() => Promise.resolve(ok({ ok: true, value: undefined }))),
+    checkinDays: vi.fn(() => Promise.resolve(ok({ spaceDay: 5, clients: new Map<string, number | null>() }))),
     photoUrls: vi.fn((_p: string, ids: string[]) => Promise.resolve(ok(ids.map((p) => `https://files.example/${p}?t=1`)))),
     ...over,
   };
@@ -139,11 +140,11 @@ describe('CoachWeekView check-ins', () => {
   });
   it('the page loads the states beside the clients, and a failing check-in read keeps the clients', async () => {
     const repo = fakeRepo({ clients: vi.fn(() => Promise.resolve(ok([client(1)]))), weekStates: vi.fn(() => Promise.resolve(ok([wk(1, 'submitted', { unseen: true })]))) });
-    await mount(<CoachWeekPage gym={coach} coaching={repo} />);
+    await mount(<CoachWeekPage gym={coach} coaching={repo} push={null} online />);
     expect(repo.weekStates).toHaveBeenCalledWith(GYM_ID);
     expect(q('[data-testid=coach-ci-count-submitted] b')?.textContent).toBe('1');
     const bad = fakeRepo({ clients: vi.fn(() => Promise.resolve(ok([client(1)]))), weekStates: vi.fn(() => Promise.resolve(failed({ kind: 'server' }))) });
-    await mount(<CoachWeekPage gym={coach} coaching={bad} />);
+    await mount(<CoachWeekPage gym={coach} coaching={bad} push={null} online />);
     expect(q('[data-testid=coach-checkins-failed]')).not.toBeNull();
     expect(q('[data-testid=coach-week-header]')).not.toBeNull();
   });
@@ -153,7 +154,7 @@ describe('CoachWeekView check-ins', () => {
       let push: (kind: string) => void = () => undefined;
       const subscribe = (_gym: string, cb: (kind: string) => void) => { push = cb; return () => undefined; };
       const repo = fakeRepo({ clients: vi.fn(() => Promise.resolve(ok([client(1)]))) });
-      await mount(<SignalsContext.Provider value={subscribe}><CoachWeekPage gym={coach} coaching={repo} /></SignalsContext.Provider>);
+      await mount(<SignalsContext.Provider value={subscribe}><CoachWeekPage gym={coach} coaching={repo} push={null} online /></SignalsContext.Provider>);
       expect(repo.weekStates).toHaveBeenCalledTimes(1);
       push('requests');
       await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
@@ -169,7 +170,7 @@ describe('CoachWeekView check-ins', () => {
 
 describe('CheckinsView', () => {
   const base = (over: Partial<CheckinsViewProps> = {}): CheckinsViewProps => ({
-    coaching: fakeRepo(), online: true, clientName: 'Client 1', checkins: { state: 'ready', value: [checkin()] }, work: { state: 'none' }, dayNow: 5, focusWeek: undefined,
+    coaching: fakeRepo(), online: true, clientName: 'Client 1', checkins: { state: 'ready', value: [checkin()] }, work: { state: 'none' }, dayNow: 5, daySetting: null, focusWeek: undefined,
     onRetry: vi.fn(), onReply: vi.fn(() => Promise.resolve(null)), onDay: vi.fn(() => Promise.resolve(null)), ...over,
   });
   const show = (over: Partial<CheckinsViewProps> = {}, lang: Lang = 'en') => mount(<CheckinsView {...base(over)} />, lang);
@@ -319,6 +320,14 @@ describe('CheckinsView', () => {
       expect(onDay).toHaveBeenLastCalledWith(null);
       expect(q('[data-testid=checkin-day-ok]')?.textContent).toContain(en('coach.ci.day.savedDefault'));
     });
+    it('shows a known setting: no prompt, the space day in the default label, Arabic too', async () => {
+      await show({ daySetting: { own: null, space: 5 } });
+      expect(qa('[data-testid=checkin-day-select] option')[0]?.textContent).toBe(en('coach.ci.day.defaultWith', { day: 'Friday' }));
+      expect((q('[data-testid=checkin-day-select]') as HTMLSelectElement).value).toBe('default');
+      await show({ daySetting: { own: 0, space: 5 } }, 'ar');
+      expect((q('[data-testid=checkin-day-select]') as HTMLSelectElement).value).toBe('0');
+      expect(qa('[data-testid=checkin-day-select] option')[0]?.textContent).toBe(messageTables.ar['coach.ci.day.defaultWith'].replace('{day}', 'الجمعة'));
+    });
     it('shows a refusal, and is disabled offline', async () => {
       await show({ onDay: vi.fn(() => Promise.resolve('No.')) });
       await choose('[data-testid=checkin-day-select]', '1');
@@ -397,6 +406,27 @@ describe('CheckinsTab', () => {
     expect(repo.setClientDay).toHaveBeenCalledWith(id(1), 2);
     expect(q('[data-testid=checkin-day-now]')?.textContent).toContain('Tuesday');
   });
+  it('shows the saved day of the client: own day selected, the space default named, and keeps the new value after a save', async () => {
+    let saved: number | null = 2;
+    const own = fakeRepo({ checkinDays: vi.fn(() => Promise.resolve(ok({ spaceDay: 5, clients: new Map([[id(1), saved]]) }))), setClientDay: vi.fn((...[, d]: [string, number | null]) => { saved = d; return Promise.resolve(ok({ ok: true, value: undefined })); }) });
+    await tab(own);
+    const sel = () => q('[data-testid=checkin-day-select]') as HTMLSelectElement;
+    expect(sel().value).toBe('2');
+    expect(qa('[data-testid=checkin-day-select] option').map((o) => o.textContent)).toEqual([en('coach.ci.day.defaultWith', { day: 'Friday' }), 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+    await choose('[data-testid=checkin-day-select]', '6');
+    expect(own.setClientDay).toHaveBeenCalledWith(id(1), 6);
+    expect(sel().value).toBe('6');
+    await choose('[data-testid=checkin-day-select]', 'default');
+    expect(sel().value).toBe('default');
+    const dflt = fakeRepo({ checkinDays: vi.fn(() => Promise.resolve(ok({ spaceDay: 1, clients: new Map([[id(1), null]]) }))) });
+    await tab(dflt);
+    expect(sel().value).toBe('default');
+    expect(qa('[data-testid=checkin-day-select] option')[0]?.textContent).toBe(en('coach.ci.day.defaultWith', { day: 'Monday' }));
+  });
+  it('keeps the old prompt when the days can\'t be read', async () => {
+    await tab(fakeRepo({ checkinDays: vi.fn(() => Promise.resolve(failed({ kind: 'server' }))) }));
+    expect(qa('[data-testid=checkin-day-select] option').map((o) => o.textContent).slice(0, 2)).toEqual([en('coach.ci.day.change'), en('coach.ci.day.default')]);
+  });
   it('shows an error with a retry that loads again', async () => {
     const clientCheckins = vi.fn().mockResolvedValueOnce(failed({ kind: 'server' })).mockResolvedValue(ok([checkin({ seenAt: NOW })]));
     await tab(fakeRepo({ clientCheckins }));
@@ -432,10 +462,44 @@ describe('CheckinsTab', () => {
 });
 
 describe('SpaceCheckinDayPanel', () => {
-  it('lists the days from Saturday, saves the chosen one and says which day check-ins now open on', async () => {
-    const repo = fakeRepo();
+  const days = (spaceDay: number) => vi.fn(() => Promise.resolve(ok({ spaceDay, clients: new Map<string, number | null>() })));
+  const select = () => q('[data-testid=space-checkin-day-select]') as HTMLSelectElement;
+  it('disables the select while the saved day loads', async () => {
+    let release: (v: unknown) => void = () => undefined;
+    const repo = fakeRepo({ checkinDays: vi.fn(() => new Promise((resolve) => { release = resolve; })) });
+    await mount(<SpaceCheckinDayPanel gym={coach} coaching={repo} online />);
+    expect(repo.checkinDays).toHaveBeenCalledWith(GYM_ID);
+    expect(select().disabled).toBe(true);
+    await act(() => { release(ok({ spaceDay: 3, clients: new Map() })); });
+    await settle();
+    expect(select().disabled).toBe(false);
+  });
+  it('selects the saved day, shows "Now: Wednesday", lists the days from Saturday and saves a new one', async () => {
+    const repo = fakeRepo({ checkinDays: days(3) });
+    await mount(<SpaceCheckinDayPanel gym={coach} coaching={repo} online />);
+    expect(qa('[data-testid=space-checkin-day-select] option').map((o) => o.textContent)).toEqual(['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+    expect(select().value).toBe('3');
+    expect(q('[data-testid=space-checkin-day-now]')?.textContent).toBe(en('coach.ci.space.current', { day: 'Wednesday' }));
+    await choose('[data-testid=space-checkin-day-select]', '4');
+    expect(repo.setSpaceDay).toHaveBeenCalledWith(GYM_ID, 4);
+    expect(q('[data-testid=space-checkin-day-ok]')?.textContent).toContain(en('coach.ci.space.saved', { day: 'Thursday' }));
+    expect(select().value).toBe('4');
+    expect(q('[data-testid=space-checkin-day-now]')?.textContent).toBe(en('coach.ci.space.current', { day: 'Thursday' }));
+  });
+  it('goes back to the known day when a save fails', async () => {
+    const repo = fakeRepo({ checkinDays: days(3), setSpaceDay: vi.fn(() => Promise.resolve(failed({ kind: 'offline' }))) });
+    await mount(<SpaceCheckinDayPanel gym={coach} coaching={repo} online />);
+    await choose('[data-testid=space-checkin-day-select]', '1');
+    expect(q('[data-testid=space-checkin-day-error]')).not.toBeNull();
+    expect(select().value).toBe('3');
+    expect(q('[data-testid=space-checkin-day-now]')?.textContent).toContain('Wednesday');
+  });
+  it('keeps the prompt when the saved day can\'t be read, and saves like before', async () => {
+    const repo = fakeRepo({ checkinDays: vi.fn(() => Promise.resolve(failed({ kind: 'server' }))) });
     await mount(<SpaceCheckinDayPanel gym={coach} coaching={repo} online />);
     expect(qa('[data-testid=space-checkin-day-select] option').map((o) => o.textContent)).toEqual([en('coach.ci.space.choose'), 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+    expect(q('[data-testid=space-checkin-day-now]')).toBeNull();
+    expect(select().disabled).toBe(false);
     await choose('[data-testid=space-checkin-day-select]', '4');
     expect(repo.setSpaceDay).toHaveBeenCalledWith(GYM_ID, 4);
     expect(q('[data-testid=space-checkin-day-ok]')?.textContent).toContain(en('coach.ci.space.saved', { day: 'Thursday' }));
@@ -448,7 +512,8 @@ describe('SpaceCheckinDayPanel', () => {
     await choose('[data-testid=space-checkin-day-select]', '1');
     expect(q('[data-testid=space-checkin-day-error]')).not.toBeNull();
     await mount(<SpaceCheckinDayPanel gym={coach} coaching={fakeRepo()} online={false} />, 'ar');
-    expect((q('[data-testid=space-checkin-day-select]') as HTMLSelectElement).disabled).toBe(true);
+    expect(select().disabled).toBe(true);
     expect(q('h2')?.textContent).toBe(messageTables.ar['coach.ci.space.title']);
+    expect(q('[data-testid=space-checkin-day-now]')?.textContent).toBe(messageTables.ar['coach.ci.space.current'].replace('{day}', 'الجمعة'));
   });
 });

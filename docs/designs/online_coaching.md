@@ -343,8 +343,12 @@ and the app (C2c) come next.
   fails is not retried. Push type `checkin_due`, data `{type, gym_id, id =
   membership id}`; the app ignores it until C2c (`PushNewsTap.tryParse` returns
   null for an unknown `type`, checked 2026-12-19).
-- The coach's **daily Web Push with the count of check-ins waiting** is left for
-  C2b (it needs the dashboard's push subscription for coach spaces).
+- The coach's **daily Web Push with the count of check-ins waiting** is built in
+  C2d (migration 0059): `private.coach_checkins_alert_run` (hourly, 09:00–21:00 coach
+  time, one `gym_alerts` row of kind `checkins_waiting` per space per local date, only
+  when the coach has alerts on and at least one reply is waiting from an active client's
+  current stay in the last 14 days); the dashboard's push panel on This week turns it on;
+  `coach_checkin_days` lets the selects show the saved days.
 
 ### 6.3 Phase 3 — messages (C3)
 
