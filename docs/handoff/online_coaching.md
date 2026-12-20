@@ -1,4 +1,4 @@
-# Handoff: online coaching (as of 2026-12-20, after C3b)
+# Handoff: online coaching (as of 2026-12-20, after C2e)
 
 For the next person or Claude session picking up online coaching. Read
 `CLAUDE.md` first, then this page, then the design
@@ -22,7 +22,7 @@ built, step by step).
 | C2 photos | Photos in check-ins (app side), spec [`c2e.md`](online_coaching_specs/c2e.md) | merged (this PR) |
 | C3a | Messages server: threads, messages, reports, limits, purge, push claim (0060) | merged #274 |
 | C3a2 | Daily GitHub issue when messages are reported (owner decision 2026-12-20; 0061, `content-reports.yml`) | merged #275 |
-| C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | merged (this PR) |
+| C3b | Messages on the coach's web (thread, unread badges, mute, Web Push tap) | merged #280 |
 | C3c | Messages in the app (thread, offline queue, report, FCM tap) + privacy/terms/delete-account texts | not started |
 | C4a | Fees recorded by the coach (no payment in the app) | not started (design §6.4) |
 
