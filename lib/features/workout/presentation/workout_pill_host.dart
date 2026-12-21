@@ -11,6 +11,7 @@ import 'package:gym_tracker/core/router/app_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/popup_route_tracker.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
+import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/video/presentation/mini_player.dart';
 import 'package:gym_tracker/features/video/presentation/widgets/mini_player_view.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
@@ -353,10 +354,12 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
       _tuck?.cancel();
       return app(const []);
     }
-    // Steps aside, rest timer still running, for a sheet, a dialog, the
-    // keyboard, or while the page is scrolled down.
+    // Steps aside, rest timer still running, for a sheet, a dialog, a guide
+    // spotlight (it would cover the lit control), the keyboard, or while the
+    // page is scrolled down.
     final aside =
         ref.watch(openPopupCountProvider) > 0 ||
+        ref.watch(appSpotlightUpProvider) ||
         media.viewInsets.bottom > 0 ||
         _scrolledAway;
     _onScreen(path, data);

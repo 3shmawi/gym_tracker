@@ -10,6 +10,34 @@
 > it is on hold ([designs/in_app_guide.md](../designs/in_app_guide.md) §3, §9).
 > The rest of this page is the plan and the recommendations agreed so far.
 
+## What is built (PR 5: app entry points, 2026-12-21)
+Owner decision 2026-12-21: the guide is **not** a floating button (the workout
+pill and the video mini player already float). Entry points:
+- **"?" in the top bar** of home (`home_help_button`), plan
+  (`plan_help_button`) and progress (`progress_help_button`), first in the
+  actions; Settings keeps its "Help" row. All only with `in_app_guide` on.
+  Views take `onOpenHelp`; the button is `GuideHelpButton`.
+- **Contextual link on empty and error states**: `EmptyView`/`ErrorView` got a
+  `help` slot; `GuideAskLink` ("Not sure what to do? Ask", key
+  `guide_ask_link`) opens the sheet with a question already typed and its G0
+  results. The AI is **not** called until the person presses Ask. Used on:
+  plan empty / waiting / save failed / error, progress no plan / no workouts /
+  error, home no plan. Views stay data + callbacks: the page passes an
+  `askLink` builder (null with the flag off), so view tests need no
+  `ProviderScope`.
+- **Discovery dot**: the first 3 cold starts, until the sheet is opened once,
+  the "?" buttons show a small brand dot (`AppIconButton(dot: true)`, "New"
+  added to the spoken label). `PrefsGuideDiscoveryStore` (`guide.discovery_launches`,
+  `guide.discovery_seen`), counted in `Dependencies.init`;
+  `guideDiscoveryDotProvider`. No one-time spotlight.
+- **Workout pill**: it is hidden on home and the plan, but shows on progress
+  and Settings at the top end, and floats above the router, so it drew over
+  the spotlight's dim and could cover a lit control. It now steps aside while
+  a spotlight is up (`appSpotlightUpProvider`). The "?" buttons are in the app
+  bar, above the pill's slot: not covered.
+- Analytics: `guide_opened{screen, source}` with `source` =
+  `top_bar` | `empty_state` | `error_state` | `settings`.
+
 ## What is built (PR 4: Help on the web dashboard and Azm Desk, 2026-12-21)
 Design: [designs/in_app_guide.md](../designs/in_app_guide.md) §15. No AI, no
 network call, no analytics, no flag (the dashboard has none): a help search
@@ -325,7 +353,7 @@ below is kept for the later phases.
 
 | Event | When | Properties |
 |---|---|---|
-| `guide_opened` | Sheet opened | `screen` |
+| `guide_opened` | Sheet opened | `screen`, `source` (`top_bar`/`empty_state`/`error_state`/`settings`) |
 | `guide_suggestion_tapped` | A suggested question tapped | `screen`, `suggestion_id` |
 | `guide_asked` | A question sent | `screen`, `language`, `input` (`text`/`voice`) |
 | `guide_answered` | Reply shown | `action` (or `none`), `latency_ms` |

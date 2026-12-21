@@ -274,6 +274,12 @@ test `actions_test.ts`, and `guide` to the Deno loop in `ci.yml`.
 - Entry points (**owner decision**, recommendation both): a help icon in the
   home top bar next to the notes icon, and a "Help" row at the top of
   Settings. New icon in `AdaptiveIcons`.
+  **Owner decision 2026-12-21 (PR 5):** no floating button (the workout pill
+  and the video mini player already float). The "?" goes in the top bar of
+  plan and progress too; empty and error states carry a "Not sure what to do?
+  Ask" link that opens the sheet with a question typed (no AI call until
+  Ask); a small "new" dot shows on the "?" for the first 3 app starts until
+  the sheet is opened. The workout pill steps aside while a spotlight is up.
 
 ## 6. Spotlight (PR 1)
 - `AppSpotlight` in `lib/core/ui/app_ui.dart` (new shared building block):

@@ -38,7 +38,7 @@ class SettingsPage extends ConsumerWidget {
       extra: guideExtraOf(context),
       child: SettingsView(
         onOpenHelp: ref.watch(inAppGuideEnabledProvider)
-            ? () => unawaited(showGuideSheet(context))
+            ? () => unawaited(showGuideSheet(context, source: 'settings'))
             : null,
         guideAi:
             ref.watch(inAppGuideEnabledProvider) &&

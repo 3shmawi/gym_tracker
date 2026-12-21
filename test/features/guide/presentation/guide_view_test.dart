@@ -73,15 +73,24 @@ Widget _still(Widget child) => Builder(
 
 void main() {
   group(GuideView, () {
-    testWidgets('suggestions: label, cards and an Open button each', (
-      tester,
-    ) async {
+    testWidgets('suggestions: label and one compact row each', (tester) async {
       await tester.pumpApp(view());
       expect(find.text(l10nEn.guideTitle), findsOneWidget);
       expect(find.text(l10nEn.guideSuggested), findsOneWidget);
       expect(find.text('Change my plan'), findsOneWidget);
       expect(find.byKey(const Key('guide_search')), findsOneWidget);
-      expect(find.text(l10nEn.guideOpen), findsNWidgets(3));
+      // Rows, not cards with a big Open button: the whole row opens.
+      expect(find.byType(AppMenuRow), findsNWidgets(3));
+      expect(find.text(l10nEn.guideOpen), findsNothing);
+      // The counter shows only near the limit.
+      expect(find.text('0/300'), findsNothing);
+    });
+
+    testWidgets('the counter shows near the limit', (tester) async {
+      await tester.pumpApp(view());
+      await tester.enterText(find.byKey(const Key('guide_search')), 'a' * 260);
+      await tester.pump();
+      expect(find.text('260/300'), findsOneWidget);
     });
 
     testWidgets('Open reports the item', (tester) async {

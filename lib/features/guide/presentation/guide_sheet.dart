@@ -14,6 +14,7 @@ import 'package:gym_tracker/features/guide/presentation/guide_ai_controller.dart
 import 'package:gym_tracker/features/guide/presentation/guide_consent.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_consent_sheet.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_controller.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_discovery.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_providers.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_texts.dart';
@@ -34,14 +35,36 @@ String? _screenName(BuildContext context) {
 
 /// Opens the help sheet. The screen name is read **before** the sheet opens:
 /// inside the modal, the context belongs to the sheet, not to the screen.
-Future<void> showGuideSheet(BuildContext context) {
+///
+/// [query] starts the sheet with that text in the field and its results (the
+/// AI is not called until the person presses Ask). [source] is where the
+/// sheet was opened from, for analytics: `top_bar`, `empty_state`,
+/// `error_state` or `settings`.
+Future<void> showGuideSheet(
+  BuildContext context, {
+  String? query,
+  String source = 'top_bar',
+}) {
   final screen = _screenName(context);
   final router = GoRouter.of(context);
-  unawaited(Analytics.capture('guide_opened', {'screen': screen ?? 'unknown'}));
+  unawaited(
+    Analytics.capture('guide_opened', {
+      'screen': screen ?? 'unknown',
+      'source': source,
+    }),
+  );
+  // Opened once from anywhere: the "new" dot on the help buttons goes away.
+  unawaited(
+    ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(guideDiscoveryDotProvider.notifier).markSeen(),
+  );
   return showAppSheet<void>(
     context: context,
     // Its providers are auto-dispose: they live only as long as the sheet.
-    builder: (_) => GuideSheet(screen: screen, router: router),
+    builder: (_) =>
+        GuideSheet(screen: screen, router: router, initialQuery: query),
   );
 }
 
@@ -49,11 +72,19 @@ Future<void> showGuideSheet(BuildContext context) {
 /// the sheet, then the router opens the screen (with the spotlight when the
 /// action has a target).
 class GuideSheet extends ConsumerStatefulWidget {
-  const new({required this.screen, required this.router, super.key});
+  const new({
+    required this.screen,
+    required this.router,
+    this.initialQuery,
+    super.key,
+  });
 
   /// The route name of the screen the sheet was opened from.
   final String? screen;
   final GoRouter router;
+
+  /// A question to start with (the empty and error states' help link).
+  final String? initialQuery;
 
   @override
   ConsumerState<GuideSheet> createState() => _GuideSheetState();
@@ -64,6 +95,21 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
   Timer? _debounce;
 
   String get _screen => widget.screen ?? 'unknown';
+
+  @override
+  void initState() {
+    super.initState();
+    final query = widget.initialQuery;
+    if (query != null && query.trim().isNotEmpty) {
+      _search.text = query;
+      // Providers must not change while the tree builds.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(guideControllerProvider.notifier).setQuery(query);
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {

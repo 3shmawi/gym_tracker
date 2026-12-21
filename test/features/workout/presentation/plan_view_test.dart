@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/workout/presentation/plan_view.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/plan_widgets.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
+import '../../../helpers/guide_ask.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
 import 'plan_samples.dart';
@@ -23,10 +24,21 @@ class Calls {
   int saveRetries = 0;
 }
 
-Widget view(AsyncValue<PlanEditorState> state, [Calls? calls]) {
+Widget view(
+  AsyncValue<PlanEditorState> state, [
+  Calls? calls,
+  VoidCallback? onOpenHelp,
+  Widget? Function(String, {required bool error})? askLink,
+  // The positional list keeps the old calls short.
+  // ignore: avoid_positional_boolean_parameters
+  bool helpDot = false,
+]) {
   final c = calls ?? Calls();
   return PlanView(
     state: state,
+    onOpenHelp: onOpenHelp,
+    helpDot: helpDot,
+    askLink: askLink,
     onRetry: () => c.retries++,
     onRetrySave: () => c.saveRetries++,
     onOpenDay: c.opened.add,
@@ -246,7 +258,78 @@ void main() {
     });
   });
 
+  group('help', () {
+    testWidgets('the ? button shows only with a callback', (tester) async {
+      await tester.pumpApp(view(const AsyncData(planState)));
+      expect(find.byKey(const Key('plan_help_button')), findsNothing);
+      var opened = 0;
+      await tester.pumpApp(
+        view(const AsyncData(planState), null, () => opened++),
+      );
+      await tester.tap(find.byKey(const Key('plan_help_button')));
+      expect(opened, 1);
+      expect(find.byTooltip(l10nEn.guideTitle), findsOneWidget);
+    });
+
+    testWidgets('the dot shows and is spoken', (tester) async {
+      await tester.pumpApp(
+        view(const AsyncData(planState), null, () {}, null, true),
+      );
+      expect(find.byKey(const Key('app_icon_button_dot')), findsOneWidget);
+      expect(
+        find.byTooltip('${l10nEn.guideTitle}, ${l10nEn.guideNewHint}'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('each empty and error state asks its question', (tester) async {
+      final asked = <(String, bool)>[];
+      final link = recordingAskLink(asked);
+      Future<void> show(AsyncValue<PlanEditorState> state) =>
+          tester.pumpApp(view(state, null, null, link));
+
+      await show(const AsyncData(emptyPlanState));
+      expect(asked.last, (l10nEn.guideAskPlanEmpty, false));
+      await show(const AsyncData(waitingState));
+      expect(asked.last, (l10nEn.guideAskPlanWaiting, false));
+      await show(
+        const AsyncData(
+          PlanEditorState(
+            plan: WorkoutPlan(days: []),
+            saveFailure: UnknownFailure(),
+          ),
+        ),
+      );
+      expect(asked.last, (l10nEn.guideAskError, true));
+      await show(const AsyncError(NetworkFailure(), StackTrace.empty));
+      expect(asked.last, (l10nEn.guideAskError, true));
+      expect(find.byKey(const Key('test_ask_link')), findsOneWidget);
+    });
+
+    testWidgets('no link when the page passes none', (tester) async {
+      await tester.pumpApp(view(const AsyncData(emptyPlanState)));
+      expect(find.byKey(const Key('guide_ask_link')), findsNothing);
+    });
+  });
+
   screensUiTests({
+    'plan_help_dot': () => withGuideOn(
+      view(const AsyncData(planState), null, () {}, realAskLink, true),
+    ),
+    'plan_empty_ask': () => withGuideOn(
+      view(const AsyncData(emptyPlanState), null, () {}, realAskLink),
+    ),
+    'plan_waiting_ask': () => withGuideOn(
+      view(const AsyncData(waitingState), null, () {}, realAskLink),
+    ),
+    'plan_error_ask': () => withGuideOn(
+      view(
+        const AsyncError(NetworkFailure(), StackTrace.empty),
+        null,
+        () {},
+        realAskLink,
+      ),
+    ),
     'plan': () => view(const AsyncData(planState)),
     'plan_in_progress': () => view(const AsyncData(lockedState)),
     'plan_empty': () => view(const AsyncData(emptyPlanState)),

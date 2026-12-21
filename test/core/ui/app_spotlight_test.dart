@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 
@@ -68,6 +69,20 @@ void main() {
       expect(find.byKey(const Key('app_spotlight')), findsOneWidget);
       expect(find.text(_hint), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('appSpotlightUpProvider is true while it is up (the pill '
+        'steps aside)', (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.listen(appSpotlightUpProvider, (_, _) {});
+      expect(container.read(appSpotlightUpProvider), isFalse);
+      await tester.pumpApp(const _Host());
+      await _show(tester);
+      expect(container.read(appSpotlightUpProvider), isTrue);
+      await tester.tapAt(const Offset(300, 600));
+      await tester.pump();
+      expect(container.read(appSpotlightUpProvider), isFalse);
     });
 
     testWidgets('a tap anywhere dismisses it', (tester) async {

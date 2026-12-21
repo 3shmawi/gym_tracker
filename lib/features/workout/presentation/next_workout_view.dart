@@ -10,6 +10,7 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_help_button.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/presentation/home_menu_sheet.dart';
@@ -45,6 +46,8 @@ class NextWorkoutView extends StatelessWidget {
     this.onOpenMove,
     this.onOpenNotes,
     this.onOpenHelp,
+    this.helpDot = false,
+    this.askLink,
     this.onNoteExercise,
     this.covers = const {},
     this.latestNotes = const {},
@@ -64,6 +67,13 @@ class NextWorkoutView extends StatelessWidget {
 
   /// The help sheet (null: the `in_app_guide` flag is off).
   final VoidCallback? onOpenHelp;
+
+  /// The "?" button shows the "new" dot.
+  final bool helpDot;
+
+  /// The "Not sure what to do? Ask" link under the no-plan message (null:
+  /// none).
+  final Widget? Function(String query, {required bool error})? askLink;
 
   /// Opens the notes sheet of an exercise done today ("Done today" card).
   /// Null: notes are off, the row opens the exercise's history instead.
@@ -216,11 +226,10 @@ class NextWorkoutView extends StatelessWidget {
       // are the exception (owner, 2026-12-02): writing one must be one tap.
       actions: [
         if (onOpenHelp != null)
-          AppIconButton(
+          GuideHelpButton(
             key: const Key('home_help_button'),
-            tooltip: l10n.guideTitle,
-            icon: AdaptiveIcons.help(context),
             onPressed: onOpenHelp!,
+            dot: helpDot,
           ),
         if (onOpenNotes != null) ...[
           AppIconButton(
@@ -261,6 +270,7 @@ class NextWorkoutView extends StatelessWidget {
         AsyncData() => EmptyView(
           icon: Icons.fitness_center,
           message: l10n.todayNoPlan,
+          help: askLink?.call(l10n.guideAskHomeEmpty, error: false),
           action: Column(
             mainAxisSize: MainAxisSize.min,
             spacing: AppDimens.sm,

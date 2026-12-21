@@ -6,15 +6,23 @@ import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_view.dart';
 
+import '../../../helpers/guide_ask.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
+
 import 'progress_samples.dart';
 
 Widget view(
   AsyncValue<List<ExerciseProgress>?> state, {
   ValueChanged<String>? onOpen,
   VoidCallback? onRetry,
+  VoidCallback? onOpenHelp,
+  bool helpDot = false,
+  Widget? Function(String, {required bool error})? askLink,
 }) => ProgressView(
+  onOpenHelp: onOpenHelp,
+  helpDot: helpDot,
+  askLink: askLink,
   state: state,
   onRetry: onRetry ?? () {},
   onOpen: onOpen ?? (_) {},
@@ -116,7 +124,68 @@ void main() {
     });
   });
 
+  group('help', () {
+    testWidgets('the ? button shows only with a callback', (tester) async {
+      await tester.pumpApp(view(AsyncData(progressOverview())));
+      expect(find.byKey(const Key('progress_help_button')), findsNothing);
+      var opened = 0;
+      await tester.pumpApp(
+        view(AsyncData(progressOverview()), onOpenHelp: () => opened++),
+      );
+      await tester.tap(find.byKey(const Key('progress_help_button')));
+      expect(opened, 1);
+    });
+
+    testWidgets('the dot shows only when asked', (tester) async {
+      await tester.pumpApp(
+        view(AsyncData(progressOverview()), onOpenHelp: () {}),
+      );
+      expect(find.byKey(const Key('app_icon_button_dot')), findsNothing);
+      await tester.pumpApp(
+        view(AsyncData(progressOverview()), onOpenHelp: () {}, helpDot: true),
+      );
+      expect(find.byKey(const Key('app_icon_button_dot')), findsOneWidget);
+    });
+
+    testWidgets('each empty and error state asks its question', (tester) async {
+      final asked = <(String, bool)>[];
+      final link = recordingAskLink(asked);
+      Future<void> show(AsyncValue<List<ExerciseProgress>?> state) =>
+          tester.pumpApp(view(state, askLink: link));
+
+      await show(const AsyncData(null));
+      expect(asked.last, (l10nEn.guideAskProgressEmpty, false));
+      await show(AsyncData(progressOverview(const [])));
+      expect(asked.last, (l10nEn.guideAskProgressEmpty, false));
+      await show(const AsyncError(NetworkFailure(), StackTrace.empty));
+      expect(asked.last, (l10nEn.guideAskError, true));
+      expect(find.byKey(const Key('test_ask_link')), findsOneWidget);
+    });
+  });
+
   screensUiTests({
+    'progress_help_dot': () => withGuideOn(
+      view(
+        AsyncData(progressOverview()),
+        onOpenHelp: () {},
+        helpDot: true,
+        askLink: realAskLink,
+      ),
+    ),
+    'progress_empty_ask': () => withGuideOn(
+      view(
+        AsyncData(progressOverview(const [])),
+        onOpenHelp: () {},
+        askLink: realAskLink,
+      ),
+    ),
+    'progress_error_ask': () => withGuideOn(
+      view(
+        const AsyncError(NetworkFailure(), StackTrace.empty),
+        onOpenHelp: () {},
+        askLink: realAskLink,
+      ),
+    ),
     'progress': () => view(AsyncData(progressOverview())),
     'progress_empty': () => view(AsyncData(progressOverview(const []))),
     'progress_error': () =>
