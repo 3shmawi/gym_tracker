@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/media/cloudinary_url.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/core/router/route_up.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_catalog.dart';
@@ -137,7 +138,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             message: l10n.planDayNotFound,
             action: AppSecondaryButton(
               label: l10n.planBackToPlan,
-              onPressed: () => context.go(AppRoutes.plan),
+              onPressed: () => context.backTo(AppRoutes.plan),
             ),
           ),
         },
@@ -153,7 +154,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           detail: l10n.libraryNotAllowed,
           action: AppSecondaryButton(
             label: l10n.planBackToPlan,
-            onPressed: () => context.go(AppRoutes.plan),
+            onPressed: () => context.backTo(AppRoutes.plan),
           ),
         ),
       );

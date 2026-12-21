@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/adaptive/adaptive.dart';
+import 'package:gym_tracker/core/router/route_up.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -177,6 +179,10 @@ class AppScaffold extends StatelessWidget {
     // is true for the home page too while settings is on top, and a rebuild
     // then (e.g. a language change) left home with a back button.
     final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    // No dead ends: a page opened with nothing behind it (a link, a
+    // notification, a `go`) still leads up to its parent, or home.
+    final path = leading == null && !canPop ? currentPathOf(context) : null;
+    final up = path == null || isRootPath(path) ? null : upOf(path);
     final start =
         leading ??
         (canPop
@@ -185,15 +191,37 @@ class AppScaffold extends StatelessWidget {
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                 onPressed: () => Navigator.of(context).maybePop(),
               )
-            : null);
+            : up == null
+            ? null
+            : AppIconButton(
+                icon: AdaptiveIcons.back(context),
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: () => context.go(up),
+              ));
     final hasBar =
         title != null ||
         titleWidget != null ||
         actions.isNotEmpty ||
         start != null;
-    if (AppUi.isLite(context)) {
-      return _lite(context, start: start, hasBar: hasBar);
-    }
+    final scaffold = AppUi.isLite(context)
+        ? _lite(context, start: start, hasBar: hasBar)
+        : _glass(context, start: start, hasBar: hasBar);
+    if (up == null) return scaffold;
+    // Android's system back does the same instead of closing the app.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.go(up);
+      },
+      child: scaffold,
+    );
+  }
+
+  Widget _glass(
+    BuildContext context, {
+    required Widget? start,
+    required bool hasBar,
+  }) {
     return GlassScaffold(
       background: background ?? const AppBackground(),
       // The body sits below the bar, not behind it: our screens don't add a
