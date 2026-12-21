@@ -1359,6 +1359,52 @@ Body weight, body fat, InBody numbers, tape measurements and progress photos are
 - **Erasing:** turning backup off or erasing the backup removes the member's photo files through the Storage API first and aborts (nothing erased) if that fails.
 - **Weekly sweep:** the **Body photo sweep** workflow (`.github/workflows/body-photos-sweep.yml`, Mondays 03:47 UTC) calls `desk_api/admin_body_photo_sweep` with `DESK_ADMIN_TOKEN` (same gate as `admin_retention`: 404 without a 32+ character token, 401 for a wrong one, 403 with an Origin, JSON body `{}`). It lists the bucket's top-level folders (pages of 100, at most 50 pages), keeps names that are UUIDs, finds those with no `people` row in one `in` query, and removes `<uuid>.jpg` files of those folders through the Storage API (never SQL on `storage.objects`). The answer has counts only (`folders_checked`, `orphans`, `files_removed`). Tests: `body_sweep.test.ts`, `handler.test.ts`. Docs read 2026-12-19: Supabase Storage delete objects and list objects.
 
+## In-app guide: AI backend (migration 0063, PR 2, 2026-12-21)
+Spec: `docs/designs/in_app_guide.md` §7, §10.
+- **Secret `GEMINI_API_KEY`**: a Google AI Studio key in a project with no
+  billing linked. It lives in the GitHub secret of the same name and, after
+  **Supabase deploy**, as a Supabase function secret read only in
+  `supabase/functions/guide/index.ts` (`Deno.env.get`). `supabase.yml` ("Set the
+  guide key") passes it through `env:`, writes it to a `umask 077` file, runs
+  `mask_secrets.sh`, deletes the file on exit; no `set -x`. It is never in the
+  app, `env/*.json`, the website or a log, and it travels to Google in the
+  `x-goog-api-key` header, never in the URL. Who can set it: repository admins
+  (GitHub secret) and Supabase Owner/Admin. **If it leaks:** it can spend only
+  the free-tier quota of that project and read nothing of ours. Revoke it in
+  AI Studio first.
+- **Rotate:** AI Studio → create a new key → `gh secret set GEMINI_API_KEY` →
+  re-run **Supabase deploy** (a function picks up the new secret without a
+  redeploy of the code) → delete the old key in AI Studio.
+- **Data sent to Google** (the free tier, terms effective 2026-03-23, read
+  2026-12-21): the question (≤ 300 characters), the screen name, the language
+  and the list of allowed actions, plus our static system text. `store: false`
+  on every call. On unpaid services Google may use content to improve its
+  products and **human reviewers may read it**, so the app tells people not to
+  type personal or sensitive information (PR 3) and sends nothing else: no
+  names, notes, gym text, ids or training data. The training summary (G3) is
+  refused (400) until the project is on a paid tier. Unpaid services may not be
+  offered in the EEA, Switzerland or the UK: the function answers 451 `region`
+  from the `cf-ipcountry` header, and the app checks too (PR 3).
+- **Who can call it:** `verify_jwt = true` and the quota RPCs run as the caller,
+  so signed-out requests get 401; the body is read with a hard 8 KB cap and
+  validated (hostile text, control and bidi characters, unknown or duplicate
+  actions, extra keys) before anything else; Deno tests cover each case.
+- **Quota** (`guide_usage`, `guide_usage_total`): RLS on, no policy, no grant to
+  `anon` or `authenticated`; only `guide_take_quota()` and
+  `guide_give_back_quota()` (security definer, `search_path = ''`, `authenticated`
+  only) change them. 30 questions a day per user and 200 a day in total (UTC),
+  both counters move together under a row lock; only answered questions count.
+  Rows hold a user id, a day and a count, no text, and are purged after 7 days
+  (`private.purge_guide_usage`, `purge-guide-usage`); a deleted account takes
+  its rows with it (`on delete cascade`). pgTAP: `guide_usage_rls.test.sql`,
+  `guide_usage_total_rls.test.sql`.
+- **Replies:** the function keeps `action` only if it was in the request and
+  `exercise_id` only with `howToExercise` and a catalog id, strips control and
+  bidi characters and caps the answer at 400 characters; the app shows it as
+  plain text (PR 3).
+- **Logs:** one line, `{event:"guide", outcome}`; never the question, the
+  answer, the key or the request.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.
@@ -1376,6 +1422,7 @@ Body weight, body fat, InBody numbers, tape measurements and progress photos are
 | An invite card (photo, PDF, chat) | Revoke that invite (`revoke_invite`, or dashboard) and issue a new one; a code that was already used is harmless |
 | The invite pepper | Replace the Vault secret `invite_pepper` (a new random value). Every unused invite stops working: revoke and re-issue them. Used invites and memberships are unaffected |
 | Desk updater key (`TAURI_SIGNING_PRIVATE_KEY`) | Make a new key pair, replace both `desk-release` secrets and the public key in `tauri.conf.json`. Desks that already run an updater build (R2) must first get a build carrying the new public key signed with the old key (spec 6.13), so do not just replace it once R2 ships. If the key is lost, desks cannot update and need a manual reinstall |
+| `GEMINI_API_KEY` (in-app guide) | Revoke it in Google AI Studio, create a new key, `gh secret set GEMINI_API_KEY`, re-run **Supabase deploy** |
 | Sentry auth token, GitHub token | Revoke in Sentry / GitHub settings, create a new one |
 
 ## If a scan fails

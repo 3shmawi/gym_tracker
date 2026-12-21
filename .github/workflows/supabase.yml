@@ -86,6 +86,24 @@ jobs:
           ./scripts/mask_secrets.sh "$envfile"
           supabase secrets set --env-file "$envfile" --project-ref "$PROJECT_REF"
 
+      # The in-app guide's Gemini key (docs/designs/in_app_guide.md §7). It stays
+      # a function secret: never in the app, the website or env/*.json.
+      - name: Set the guide key
+        if: steps.ref.outputs.ready == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::warning::GEMINI_API_KEY is not set: the in-app guide answers not_configured and the app shows the help search only (docs/features/in_app_guide.md)."
+            exit 0
+          fi
+          umask 077
+          envfile="$RUNNER_TEMP/guide.env"
+          trap 'rm -f "$envfile"' EXIT
+          printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" > "$envfile"
+          ./scripts/mask_secrets.sh "$envfile"
+          supabase secrets set --env-file "$envfile" --project-ref "$PROJECT_REF"
+
       # Web Push for the owner's alerts (docs/designs/gym_desk.md §6.15). The
       # private key is a P-256 JWK (JSON, one line) made by
       # dashboard/tools/vapid-keys/gen.mjs; it stays a function secret and never
