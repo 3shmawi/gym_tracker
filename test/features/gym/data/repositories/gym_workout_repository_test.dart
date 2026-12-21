@@ -121,6 +121,11 @@ void main() {
     expect(stored.plan.days.first.name.en, 'A');
   });
 
+  test('the workspace is the membership id; solo has none', () {
+    expect(repo(id: 'm-coach').workspaceMembershipId, 'm-coach');
+    expect(local.workspaceMembershipId, isNull);
+  });
+
   test('two memberships do not wait for each other', () async {
     store.data['m2'] = const StoredGymPlan(
       plan: PlanTemplates.fiveDaySplit,

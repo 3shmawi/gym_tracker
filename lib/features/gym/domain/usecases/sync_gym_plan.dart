@@ -170,6 +170,7 @@ class SyncGymPlan {
             history: history,
             chosen: chosen,
             now: _now(),
+            workspace: membershipId,
           );
     final saved = await _store.save(
       membershipId,

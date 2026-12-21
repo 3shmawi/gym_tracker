@@ -38,6 +38,9 @@ class GymWorkoutRepository implements WorkoutRepository {
 
   String get _id => membership.id;
 
+  @override
+  String? get workspaceMembershipId => _id;
+
   Future<StoredGymPlan?> _stored() async => switch (await store.load(_id)) {
     Success(:final value) => value,
     Failed() => null,

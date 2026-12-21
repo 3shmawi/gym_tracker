@@ -144,6 +144,24 @@ Status: slice 3 started (rest notification), plus levels.
   It does not depend on the pill being on screen: on home (no pill) a rest
   that runs out still rings.
 
+## Per workspace
+
+Workouts are logged in one workspace at a time: solo, a gym, or a coaching
+space (`WorkoutSession.membershipId`; null = solo). Plan templates reuse day
+ids (`day-1`, `day-2`, …), so the home screen only looks at the active
+workspace (`WorkoutRepository.workspaceMembershipId`, passed to
+`GetNextWorkout` as `workspace`):
+
+- **Per workspace:** the "Done today" card, which plan day comes next,
+  "trained today" and "waiting since". A gym workout no longer shows as done
+  in the coaching space, nor moves its plan to the next day.
+- **Prefers this workspace:** last sets and weight suggestions use the
+  active workspace's latest session with the exercise, and fall back to any
+  workspace when it has none.
+- **Stays personal (all workspaces):** notes, level, progress charts and
+  history. The chosen day and the workout in progress are stored once per
+  phone (the draft has no workspace field).
+
 ## Rep ranges (sets to failure)
 Spec: [designs/rep_ranges.md](../designs/rep_ranges.md) (approved 2026-11-23;
 field test 2026-11-22: a coach set "2 sets to failure, no fixed reps").

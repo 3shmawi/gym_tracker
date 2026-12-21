@@ -18,33 +18,42 @@ import '../../../helpers/ui_check.dart';
 
 /// Day 1 after a Day-4 session with the brief's real numbers, finished on
 /// Monday and opened on Thursday: the workout waited.
-NextWorkout day1Waiting() =>
-    const GetNextWorkout()(PlanTemplates.fiveDaySplit, [
-      WorkoutSession(
-        dayId: legacyDayId(4),
-        finishedAt: DateTime(2026, 11, 2, 19),
-        sets: [
-          for (final r in [12, 12, 11])
-            LoggedSet(exerciseId: 'flat_db_press', weight: 22.5, reps: r),
-          for (var i = 0; i < 3; i++)
-            const LoggedSet(
-              exerciseId: 'wide_lat_pulldown',
-              weight: 50,
-              reps: 12,
-            ),
-          for (final r in [8, 7, 7])
-            LoggedSet(exerciseId: 'close_grip_row', weight: 50, reps: r),
-        ],
-      ),
-    ], now: DateTime(2026, 11, 5, 18));
+NextWorkout day1Waiting() => const GetNextWorkout()(
+  PlanTemplates.fiveDaySplit,
+  [
+    WorkoutSession(
+      dayId: legacyDayId(4),
+      finishedAt: DateTime(2026, 11, 2, 19),
+      sets: [
+        for (final r in [12, 12, 11])
+          LoggedSet(exerciseId: 'flat_db_press', weight: 22.5, reps: r),
+        for (var i = 0; i < 3; i++)
+          const LoggedSet(
+            exerciseId: 'wide_lat_pulldown',
+            weight: 50,
+            reps: 12,
+          ),
+        for (final r in [8, 7, 7])
+          LoggedSet(exerciseId: 'close_grip_row', weight: 50, reps: r),
+      ],
+    ),
+  ],
+  now: DateTime(2026, 11, 5, 18),
+  workspace: null,
+);
 
-NextWorkout day2() => const GetNextWorkout()(PlanTemplates.fiveDaySplit, [
-  WorkoutSession(
-    dayId: legacyDayId(0),
-    finishedAt: DateTime(2026, 11, 2),
-    sets: const [],
-  ),
-], now: DateTime(2026, 11, 3));
+NextWorkout day2() => const GetNextWorkout()(
+  PlanTemplates.fiveDaySplit,
+  [
+    WorkoutSession(
+      dayId: legacyDayId(0),
+      finishedAt: DateTime(2026, 11, 2),
+      sets: const [],
+    ),
+  ],
+  now: DateTime(2026, 11, 3),
+  workspace: null,
+);
 
 /// Day 2 with [level].
 NextWorkout withLevel(LevelProgress level) => const GetNextWorkout()(
@@ -58,6 +67,7 @@ NextWorkout withLevel(LevelProgress level) => const GetNextWorkout()(
   ],
   now: DateTime(2026, 11, 3),
   level: level,
+  workspace: null,
 );
 
 const intermediate = LevelProgress(
@@ -146,17 +156,22 @@ NextWorkout doneToday({LocalizedName? benchName}) {
       ...plan.days.skip(1),
     ],
   );
-  return const GetNextWorkout()(edited, [
-    WorkoutSession(
-      dayId: day1.id,
-      finishedAt: DateTime(2026, 11, 3, 9, 30),
-      sets: const [
-        LoggedSet(exerciseId: 'flat_db_press', weight: 22.5, reps: 12),
-        LoggedSet(exerciseId: 'flat_db_press', weight: 22.5, reps: 11),
-        LoggedSet(exerciseId: 'wide_lat_pulldown', weight: 50, reps: 12),
-      ],
-    ),
-  ], now: DateTime(2026, 11, 3, 18));
+  return const GetNextWorkout()(
+    edited,
+    [
+      WorkoutSession(
+        dayId: day1.id,
+        finishedAt: DateTime(2026, 11, 3, 9, 30),
+        sets: const [
+          LoggedSet(exerciseId: 'flat_db_press', weight: 22.5, reps: 12),
+          LoggedSet(exerciseId: 'flat_db_press', weight: 22.5, reps: 11),
+          LoggedSet(exerciseId: 'wide_lat_pulldown', weight: 50, reps: 12),
+        ],
+      ),
+    ],
+    now: DateTime(2026, 11, 3, 18),
+    workspace: null,
+  );
 }
 
 /// The waiting day has no exercises yet (a day just added in the editor).
@@ -188,6 +203,7 @@ NextWorkout emptyDay() => const GetNextWorkout()(
     ),
   ],
   now: DateTime(2026, 11, 3),
+  workspace: null,
 );
 
 /// Finds text ignoring the LTR isolates around numbers.
@@ -335,14 +351,18 @@ void main() {
     });
 
     group('a second workout today', () {
-      NextWorkout trainedToday() =>
-          const GetNextWorkout()(PlanTemplates.fiveDaySplit, [
-            WorkoutSession(
-              dayId: legacyDayId(0),
-              finishedAt: DateTime(2026, 11, 3, 7),
-              sets: const [],
-            ),
-          ], now: DateTime(2026, 11, 3, 19));
+      NextWorkout trainedToday() => const GetNextWorkout()(
+        PlanTemplates.fiveDaySplit,
+        [
+          WorkoutSession(
+            dayId: legacyDayId(0),
+            finishedAt: DateTime(2026, 11, 3, 7),
+            sets: const [],
+          ),
+        ],
+        now: DateTime(2026, 11, 3, 19),
+        workspace: null,
+      );
 
       testWidgets('asks first; Start another goes on', (tester) async {
         var started = 0;

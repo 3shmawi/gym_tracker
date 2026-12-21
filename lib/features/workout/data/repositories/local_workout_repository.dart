@@ -29,6 +29,9 @@ class LocalWorkoutRepository implements WorkoutRepository {
   /// On the given stores (the phone's database).
   new stores(this._kv, this._sessions);
 
+  @override
+  String? get workspaceMembershipId => null;
+
   final WorkoutKv _kv;
   final SessionStore _sessions;
 

@@ -10,6 +10,8 @@ import 'package:gym_tracker/features/workout/presentation/active_workout_control
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../helpers/scoped_workout_repository.dart';
+
 T ok<T>(Result<T> r) => (r as Success<T>).value;
 
 void main() {
@@ -365,5 +367,34 @@ void main() {
       expect(await ctl(c).finish(), isTrue);
       expect(ok(await repo.loadHistory()).last.sets, hasLength(3));
     });
+  });
+
+  test('last sets come from the repository workspace first', () async {
+    await repo.saveSession(
+      WorkoutSession(
+        dayId: legacyDayId(0),
+        finishedAt: DateTime(2026, 10, 25),
+        sets: const [
+          LoggedSet(exerciseId: 'wide_lat_pulldown', weight: 40, reps: 12),
+        ],
+        membershipId: 'm-coach',
+      ),
+    );
+    await repo.saveDraft(WorkoutDraft(dayId: legacyDayId(0), startedAt: now));
+    final c = ProviderContainer(
+      overrides: [
+        workoutRepositoryProvider.overrideWithValue(
+          ScopedWorkoutRepository(repo, 'm-coach'),
+        ),
+        clockProvider.overrideWithValue(() => now),
+      ],
+    );
+    addTearDown(c.dispose);
+    final w = (await c.read(activeWorkoutControllerProvider.future))!;
+    final pulldown = w.previews.firstWhere(
+      (p) => p.exercise.id == 'wide_lat_pulldown',
+    );
+    // The solo workout (50 kg) is newer, but this workspace's wins.
+    expect(pulldown.lastSets.first.weight, 40);
   });
 }

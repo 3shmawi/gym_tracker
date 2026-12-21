@@ -17,11 +17,17 @@ import 'package:gym_tracker/features/workout/presentation/next_workout_controlle
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../helpers/scoped_workout_repository.dart';
+
 /// Fails saving the plan [saveFailures] times, then delegates.
 class _FailingSaves implements WorkoutRepository {
   new(this._inner);
 
   final WorkoutRepository _inner;
+
+  @override
+  String? get workspaceMembershipId => _inner.workspaceMembershipId;
+
   int saveFailures = 1;
   bool failLoad = false;
 
@@ -343,5 +349,33 @@ void main() {
     await first;
     expect(state(c).plan.days.first.name.en, 'B');
     expect(state(c).saveFailure, isNull);
+  });
+
+  group('per workspace', () {
+    Future<void> gymWorkout() async {
+      await repo.savePlan(PlanTemplates.fiveDaySplit);
+      await repo.saveSession(
+        WorkoutSession(
+          dayId: legacyDayId(0),
+          finishedAt: DateTime(2026, 11, 4, 9),
+          sets: const [],
+          membershipId: 'm-gym',
+        ),
+      );
+    }
+
+    test("the next day ignores another workspace's workouts", () async {
+      await gymWorkout();
+      final c = container(ScopedWorkoutRepository(repo, 'm-coach'));
+      await editor(c);
+      expect(state(c).nextDayId, legacyDayId(0));
+    });
+
+    test("the next day follows this workspace's workouts", () async {
+      await gymWorkout();
+      final c = container(ScopedWorkoutRepository(repo, 'm-gym'));
+      await editor(c);
+      expect(state(c).nextDayId, legacyDayId(1));
+    });
   });
 }
