@@ -95,7 +95,7 @@ export async function handleGuide(
       controller.signal,
     );
   } catch {
-    result = { kind: "failed" as const };
+    result = { kind: "failed" as const, reason: "threw" };
   } finally {
     clearTimeout(timer);
   }

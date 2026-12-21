@@ -150,7 +150,17 @@ those regions (server check now, app check in PR 3), and the training summary
 it is run by hand before a prompt, knowledge or model change, never in CI:
 `GEMINI_API_KEY=… ./scripts/guide_eval.sh` (about 8 minutes for the 112
 questions; optional `GUIDE_MODEL=…`). It prints each miss and the accuracy per
-language (English, Arabic, Franco-Arabic).
+language (English, Arabic, Franco-Arabic). A call that fails (not a wrong
+answer) is tried once more; a miss that still failed prints a short reason
+(`http 400`, `status incomplete`, `bad json`, `timeout`, …), never the key or
+the reply text. The model client returns that reason with every failure; the
+function itself does not log it.
+
+**Eval results.**
+| Date | Change | en | ar | franco | all |
+|---|---|---|---|---|---|
+| 2026-12-21 | First run (PR 3 prompt) | 42/48 | 39/44 | 17/20 | 98/112 (87.5%) |
+| 2026-12-21 | PR 6 prompt rules (off-list asks → null, last lift → `exerciseHistory`, "how to do X" → `howToExercise`) | 48/48 | 43/44 | 20/20 | 111/112 (99.1%) |
 
 ## What is built (PR 1)
 | Piece | Where |
@@ -187,7 +197,9 @@ few lines and **opens the right screen** makes the existing features
 reachable without adding more menus.
 
 ## What it does
-The user asks a question (typed or by voice). The guide replies with a short
+The user asks a question (typed, or by voice with the keyboard's own mic:
+a tip under the search field says so when the AI can answer; the app has no
+speech package and no microphone permission). The guide replies with a short
 answer and, when it fits, one button that opens the matching screen and
 points at the button to tap there. The guide never changes data itself: the
 user always finishes the action on the real screen.
@@ -196,7 +208,7 @@ user always finishes the action on the real screen.
 | Phase | What | Needs AI |
 |---|---|---|
 | G0 | **Help & actions search**: a searchable list of 30–50 actions (title + keywords in English and Arabic, a short how-to, the action to open). Works offline, costs nothing, gives the same answer every time. | No |
-| G1 | **AI guide**: the question + the action list go to a model; the reply is a short answer + at most one action from the list. Coach-mark on the target widget after opening. Suggested questions per screen. Voice input. | Yes |
+| G1 | **AI guide**: the question + the action list go to a model; the reply is a short answer + at most one action from the list. Coach-mark on the target widget after opening. Suggested questions per screen. Voice input through the keyboard's dictation mic (a tip under the field; no speech package, no microphone permission). | Yes |
 | G2 | **Exercise how-to**: "how do I do RDL?" → the exercise screen with its existing, checked video (`features/exercise_videos.md`). | Yes |
 | G3 | **Progress summary (opt-in)**: "how am I doing this month?" using a short summary worked out on the phone. Waits until `body_progress` is live for everyone. | Yes |
 | G4 | **Owner and desk guide**: its own action list for owners and staff on the owner web and the desk (add a member, InBody entry, staff permissions, renewals). | Yes |
@@ -355,7 +367,7 @@ below is kept for the later phases.
 |---|---|---|
 | `guide_opened` | Sheet opened | `screen`, `source` (`top_bar`/`empty_state`/`error_state`/`settings`) |
 | `guide_suggestion_tapped` | A suggested question tapped | `screen`, `suggestion_id` |
-| `guide_asked` | A question sent | `screen`, `language`, `input` (`text`/`voice`) |
+| `guide_asked` | A question sent | `screen`, `language` (keyboard dictation can't be told apart from typing, so there is no `input` property) |
 | `guide_answered` | Reply shown | `action` (or `none`), `latency_ms` |
 | `guide_action_opened` | The action button tapped | `action` |
 | `guide_action_completed` | The user finished the task on the target screen | `action` |

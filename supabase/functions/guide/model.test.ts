@@ -86,7 +86,7 @@ Deno.test("a 500 is retried once, then failed", async () => {
     Response.json(okBody("{}")),
   ]);
   const res = await new GeminiClient(KEY, "m", fn).answer(INPUT, signal());
-  assertEquals(res, { kind: "failed" });
+  assertEquals(res, { kind: "failed", reason: "http 503" });
   assertEquals(calls.length, 2);
 });
 
@@ -106,14 +106,14 @@ Deno.test("a network error is retried once", async () => {
     new TypeError("network"),
   ]);
   const res = await new GeminiClient(KEY, "m", fn).answer(INPUT, signal());
-  assertEquals(res, { kind: "failed" });
+  assertEquals(res, { kind: "failed", reason: "network" });
   assertEquals(calls.length, 2);
 });
 
 Deno.test("another 4xx is failed without a retry", async () => {
   const { fn, calls } = fakeFetch([new Response("{}", { status: 400 })]);
   const res = await new GeminiClient(KEY, "m", fn).answer(INPUT, signal());
-  assertEquals(res, { kind: "failed" });
+  assertEquals(res, { kind: "failed", reason: "http 400" });
   assertEquals(calls.length, 1);
 });
 
@@ -132,7 +132,23 @@ Deno.test("malformed or incomplete replies are failed", async () => {
     const res = typeof b === "string" ? new Response(b) : Response.json(b);
     const { fn } = fakeFetch([res]);
     const out = await new GeminiClient(KEY, "m", fn).answer(INPUT, signal());
-    assertEquals(out, { kind: "failed" }, JSON.stringify(b));
+    assertEquals(out.kind, "failed", JSON.stringify(b));
+  }
+});
+
+Deno.test("a failure names its reason, never the reply text", async () => {
+  const cases: [unknown, string][] = [
+    ["not json at all", "bad json"],
+    [okBody('{"answer":"a"}', "incomplete"), "status incomplete"],
+    [{ status: "Secret text here!" }, "status unknown"],
+    [{ status: "completed", steps: [] }, "no text"],
+    [null, "not an object"],
+  ];
+  for (const [b, reason] of cases) {
+    const res = typeof b === "string" ? new Response(b) : Response.json(b);
+    const { fn } = fakeFetch([res]);
+    const out = await new GeminiClient(KEY, "m", fn).answer(INPUT, signal());
+    assertEquals(out, { kind: "failed", reason }, JSON.stringify(b));
   }
 });
 
@@ -141,7 +157,7 @@ Deno.test("an aborted signal stops without a call", async () => {
   c.abort();
   const { fn, calls } = fakeFetch([]);
   const res = await new GeminiClient(KEY, "m", fn).answer(INPUT, c.signal);
-  assertEquals(res, { kind: "failed" });
+  assertEquals(res, { kind: "failed", reason: "timeout" });
   assertEquals(calls.length, 0);
 });
 

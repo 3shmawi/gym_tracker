@@ -9,7 +9,9 @@
 export type ModelResult =
   | { kind: "ok"; json: unknown }
   | { kind: "busy" }
-  | { kind: "failed" };
+  // `reason` is a short code for the eval and tests (never the key, the
+  // request or the reply text); the handler ignores it.
+  | { kind: "failed"; reason: string };
 
 export interface ModelClient {
   answer(
@@ -60,8 +62,9 @@ export class GeminiClient implements ModelClient {
     });
 
     // At most one retry, only on a network error or HTTP >= 500; never on 429.
+    let reason = "network";
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (signal.aborted) return { kind: "failed" };
+      if (signal.aborted) return { kind: "failed", reason: "timeout" };
       let res: Response;
       try {
         res = await this.fetchFn(ENDPOINT, {
@@ -74,6 +77,7 @@ export class GeminiClient implements ModelClient {
           signal,
         });
       } catch {
+        reason = signal.aborted ? "timeout" : "network";
         continue;
       }
       if (res.status === 429) {
@@ -82,25 +86,33 @@ export class GeminiClient implements ModelClient {
       }
       if (res.status >= 500) {
         await res.body?.cancel();
+        reason = `http ${res.status}`;
         continue;
       }
       if (!res.ok) {
         await res.body?.cancel();
-        return { kind: "failed" };
+        return { kind: "failed", reason: `http ${res.status}` };
       }
       return await parse(res);
     }
-    return { kind: "failed" };
+    return { kind: "failed", reason };
   }
 }
 
 async function parse(res: Response): Promise<ModelResult> {
   try {
     const data = await res.json();
-    if (data === null || typeof data !== "object") return { kind: "failed" };
+    if (data === null || typeof data !== "object") {
+      return { kind: "failed", reason: "not an object" };
+    }
     const record = data as Record<string, unknown>;
     if (record.status !== "completed" || !Array.isArray(record.steps)) {
-      return { kind: "failed" };
+      // Only a short, known-shape status word, never free text.
+      const status = typeof record.status === "string" &&
+          /^[a-z_]{1,30}$/.test(record.status)
+        ? record.status
+        : "unknown";
+      return { kind: "failed", reason: `status ${status}` };
     }
     for (const step of record.steps) {
       if (step === null || typeof step !== "object") continue;
@@ -114,8 +126,8 @@ async function parse(res: Response): Promise<ModelResult> {
         }
       }
     }
-    return { kind: "failed" };
+    return { kind: "failed", reason: "no text" };
   } catch {
-    return { kind: "failed" };
+    return { kind: "failed", reason: "bad json" };
   }
 }

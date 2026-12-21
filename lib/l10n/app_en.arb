@@ -2498,6 +2498,8 @@
   "@guideAsk": {"description": "Button under the help search field: send the typed question to the AI guide."},
   "guideNewHint": "New",
   "@guideNewHint": {"description": "Spoken after the help button's name while its 'new' dot shows."},
+  "guideVoiceTip": "Tip: tap the mic on your keyboard to ask by voice",
+  "@guideVoiceTip": {"description": "Line under the help search field when the AI can answer: voice input is the keyboard's dictation mic, the app has no microphone permission."},
   "guideAskLink": "Not sure what to do? Ask",
   "@guideAskLink": {"description": "Small link under an empty or error message: opens the help sheet with a question already typed."},
   "guideAskPlanEmpty": "How do I build my plan?",

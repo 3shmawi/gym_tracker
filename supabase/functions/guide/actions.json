@@ -17,7 +17,7 @@
     },
     {
       "id": "exerciseHistory",
-      "about": "Open progress and point at the exercise list to see one exercise's history.",
+      "about": "Open progress and point at the exercise list to see one exercise's history: the weight and reps of past sessions, including the last time.",
       "param": null
     },
     {
