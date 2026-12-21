@@ -9,6 +9,8 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/presentation/home_menu_sheet.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/exercise_preview_row.dart';
@@ -39,6 +41,7 @@ class NextWorkoutView extends StatelessWidget {
     this.onJoinGym,
     this.onOpenMove,
     this.onOpenNotes,
+    this.onOpenHelp,
     this.covers = const {},
     this.latestNotes = const {},
     this.onRefresh,
@@ -54,6 +57,9 @@ class NextWorkoutView extends StatelessWidget {
 
   /// The notes thread, ready to write (null: the `notes` flag is off).
   final VoidCallback? onOpenNotes;
+
+  /// The help sheet (null: the `in_app_guide` flag is off).
+  final VoidCallback? onOpenHelp;
 
   /// The gym's picture of each exercise (by id); the others show their
   /// bundled drawing.
@@ -178,6 +184,13 @@ class NextWorkoutView extends StatelessWidget {
       // tap away and named, and a new destination is one more entry. Notes
       // are the exception (owner, 2026-12-02): writing one must be one tap.
       actions: [
+        if (onOpenHelp != null)
+          AppIconButton(
+            key: const Key('home_help_button'),
+            tooltip: l10n.guideTitle,
+            icon: AdaptiveIcons.help(context),
+            onPressed: onOpenHelp!,
+          ),
         if (onOpenNotes != null) ...[
           AppIconButton(
             key: const Key('home_notes_button'),
@@ -526,11 +539,14 @@ class _Workout extends StatelessWidget {
                 children: [
                   if (inProgress && restEndsAt != null)
                     HomeRestLine(endsAt: restEndsAt!, now: now),
-                  AppPrimaryButton(
-                    key: const Key('home_start_button'),
-                    label: inProgress ? l10n.todayContinue : l10n.todayStart,
-                    icon: Icons.play_arrow_rounded,
-                    onPressed: () => _start(context),
+                  GuideTargetMarker(
+                    target: GuideTarget.homeStart,
+                    child: AppPrimaryButton(
+                      key: const Key('home_start_button'),
+                      label: inProgress ? l10n.todayContinue : l10n.todayStart,
+                      icon: Icons.play_arrow_rounded,
+                      onPressed: () => _start(context),
+                    ),
                   ),
                 ],
               ),

@@ -1,10 +1,38 @@
 # Feature: in-app guide (AI assistant)
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: spec approved 2026-12-20 ([designs/in_app_guide.md](../designs/in_app_guide.md)); PR 1 (help search + spotlight) in progress.** This page holds the plan and every
-> recommendation agreed so far (2026-12-20). Nothing is built yet. Before any
-> code: run EGM (`/egm:egm-brainstorm` → draft → review → resolve), get the
-> owner's approval, and save the spec as `docs/designs/in_app_guide.md`.
+> **Status: PR 1 (G0: help search + spotlight, no AI) built behind the
+> `in_app_guide` flag, 2026-12-20.** G1–G3 (the AI guide, exercise how-to, the
+> progress summary) are PR 2–5 of the approved spec
+> ([designs/in_app_guide.md](../designs/in_app_guide.md) §3). The rest of this
+> page is the plan and the recommendations agreed so far.
+
+## What is built (PR 1)
+| Piece | Where |
+|---|---|
+| Route-name enum (one value per `GoRoute` name; the router uses `AppRouteName.x.id`) | `lib/core/router/app_route_name.dart` |
+| Route access: the flag / sign-in rules of the router's gates in one class, used by the router's redirects and by the guide | `lib/core/router/route_access.dart` (`RouteAccess`, `routeAccessProvider`) |
+| The 16 actions (route, spotlight target, suggested-on), deny list, `suggestedFor` | `lib/features/guide/domain/entities/guide_action.dart` |
+| Search (whole word 2, prefix 1, both languages, 300-character cap, max 5) | `lib/features/guide/domain/usecases/search_guide.dart` |
+| Which actions this person can open now (`RouteAccess` + "no gym" for join) | `lib/features/guide/domain/usecases/available_guide_actions.dart` |
+| Text normalizer shared with the exercise search | `lib/core/text/text_normalize.dart` |
+| Help sheet (`showGuideSheet`, `GuideView`, `GuideController`) | `lib/features/guide/presentation/` |
+| Spotlight (`showAppSpotlight`, `layoutSpotlight`), a shared building block | `lib/core/ui/app_spotlight.dart` |
+| `GuideTargetMarker` / `GuideSpotlightScope` glue; targets `planDays` (plan), `homeStart` (home), `progressLifts` (progress), `settingsLanguage`, `settingsTheme` | `lib/features/guide/presentation/guide_spotlight.dart` |
+| Entry points: `home_help_button` (home top bar) and `settings_help` (top row of Settings), both only with the flag on | `next_workout_view.dart`, `settings_view.dart` |
+| Texts: `guide<Action>Title/Steps/Keywords`, `guideSpot<Target>`, sheet strings (Arabic in Egyptian, keywords include Franco and common English words) | `lib/l10n/app_en.arb`, `app_ar.arb` |
+| The list the AI function will share (PR 2): `actions.json` (16 ids + the 43 catalog ids), Deno shape test, in the CI Deno loop | `supabase/functions/guide/` |
+
+How it works: **Help** opens a sheet with a search field. With nothing typed it
+shows up to three actions suggested for the screen the sheet was opened from
+(the route name is read before the sheet opens). Typing searches the titles
+and keywords of every action in English and Arabic at once. **Open** closes the
+sheet and calls `pushNamed(route.id, extra: GuideSpotlight(target))`; the
+screen's `GuideSpotlightScope` finds the marked control after the first frame,
+scrolls it into view and shows the spotlight once. `extra` is never part of a
+URL, so a deep link never shows a spotlight (`test/security/deep_link_test.dart`).
+`howToExercise` needs an exercise id (PR 3); without one it opens the library.
+No network call, no AI, no data is changed.
 
 ## Why
 Azm now has many features across the phone app, the owner web and the Windows
@@ -170,7 +198,14 @@ enum AssistantAction {
 - Check Apple's and Google's current policies on AI features and health data
   when the spec is written.
 
-## Analytics events (proposed; no question text, no personal data)
+## Analytics events (no question text, no personal data)
+Live in PR 1: `guide_opened{screen}`, `guide_searched{screen, result_count}`
+(800 ms after typing stops, only for a non-empty search),
+`guide_suggestion_tapped{screen, action}`, `guide_action_opened{action}`,
+`guide_spotlight_shown{target}`. The rest are PR 3 (see
+[designs/in_app_guide.md](../designs/in_app_guide.md) §12). The older proposal
+below is kept for the later phases.
+
 | Event | When | Properties |
 |---|---|---|
 | `guide_opened` | Sheet opened | `screen` |
@@ -187,8 +222,9 @@ enum AssistantAction {
 not only the guide. `guide_action_completed` is the real success rate.
 
 ## Feature flags
-- `in_app_guide` (G0 search), `in_app_guide_ai` (G1–G2),
-  `in_app_guide_progress` (G3). Add them to `lib/core/feature_flags/`.
+- `in_app_guide` (G0 search; **added in PR 1**, off until PostHog turns it
+  on), `in_app_guide_ai` (G1–G2), `in_app_guide_progress` (G3) (the last two
+  come with their PRs).
 
 ## Tests
 - Unit: action enum ↔ shared JSON match; every action's `routeName` is a real
@@ -209,6 +245,11 @@ not only the guide. `guide_action_completed` is the real success rate.
   screen opens with the highlight (written as a demo with `beat(tester)`).
 
 ## Decisions & edge cases
+- PR 1 adds a flag-gated help entry point only: with `in_app_guide` off nothing
+  shows. Turn it on in PostHog after the owner has seen the screenshots.
+- `RouteAccess.allows(moveCheck)` follows the Move tree (`move_games`); the
+  router's own `move_check` redirect is the tester rule (`moveCheckAllowed`).
+  `move_check` is on the deny list, so the guide never offers it.
 - Guide opens screens; it never changes data.
 - Actions are a fixed enum mapped to existing route names; no raw paths.
 - Supabase Edge Function over Firebase AI Logic (one backend for phone, web

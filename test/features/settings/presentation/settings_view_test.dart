@@ -115,6 +115,24 @@ void main() {
       expect(text.textDirection, TextDirection.ltr);
     });
 
+    testWidgets('the help row shows only when the guide is on', (tester) async {
+      var opened = 0;
+      Widget settings({VoidCallback? onOpenHelp}) => SettingsView(
+        settings: const AppSettings(),
+        onLocaleChanged: (_) {},
+        onThemeModeChanged: (_) {},
+        onOpenHelp: onOpenHelp,
+      );
+      await tester.pumpApp(settings());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings_help')), findsNothing);
+
+      await tester.pumpApp(settings(onOpenHelp: () => opened++));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10nEn.guideTitle));
+      expect(opened, 1);
+    });
+
     testWidgets('the licenses row opens the licenses page', (tester) async {
       var opened = 0;
       await tester.pumpApp(

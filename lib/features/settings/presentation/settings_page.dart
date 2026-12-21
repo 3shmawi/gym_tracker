@@ -9,6 +9,9 @@ import 'package:gym_tracker/core/legal/legal.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_card.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_providers.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_sheet.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/move/presentation/move_check_controller.dart';
 import 'package:gym_tracker/features/settings/presentation/settings_controller.dart';
@@ -29,29 +32,35 @@ class SettingsPage extends ConsumerWidget {
     final signedIn = ref.watch(accountSessionProvider).isSignedIn;
     final moveCheck = ref.watch(moveCheckAllowedProvider).value ?? false;
     final bodyOn = ref.watch(bodyEnabledProvider);
-    return SettingsView(
-      bodyUnits: bodyOn ? ref.watch(bodyUnitsProvider) : null,
-      onBodyUnitsChanged: (system) =>
-          unawaited(ref.read(bodyUnitsProvider.notifier).set(system)),
-      onOpenLicenses: () => showLicensePage(context: context),
-      onOpenPrivacy: () => unawaited(openLegalPage(LegalLinks.privacy)),
-      onOpenTerms: () => unawaited(openLegalPage(LegalLinks.terms)),
-      settings: ref.watch(settingsControllerProvider),
-      onLocaleChanged: controller.setLocale,
-      onThemeModeChanged: controller.setThemeMode,
-      onOpenPlan: () => unawaited(context.push<void>(AppRoutes.plan)),
-      backup: BackupCard(
-        onOpen: () => unawaited(context.push<void>(AppRoutes.backup)),
+    return GuideSpotlightScope(
+      extra: guideExtraOf(context),
+      child: SettingsView(
+        onOpenHelp: ref.watch(inAppGuideEnabledProvider)
+            ? () => unawaited(showGuideSheet(context))
+            : null,
+        bodyUnits: bodyOn ? ref.watch(bodyUnitsProvider) : null,
+        onBodyUnitsChanged: (system) =>
+            unawaited(ref.read(bodyUnitsProvider.notifier).set(system)),
+        onOpenLicenses: () => showLicensePage(context: context),
+        onOpenPrivacy: () => unawaited(openLegalPage(LegalLinks.privacy)),
+        onOpenTerms: () => unawaited(openLegalPage(LegalLinks.terms)),
+        settings: ref.watch(settingsControllerProvider),
+        onLocaleChanged: controller.setLocale,
+        onThemeModeChanged: controller.setThemeMode,
+        onOpenPlan: () => unawaited(context.push<void>(AppRoutes.plan)),
+        backup: BackupCard(
+          onOpen: () => unawaited(context.push<void>(AppRoutes.backup)),
+        ),
+        onOpenAccount: gymsOn && signedIn
+            ? () => unawaited(context.push<void>(AppRoutes.profile))
+            : null,
+        onJoinGym: gymsOn && !signedIn
+            ? () => unawaited(context.push<void>(AppRoutes.joinScan))
+            : null,
+        onOpenMoveCheck: moveCheck
+            ? () => unawaited(context.push<void>(AppRoutes.moveCheck))
+            : null,
       ),
-      onOpenAccount: gymsOn && signedIn
-          ? () => unawaited(context.push<void>(AppRoutes.profile))
-          : null,
-      onJoinGym: gymsOn && !signedIn
-          ? () => unawaited(context.push<void>(AppRoutes.joinScan))
-          : null,
-      onOpenMoveCheck: moveCheck
-          ? () => unawaited(context.push<void>(AppRoutes.moveCheck))
-          : null,
     );
   }
 }

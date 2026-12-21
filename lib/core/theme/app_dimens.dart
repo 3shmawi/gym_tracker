@@ -78,6 +78,12 @@ abstract final class AppDimens {
   static double get loadingInline => scaled(48);
   static double get loadingCard => scaled(96);
   static double get loadingScreen => scaled(166);
+
+  /// The spotlight (`showAppSpotlight`): room around the control, widest
+  /// hint bubble, and how dark the rest of the screen gets.
+  static double get spotlightPadding => scaled(8);
+  static double get spotlightMaxWidth => scaled(280);
+  static const spotlightScrimOpacity = 0.7;
 }
 
 /// Sets up screen scaling for the app (and for tests, so they measure the

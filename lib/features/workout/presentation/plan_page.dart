@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/route_return.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_view.dart';
@@ -39,21 +40,24 @@ class _PlanPageState extends ConsumerState<PlanPage> with RefreshOnReturn {
   Widget build(BuildContext context) {
     final controller = ref.read(planEditorControllerProvider.notifier);
     final inGym = ref.watch(activeMembershipProvider) != null;
-    return PlanView(
-      onRefresh: inGym ? ref.read(gymSyncProvider).syncPlan : null,
-      state: ref.watch(planEditorControllerProvider),
-      onRetry: () => unawaited(controller.retry()),
-      onRetrySave: () => unawaited(controller.retrySave()),
-      onOpenDay: (id) => unawaited(context.push<void>(AppRoutes.planDay(id))),
-      onAddDay: (name) async {
-        final id = await controller.addDay(name);
-        if (id != null && context.mounted) {
-          await context.push<void>(AppRoutes.planDay(id));
-        }
-      },
-      onRenameDay: (id, name) => unawaited(controller.renameDay(id, name)),
-      onDeleteDay: (id) => unawaited(controller.deleteDay(id)),
-      onMoveDay: (from, to) => unawaited(controller.moveDay(from, to)),
+    return GuideSpotlightScope(
+      extra: guideExtraOf(context),
+      child: PlanView(
+        onRefresh: inGym ? ref.read(gymSyncProvider).syncPlan : null,
+        state: ref.watch(planEditorControllerProvider),
+        onRetry: () => unawaited(controller.retry()),
+        onRetrySave: () => unawaited(controller.retrySave()),
+        onOpenDay: (id) => unawaited(context.push<void>(AppRoutes.planDay(id))),
+        onAddDay: (name) async {
+          final id = await controller.addDay(name);
+          if (id != null && context.mounted) {
+            await context.push<void>(AppRoutes.planDay(id));
+          }
+        },
+        onRenameDay: (id, name) => unawaited(controller.renameDay(id, name)),
+        onDeleteDay: (id) => unawaited(controller.deleteDay(id)),
+        onMoveDay: (from, to) => unawaited(controller.moveDay(from, to)),
+      ),
     );
   }
 }

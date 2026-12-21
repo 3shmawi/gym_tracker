@@ -6,6 +6,8 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_format.dart';
@@ -153,13 +155,17 @@ class _ProgressListState extends State<_ProgressList> {
       itemBuilder: (context, i) {
         if (i < header.length) return header[i];
         final p = shown[i - header.length];
+        final row = _ProgressRow(
+          progress: p,
+          cover: widget.covers[p.exercise.id],
+          onTap: () => widget.onOpen(p.exercise.id),
+        );
         return Padding(
           padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm),
-          child: _ProgressRow(
-            progress: p,
-            cover: widget.covers[p.exercise.id],
-            onTap: () => widget.onOpen(p.exercise.id),
-          ),
+          // The guide points at the first lift: "your lifts are here".
+          child: i == header.length
+              ? GuideTargetMarker(target: GuideTarget.progressLifts, child: row)
+              : row,
         );
       },
     );

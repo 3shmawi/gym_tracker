@@ -172,6 +172,10 @@ abstract final class AdaptiveIcons {
   static IconData settings(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.settings : Icons.settings_outlined;
 
+  /// The in-app guide (help) button and row.
+  static IconData help(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.question_circle : Icons.help_outline;
+
   static IconData check(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.check_mark : Icons.check;
 

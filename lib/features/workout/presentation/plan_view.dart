@@ -8,6 +8,8 @@ import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
@@ -216,35 +218,38 @@ class _Days extends StatelessWidget {
                     ),
                   ),
                 SizedBox(height: AppDimens.sm2),
-                PlanReorderableCard(
-                  itemCount: days.length,
-                  itemId: (i) => days[i].id,
-                  onReorder: onMoveDay,
-                  itemBuilder: (context, i) {
-                    final day = days[i];
-                    return PlanRow(
-                      key: Key('plan_day_${day.id}'),
-                      index: i,
-                      name: day.name,
-                      detail: l10n.todaySummary(
-                        day.exercises.length,
-                        day.totalSets,
-                      ),
-                      badge: day.id == editor.lockedDayId
-                          ? AppBadge(
-                              label: l10n.planInProgress,
-                              tone: AppTone.down,
-                            )
-                          : day.id == editor.nextDayId
-                          ? AppBadge(label: l10n.planNext, tone: AppTone.keep)
-                          : null,
-                      locked: !structure,
-                      onTap: () => onOpenDay(day.id),
-                      onMore: structure
-                          ? () => unawaited(_more(context, i))
-                          : null,
-                    );
-                  },
+                GuideTargetMarker(
+                  target: GuideTarget.planDays,
+                  child: PlanReorderableCard(
+                    itemCount: days.length,
+                    itemId: (i) => days[i].id,
+                    onReorder: onMoveDay,
+                    itemBuilder: (context, i) {
+                      final day = days[i];
+                      return PlanRow(
+                        key: Key('plan_day_${day.id}'),
+                        index: i,
+                        name: day.name,
+                        detail: l10n.todaySummary(
+                          day.exercises.length,
+                          day.totalSets,
+                        ),
+                        badge: day.id == editor.lockedDayId
+                            ? AppBadge(
+                                label: l10n.planInProgress,
+                                tone: AppTone.down,
+                              )
+                            : day.id == editor.nextDayId
+                            ? AppBadge(label: l10n.planNext, tone: AppTone.keep)
+                            : null,
+                        locked: !structure,
+                        onTap: () => onOpenDay(day.id),
+                        onMore: structure
+                            ? () => unawaited(_more(context, i))
+                            : null,
+                      );
+                    },
+                  ),
                 ),
               ],
             ),
