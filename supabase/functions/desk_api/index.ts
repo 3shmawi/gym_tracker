@@ -18,7 +18,7 @@ import {
   type RequestResult,
   type StatusResult,
 } from "./handler.ts";
-import { type ClaimRow, drainPush } from "./push.ts";
+import { drainWebPush } from "./web_push_admin.ts";
 import {
   type AnnouncementClaim,
   drainAnnouncements,
@@ -318,28 +318,9 @@ function makeDeps(admin: Admin): Deps {
       return best === null ? null : best.path;
     },
   };
-  // Web Push (push.ts): off until VAPID_PRIVATE_KEY and VAPID_SUBJECT are set.
-  deps.drainPush = () =>
-    drainPush({
-      vapidPrivateKey: () => Deno.env.get("VAPID_PRIVATE_KEY"),
-      vapidSubject: () => Deno.env.get("VAPID_SUBJECT"),
-      now: () => Date.now(),
-      fetch: (url, init) => fetch(url, init),
-      async claim(limit) {
-        const { data, error } = await admin.rpc("push_claim", {
-          p_limit: limit,
-        });
-        if (error || !Array.isArray(data)) throw new Error("claim failed");
-        return data as ClaimRow[];
-      },
-      async result(ok, gone) {
-        const { error } = await admin.rpc("push_result", {
-          p_ok: ok,
-          p_gone: gone,
-        });
-        if (error) throw new Error("result failed");
-      },
-    });
+  // Web Push (push.ts, web_push_admin.ts): off until VAPID_PRIVATE_KEY and
+  // VAPID_SUBJECT are set.
+  deps.drainPush = () => drainWebPush(admin);
   // Gym news to the members (notify_members/drain.ts): off until
   // FCM_SERVICE_ACCOUNT is set. Only the admin_push sweep calls it, for the
   // rows that notify_members has not sent (yet).

@@ -1253,7 +1253,7 @@ The old program's Access file is read on this PC only: a Worker parses it, it is
   `from`/`to` are parsed as `YYYY-MM-DD` only and never rendered raw.
 
 ## Owner alerts on the phone (W7, Web Push, migration 0043)
-- **Secret**: `VAPID_PRIVATE_KEY` is a Supabase function secret only, read only in `desk_api/index.ts`; `supabase.yml` writes it to a `umask 077` file, masks it, runs `mask_secrets.sh`. The public key (`VITE_VAPID_PUBLIC_KEY`) is public by design.
+- **Secret**: `VAPID_PRIVATE_KEY` is a Supabase function secret only, read only in `desk_api/web_push_admin.ts` (used by `desk_api` and by `notify_members` for a client's message); `supabase.yml` writes it to a `umask 077` file, masks it, runs `mask_secrets.sh`. The public key (`VITE_VAPID_PUBLIC_KEY`) is public by design.
 - **Personal data**: a push endpoint identifies one browser of one person. The table `push_subscriptions` is readable and deletable only by its owner's memberships; writes go through `push_subscribe`; `push_claim` and `push_result` are `service_role` only. Rows are deleted on turn-off, sign-out, lost access or a 404/410 from the push service.
 - **Endpoint allowlist** (SQL, dashboard and function): `https`, at most 1000 characters, hosts `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`; no userinfo, port or whitespace; redirects are not followed.
 - **Content**: a notification carries kind, amount, count and gym name only; never a member name, phone, staff name or reason.

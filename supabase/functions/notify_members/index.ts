@@ -22,7 +22,7 @@ import {
   drainCoachMessages,
 } from "./coach_messages.ts";
 import { drainMemberRequests, type RequestClaim } from "./requests.ts";
-import { type ClaimRow, drainPush } from "../desk_api/push.ts";
+import { drainWebPush, webPushConfigured } from "../desk_api/web_push_admin.ts";
 import { sendTestPush } from "./test_send.ts";
 
 type Admin = SupabaseContext["supabaseAdmin"];
@@ -151,30 +151,8 @@ function makeDeps(admin: Admin, caller: Caller): Deps {
       }
       return null;
     },
-    webPushConfigured: () =>
-      (Deno.env.get("VAPID_PRIVATE_KEY") ?? "").trim() !== "" &&
-      (Deno.env.get("VAPID_SUBJECT") ?? "").trim() !== "",
-    drainWebPush: () =>
-      drainPush({
-        vapidPrivateKey: () => Deno.env.get("VAPID_PRIVATE_KEY"),
-        vapidSubject: () => Deno.env.get("VAPID_SUBJECT"),
-        now: () => Date.now(),
-        fetch: (url, init) => fetch(url, init),
-        async claim(limit) {
-          const { data, error } = await admin.rpc("push_claim", {
-            p_limit: limit,
-          });
-          if (error || !Array.isArray(data)) throw new Error("claim failed");
-          return data as ClaimRow[];
-        },
-        async result(ok, gone) {
-          const { error } = await admin.rpc("push_result", {
-            p_ok: ok,
-            p_gone: gone,
-          });
-          if (error) throw new Error("result failed");
-        },
-      }),
+    webPushConfigured,
+    drainWebPush: () => drainWebPush(admin),
     configured: () => (serviceAccount() ?? "").trim() !== "",
     drain: () => drainWith(admin),
     async testTokens(userId, gymId) {
