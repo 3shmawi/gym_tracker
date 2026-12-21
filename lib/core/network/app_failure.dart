@@ -127,6 +127,34 @@ final class InviteFailure extends AppFailure {
   final InviteProblem problem;
 }
 
+/// Why the AI guide gave no answer (docs/designs/in_app_guide.md §7.2).
+/// None of them carries the question.
+enum GuideProblem {
+  /// Not signed in (401).
+  signedOut,
+
+  /// Today's questions are used (429 `quota`).
+  quota,
+
+  /// The model is busy (429 `busy`).
+  busy,
+
+  /// Not offered in this region (451).
+  region,
+
+  /// Switched off or not set up on the server (503).
+  unavailable,
+
+  /// The model failed, timed out or gave an empty answer (502, 504).
+  failed,
+}
+
+final class GuideFailure extends AppFailure {
+  const new(this.problem, [super.cause]);
+
+  final GuideProblem problem;
+}
+
 /// Why a coach's join link did not send a request. Not about the code: the
 /// code was fine (docs/designs/online_coaching.md §6.1).
 enum CoachRequestProblem {

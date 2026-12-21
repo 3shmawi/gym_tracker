@@ -18,6 +18,8 @@ class SettingsView extends StatelessWidget {
     required this.onLocaleChanged,
     required this.onThemeModeChanged,
     this.onOpenHelp,
+    this.guideAi,
+    this.onGuideAiChanged,
     this.onOpenPlan,
     this.backup,
     this.onOpenAccount,
@@ -43,6 +45,11 @@ class SettingsView extends StatelessWidget {
   /// Opens the help sheet; the Help row is hidden while null (the
   /// `in_app_guide` flag is off).
   final VoidCallback? onOpenHelp;
+
+  /// Whether AI answers in Help are allowed; the switch row is hidden while
+  /// null (the `in_app_guide_ai` flag is off).
+  final bool? guideAi;
+  final ValueChanged<bool>? onGuideAiChanged;
 
   /// Opens the plan editor; the Workout section is hidden while null.
   final VoidCallback? onOpenPlan;
@@ -109,6 +116,14 @@ class SettingsView extends StatelessWidget {
                   icon: AdaptiveIcons.help(context),
                   onTap: onOpenHelp,
                 ),
+                if (guideAi != null)
+                  AppSwitchRow(
+                    key: const Key('settings_guide_ai'),
+                    label: l10n.settingsGuideAi,
+                    detail: l10n.settingsGuideAiDetail,
+                    value: guideAi!,
+                    onChanged: onGuideAiChanged,
+                  ),
               ],
             ),
           if (onOpenPlan != null) ...[

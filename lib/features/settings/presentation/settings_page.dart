@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/legal/consent_gate.dart';
 import 'package:gym_tracker/core/legal/legal.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_card.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_consent.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_providers.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_sheet.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
@@ -38,6 +40,21 @@ class SettingsPage extends ConsumerWidget {
         onOpenHelp: ref.watch(inAppGuideEnabledProvider)
             ? () => unawaited(showGuideSheet(context))
             : null,
+        guideAi:
+            ref.watch(inAppGuideEnabledProvider) &&
+                ref.watch(inAppGuideAiEnabledProvider)
+            ? ref.watch(guideConsentProvider) ?? false
+            : null,
+        onGuideAiChanged: (allowed) {
+          unawaited(
+            ref.read(guideConsentProvider.notifier).set(allowed: allowed),
+          );
+          unawaited(
+            Analytics.capture('guide_consent', {
+              'value': allowed ? 'allow' : 'off',
+            }),
+          );
+        },
         bodyUnits: bodyOn ? ref.watch(bodyUnitsProvider) : null,
         onBodyUnitsChanged: (system) =>
             unawaited(ref.read(bodyUnitsProvider.notifier).set(system)),

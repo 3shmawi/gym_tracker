@@ -31,27 +31,44 @@ final guideEntriesProvider = Provider<List<GuideEntry>>(
 );
 
 /// Whether the help entry points show (`Flags.inAppGuide`): the home button
-/// and the Settings row. Starts from the answer kept on the phone (no
-/// flicker), then asks PostHog once and remembers what it said.
+/// and the Settings row.
 final NotifierProvider<InAppGuideFlag, bool> inAppGuideEnabledProvider =
     NotifierProvider<InAppGuideFlag, bool>(InAppGuideFlag.new);
 
-class InAppGuideFlag extends Notifier<bool> {
+/// Whether the AI guide may show in the help sheet (`Flags.inAppGuideAi`).
+final NotifierProvider<InAppGuideAiFlag, bool> inAppGuideAiEnabledProvider =
+    NotifierProvider<InAppGuideAiFlag, bool>(InAppGuideAiFlag.new);
+
+/// A flag that starts from the answer kept on the phone (no flicker), then
+/// asks PostHog once and remembers what it said.
+abstract class _CachedFlag extends Notifier<bool> {
+  String get flag;
+
   @override
   bool build() {
     unawaited(_refresh());
-    return Dependencies.flagCache.read(Flags.inAppGuide) ?? false;
+    return Dependencies.flagCache.read(flag) ?? false;
   }
 
   Future<void> _refresh() async {
     final bool enabled;
     try {
-      enabled = await FeatureFlags.isEnabled(Flags.inAppGuide);
+      enabled = await FeatureFlags.isEnabled(flag);
     } on Object {
       return; // Keep the last known answer.
     }
     if (!ref.mounted) return;
-    await Dependencies.flagCache.write(Flags.inAppGuide, value: enabled);
+    await Dependencies.flagCache.write(flag, value: enabled);
     if (ref.mounted && state != enabled) state = enabled;
   }
+}
+
+class InAppGuideFlag extends _CachedFlag {
+  @override
+  String get flag => Flags.inAppGuide;
+}
+
+class InAppGuideAiFlag extends _CachedFlag {
+  @override
+  String get flag => Flags.inAppGuideAi;
 }

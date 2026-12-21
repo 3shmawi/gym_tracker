@@ -8,6 +8,11 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/router/app_route_name.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/guide/domain/entities/guide_action.dart';
+import 'package:gym_tracker/features/guide/domain/entities/guide_answer.dart';
+import 'package:gym_tracker/features/guide/domain/usecases/ask_guide.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_ai_controller.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_consent.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_consent_sheet.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_controller.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_providers.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
@@ -82,6 +87,47 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
     });
   }
 
+  Future<void> _ask() async {
+    final text = _search.text;
+    final lang = Localizations.localeOf(context).languageCode == 'ar'
+        ? 'ar'
+        : 'en';
+    if (AskGuide.cleanQuestion(text).isEmpty) return;
+    if (ref.read(guideConsentProvider) == null) {
+      final allowed = await showGuideConsentSheet(context);
+      if (allowed == null || !mounted) return;
+      await ref.read(guideConsentProvider.notifier).set(allowed: allowed);
+      unawaited(
+        Analytics.capture('guide_consent', {
+          'value': allowed ? 'allow' : 'not_now',
+        }),
+      );
+      if (!allowed) return;
+    }
+    await ref
+        .read(guideAiControllerProvider.notifier)
+        .ask(q: text, screen: _screen, lang: lang);
+  }
+
+  void _openAnswer(GuideAnswer answer, GuideItem item) {
+    final id = answer.exerciseId;
+    if (answer.action != GuideAction.howToExercise || id == null) {
+      _open(item, suggestion: false);
+      return;
+    }
+    unawaited(
+      Analytics.capture('guide_action_opened', {'action': item.action.name}),
+    );
+    final router = widget.router;
+    Navigator.of(context).pop();
+    unawaited(
+      router.pushNamed<Object?>(
+        AppRouteName.libraryExercise.id,
+        pathParameters: {'exerciseId': id},
+      ),
+    );
+  }
+
   void _open(GuideItem item, {required bool suggestion}) {
     final action = item.action;
     if (suggestion) {
@@ -119,6 +165,15 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
     final available = ref.watch(availableGuideActionsProvider);
     final state = ref.watch(guideControllerProvider);
     final typing = state.query.trim().isNotEmpty;
+    final aiState = ref.watch(guideAiControllerProvider);
+    var aiStatus = ref.watch(guideAiStatusProvider);
+    // The server refused for the region: show the region line.
+    final aiFailure = aiState is GuideAiFailed ? aiState.failure : null;
+    if (aiStatus == GuideAiStatus.ready &&
+        aiFailure is GuideFailure &&
+        aiFailure.problem == GuideProblem.region) {
+      aiStatus = GuideAiStatus.region;
+    }
 
     GuideItem itemOf(GuideAction a) => GuideItem(
       action: a,
@@ -158,6 +213,25 @@ class _GuideSheetState extends ConsumerState<GuideSheet> {
         onOpen: (item) =>
             _open(item, suggestion: status == GuideStatus.suggestions),
         onRetry: () => ref.invalidate(availableGuideActionsProvider),
+        aiStatus: aiStatus,
+        ai: switch (aiState) {
+          GuideAiIdle() => const GuideAiView.idle(),
+          GuideAiLoading() => const GuideAiView.loading(),
+          GuideAiAnswered(:final answer, :final feedback) => GuideAiView.answer(
+            text: answer.text,
+            action: answer.action == null ? null : itemOf(answer.action!),
+            feedback: feedback,
+          ),
+          GuideAiFailed(:final failure) => GuideAiView.failed(failure),
+        },
+        onAsk: () => unawaited(_ask()),
+        onAnswerOpen: (item) {
+          if (aiState is GuideAiAnswered) {
+            _openAnswer(aiState.answer, item);
+          }
+        },
+        onFeedback: ref.read(guideAiControllerProvider.notifier).feedback,
+        onAiRetry: () => unawaited(_ask()),
       ),
     );
   }

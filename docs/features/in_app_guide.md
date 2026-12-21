@@ -3,10 +3,51 @@
 > Keep this page current — it is how a new developer or AI agent learns the feature.
 > **Status: PR 1 (G0: help search + spotlight, no AI) built behind the
 > `in_app_guide` flag, 2026-12-20. PR 2 (the AI backend: `guide` Edge
-> Function, quota, Gemini free tier) built 2026-12-21, no app change yet (PR 3
-> wires the app).** G3 (the progress summary) **needs a paid Gemini tier**, so
+> Function, quota, Gemini free tier) built 2026-12-21. PR 3 (AI answers in
+> the app, G1 + G2, flag `in_app_guide_ai`) built 2026-12-21.** G3 (the progress summary) **needs a paid Gemini tier**, so
 > it is on hold ([designs/in_app_guide.md](../designs/in_app_guide.md) §3, §9).
 > The rest of this page is the plan and the recommendations agreed so far.
+
+## What is built (PR 3: AI answers in the app, 2026-12-21)
+Flag `in_app_guide_ai` (needs `in_app_guide` too). Off: the sheet is search
+only, exactly as in PR 1.
+
+| Piece | Where |
+|---|---|
+| `GuideRepository` (interface), `AskGuide` use case (cleans the question, checks the reply: action only if offered, exercise id only for `howToExercise` and a library id, text ≤ 400) | `lib/features/guide/domain/` |
+| `SupabaseGuideRepository` (`functions.invoke('guide')`; 401/429/451/503/502/504 → `GuideFailure(GuideProblem)`; 502/504 are not retried), `UnconfiguredGuideRepository`, `GuideConsentStore` (`guide.ai_consent`: null = never asked) | `lib/features/guide/data/` |
+| `GuideFailure` + `GuideProblem` (signedOut, quota, busy, region, unavailable, failed); messages `guideAi*` | `lib/core/network/app_failure.dart`, `state_views.dart` |
+| Status order (`guideAiStatusProvider`): flag off → hidden; EEA/CH/UK device country → region; signed out; offline; consent `false` → declined; else ready | `guide_consent.dart`, `guide_region.dart` |
+| Controller (loading → answered / failed, no repeat of the same question, 👍/👎 once), analytics properties | `guide_ai_controller.dart`, `guide_analytics.dart` |
+| Ask button, AI answer card, status lines; consent sheet; Settings → Help switch `settings_guide_ai` | `guide_view.dart`, `guide_sheet.dart`, `guide_consent_sheet.dart`, `settings_view.dart` |
+| `deviceOnlineProvider` moved here (shared by library, gym pictures and the guide) | `lib/core/network/device_online.dart` |
+
+How it works: with the AI ready, typing shows **Ask the AI guide** (and the
+keyboard's Send asks too). The first Ask shows a consent sheet (what is sent:
+the question, the screen name, the app language; to Google Gemini; Azm does
+not store it; Google may use it and people there may read it, so no personal
+or health details). **Allow** stores `true` and asks; **Not now** stores
+`false` (the sheet then says AI answers are off and where to turn them on:
+Settings → Help). The answer shows above the search list (which always stays):
+text, an Open button when it points to a screen, 👍/👎, and "Answer by AI, it
+can be wrong". `howToExercise` with an exercise id opens that exercise
+(`library_exercise`); other actions open like a search result, with the
+spotlight. The app hides the AI in the EEA, Switzerland and the UK from the
+device's locale country; the server's 451 is the real gate (a 451 also turns
+the sheet's AI part into the region line).
+
+**Analytics events (no question or answer text).** `guide_asked{screen,
+lang}`, `guide_answered{action|none, latency_ms}`, `guide_failed{kind}`,
+`guide_feedback{action|none, value up|down}`, `guide_consent{value:
+allow|not_now|off}`.
+
+**Owner steps.** 1) The PR 2 steps (`GEMINI_API_KEY`, Supabase deploy). 2) Run
+the eval (`scripts/guide_eval.sh`) and check the accuracy. 3) Turn on the
+PostHog flag `in_app_guide_ai` (after `in_app_guide`). 4) Store forms: the
+Play Data safety and Apple privacy answers in `store/privacy_forms.md` and
+`store/play_app_content.json` already list the question as user content
+(shared with Google on the free tier); enter them before the release that
+turns the flag on.
 
 ## What is built (PR 2: the AI backend, 2026-12-21)
 | Piece | Where |

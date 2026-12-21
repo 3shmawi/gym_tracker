@@ -36,6 +36,7 @@ Definitions used (read 2026-11-04):
 | Bot check signals (Turnstile) | joining a gym | Cloudflare | Cloudflare's addendum | no |
 | Usage events + random analytics id (PostHog anonymous id; `identify` is never called) | always | PostHog | PostHog retention | no |
 | Crash reports + performance traces (device model, OS, app version; `sendDefaultPii = false`, no user set) | errors | Sentry | Sentry retention | no |
+| Question typed to the AI guide (up to 300 characters), the screen name and the app language | signed in, in a build where `in_app_guide_ai` is on, **only after the person taps Allow** on the consent sheet (Apple 5.1.2(i)); not offered in the EEA, Switzerland, the UK | Supabase Edge Function `guide` → Google Gemini API (free tier: Google may use it to improve its products and people may read it) | **not stored by us** (the function logs one outcome word); a daily count per account, no text, 7 days | no (the count is by account, the text is not kept) |
 | Picture search words (exercise/muscle names) | solo member searches pictures | Supabase | not stored by us (request logs only) | no |
 | IP address (download) | pictures (Cloudinary), video title/thumbnail and player (YouTube) | Cloudinary, Google | not kept by us | no |
 | ML Kit usage metrics: device model and OS, ML accelerators, app package and version, a **per-installation id** (not a device id), latency, API configuration (image format and size), input/output size, event types, error codes | a Move game's camera round (pose detection); the QR scanner on Android (barcode scanning) | Google (ML Kit), as the app's SDK; not shared with third parties | Google's retention | no (no account or person id goes with it) |
@@ -136,7 +137,7 @@ processing on our behalf).
 | Health and fitness → **Health info** | yes | no | no | optional (notes, only with backup on; body measurements, only with backup or a gym share on; weekly check-ins to a coach) | App functionality |
 | Photos and videos → **Photos** | yes | no | no | optional (progress photos, only when "Back up progress photos" and backup are on, or a gym share includes photos) | App functionality |
 | Messages → **Other in-app messages** | yes | no | no | optional (only with an online coach) | App functionality |
-| App activity → **Other user-generated content** | yes | no | no | optional (notes, only with backup on) | App functionality |
+| App activity → **Other user-generated content** | yes | **yes** (the AI guide question goes to Google Gemini; on the free tier Google may use it for its own products, so Google is not only a processor here) | no (notes are kept with backup; the AI question itself is processed in memory and not stored by us) | optional (notes, only with backup on; the AI question, only when signed in and after Allow) | App functionality |
 | App activity → **App interactions** | yes | no | no | required | Analytics |
 | App activity → **In-app search history** | yes | no | yes | optional | App functionality |
 | App info and performance → **Crash logs** | yes | no | no | required | Analytics |
@@ -244,6 +245,7 @@ Notes for the form:
 | Identifiers → **Device ID** (PostHog anonymous id; ML Kit's per-installation id) | Analytics |
 | Usage Data → **Product Interaction** | Analytics |
 | Search History → **Search History** (picture search words) | App Functionality |
+| User Content → **Other User Content** (the question typed to the AI guide: sent to Google Gemini, not stored by us; optional, signed in, after the consent sheet) — **not linked to the user, not used for tracking** (we keep no text and no account link for it; the Apple answer is "not linked"). The consent sheet before the first question is Apple Guideline 5.1.2(i): it names Google Gemini and what is sent. | App Functionality |
 | Diagnostics → **Crash Data** | App Functionality |
 | Diagnostics → **Performance Data** (Sentry; ML Kit latency) | App Functionality, Analytics |
 | Diagnostics → **Other Diagnostic Data** (ML Kit event types, API configuration, error codes) | Analytics |

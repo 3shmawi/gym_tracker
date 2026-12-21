@@ -157,6 +157,14 @@ extension AppFailureMessage on AppFailure {
       InviteProblem.conflict => l10n.joinConflictTitle,
       InviteProblem.throttled => l10n.joinThrottledTitle,
     },
+    GuideFailure(:final problem) => switch (problem) {
+      GuideProblem.signedOut => l10n.guideAiSignedOut,
+      GuideProblem.quota => l10n.guideAiQuota,
+      GuideProblem.busy => l10n.guideAiBusy,
+      GuideProblem.region => l10n.guideAiRegion,
+      GuideProblem.unavailable => l10n.guideAiUnavailable,
+      GuideProblem.failed => l10n.guideAiFailed,
+    },
     CoachRequestFailure(:final problem) => switch (problem) {
       CoachRequestProblem.requestsFull => l10n.coachRequestsFull,
       CoachRequestProblem.tooManyRequests => l10n.coachTooManyRequests,

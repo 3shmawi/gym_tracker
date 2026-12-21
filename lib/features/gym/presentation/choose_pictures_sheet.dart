@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/media/cloudinary_url.dart';
+import 'package:gym_tracker/core/network/device_online.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/gym/domain/entities/catalog_picture.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/widgets/choose_pictures_view.dart';
-import 'package:gym_tracker/features/library/presentation/library_providers.dart';
 
 /// Opens the picker for a solo member's [exerciseId]. Searching starts with
 /// the exercise's English name ([search]).

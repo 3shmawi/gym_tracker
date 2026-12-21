@@ -429,6 +429,14 @@ tests with a fake model only.
   ('library_exercise', pathParameters: {'exerciseId': id})`. That screen
   already shows the video. No YouTube link ever comes from the model.
 
+**As built (PR 3, 2026-12-21).** One `GuideFailure(GuideProblem)` (signedOut,
+quota, busy, region, unavailable, failed) instead of one subclass per case,
+like `InviteFailure`. The region check in the app uses the device locale's
+country (`deviceCountryProvider`, EEA + CH + GB); the server's 451 stays the
+real gate and also switches the sheet to the region line. The consent value
+lives in `GuideConsent` (a small Notifier) so the sheet and Settings agree;
+Settings shows the switch only with both flags on.
+
 ## 9. Progress summary (PR 4–5, flag `Flags.inAppGuideProgress`)
 **Needs a paid Gemini tier** (owner decisions 2026-12-21): the free tier lets
 human reviewers read what is sent, and the summary holds training and body

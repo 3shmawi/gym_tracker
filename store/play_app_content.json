@@ -1,7 +1,7 @@
 {
   "_about": "Answers for Play Console → Policy and programs → App content (محتوى التطبيق). These forms have no API: open store/tools/app_content.html to copy each answer. Update this file and store/privacy_forms.md when the app starts collecting new data or adds ads, sign-in, payments or health features.",
   "app": "Azm",
-  "checked": "2026-12-14",
+  "checked": "2026-12-21",
   "sections": [
     {
       "id": "privacy_policy",
@@ -244,7 +244,7 @@
         {
           "q": "App activity → Other user-generated content",
           "q_ar": "النشاط في التطبيق ← المحتوى الآخر الذي ينشئه المستخدم",
-          "a": "Collected · not shared · not ephemeral · optional · App functionality",
+          "a": "Collected · SHARED (the question typed to the AI guide goes to Google Gemini, which on the free tier may use it to improve Google's products and where people at Google may read it; Google is not our service provider here) · not ephemeral (the same type also holds notes kept with backup; the AI question itself is processed in memory and not stored by us) · optional (notes only with backup on; the AI question only when signed in and after the person taps Allow) · App functionality",
           "choice": true
         },
         {

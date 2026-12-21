@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/media/cloudinary_url.dart';
 import 'package:gym_tracker/core/media/media_cache.dart';
 import 'package:gym_tracker/core/media/video_info.dart';
+import 'package:gym_tracker/core/network/device_online.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_media.dart';
 import 'package:gym_tracker/features/gym/presentation/choose_pictures_sheet.dart';
