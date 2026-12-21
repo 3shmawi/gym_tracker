@@ -471,6 +471,23 @@ void main() {
     expect(find.byKey(const Key('workout_pill_tab')), findsOneWidget);
   });
 
+  testWidgets('the tab tapped while the pill still slides out: no clash', (
+    tester,
+  ) async {
+    await restOnLibrary(tester);
+    await tester.pump(WorkoutPillHostState.tuckAfter);
+    // Mid-slide: the pill leaving, the tab coming in.
+    await tester.pump(WorkoutPillHostState.tuckDuration ~/ 3);
+    await tester.tap(
+      find.byKey(const Key('workout_pill_tab')),
+      warnIfMissed: false,
+    );
+    await tester.pump(WorkoutPillHostState.tuckDuration ~/ 3);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('workout_pill')), findsOneWidget);
+  });
+
   testWidgets('the pill sits under the bar at the end edge by default', (
     tester,
   ) async {

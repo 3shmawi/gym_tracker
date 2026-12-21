@@ -153,7 +153,6 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
   bool _docked = false;
   bool _starting = false;
   Timer? _tick;
-  final GlobalKey _key = GlobalKey();
 
   /// The screen the pill was last shown on: a new one shows it expanded,
   /// then tucks it ([tuckAfter]).
@@ -307,8 +306,11 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
     }
   }
 
-  Offset _centre() {
-    final box = _key.currentContext?.findRenderObject() as RenderBox?;
+  /// The pill's centre on screen. Measured from the pill's own context, not
+  /// a GlobalKey: the pill can be in the tree twice for a moment (sliding
+  /// out while it comes back in), and a GlobalKey cannot.
+  Offset _centre(BuildContext pill) {
+    final box = pill.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return Offset.zero;
     return box.localToGlobal(Offset.zero) +
         box.size.center(Offset.zero) +
@@ -442,42 +444,43 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
               setState(() => _docked = true);
             },
           },
-          child: GestureDetector(
-            key: _key,
-            onPanUpdate: (d) {
-              // Being moved: no tucking under the finger.
-              _tuck?.cancel();
-              setState(() => _drag += d.delta);
-            },
-            onPanEnd: (_) {
-              final centre = _centre();
-              final width = media.size.width;
-              final pastLeft = centre.dx < 0;
-              final pastRight = centre.dx > width;
-              ref
-                  .read(workoutPillCornerProvider.notifier)
-                  .moveTo(
-                    nearestCorner(
-                      x: pastLeft
-                          ? 0
-                          : pastRight
-                          ? width
-                          : centre.dx,
-                      y: centre.dy,
-                      width: width,
-                      height: media.size.height,
-                      rtl: rtl,
-                    ),
-                  );
-              setState(() {
-                _drag = Offset.zero;
-                if (pastLeft || pastRight) _docked = true;
-              });
-            },
-            child: WorkoutPillView(
-              data: data,
-              now: now,
-              onTap: () => unawaited(_open(data)),
+          child: Builder(
+            builder: (pillContext) => GestureDetector(
+              onPanUpdate: (d) {
+                // Being moved: no tucking under the finger.
+                _tuck?.cancel();
+                setState(() => _drag += d.delta);
+              },
+              onPanEnd: (_) {
+                final centre = _centre(pillContext);
+                final width = media.size.width;
+                final pastLeft = centre.dx < 0;
+                final pastRight = centre.dx > width;
+                ref
+                    .read(workoutPillCornerProvider.notifier)
+                    .moveTo(
+                      nearestCorner(
+                        x: pastLeft
+                            ? 0
+                            : pastRight
+                            ? width
+                            : centre.dx,
+                        y: centre.dy,
+                        width: width,
+                        height: media.size.height,
+                        rtl: rtl,
+                      ),
+                    );
+                setState(() {
+                  _drag = Offset.zero;
+                  if (pastLeft || pastRight) _docked = true;
+                });
+              },
+              child: WorkoutPillView(
+                data: data,
+                now: now,
+                onTap: () => unawaited(_open(data)),
+              ),
             ),
           ),
         ),
