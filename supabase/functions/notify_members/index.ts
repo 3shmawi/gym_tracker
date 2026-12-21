@@ -22,6 +22,7 @@ import {
   drainCoachMessages,
 } from "./coach_messages.ts";
 import { drainMemberRequests, type RequestClaim } from "./requests.ts";
+import { drainWebPush, webPushConfigured } from "../desk_api/web_push_admin.ts";
 import { sendTestPush } from "./test_send.ts";
 
 type Admin = SupabaseContext["supabaseAdmin"];
@@ -114,6 +115,44 @@ function makeDeps(admin: Admin, caller: Caller): Deps {
       if (membership.error) throw new Error("membership failed");
       return (membership.data ?? []).length > 0;
     },
+    async sentMessage(userId, messageId) {
+      const message = await admin.from("coach_messages")
+        .select("gym_id, membership_id, sender, deleted_at, created_at")
+        .eq("id", messageId).maybeSingle();
+      if (message.error) throw new Error("message failed");
+      if (message.data === null) return null;
+      if (message.data.deleted_at !== null) return null;
+      if (Date.now() - Date.parse(message.data.created_at) > 10 * 60 * 1000) {
+        return null;
+      }
+      const person = await admin.from("people")
+        .select("id").eq("auth_user_id", userId).maybeSingle();
+      if (person.error) throw new Error("person failed");
+      if (person.data === null) return null;
+      if (message.data.sender === "client") {
+        const own = await admin.from("memberships")
+          .select("id")
+          .eq("id", message.data.membership_id)
+          .eq("person_id", person.data.id)
+          .limit(1);
+        if (own.error) throw new Error("membership failed");
+        return (own.data ?? []).length > 0 ? "client" : null;
+      }
+      if (message.data.sender === "coach") {
+        const owner = await admin.from("memberships")
+          .select("id")
+          .eq("gym_id", message.data.gym_id)
+          .eq("person_id", person.data.id)
+          .eq("role", "owner")
+          .eq("status", "active")
+          .limit(1);
+        if (owner.error) throw new Error("membership failed");
+        return (owner.data ?? []).length > 0 ? "coach" : null;
+      }
+      return null;
+    },
+    webPushConfigured,
+    drainWebPush: () => drainWebPush(admin),
     configured: () => (serviceAccount() ?? "").trim() !== "",
     drain: () => drainWith(admin),
     async testTokens(userId, gymId) {

@@ -132,7 +132,8 @@ void main() {
   });
 
   test('the VAPID private key stays a function secret', () {
-    // Read only by the Edge Function entry point, set only by the deploy
+    // Read only in desk_api/web_push_admin.ts (desk_api and notify_members
+    // send with it), set only by the deploy
     // workflow.
     final readers = <String>[];
     for (final dir in [
@@ -152,7 +153,7 @@ void main() {
         }
       }
     }
-    expect(readers, ['supabase/functions/desk_api/index.ts']);
+    expect(readers, ['supabase/functions/desk_api/web_push_admin.ts']);
     expect(
       read('dashboard/src/core/config.ts'),
       isNot(contains('VAPID_PRIVATE')),
