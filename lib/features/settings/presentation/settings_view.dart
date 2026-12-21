@@ -141,17 +141,15 @@ class SettingsView extends StatelessWidget {
                   }
                 },
               ),
-            ],
-          ),
-          if (bodyUnits case final system? when onBodyUnitsChanged != null)
-            SettingsGroup(
-              children: [
+              // In the same card as language and theme: two cards with no
+              // header between them touched (owner report 2026-12-20).
+              if (bodyUnits case final system? when onBodyUnitsChanged != null)
                 SettingsBodyUnitsRow(
                   system: system,
                   onChanged: onBodyUnitsChanged!,
                 ),
-              ],
-            ),
+            ],
+          ),
           if (onOpenAccount != null || onJoinGym != null) ...[
             SettingsSectionHeader(l10n.settingsAccount),
             SettingsGroup(

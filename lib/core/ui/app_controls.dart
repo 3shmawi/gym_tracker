@@ -696,12 +696,17 @@ class AppTextField extends StatelessWidget {
     this.suffix,
     this.minLines,
     this.maxLines = 1,
+    this.scrollPadding = const EdgeInsets.all(20),
     super.key,
   });
 
   final String label;
   final TextEditingController controller;
   final String? helper;
+
+  /// Room kept around the field when it scrolls into view above the
+  /// keyboard (more at the bottom keeps its error line visible).
+  final EdgeInsets scrollPadding;
 
   /// A several-line field (notes): it starts [minLines] high and grows to
   /// [maxLines]; the keyboard's action becomes a new line.
@@ -753,6 +758,7 @@ class AppTextField extends StatelessWidget {
           child: TextField(
             controller: controller,
             autofocus: autofocus,
+            scrollPadding: scrollPadding,
             textDirection: textDirection,
             textInputAction: maxLines == 1
                 ? textInputAction

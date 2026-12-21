@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/router/app_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/core/router/popup_route_tracker.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/features/video/presentation/mini_player.dart';
 import 'package:gym_tracker/features/video/presentation/widgets/mini_player_view.dart';
@@ -157,6 +160,10 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
   String? _shownOn;
   Timer? _tuck;
 
+  /// The page was scrolled down: the pill steps aside (back on scrolling up
+  /// or at the end of the list).
+  bool _scrolledAway = false;
+
   /// How long the pill stays expanded on a newly opened screen before it
   /// slides into its edge tab (owner, 2026-12-03: the movement shows it can
   /// be moved and tucked away).
@@ -177,6 +184,12 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
   void _onScreen(String path, WorkoutPillData data) {
     if (path == _shownOn) return;
     _shownOn = path;
+    // A new screen starts with the pill in view.
+    if (_scrolledAway) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _scrolledAway = false);
+      });
+    }
     _tuck?.cancel();
     final timeCritical = data is PillResting || data is PillRestOver;
     // Expanded on arrival (after this frame: never setState in build).
@@ -201,6 +214,32 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
       _tick?.cancel();
       _tick = null;
     }
+  }
+
+  /// Down the page hides the pill, up (or the end of the list) shows it.
+  /// Only the page's own vertical scroll; never swallows the notification.
+  bool _onScroll(UserScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    if (MediaQuery.accessibleNavigationOf(context)) return false;
+    final away = n.metrics.extentAfter == 0
+        ? false
+        : switch (n.direction) {
+            ScrollDirection.reverse => true,
+            ScrollDirection.forward => false,
+            ScrollDirection.idle => null,
+          };
+    if (away == null || away == _scrolledAway) return false;
+    void apply() {
+      if (mounted) setState(() => _scrolledAway = away);
+    }
+
+    // Notifications can come while the page lays out.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+      apply();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => apply());
+    }
+    return false;
   }
 
   Future<void> _open(WorkoutPillData data) async {
@@ -276,19 +315,31 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
       lang: lang,
     );
     _keepTicking(data is PillResting);
-    final hidden =
-        data == null ||
-        workoutPillHiddenOn(path) ||
-        media.viewInsets.bottom > 0;
+    final hidden = data == null || workoutPillHiddenOn(path);
     // The app keeps its place in the tree whether the pill shows or not
     // (swapping the Stack for the bare child re-parented the whole app
-    // and broke semantics on iOS).
+    // and broke semantics on iOS), under the scroll listener always.
+    Widget app(List<Widget> floating) => Stack(
+      children: [
+        NotificationListener<UserScrollNotification>(
+          onNotification: _onScroll,
+          child: widget.child,
+        ),
+        ...floating,
+      ],
+    );
     if (hidden) {
       // Back on a screen without the pill: the next one starts expanded.
       _shownOn = null;
       _tuck?.cancel();
-      return Stack(children: [widget.child]);
+      return app(const []);
     }
+    // Steps aside, rest timer still running, for a sheet, a dialog, the
+    // keyboard, or while the page is scrolled down.
+    final aside =
+        ref.watch(openPopupCountProvider) > 0 ||
+        media.viewInsets.bottom > 0 ||
+        _scrolledAway;
     _onScreen(path, data);
 
     final rtl = Directionality.of(context) == TextDirection.rtl;
@@ -401,29 +452,30 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
       ),
     );
 
-    return Stack(
-      children: [
-        widget.child,
-        positioned(
-          edge: 0,
-          child: AnimatedSwitcher(
-            duration: duration,
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            // Both kept against the edge while they cross.
-            layoutBuilder: (current, previous) =>
-                Stack(alignment: edgeAlign, children: [...previous, ?current]),
-            transitionBuilder: (child, animation) => SlideTransition(
-              position: Tween(
-                begin: Offset(towardsEdge * 0.5, 0),
-                end: Offset.zero,
-              ).animate(animation),
-              child: FadeTransition(opacity: animation, child: child),
-            ),
-            child: _docked ? tab : pill,
+    return app([
+      positioned(
+        edge: 0,
+        child: AnimatedSwitcher(
+          duration: duration,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          // Both kept against the edge while they cross.
+          layoutBuilder: (current, previous) =>
+              Stack(alignment: edgeAlign, children: [...previous, ?current]),
+          transitionBuilder: (child, animation) => SlideTransition(
+            position: Tween(
+              begin: Offset(towardsEdge * 0.5, 0),
+              end: Offset.zero,
+            ).animate(animation),
+            child: FadeTransition(opacity: animation, child: child),
           ),
+          child: aside
+              ? const SizedBox.shrink(key: ValueKey('workout_pill_aside'))
+              : _docked
+              ? tab
+              : pill,
         ),
-      ],
-    );
+      ),
+    ]);
   }
 }
