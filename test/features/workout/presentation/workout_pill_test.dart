@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/video/presentation/mini_player.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/workout_pill_view.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_pill_host.dart';
@@ -283,6 +285,39 @@ void main() {
       expect(find.text('اليوم 2 · كتف ودراع'), findsOneWidget);
     });
 
+    testWidgets('the tab says what the ring stands for', (tester) async {
+      await tester.pumpApp(
+        const Column(
+          children: [
+            WorkoutPillTab(
+              atStart: false,
+              progress: 0.5,
+              mode: TabMode.rest,
+              secondsLeft: 42,
+              onTap: _noop,
+            ),
+            WorkoutPillTab(
+              atStart: false,
+              progress: 0,
+              mode: TabMode.restOver,
+              onTap: _noop,
+            ),
+          ],
+        ),
+      );
+      expect(find.bySemanticsLabel('Rest: 42 s left'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Rest over: tap to go back'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the corner starts at the top end', (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      expect(container.read(workoutPillCornerProvider), MiniCorner.topEnd);
+    });
+
     testWidgets('the edge tab brings it back', (tester) async {
       var taps = 0;
       await tester.pumpApp(
@@ -301,3 +336,5 @@ void main() {
 
   screensUiTests({'workout_pill': _board});
 }
+
+void _noop() {}

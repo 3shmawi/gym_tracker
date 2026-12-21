@@ -542,6 +542,8 @@
   "pillRestLabel": "راحة، فاضل {time}. بيفتح التمرين.",
   "pillRestOverLabel": "الراحة خلصت: مجموعة {set}. بيفتح التمرين.",
   "pillTabLabel": "اظهر زرار التمرين",
+  "pillTabResting": "راحة: فاضل {seconds} ث",
+  "pillTabRestOver": "الراحة خلصت: دوس عشان ترجع",
   "pillMoveHint": "اسحبه عشان تنقله لركن تاني",
   "pillHide": "خبّي زرار التمرين على الطرف",
   "settingsAppearance": "الشكل",
