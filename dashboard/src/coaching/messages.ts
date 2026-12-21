@@ -144,8 +144,21 @@ export class MessagesRepository {
       const id = uuid(a.body.id);
       const createdAt = when(a.body.created_at);
       if (!id || !createdAt) throw new CodedError('XX000', 'bad_coaching_response');
+      this.notifySent(id);
       return { ok: true, value: { id, createdAt, duplicate: a.body.duplicate === true } } as const;
     });
+  }
+
+  /**
+   * Asks the `notify_members` function to push the message to the client at once. Fire and forget: the message is
+   * already saved and the scheduled sweep sends it anyway, so a failure here never reaches the coach. Never logs the text.
+   */
+  private notifySent(messageId: string): void {
+    try {
+      void Promise.resolve(this.supabase.functions.invoke('notify_members', { body: { coach_message_id: messageId } })).catch(() => undefined);
+    } catch {
+      // Nothing to do: see above.
+    }
   }
 
   /** Marks the thread read. Fire and forget: a failure changes nothing the coach can act on. */

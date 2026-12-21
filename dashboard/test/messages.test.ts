@@ -82,6 +82,31 @@ describe('MessagesRepository', () => {
     expect(rpc).toHaveBeenCalledWith('send_coach_message', { p_membership: M, p_client_id: CID, p_body: 'hi there' });
     expect(result).toEqual({ ok: true, value: { ok: true, value: { id: MSG, createdAt: new Date(AT), duplicate: false } } });
   });
+  it('send asks notify_members once with the message id, and never fails because of it', async () => {
+    const rpc = vi.fn();
+    const invoke = vi.fn(() => Promise.resolve({ data: null, error: null }));
+    const repo = new MessagesRepository({ rpc, functions: { invoke } } as unknown as SupabaseClient);
+    rpc.mockResolvedValueOnce({ data: { ok: false, error: 'muted' }, error: null });
+    await repo.send(M, CID, 'hi');
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'boom' } });
+    await repo.send(M, CID, 'hi');
+    expect(invoke).not.toHaveBeenCalled();
+    rpc.mockResolvedValueOnce({ data: { ok: true, id: MSG, created_at: AT }, error: null });
+    expect((await repo.send(M, CID, 'hi')).ok).toBe(true);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith('notify_members', { body: { coach_message_id: MSG } });
+    rpc.mockResolvedValueOnce({ data: { ok: true, id: MSG, created_at: AT, duplicate: true }, error: null });
+    await repo.send(M, CID, 'hi');
+    expect(invoke).toHaveBeenCalledTimes(2);
+    invoke.mockRejectedValueOnce(new Error('down'));
+    rpc.mockResolvedValueOnce({ data: { ok: true, id: MSG, created_at: AT }, error: null });
+    expect((await repo.send(M, CID, 'hi')).ok).toBe(true);
+    invoke.mockImplementationOnce(() => {
+      throw new Error('sync');
+    });
+    rpc.mockResolvedValueOnce({ data: { ok: true, id: MSG, created_at: AT }, error: null });
+    expect((await repo.send(M, CID, 'hi')).ok).toBe(true);
+  });
   it('a retry with the same client id is a success when the server says duplicate', async () => {
     const { rpc, repo } = rpcFake();
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch', name: 'TypeError' } });
