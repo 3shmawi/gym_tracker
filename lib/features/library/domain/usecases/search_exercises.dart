@@ -1,6 +1,6 @@
+import 'package:gym_tracker/core/text/text_normalize.dart';
 import 'package:gym_tracker/features/library/domain/entities/library_exercise.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
-import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
 
 /// Finds library exercises by what the member types, the muscle and the
 /// equipment. Typed text is untrusted: it is cleaned, cut to a sane length
@@ -11,20 +11,9 @@ class SearchExercises {
   /// Characters of the query that count; the rest is ignored.
   static const maxQueryLength = 60;
 
-  static final _diacritics = RegExp('[ً-ٰٟـ]');
-
-  /// [text] in a form that matches across spellings: lower case, no Arabic
-  /// diacritics or tatweel, alef / yaa / taa marbuta variants unified, runs
-  /// of spaces as one.
-  static String normalize(String text) =>
-      PlanNames.clean(text)
-          .toLowerCase()
-          .replaceAll(_diacritics, '')
-          .replaceAll(RegExp('[أإآٱ]'), 'ا')
-          .replaceAll('ى', 'ي')
-          .replaceAll('ة', 'ه')
-          .replaceAll('ؤ', 'و')
-          .replaceAll('ئ', 'ي');
+  /// [text] in a form that matches across spellings (see
+  /// [TextNormalize.normalize]).
+  static String normalize(String text) => TextNormalize.normalize(text);
 
   /// The words of [query] that count, normalized.
   static List<String> words(String query) =>

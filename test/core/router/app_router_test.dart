@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_tracker/core/router/app_route_name.dart';
 import 'package:gym_tracker/core/router/app_router.dart';
 
 void main() {
@@ -20,6 +21,25 @@ void main() {
     expect(names.toSet().length, names.length, reason: 'names must be unique');
     for (final name in names) {
       expect(name, matches(RegExp(r'^[a-z][a-z0-9_]*$')), reason: '');
+    }
+  });
+
+  test('AppRouteName is exactly the set of route names in the router', () {
+    final names = {
+      for (final route in allRoutes(appRouter.configuration.routes)) route.name,
+    };
+    expect(names, {for (final r in AppRouteName.values) r.id});
+    // One enum value per name, and the id is the snake_case of the value.
+    expect(
+      AppRouteName.values.map((r) => r.id).toSet().length,
+      AppRouteName.values.length,
+    );
+    for (final r in AppRouteName.values) {
+      final snake = r.name.replaceAllMapped(
+        RegExp('[A-Z]'),
+        (m) => '_${m[0]!.toLowerCase()}',
+      );
+      expect(r.id, snake);
     }
   });
 }

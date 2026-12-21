@@ -156,4 +156,11 @@ abstract final class Flags {
   /// only with [onlineCoaching] on as well. Off, and off when the flag
   /// service has no value (docs/designs/online_coaching.md §6.4, §11.1).
   static const coachFeeStatus = 'coach_fee_status';
+
+  /// The in-app guide (PR 1: help search and the spotlight, no AI): a help
+  /// icon on the home screen and a "Help" row in Settings open a search of
+  /// what the app can do, with a button that opens the right screen and points
+  /// at the control (docs/designs/in_app_guide.md §5). Off, and off when the
+  /// flag service has no value: neither entry point shows.
+  static const inAppGuide = 'in_app_guide';
 }

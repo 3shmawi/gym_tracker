@@ -5,10 +5,12 @@ import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/monitoring/monitoring.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/core/router/app_route_name.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/link_guard.dart';
 import 'package:gym_tracker/core/router/not_found_page.dart';
 import 'package:gym_tracker/core/router/popup_route_tracker.dart';
+import 'package:gym_tracker/core/router/route_access.dart';
 import 'package:gym_tracker/core/router/route_return.dart';
 import 'package:gym_tracker/core/router/router_refresh.dart';
 import 'package:gym_tracker/features/announcements/presentation/announcements_page.dart';
@@ -54,12 +56,12 @@ final rootNavigatorKey = GlobalKey<NavigatorState>();
 /// Invite links lead to the enter-code screen only while the `gym_join` flag
 /// is on; otherwise they open the home screen.
 Future<String?> _joinGate(BuildContext context, GoRouterState state) async =>
-    await FeatureFlags.isEnabled(Flags.gymJoin) ? null : AppRoutes.home;
+    await appRouteAccess.joinOpen ? null : AppRoutes.home;
 
 /// Backup shows only while the `training_backup` flag is on; otherwise a
 /// link to it opens the home screen.
 Future<String?> _backupGate(BuildContext context, GoRouterState state) async =>
-    await FeatureFlags.isEnabled(Flags.trainingBackup) ? null : AppRoutes.home;
+    await appRouteAccess.backupOpen ? null : AppRoutes.home;
 
 /// Screens that only make sense with an account (profile, delete account):
 /// signed-out people go to the "how do you want to start?" screen. With the
@@ -67,9 +69,7 @@ Future<String?> _backupGate(BuildContext context, GoRouterState state) async =>
 Future<String?> _accountGate(BuildContext context, GoRouterState state) async {
   final gate = await _joinGate(context, state);
   if (gate != null) return gate;
-  return Dependencies.accountRepository.session.isSignedIn
-      ? null
-      : AppRoutes.welcome;
+  return appRouteAccess.isSignedIn() ? null : AppRoutes.welcome;
 }
 
 /// The coach screens: signed-in people only (like Profile) and behind the
@@ -77,7 +77,7 @@ Future<String?> _accountGate(BuildContext context, GoRouterState state) async {
 Future<String?> _coachGate(BuildContext context, GoRouterState state) async {
   final gate = await _accountGate(context, state);
   if (gate != null) return gate;
-  return await FeatureFlags.isEnabled(Flags.onlineCoaching)
+  return await appRouteAccess.isEnabled(Flags.onlineCoaching)
       ? null
       : AppRoutes.home;
 }
@@ -86,21 +86,20 @@ Future<String?> _coachGate(BuildContext context, GoRouterState state) async {
 Future<String?> _gymRequestsGate(
   BuildContext context,
   GoRouterState state,
-) async =>
-    await FeatureFlags.isEnabled(Flags.gymRequests) ? null : AppRoutes.gymCard;
+) async => await appRouteAccess.gymRequestsOpen ? null : AppRoutes.gymCard;
 
 /// The gym card screens: behind the `gym_card` flag (off, and off when the
 /// flag service has no value: they open the home screen). They hang from
 /// `/profile`, whose own gate keeps signed-out people out.
 Future<String?> _gymCardGate(BuildContext context, GoRouterState state) async =>
-    await FeatureFlags.isEnabled(Flags.gymCard) ? null : AppRoutes.home;
+    await appRouteAccess.gymCardOpen ? null : AppRoutes.home;
 
 /// First launch with gym accounts on: ask "join a gym or train alone?" once.
 /// People who already have a plan, or an account, are never asked.
 Future<String?> _homeGate(BuildContext context, GoRouterState state) async {
   try {
-    if (!await FeatureFlags.isEnabled(Flags.gymJoin)) return null;
-    if (Dependencies.accountRepository.session.isSignedIn) return null;
+    if (!await appRouteAccess.joinOpen) return null;
+    if (appRouteAccess.isSignedIn()) return null;
     final local = Dependencies.gymLocalRepository;
     final done = switch (await local.loadOnboardingDone()) {
       Success(:final value) => value,
@@ -122,16 +121,16 @@ Future<String?> _homeGate(BuildContext context, GoRouterState state) async {
 /// Move games are behind the `move_games` flag: off, every /move link opens
 /// the home screen.
 Future<String?> _moveGate(BuildContext context, GoRouterState state) async =>
-    await FeatureFlags.isEnabled(Flags.moveGames) ? null : AppRoutes.home;
+    await appRouteAccess.moveOpen ? null : AppRoutes.home;
 
 /// Notes are behind the `notes` flag: off, every /notes link opens home.
 Future<String?> _notesGate(BuildContext context, GoRouterState state) async =>
-    await FeatureFlags.isEnabled(Flags.notes) ? null : AppRoutes.home;
+    await appRouteAccess.notesOpen ? null : AppRoutes.home;
 
 /// Body progress is behind the `body_progress` flag: off, every /body link
 /// opens home.
 Future<String?> _bodyGate(BuildContext context, GoRouterState state) async =>
-    await FeatureFlags.isEnabled(Flags.bodyProgress) ? null : AppRoutes.home;
+    await appRouteAccess.bodyOpen ? null : AppRoutes.home;
 
 /// An exercise Move games know; anything else (a crafted link) goes to the
 /// hub.
@@ -169,57 +168,57 @@ final appRouter = GoRouter(
   routes: [
     GoRoute(
       path: AppRoutes.home,
-      name: 'home',
+      name: AppRouteName.home.id,
       redirect: _homeGate,
       builder: (context, state) => const NextWorkoutPage(),
     ),
     GoRoute(
       path: AppRoutes.welcome,
-      name: 'welcome',
+      name: AppRouteName.welcome.id,
       redirect: _joinGate,
       builder: (context, state) => const WelcomePage(),
     ),
     GoRoute(
       path: AppRoutes.backup,
-      name: 'backup',
+      name: AppRouteName.backup.id,
       redirect: _backupGate,
       builder: (context, state) => const BackupSignInPage(),
     ),
     GoRoute(
       path: AppRoutes.profile,
-      name: 'profile',
+      name: AppRouteName.profile.id,
       redirect: _accountGate,
       builder: (context, state) => const ProfilePage(),
       routes: [
         GoRoute(
           path: 'delete',
-          name: 'profile_delete',
+          name: AppRouteName.profileDelete.id,
           builder: (context, state) => const DeleteAccountPage(),
         ),
         GoRoute(
           path: 'news',
-          name: 'gym_news',
+          name: AppRouteName.gymNews.id,
           builder: (context, state) => const AnnouncementsPage(),
         ),
         GoRoute(
           path: 'card',
-          name: 'gym_card',
+          name: AppRouteName.gymCard.id,
           redirect: _gymCardGate,
           builder: (context, state) => const GymCardPage(),
           routes: [
             GoRoute(
               path: 'link',
-              name: 'gym_card_link',
+              name: AppRouteName.gymCardLink.id,
               builder: (context, state) => const GymCardLinkPage(),
             ),
             GoRoute(
               path: 'checkin',
-              name: 'gym_card_checkin',
+              name: AppRouteName.gymCardCheckin.id,
               builder: (context, state) => const GymCheckinPage(),
             ),
             GoRoute(
               path: 'requests',
-              name: 'gym_card_requests',
+              name: AppRouteName.gymCardRequests.id,
               redirect: _gymRequestsGate,
               builder: (context, state) => const RequestsPage(),
             ),
@@ -232,7 +231,7 @@ final appRouter = GoRouter(
     // opened it from (a link never carries one).
     GoRoute(
       path: '${AppRoutes.coachCheckinBase}/:membershipId',
-      name: 'coach_checkin',
+      name: AppRouteName.coachCheckin.id,
       redirect: _coachGate,
       builder: (context, state) => CheckinPage(
         membershipId: state.pathParameters['membershipId']!,
@@ -247,7 +246,7 @@ final appRouter = GoRouter(
     // app opened it from.
     GoRoute(
       path: '${AppRoutes.coachMessagesBase}/:membershipId',
-      name: 'coach_messages',
+      name: AppRouteName.coachMessages.id,
       redirect: _coachGate,
       builder: (context, state) => CoachMessagesPage(
         membershipId: state.pathParameters['membershipId']!,
@@ -263,7 +262,7 @@ final appRouter = GoRouter(
     // `:code`, so they are never read as codes.
     GoRoute(
       path: AppRoutes.join,
-      name: 'join',
+      name: AppRouteName.join.id,
       // Off (default): invite links open the home screen, as before gym
       // accounts. On: the enter-code screen.
       redirect: _joinGate,
@@ -271,25 +270,25 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.joinScan,
-      name: 'join_scan',
+      name: AppRouteName.joinScan.id,
       redirect: _joinGate,
       builder: (context, state) => const ScannerPage(),
     ),
     GoRoute(
       path: AppRoutes.joined,
-      name: 'join_joined',
+      name: AppRouteName.joinJoined.id,
       redirect: _joinGate,
       builder: (context, state) => const JoinedPage(),
     ),
     GoRoute(
       path: AppRoutes.joinRequested,
-      name: 'join_requested',
+      name: AppRouteName.joinRequested.id,
       redirect: _joinGate,
       builder: (context, state) => const CoachRequestSentPage(),
     ),
     GoRoute(
       path: '${AppRoutes.join}/:code',
-      name: 'join_code',
+      name: AppRouteName.joinCode.id,
       redirect: _joinGate,
       // The code is untrusted: JoinPage parses it, shows it in the field
       // and never joins; the member has to confirm.
@@ -298,17 +297,17 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.workout,
-      name: 'workout',
+      name: AppRouteName.workout.id,
       builder: (context, state) => const ActiveWorkoutPage(),
     ),
     GoRoute(
       path: AppRoutes.progress,
-      name: 'progress',
+      name: AppRouteName.progress.id,
       builder: (context, state) => const ProgressPage(),
       routes: [
         GoRoute(
           path: ':exerciseId',
-          name: 'exercise_history',
+          name: AppRouteName.exerciseHistory.id,
           builder: (context, state) => ExerciseHistoryPage(
             exerciseId: state.pathParameters['exerciseId']!,
           ),
@@ -317,20 +316,20 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.notes,
-      name: 'notes',
+      name: AppRouteName.notes.id,
       redirect: _notesGate,
       builder: (context, state) =>
           NotesPage.fromQuery(state.uri.queryParameters),
     ),
     GoRoute(
       path: AppRoutes.body,
-      name: 'body',
+      name: AppRouteName.body.id,
       redirect: _bodyGate,
       builder: (context, state) => const BodyPage(),
       routes: [
         GoRoute(
           path: 'photos',
-          name: 'body_photos',
+          name: AppRouteName.bodyPhotos.id,
           redirect: _bodyGate,
           builder: (context, state) => const BodyPhotosPage(),
         ),
@@ -338,18 +337,18 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.plan,
-      name: 'plan',
+      name: AppRouteName.plan.id,
       builder: (context, state) => const PlanPage(),
       routes: [
         GoRoute(
           path: ':dayId',
-          name: 'plan_day',
+          name: AppRouteName.planDay.id,
           builder: (context, state) =>
               PlanDayPage(dayId: state.pathParameters['dayId']!),
           routes: [
             GoRoute(
               path: ':exerciseId',
-              name: 'plan_exercise',
+              name: AppRouteName.planExercise.id,
               builder: (context, state) => PlanExercisePage(
                 dayId: state.pathParameters['dayId']!,
                 exerciseId: state.pathParameters['exerciseId']!,
@@ -361,13 +360,13 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.library,
-      name: 'exercise_library',
+      name: AppRouteName.exerciseLibrary.id,
       builder: (context, state) =>
           LibraryPage(dayId: state.uri.queryParameters['day']),
       routes: [
         GoRoute(
           path: ':exerciseId',
-          name: 'library_exercise',
+          name: AppRouteName.libraryExercise.id,
           builder: (context, state) => ExerciseGuidePage(
             exerciseId: state.pathParameters['exerciseId']!,
             dayId: state.uri.queryParameters['day'],
@@ -377,14 +376,14 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.settings,
-      name: 'settings',
+      name: AppRouteName.settings.id,
       builder: (context, state) => const SettingsPage(),
     ),
     // Testers only: never in prod builds, and only with the
     // `move_games_debug` flag; otherwise the home screen.
     GoRoute(
       path: AppRoutes.moveCheck,
-      name: 'move_check',
+      name: AppRouteName.moveCheck.id,
       redirect: (context, state) async =>
           await moveCheckAllowed() ? null : AppRoutes.home,
       builder: (context, state) => const MoveCheckPage(),
@@ -394,7 +393,7 @@ final appRouter = GoRouter(
     // manual counter; never the camera (docs/deep_links.md).
     GoRoute(
       path: AppRoutes.move,
-      name: 'move',
+      name: AppRouteName.move.id,
       redirect: _moveGate,
       builder: (context, state) => MoveHubPage(
         source: MoveSource.fromQuery(state.uri.queryParameters['from']),
@@ -402,7 +401,7 @@ final appRouter = GoRouter(
       routes: [
         GoRoute(
           path: ':exercise',
-          name: 'move_setup',
+          name: AppRouteName.moveSetup.id,
           redirect: _moveExerciseGate,
           builder: (context, state) {
             final exercise = MoveExerciseId.fromId(
@@ -419,7 +418,7 @@ final appRouter = GoRouter(
           routes: [
             GoRoute(
               path: 'play',
-              name: 'move_play',
+              name: AppRouteName.movePlay.id,
               redirect: (context, state) async {
                 final gate = await _moveExerciseGate(context, state);
                 if (gate != null) return gate;
@@ -436,7 +435,7 @@ final appRouter = GoRouter(
             ),
             GoRoute(
               path: 'count',
-              name: 'move_count',
+              name: AppRouteName.moveCount.id,
               redirect: _moveExerciseGate,
               builder: (context, state) {
                 final exercise = MoveExerciseId.fromId(

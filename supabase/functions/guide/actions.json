@@ -1,0 +1,129 @@
+{
+  "actions": [
+    {
+      "id": "changePlan",
+      "about": "Open the plan screen to add, remove, rename or reorder training days.",
+      "param": null
+    },
+    {
+      "id": "startWorkout",
+      "about": "Open the home screen, where the Start button begins today's workout.",
+      "param": null
+    },
+    {
+      "id": "seeProgress",
+      "about": "Open the progress screen: every exercise and how its weight changed.",
+      "param": null
+    },
+    {
+      "id": "exerciseHistory",
+      "about": "Open progress and point at the exercise list to see one exercise's history.",
+      "param": null
+    },
+    {
+      "id": "howToExercise",
+      "about": "Open one exercise's page with its picture, steps and video (needs an exerciseId).",
+      "param": "exerciseId"
+    },
+    {
+      "id": "browseLibrary",
+      "about": "Open the exercise library to search by name, muscle or equipment.",
+      "param": null
+    },
+    {
+      "id": "writeNote",
+      "about": "Open the notes screen to write a note about training.",
+      "param": null
+    },
+    {
+      "id": "trackBody",
+      "about": "Open the body screen to log weight and body measurements.",
+      "param": null
+    },
+    {
+      "id": "backUp",
+      "about": "Open the backup screen to save a copy of the training with an email code.",
+      "param": null
+    },
+    {
+      "id": "changeLanguage",
+      "about": "Open settings and point at the language row (Arabic, English or system).",
+      "param": null
+    },
+    {
+      "id": "changeTheme",
+      "about": "Open settings and point at the theme row (light, dark or system).",
+      "param": null
+    },
+    {
+      "id": "myProfile",
+      "about": "Open the profile: account, gym, coaches and sign out.",
+      "param": null
+    },
+    {
+      "id": "gymNews",
+      "about": "Open the news the user's gym posted.",
+      "param": null
+    },
+    {
+      "id": "gymCard",
+      "about": "Open the gym card with the membership QR code and check-in.",
+      "param": null
+    },
+    {
+      "id": "joinGym",
+      "about": "Open the screen to join a gym with a code or QR scan.",
+      "param": null
+    },
+    {
+      "id": "moveGames",
+      "about": "Open Move games: exercises counted with the phone camera.",
+      "param": null
+    }
+  ],
+  "exercises": [
+    "flat_db_press",
+    "wide_lat_pulldown",
+    "incline_machine_press",
+    "close_grip_row",
+    "pec_deck",
+    "straight_arm_pulldown",
+    "abs",
+    "db_shoulder_press",
+    "db_front_raise",
+    "reverse_pec_deck",
+    "db_shrug",
+    "alternating_db_curl",
+    "cable_kickback",
+    "hammer_curl",
+    "rope_pushdown",
+    "barbell_squat",
+    "leg_press",
+    "db_lunge",
+    "leg_extension",
+    "leg_curl",
+    "machine_calf_raise",
+    "reverse_wrist_curl",
+    "barbell_wrist_curl",
+    "incline_barbell_press",
+    "lat_pulldown_machine",
+    "flat_machine_press",
+    "wide_t_bar_row",
+    "high_cable_crossover",
+    "hammer_close_grip_row",
+    "machine_shoulder_press",
+    "db_lateral_raise",
+    "face_pull",
+    "smith_shrug",
+    "cable_bar_curl",
+    "preacher_curl",
+    "db_overhead_extension",
+    "push_ups",
+    "flat_barbell_press",
+    "incline_db_press",
+    "barbell_row",
+    "alternating_cable_row",
+    "pull_ups",
+    "plank"
+  ]
+}

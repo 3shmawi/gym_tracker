@@ -87,6 +87,7 @@ Widget view(
   VoidCallback? onOpenWorkspace,
   void Function({required bool fromCard})? onOpenMove,
   VoidCallback? onOpenNotes,
+  VoidCallback? onOpenHelp,
   ValueChanged<String>? onOpenExercise,
   void Function({
     required String exerciseId,
@@ -114,6 +115,7 @@ Widget view(
   onOpenWorkspace: onOpenWorkspace,
   onOpenMove: onOpenMove,
   onOpenNotes: onOpenNotes,
+  onOpenHelp: onOpenHelp,
   onOpenExercise: onOpenExercise,
   onNoteExercise: onNoteExercise,
   latestNotes: latestNotes,
@@ -213,6 +215,21 @@ void main() {
     testWidgets('off: no button', (tester) async {
       await tester.pumpApp(view(AsyncData(day2())));
       expect(find.byKey(const Key('home_notes_button')), findsNothing);
+    });
+  });
+
+  group('help button', () {
+    testWidgets('on: one tap from home opens the help', (tester) async {
+      var opened = 0;
+      await tester.pumpApp(view(AsyncData(day2()), onOpenHelp: () => opened++));
+      await tester.tap(find.byKey(const Key('home_help_button')));
+      expect(opened, 1);
+      expect(find.byTooltip(l10nEn.guideTitle), findsOneWidget);
+    });
+
+    testWidgets('off: no button', (tester) async {
+      await tester.pumpApp(view(AsyncData(day2())));
+      expect(find.byKey(const Key('home_help_button')), findsNothing);
     });
   });
 

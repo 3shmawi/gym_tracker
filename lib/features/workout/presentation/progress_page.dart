@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/body/presentation/widgets/body_card.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_view.dart';
@@ -26,12 +27,17 @@ class _ProgressPageState extends ConsumerState<ProgressPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ProgressView(
-    state: ref.watch(progressOverviewProvider),
-    covers: ref.watch(exerciseCoversProvider),
-    bodyCard: ref.watch(bodyEnabledProvider) ? const BodyProgressCard() : null,
-    onRetry: () => ref.invalidate(progressOverviewProvider),
-    onOpen: (id) =>
-        unawaited(context.push<void>(AppRoutes.exerciseHistory(id))),
+  Widget build(BuildContext context) => GuideSpotlightScope(
+    extra: guideExtraOf(context),
+    child: ProgressView(
+      state: ref.watch(progressOverviewProvider),
+      covers: ref.watch(exerciseCoversProvider),
+      bodyCard: ref.watch(bodyEnabledProvider)
+          ? const BodyProgressCard()
+          : null,
+      onRetry: () => ref.invalidate(progressOverviewProvider),
+      onOpen: (id) =>
+          unawaited(context.push<void>(AppRoutes.exerciseHistory(id))),
+    ),
   );
 }

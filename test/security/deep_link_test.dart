@@ -22,6 +22,7 @@ import 'package:gym_tracker/features/body/data/in_memory_body_photo_files.dart';
 import 'package:gym_tracker/features/body/presentation/body_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_photos_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
+import 'package:gym_tracker/features/guide/domain/entities/guide_action.dart';
 import 'package:gym_tracker/features/gym/data/in_memory_coach_message_store.dart';
 import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
@@ -1499,6 +1500,49 @@ void main() {
       expect(find.byType(PlanExercisePage), findsOneWidget, reason: id);
       expect(find.text("This exercise isn't in your plan."), findsOneWidget);
     }
+  });
+
+  group('the in-app guide (docs/designs/in_app_guide.md §10)', () {
+    test('no guide action points at a deny-list route', () {
+      for (final action in GuideAction.values) {
+        expect(
+          guideDeniedRoutes,
+          isNot(contains(action.route)),
+          reason: action.name,
+        );
+      }
+    });
+
+    testWidgets(
+      'a link to /plan, /progress, /settings and / shows no spotlight',
+      (tester) async {
+        await pumpRouter(tester);
+        for (final path in [
+          '/plan',
+          '/progress',
+          '/settings',
+          '/',
+          '/plan?spotlight=planDays',
+          '/settings?target=settingsTheme',
+        ]) {
+          appRouter.go(path);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: path);
+          expect(
+            find.byKey(const Key('app_spotlight')),
+            findsNothing,
+            reason: path,
+          );
+          // Wait out the first-frame callback a spotlight would use.
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(
+            find.byKey(const Key('app_spotlight')),
+            findsNothing,
+            reason: path,
+          );
+        }
+      },
+    );
   });
 
   testWidgets('/plan with extra segments is not found, never a crash', (

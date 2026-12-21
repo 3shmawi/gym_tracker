@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
+import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/settings/domain/entities/app_settings.dart';
 import 'package:gym_tracker/features/settings/presentation/widgets/settings_tiles.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
@@ -14,6 +17,7 @@ class SettingsView extends StatelessWidget {
     required this.settings,
     required this.onLocaleChanged,
     required this.onThemeModeChanged,
+    this.onOpenHelp,
     this.onOpenPlan,
     this.backup,
     this.onOpenAccount,
@@ -35,6 +39,10 @@ class SettingsView extends StatelessWidget {
   final AppSettings settings;
   final ValueChanged<Locale?> onLocaleChanged;
   final ValueChanged<ThemeMode> onThemeModeChanged;
+
+  /// Opens the help sheet; the Help row is hidden while null (the
+  /// `in_app_guide` flag is off).
+  final VoidCallback? onOpenHelp;
 
   /// Opens the plan editor; the Workout section is hidden while null.
   final VoidCallback? onOpenPlan;
@@ -92,6 +100,17 @@ class SettingsView extends StatelessWidget {
           AppDimens.xl + context.bottomInset,
         ),
         children: [
+          if (onOpenHelp != null)
+            SettingsGroup(
+              children: [
+                SettingsRow(
+                  key: const Key('settings_help'),
+                  label: l10n.guideTitle,
+                  icon: AdaptiveIcons.help(context),
+                  onTap: onOpenHelp,
+                ),
+              ],
+            ),
           if (onOpenPlan != null) ...[
             SettingsSectionHeader(l10n.settingsWorkout),
             SettingsGroup(
@@ -109,37 +128,45 @@ class SettingsView extends StatelessWidget {
           SettingsSectionHeader(l10n.settingsAppearance),
           SettingsGroup(
             children: [
-              SettingsRow(
-                key: const Key('settings_language'),
-                label: l10n.settingsLanguage,
-                icon: Icons.translate,
-                value: languages[languageIndex].$1,
-                onTap: () async {
-                  final picked = await showSettingsChoice(
-                    context: context,
-                    title: l10n.settingsLanguage,
-                    choices: [for (final l in languages) l.$1],
-                    selected: languageIndex,
-                  );
-                  if (picked != null) onLocaleChanged(languages[picked].$2);
-                },
+              GuideTargetMarker(
+                target: GuideTarget.settingsLanguage,
+                child: SettingsRow(
+                  key: const Key('settings_language'),
+                  label: l10n.settingsLanguage,
+                  icon: Icons.translate,
+                  value: languages[languageIndex].$1,
+                  onTap: () async {
+                    final picked = await showSettingsChoice(
+                      context: context,
+                      title: l10n.settingsLanguage,
+                      choices: [for (final l in languages) l.$1],
+                      selected: languageIndex,
+                    );
+                    if (picked != null) onLocaleChanged(languages[picked].$2);
+                  },
+                ),
               ),
-              SettingsRow(
-                key: const Key('settings_theme'),
-                label: l10n.settingsTheme,
-                icon: Icons.contrast,
-                value: themeLabel(settings.themeMode),
-                onTap: () async {
-                  final picked = await showSettingsChoice(
-                    context: context,
-                    title: l10n.settingsTheme,
-                    choices: [for (final m in ThemeMode.values) themeLabel(m)],
-                    selected: settings.themeMode.index,
-                  );
-                  if (picked != null) {
-                    onThemeModeChanged(ThemeMode.values[picked]);
-                  }
-                },
+              GuideTargetMarker(
+                target: GuideTarget.settingsTheme,
+                child: SettingsRow(
+                  key: const Key('settings_theme'),
+                  label: l10n.settingsTheme,
+                  icon: Icons.contrast,
+                  value: themeLabel(settings.themeMode),
+                  onTap: () async {
+                    final picked = await showSettingsChoice(
+                      context: context,
+                      title: l10n.settingsTheme,
+                      choices: [
+                        for (final m in ThemeMode.values) themeLabel(m),
+                      ],
+                      selected: settings.themeMode.index,
+                    );
+                    if (picked != null) {
+                      onThemeModeChanged(ThemeMode.values[picked]);
+                    }
+                  },
+                ),
               ),
               // In the same card as language and theme: two cards with no
               // header between them touched (owner report 2026-12-20).

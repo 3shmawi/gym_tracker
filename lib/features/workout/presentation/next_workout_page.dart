@@ -6,6 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_offer.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_providers.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_sheet.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/workspace_switcher.dart';
@@ -34,105 +37,118 @@ class NextWorkoutPage extends ConsumerWidget {
     final active = ref.watch(activeWorkoutControllerProvider).value;
     final moveOn = ref.watch(moveGamesEnabledProvider).value ?? false;
     return BackupOfferHost(
-      child: NextWorkoutView(
-        state: next,
-        covers: ref.watch(exerciseCoversProvider),
-        latestNotes: {
-          for (final MapEntry(:key, :value)
-              in (ref.watch(latestNotesProvider).value ?? const {}).entries)
-            key: value.body,
-        },
-        onRetry: () => unawaited(controller.retry()),
-        // A member of a gym can pull down to ask for the plan again.
-        onRefresh: ref.watch(activeMembershipProvider) != null
-            ? ref.read(gymSyncProvider).syncPlan
-            : null,
-        // Three ready plans to choose from (full body, upper/lower, 5 days).
-        onUseTemplate: () async {
-          final picked = await showPlanTemplateSheet(context);
-          if (picked != null) await controller.useTemplate(picked);
-        },
-        onOpenSettings: () => unawaited(context.push<void>(AppRoutes.settings)),
-        // Only people with a gym account choose where they train.
-        onOpenWorkspace: signedIn
-            ? () => unawaited(openWorkspaceSwitcher(context, ref))
-            : null,
-        // Training alone: the way into a gym is one tap from home.
-        onJoinGym: signedIn
-            ? null
-            : () => unawaited(context.push<void>(AppRoutes.joinScan)),
-        onOpenProgress: () => unawaited(context.push<void>(AppRoutes.progress)),
-        onOpenNotes: ref.watch(notesEnabledProvider)
-            ? () => unawaited(context.push<void>(AppRoutes.notesCompose))
-            : null,
-        // Move games (behind `move_games`): a card and a menu row.
-        onOpenMove: moveOn
-            ? ({required fromCard}) => unawaited(
-                context.push<void>(
-                  '${AppRoutes.move}?from=${fromCard ? 'card' : 'menu'}',
-                ),
-              )
-            : null,
-        // Done today: each exercise opens the notes sheet the workout uses.
-        onNoteExercise: ref.watch(notesEnabledProvider)
-            ? ({required exerciseId, required dayId, required name}) {
-                final done = next.value?.doneToday
-                    .where(
-                      (s) =>
-                          s.dayId == dayId &&
-                          s.exercises.any((e) => e.exercise.id == exerciseId),
-                    )
-                    .firstOrNull;
-                unawaited(
-                  Analytics.capture('today_note_opened', {
-                    'exercises': done?.exercises.length ?? 0,
-                  }),
-                );
-                unawaited(
-                  showExerciseNotesSheet(
-                    context,
-                    exerciseId: exerciseId,
-                    title: context.l10n.notesForExercise(name),
-                    dayId: dayId,
-                    source: NoteSource.workout,
-                    onSeeAll: () => unawaited(
-                      context.push<void>(AppRoutes.notesFor(exerciseId)),
-                    ),
+      child: GuideSpotlightScope(
+        extra: guideExtraOf(context),
+        child: NextWorkoutView(
+          state: next,
+          covers: ref.watch(exerciseCoversProvider),
+          latestNotes: {
+            for (final MapEntry(:key, :value)
+                in (ref.watch(latestNotesProvider).value ?? const {}).entries)
+              key: value.body,
+          },
+          onRetry: () => unawaited(controller.retry()),
+          // A member of a gym can pull down to ask for the plan again.
+          onRefresh: ref.watch(activeMembershipProvider) != null
+              ? ref.read(gymSyncProvider).syncPlan
+              : null,
+          // Three ready plans to choose from (full body, upper/lower, 5 days).
+          onUseTemplate: () async {
+            final picked = await showPlanTemplateSheet(context);
+            if (picked != null) await controller.useTemplate(picked);
+          },
+          onOpenSettings: () =>
+              unawaited(context.push<void>(AppRoutes.settings)),
+          // Only people with a gym account choose where they train.
+          onOpenWorkspace: signedIn
+              ? () => unawaited(openWorkspaceSwitcher(context, ref))
+              : null,
+          // Training alone: the way into a gym is one tap from home.
+          onJoinGym: signedIn
+              ? null
+              : () => unawaited(context.push<void>(AppRoutes.joinScan)),
+          onOpenProgress: () =>
+              unawaited(context.push<void>(AppRoutes.progress)),
+          onOpenHelp: ref.watch(inAppGuideEnabledProvider)
+              ? () => unawaited(showGuideSheet(context))
+              : null,
+          onOpenNotes: ref.watch(notesEnabledProvider)
+              ? () => unawaited(context.push<void>(AppRoutes.notesCompose))
+              : null,
+          // Move games (behind `move_games`): a card and a menu row.
+          onOpenMove: moveOn
+              ? ({required fromCard}) => unawaited(
+                  context.push<void>(
+                    '${AppRoutes.move}?from=${fromCard ? 'card' : 'menu'}',
                   ),
-                );
-              }
-            : null,
-        onOpenExercise: (id) =>
-            unawaited(context.push<void>(AppRoutes.exerciseHistory(id))),
-        onChooseDay: (day) async {
-          var change = await controller.chooseDay(day);
-          // A workout in progress on another day with sets logged: ask
-          // before those sets go.
-          if (change.setsToLose > 0) {
-            if (!context.mounted) return;
-            if (!await confirmLeaveWorkout(context, sets: change.setsToLose)) {
-              return;
-            }
-            change = await controller.chooseDay(day, leaveWorkout: true);
-          }
-          if (change.left) ref.invalidate(activeWorkoutControllerProvider);
-        },
-        onOpenPlan: () => unawaited(context.push<void>(AppRoutes.plan)),
-        onBuildPlan: () => unawaited(context.push<void>(AppRoutes.plan)),
-        onEditDay: (id) => unawaited(context.push<void>(AppRoutes.planDay(id))),
-        // The pill is not on this screen, so its button says what it does.
-        inProgress: active != null,
-        // Resting only while a set is still to do, as the workout screen does.
-        restEndsAt: active?.cursor == null ? null : active?.draft.restEndsAt,
-        now: ref.watch(clockProvider),
-        onStart: next.value == null
-            ? null
-            : () async {
-                if (await controller.startWorkout() && context.mounted) {
-                  ref.invalidate(activeWorkoutControllerProvider);
-                  await context.push<void>(AppRoutes.workout);
+                )
+              : null,
+          // Done today: each exercise opens the notes sheet the workout uses.
+          onNoteExercise: ref.watch(notesEnabledProvider)
+              ? ({required exerciseId, required dayId, required name}) {
+                  final done = next.value?.doneToday
+                      .where(
+                        (s) =>
+                            s.dayId == dayId &&
+                            s.exercises.any((e) => e.exercise.id == exerciseId),
+                      )
+                      .firstOrNull;
+                  unawaited(
+                    Analytics.capture('today_note_opened', {
+                      'exercises': done?.exercises.length ?? 0,
+                    }),
+                  );
+                  unawaited(
+                    showExerciseNotesSheet(
+                      context,
+                      exerciseId: exerciseId,
+                      title: context.l10n.notesForExercise(name),
+                      dayId: dayId,
+                      source: NoteSource.workout,
+                      onSeeAll: () => unawaited(
+                        context.push<void>(AppRoutes.notesFor(exerciseId)),
+                      ),
+                    ),
+                  );
                 }
-              },
+              : null,
+          onOpenExercise: (id) =>
+              unawaited(context.push<void>(AppRoutes.exerciseHistory(id))),
+          onChooseDay: (day) async {
+            var change = await controller.chooseDay(day);
+            // A workout in progress on another day with sets logged: ask
+            // before those sets go.
+            if (change.setsToLose > 0) {
+              if (!context.mounted) return;
+              if (!await confirmLeaveWorkout(
+                context,
+                sets: change.setsToLose,
+              )) {
+                return;
+              }
+              change = await controller.chooseDay(day, leaveWorkout: true);
+            }
+            if (change.left) ref.invalidate(activeWorkoutControllerProvider);
+          },
+          onOpenPlan: () => unawaited(context.push<void>(AppRoutes.plan)),
+          onBuildPlan: () => unawaited(context.push<void>(AppRoutes.plan)),
+          onEditDay: (id) =>
+              unawaited(context.push<void>(AppRoutes.planDay(id))),
+          // The pill is not on this screen, so its button says what it does.
+          inProgress: active != null,
+          // Resting only while a set is still to do, as the workout screen
+          // does.
+          restEndsAt: active?.cursor == null ? null : active?.draft.restEndsAt,
+          now: ref.watch(clockProvider),
+          onStart: next.value == null
+              ? null
+              : () async {
+                  if (await controller.startWorkout() && context.mounted) {
+                    ref.invalidate(activeWorkoutControllerProvider);
+                    await context.push<void>(AppRoutes.workout);
+                  }
+                },
+        ),
       ),
     );
   }
