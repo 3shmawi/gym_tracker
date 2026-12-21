@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { translate } from '../src/i18n';
 import { CLOUD_PATH, GYM_A, expect, test } from './fixtures/supabase';
-import { msg } from './fixtures/helpers';
+import { msg, openPictureLibrary, searchLibrary } from './fixtures/helpers';
 import { isPhone, open, type OpenOptions } from './fixtures/members';
 
 const en = (key: Parameters<typeof msg>[1], values?: Record<string, string | number>) => msg('en', key, values);
@@ -264,9 +264,10 @@ test.describe('your pictures (the shelf)', () => {
 
   test('a save the server asks to reload shows the reload message', async ({ page }) => {
     await open(page, { path: PATH, savePictures: 'reload_needed' });
-    await page.getByLabel(en('pic.searchLabel')).fill('dumbbell press');
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
+    await openPictureLibrary(page);
+    await searchLibrary(page, 'dumbbell press');
     await page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Dumbbell Bench Press' }) }).click();
+    await page.getByRole('button', { name: en('piclib.done') }).click();
     await page.getByRole('button', { name: en('pic.save') }).click();
     await expect(page.getByRole('alert').filter({ hasText: en('pic.reloadNeeded') })).toBeVisible();
   });

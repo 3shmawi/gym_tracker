@@ -164,6 +164,8 @@ export function UploadPanel({ gymId, media, online, listFull, onUploaded, onShel
     const onPaste = (event: ClipboardEvent) => {
       const data = event.clipboardData;
       if (!data) return;
+      // A dialog is open over the page (the picture library): the paste is not for this tile.
+      if (document.querySelector('[aria-modal="true"]')) return;
       const file = firstImageFile(data.files);
       if (!file) return;
       // Typing text into a box with an image on the clipboard too: leave it to the box.

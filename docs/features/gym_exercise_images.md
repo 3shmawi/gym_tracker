@@ -64,7 +64,12 @@ API (PostgREST) with the publishable key. It never sends a URL, only
 
 ### 1. Find pictures (table `exercise_images`, public read)
 `keywords` holds English and Arabic words (lower case), with a GIN index.
-- **All words, then any word** (search box; the dashboard since 2026-11-12):
+- **Dashboard (since the full-screen picker)**: it no longer sends keyword
+  filters. It reads the whole table once (`select public_id, exercise_key,
+  frame, title_en, keywords, muscle_groups, equipment`, limit 1000) and
+  searches in the browser, see `exercise_image_library.md` ("The dashboard's
+  picture library"). The two forms below remain for the app.
+- **All words, then any word** (search box; the dashboard until then, 2026-11-12):
   all words first, `keywords @> array['flat','dumbbell','press']` (REST
   `keywords=cs.{…}`), so "Flat Dumbbell Press" finds that exercise and not
   every press or dumbbell exercise; when nothing has all the words, any word

@@ -1,5 +1,5 @@
 import { CLOUDINARY, CLOUD_PATH, GYM_A, GYM_B, SUPABASE, expect, test } from './fixtures/supabase';
-import { msg } from './fixtures/helpers';
+import { msg, openPictureLibrary, searchLibrary } from './fixtures/helpers';
 import { open } from './fixtures/members';
 
 const en = (key: Parameters<typeof msg>[1], values?: Record<string, string | number>) => msg('en', key, values);
@@ -39,8 +39,8 @@ test.describe('hostile data from the server', () => {
       ],
       videos: [{ gym_id: GYM_A.id, exercise_id: 'abs', video_id: 'javascript:a', start_seconds: null, end_seconds: null }],
       catalogExtra: [
-        { public_id: 'exercises/ek-0099-tension', exercise_key: 'ek-0099', frame: 'tension', title_en: `${PAYLOAD} Ab${RLO}s`, keywords: ['abs'] },
-        { public_id: 'exercises/../../evil', exercise_key: 'ek-0098', frame: 'tension', title_en: 'evil', keywords: ['abs'] },
+        { public_id: 'exercises/ek-0099-tension', exercise_key: 'ek-0099', frame: 'tension', title_en: `${PAYLOAD} Ab${RLO}s`, keywords: ['abs'], muscle_groups: ['core'], equipment: ['body'] },
+        { public_id: 'exercises/../../evil', exercise_key: 'ek-0098', frame: 'tension', title_en: 'evil', keywords: ['abs'], muscle_groups: [], equipment: [] },
       ],
     });
     await expect(page.locator('.pic-card')).toHaveCount(1);
@@ -48,8 +48,7 @@ test.describe('hostile data from the server', () => {
     expect(await page.locator('main').innerText()).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/);
     await expect(page.getByText(en('vid.library'))).toBeVisible();
 
-    await page.getByLabel(en('pic.searchLabel')).fill('abs');
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
+    await openPictureLibrary(page);
     await expect(page.locator('.res-card')).toHaveCount(1);
     await expect(page.locator('main [onerror]')).toHaveCount(0);
     for (const src of await page.locator('main img').evaluateAll((els) => els.map((e) => e.getAttribute('src') ?? ''))) {
@@ -126,14 +125,26 @@ test.describe('hostile links and words', () => {
     expect(mock.videos.map((v) => v.video_id)).toEqual(['dQw4w9WgXcQ']);
   });
 
-  test('injection-like search words are sent as plain values', async ({ page }) => {
+  test('injection-like search words stay in the browser: shown as typed, never sent', async ({ page }) => {
+    const text = "press') or 1=1; drop table exercise_images; --";
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
     const mock = await open(page, { path: one('abs') });
-    await page.getByLabel(en('pic.searchLabel')).fill("press') or 1=1; drop table exercise_images; --");
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
-    await expect(page.locator('.res-card').first()).toBeVisible();
-    const search = mock.requests.filter((r) => r.path === '/rest/v1/exercise_images').at(-1);
-    const keywords = new URLSearchParams(search?.search).get('keywords');
-    expect(keywords).toBe('ov.{press,or,1,drop,table}');
+    await openPictureLibrary(page);
+    await searchLibrary(page, text);
+    await expect(page.getByLabel(en('piclib.searchLabel'))).toHaveValue(text);
+    // "press" is a word of some exercises: they are listed (any word), and nothing broke.
+    await expect(page.locator('.piclib .res-card').first()).toBeVisible();
+    await searchLibrary(page, '💪🔥 ;;; <script>alert(1)</script> zzzzqqqq');
+    await expect(page.getByText(en('piclib.none', { query: '💪🔥 ;;; <script>alert(1)</script> zzzzqqqq' }))).toBeVisible();
+    expect(errors).toEqual([]);
+    const reads = mock.requests.filter((r) => r.path === '/rest/v1/exercise_images');
+    expect(reads.length).toBeGreaterThan(0);
+    for (const r of reads) {
+      const params = new URLSearchParams(r.search);
+      expect(params.has('keywords')).toBe(false);
+      expect(r.search).not.toMatch(/drop|1=1|script/i);
+    }
   });
 });
 
@@ -146,9 +157,10 @@ test.describe('nothing leaves, nothing is kept', () => {
     });
     const mock = await open(page, { path: LIST, pictures: [{ gym_id: GYM_A.id, exercise_id: 'abs', public_id: 'exercises/ek-0055-tension', position: 1 }] });
     await page.locator('.ex-row').filter({ hasText: 'Flat Dumbbell Press' }).click();
-    await page.getByLabel(en('pic.searchLabel')).fill('press');
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
+    await openPictureLibrary(page);
+    await searchLibrary(page, 'press');
     await page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Dumbbell Bench Press' }) }).click();
+    await page.getByRole('button', { name: en('piclib.done') }).click();
     await page.getByRole('button', { name: en('pic.save') }).click();
     await expect(page.getByText(en('pic.saved'))).toBeVisible();
     expect([...origins].sort()).toEqual(['http://localhost:4173', CLOUDINARY, SUPABASE].sort());

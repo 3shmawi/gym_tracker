@@ -441,6 +441,23 @@ table.plan-t tr.paired td{border-bottom-style:dashed}
 .pick-row{display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid var(--line)}
 .pick-row .meta{flex:1;min-width:0;display:flex;flex-direction:column}
 .dialog.wide{max-width:560px}
+.dialog.full{max-width:1200px;height:100%;padding:0;gap:0;overflow:hidden}
+.piclib-head{display:flex;align-items:center;gap:12px;padding:12px 24px;padding-inline-end:12px}
+.piclib-filters{display:flex;flex-direction:column;gap:10px;padding:16px 24px;border-bottom:1px solid var(--edge)}
+.piclib-filters .chips{flex-wrap:wrap}
+.piclib-body{flex:1;overflow:auto;padding:16px 24px}
+.piclib-foot{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 24px;border-top:1px solid var(--edge);background:var(--surface)}
+.piclib-large{display:grid;grid-template-columns:1fr 1fr;gap:16px;direction:ltr}
+.piclib-fig{margin:0;display:flex;flex-direction:column;gap:6px}
+.piclib-large .pic{width:100%;height:min(38vh,360px)}
+.piclib-back{align-self:flex-start}
+@media (max-width:640px){
+  .scrim:has(.dialog.full){padding:0}
+  .dialog.full{border-radius:0;border-width:0}
+  .piclib-head,.piclib-filters,.piclib-body,.piclib-foot{padding-inline:16px}
+  .piclib-large{grid-template-columns:1fr}
+  .piclib-large .pic{height:min(30vh,260px)}
+}
 .copy-list{max-height:45vh;overflow:auto}
 .copy-row > span{display:flex;flex-direction:column;gap:2px}
 .tpl-row{flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap}
@@ -674,6 +691,7 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .rep{width:100%;max-width:1100px}
 .rep.rep-narrow{max-width:760px}
 .chip[aria-pressed="true"]{background:var(--ink);color:#F2F7F3;border-color:transparent}
+:root[data-theme="dark"] .chip[aria-pressed="true"]{background:var(--p);color:var(--on-p)}
 .rep-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px}
 .rep-desk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px;padding:4px 12px;border-radius:14px;background:var(--chip);color:var(--t2);font-size:13px;font-weight:700}
 .rep-desk.on{background:color-mix(in srgb,var(--up) 14%,var(--surface));color:var(--up)}
