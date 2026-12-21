@@ -6,6 +6,7 @@ import type { Failure } from '../src/core/failure';
 import type { Lang } from '../src/core/prefs';
 import { failed, ok, type Result } from '../src/core/result';
 import type { MediaRepository } from '../src/exercises/media';
+import { buildCatalog } from '../src/exercises/pictureSearch';
 import type { CatalogPicture, ExerciseLike, ExerciseStep, GymMedia, ShelfPicture, UploadedPicture, VideoRef } from '../src/exercises/types';
 import type { ManagedGym } from '../src/gyms/gyms';
 import { ALL_PERMISSIONS } from '../src/gyms/permissions';
@@ -35,6 +36,12 @@ const CATALOG: CatalogPicture[] = [
   pic(56, 'relaxation', 'Incline Dumbbell Press'),
 ];
 
+const CATALOG_ROWS = [
+  ...CATALOG.map((picture) => ({ picture, keywords: picture.exerciseKey === 'ek-0055' ? ['dumbbell', 'press', 'bench'] : ['incline', 'dumbbell', 'press'], muscleGroups: ['chest'], equipment: picture.exerciseKey === 'ek-0055' ? ['dumbbell', 'flat bench'] : ['dumbbell', 'bench: incline'] })),
+  ...(['tension', 'relaxation'] as const).map((frame) => ({ picture: pic(57, frame, 'Leg Press'), keywords: ['leg', 'press', 'machine'], muscleGroups: ['legs'], equipment: ['machine'] })),
+];
+const LIBRARY = buildCatalog(CATALOG_ROWS);
+
 function gymMedia(pictures: [string, string[]][] = [], videos: [string, VideoRef][] = [], steps: string[] = []): GymMedia {
   return { pictures: new Map(pictures), videos: new Map(videos), steps: new Set(steps) };
 }
@@ -42,7 +49,7 @@ function gymMedia(pictures: [string, string[]][] = [], videos: [string, VideoRef
 function fakeRepo(media: GymMedia = gymMedia(), over: Record<string, unknown> = {}) {
   const repo = {
     load: vi.fn(() => Promise.resolve(ok(media))),
-    search: vi.fn(() => Promise.resolve(ok(CATALOG))),
+    catalog: vi.fn(() => Promise.resolve(ok(LIBRARY))),
     describe: vi.fn((ids: string[]) => Promise.resolve(ok(CATALOG.filter((p) => ids.includes(p.publicId))))),
     savePictures: vi.fn(() => Promise.resolve(ok(undefined))),
     saveVideo: vi.fn(() => Promise.resolve(ok(undefined))),
@@ -108,10 +115,13 @@ async function typeArea(el: HTMLTextAreaElement, value: string) {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-async function submit(form: HTMLFormElement) {
-  await act(() => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+/** Opens the full-screen picture library from the page and waits for the catalog. */
+async function openLibrary() {
+  await click(byLabel(en('piclib.open')));
   await flush();
 }
+const chip = (label: string) => all('.piclib .chip').find((c) => c.textContent === label) as HTMLButtonElement;
+const cards = () => all('.piclib .res-card').map((c) => c.querySelector('.res-title')?.textContent);
 const chosen = () => all('ol.pic-grid .pic-card').map((el) => el.dataset.pic);
 
 // ---------------------------------------------------------------- list ----
@@ -291,8 +301,12 @@ describe('exercises written into plans', () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN]))) });
     await mount(<ExercisePage gym={gym} exerciseId="ex-lq3k9a" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(m('h1').textContent).toBe('Testt');
-    await submit(m<HTMLFormElement>('form[role="search"]'));
+    await openLibrary();
+    // Nothing is called "Testt": the picker says so, and a typed word finds pictures.
+    expect(host.textContent).toContain(en('piclib.none', { query: 'Testt' }));
+    await type(m<HTMLInputElement>('#piclib-search'), 'bench');
     await click(byLabel(en('pic.addBothLabel', { name: 'Dumbbell Bench Press' })));
+    await click(byLabel(en('piclib.done')));
     await click(byLabel(en('pic.save')));
     expect(f.savePictures).toHaveBeenCalledWith(GYM_ID, 'ex-lq3k9a', [pid(55), pid(55, 'relaxation')]);
   });
@@ -312,12 +326,16 @@ describe('ExercisePage: pictures', () => {
     const f = fakeRepo();
     await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(host.textContent).toContain(en('pic.emptyTitle'));
-    // The search starts with the exercise's English name.
-    expect(m<HTMLInputElement>('#pic-search').value).toBe('Flat Dumbbell Press');
-    await submit(m<HTMLFormElement>('form[role="search"]'));
-    expect(f.search).toHaveBeenCalledWith('Flat Dumbbell Press');
+    await openLibrary();
+    // The search starts with the exercise's English name; no exercise has all the words, so any-word matches show.
+    expect(m<HTMLInputElement>('#piclib-search').value).toBe('Flat Dumbbell Press');
+    expect(cards()).toEqual(['Dumbbell Bench Press', 'Incline Dumbbell Press', 'Leg Press']);
+    expect(f.catalog).toHaveBeenCalledTimes(1);
     await click(byLabel(en('pic.addBothLabel', { name: 'Dumbbell Bench Press' })));
     await click(byLabel(en('pic.frame', { frame: en('pic.end'), name: 'Incline Dumbbell Press' })));
+    expect(host.textContent).toContain(en('piclib.chosen', { count: 3, max: 6 }));
+    await click(byLabel(en('piclib.done')));
+    expect(all('.piclib')).toHaveLength(0);
     expect(chosen()).toEqual([pid(55), pid(55, 'relaxation'), pid(56, 'relaxation')]);
     expect(host.textContent).toContain(en('pic.unsaved'));
     expect(all('.pic-badge')[0]?.textContent).toBe(en('pic.cover'));
@@ -339,7 +357,10 @@ describe('ExercisePage: pictures', () => {
     const f = fakeRepo(gymMedia([['abs', six]]));
     await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(host.textContent).toContain(en('pic.full', { max: 6 }));
-    await submit(m<HTMLFormElement>('form[role="search"]'));
+    await openLibrary();
+    await type(m<HTMLInputElement>('#piclib-search'), 'press');
+    expect(all('.res-frame').length).toBeGreaterThan(0);
+    expect(m('.piclib-foot').textContent).toContain(en('pic.full', { max: 6 }));
     for (const b of all('.res-frame')) expect((b as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -359,28 +380,88 @@ describe('ExercisePage: pictures', () => {
     const savePictures = vi.fn(() => Promise.resolve(failed({ kind: 'conflict', reason: 'too_many_pictures_in_gym' })));
     const f = fakeRepo(gymMedia(), { savePictures });
     await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
-    await submit(m<HTMLFormElement>('form[role="search"]'));
+    await openLibrary();
+    await type(m<HTMLInputElement>('#piclib-search'), 'bench');
     await click(byLabel(en('pic.frame', { frame: en('pic.start'), name: 'Dumbbell Bench Press' })));
+    await click(byLabel(en('piclib.done')));
     await click(byLabel(en('pic.save')));
     expect(m('[role="alert"]').textContent).toContain(en('media.errGymPictures'));
     expect(chosen()).toEqual([pid(55)]);
   });
 
-  it('search: failed with retry, offline, nothing found', async () => {
-    const search = vi.fn().mockResolvedValueOnce(failed({ kind: 'server' })).mockResolvedValueOnce(ok([]));
-    const f = fakeRepo(gymMedia(), { search });
+  it('the library: failed load with retry, nothing found with clear, offline', async () => {
+    const catalog = vi.fn().mockResolvedValueOnce(failed({ kind: 'server' })).mockResolvedValue(ok(LIBRARY));
+    const f = fakeRepo(gymMedia(), { catalog });
     await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
-    await type(m<HTMLInputElement>('#pic-search'), 'zzz');
-    await submit(m<HTMLFormElement>('form[role="search"]'));
-    expect(m('[role="alert"]').textContent).toContain(en('pic.searchFailed'));
+    await openLibrary();
+    expect(m('.piclib [role="alert"], .piclib .state')).toBeTruthy();
     await click(byLabel(en('state.retry')));
-    expect(host.textContent).toContain(en('pic.searchNone', { query: 'zzz' }));
+    await flush();
+    expect(catalog).toHaveBeenCalledTimes(2);
+    await type(m<HTMLInputElement>('#piclib-search'), '');
+    expect(all('.piclib .res-card').length).toBeGreaterThan(0);
+    await type(m<HTMLInputElement>('#piclib-search'), 'zzzz');
+    expect(host.textContent).toContain(en('piclib.none', { query: 'zzzz' }));
+    await click(chip(en('piclib.m.legs')));
+    await click(byLabel(en('piclib.clear')));
+    expect(m<HTMLInputElement>('#piclib-search').value).toBe('');
+    expect(chip(en('piclib.m.legs')).getAttribute('aria-pressed')).toBe('false');
+    expect(cards()).toHaveLength(3);
+    expect(host.textContent).toContain(en('piclib.count', { count: 3 }));
 
     await act(() => { render(null, host); });
     await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online={false} />);
     expect(host.textContent).toContain(en('pic.searchOffline'));
+    expect(byLabel(en('piclib.open')).disabled).toBe(true);
     expect(byLabel(en('pic.save')).disabled).toBe(true);
     expect(byLabel(en('vid.save')).disabled).toBe(true);
+  });
+
+  it('the library: forgiving search and the muscle and equipment chips', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisePage gym={gym} exerciseId="abs" media={f.repo} sections={noSections.repo} cloudName={null} online />);
+    await openLibrary();
+    await type(m<HTMLInputElement>('#piclib-search'), 'dumbel');
+    expect(cards()).toEqual(['Dumbbell Bench Press', 'Incline Dumbbell Press']);
+    await type(m<HTMLInputElement>('#piclib-search'), '');
+    expect(cards()).toHaveLength(3);
+    await click(chip(en('piclib.m.legs')));
+    expect(chip(en('piclib.m.legs')).getAttribute('aria-pressed')).toBe('true');
+    expect(cards()).toEqual(['Leg Press']);
+    await click(chip(en('piclib.m.legs')));
+    expect(cards()).toHaveLength(3);
+    await click(chip(en('piclib.e.machine')));
+    expect(cards()).toEqual(['Leg Press']);
+    await click(chip(en('piclib.m.chest')));
+    expect(host.textContent).toContain(en('piclib.none', { query: '' }));
+  });
+
+  it('the library: View large and Back return focus; Done and Escape close and focus goes back to the button', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} sections={noSections.repo} cloudName={null} online />);
+    const openBtn = byLabel(en('piclib.open'));
+    openBtn.focus();
+    await openLibrary();
+    await click(byLabel(en('piclib.viewLargeLabel', { name: 'Leg Press' })));
+    expect(all('.piclib-large .pic')).toHaveLength(2);
+    expect(m('.piclib-body h3').textContent).toBe('Leg Press');
+    await click(byLabel(en('pic.frame', { frame: en('pic.start'), name: 'Leg Press' })));
+    expect(chosen()).toEqual([pid(57)]);
+    await click(byLabel(en('piclib.back')));
+    expect(all('.piclib-large')).toHaveLength(0);
+    expect(document.activeElement).toBe(byLabel(en('piclib.viewLargeLabel', { name: 'Leg Press' })));
+    expect(all('.res-frame.on')).toHaveLength(1);
+
+    await click(byLabel(en('piclib.done')));
+    expect(all('.piclib')).toHaveLength(0);
+    expect(document.activeElement).toBe(openBtn);
+
+    await openLibrary();
+    await act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    expect(all('.piclib')).toHaveLength(0);
+    expect(document.activeElement).toBe(openBtn);
+    // The title of a picture chosen in the library names it in the page's list.
+    expect(host.textContent).toContain(`Leg Press · ${en('pic.start')}`);
   });
 });
 
@@ -648,7 +729,7 @@ describe('ExercisePage: upload your own picture', () => {
     await mountUpload(fakeRepo(), { cloud: null });
     expect(all('.up-tile')).toHaveLength(0);
     expect(all('[role="tab"]')).toHaveLength(0);
-    expect(all('form[role="search"]')).toHaveLength(1);
+    expect(all('button')).toContainEqual(expect.objectContaining({ textContent: expect.stringContaining(en('piclib.open')) as string }));
   });
 
   it('the tile is a real button that opens a file input with the allowed types, plus the two hints', async () => {
@@ -801,7 +882,8 @@ describe('ExercisePage: upload your own picture', () => {
     await act(() => { document.body.dispatchEvent(text); });
     expect(text.defaultPrevented).toBe(false);
     const box = clipboard([new File(['x'], 'a.png', { type: 'image/png' })], 'flat dumbbell');
-    await act(() => { m('#pic-search').dispatchEvent(box); });
+    await click(byLabel(en('piclib.open')));
+    await act(() => { m('#piclib-search').dispatchEvent(box); });
     expect(box.defaultPrevented).toBe(false);
     expect(prepareUpload).not.toHaveBeenCalled();
   });
@@ -834,11 +916,11 @@ describe('ExercisePage: your pictures (the shelf)', () => {
     expect(m('[role="tablist"]').getAttribute('aria-label')).toBe(en('pic.tabsLabel'));
     expect(tabs().map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([[en('pic.tabLibrary'), 'true'], [en('pic.tabShelf'), 'false']]);
     expect(m('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe('pic-tab-library');
-    expect(all('form[role="search"]')).toHaveLength(1);
+    expect(byLabel(en('piclib.open'))).toBeTruthy();
     await openShelf();
     expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true']);
     expect(m('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe('pic-tab-shelf');
-    expect(all('form[role="search"]')).toHaveLength(0);
+    expect(all('button').some((b) => b.textContent.includes(en('piclib.open')))).toBe(false);
     // Arrow keys move between the tabs.
     await act(() => { tabs()[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); });
     expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true');

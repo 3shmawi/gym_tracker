@@ -5,14 +5,16 @@ import { cleanName } from '../core/text';
 import { isGymId } from '../gyms/gyms';
 import { cleanPlanName } from '../plans/model';
 import { isCustomId } from './catalog';
-import { EXERCISE_KEY, isPictureId, MAX_PICTURES, PUBLIC_ID, SHELF_ID, searchWords } from './pictures';
+import { buildCatalog, type CatalogExercise, type CatalogRowLike } from './pictureSearch';
+import { EXERCISE_KEY, isPictureId, MAX_PICTURES, PUBLIC_ID, SHELF_ID } from './pictures';
 import type { CatalogPicture, ExerciseLike, ExerciseStep, GymMedia, ShelfPicture, UploadedPicture, VideoRef } from './types';
 import { isValidVideo } from './youtube';
 
 // A gym's exercise media. Every rule lives in the database; this file only
 // asks, and checks what it sends and what comes back:
-// - exercise_images (0013): public read; search with `keywords && words`
-//   (values of an array filter, never SQL);
+// - exercise_images (0013): public read; the whole library (~600 rows) is read
+//   once per session by catalog() and searched in the browser
+//   (pictureSearch.ts); nothing typed is ever sent to the database;
 // - gym_exercise_images (0015): read = the gym's members; save = the RPC
 //   set_gym_exercise_pictures (0031+: security invoker, the policies decide;
 //   one transaction replaces the list; library and shelf ids; owner/captain
@@ -40,10 +42,13 @@ export const MAX_STEP_ROWS = 4000;
 /** A step's limits (the table's checks): at most 8 steps, 300 characters per text. */
 export const STEPS_MAX = 8;
 export const STEP_MAX_LENGTH = 300;
-/** Search results at most (as the app). */
-export const MAX_SEARCH_ROWS = 60;
-/** Rows fetched for the "any word" fallback, before ranking and cutting to MAX_SEARCH_ROWS. */
-const MAX_ANY_ROWS = 400;
+/**
+ * Library rows read at most. Supabase's default max-rows is 1000 and the
+ * library has ~600 rows (~300 exercises x 2 frames).
+ */
+export const MAX_CATALOG_ROWS = 1000;
+const ARRAY_ITEMS_MAX = 60;
+const ARRAY_ITEM_LENGTH_MAX = 60;
 const TITLE_MAX = 80;
 
 interface PictureRow {
@@ -68,12 +73,14 @@ interface CatalogRow {
   frame: unknown;
   title_en: unknown;
   keywords?: unknown;
+  muscle_groups?: unknown;
+  equipment?: unknown;
 }
 
-/** How many of the searched words an exercise's keywords hold. */
-function matchedWords(row: CatalogRow, words: readonly string[]): number {
-  const keywords = Array.isArray(row.keywords) ? (row.keywords as unknown[]) : [];
-  return words.filter((w) => keywords.includes(w)).length;
+/** Only the short string items of an array column (at most 60 of them). */
+function stringItems(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return (value as unknown[]).filter((v): v is string => typeof v === 'string' && v.length <= ARRAY_ITEM_LENGTH_MAX).slice(0, ARRAY_ITEMS_MAX);
 }
 
 /** The refusal codes of the gym_pictures function (docs/designs/gym_uploaded_pictures.md §5). */
@@ -295,6 +302,8 @@ export function customFromRows(rows: readonly unknown[]): ExerciseLike[] {
 }
 
 export class MediaRepository {
+  private catalogCache: Promise<Result<readonly CatalogExercise[]>> | null = null;
+
   constructor(private readonly supabase: SupabaseClient) {}
 
   /** The gym's pictures and videos, and which exercises have its steps, every exercise. */
@@ -363,46 +372,33 @@ export class MediaRepository {
   }
 
   /**
-   * Library pictures for the typed words; both frames of a move next to each
-   * other. Exercises that have **all** the words come first and alone: "Flat
-   * Dumbbell Press" finds the flat dumbbell press, not every dumbbell or
-   * press exercise. Only when none has them all, exercises with **any** of the
-   * words are listed, the ones with the most words first.
+   * The whole picture library, grouped by exercise (both frames together),
+   * for the picker's in-browser search. One request; the successful answer is
+   * kept for the repository's life, a failed one is not.
    */
-  async search(text: string): Promise<Result<CatalogPicture[]>> {
-    const words = searchWords(text);
-    return guard(async () => {
-      if (words.length === 0) return [];
-      const all = unwrap(
+  catalog(): Promise<Result<readonly CatalogExercise[]>> {
+    if (this.catalogCache) return this.catalogCache;
+    const pending = guard(async () => {
+      const rows = unwrap(
         await this.supabase
           .from('exercise_images')
-          .select('public_id, exercise_key, frame, title_en')
-          .contains('keywords', words)
+          .select('public_id, exercise_key, frame, title_en, keywords, muscle_groups, equipment')
           .order('exercise_key')
           .order('frame', { ascending: false })
-          .limit(MAX_SEARCH_ROWS)
+          .limit(MAX_CATALOG_ROWS)
           .overrideTypes<CatalogRow[], { merge: false }>(),
       );
-      let rows: CatalogRow[] = all ?? [];
-      if (rows.length === 0 && words.length > 1) {
-        const any = unwrap(
-          await this.supabase
-            .from('exercise_images')
-            .select('public_id, exercise_key, frame, title_en, keywords')
-            .overlaps('keywords', words)
-            .order('exercise_key')
-            .order('frame', { ascending: false })
-            .limit(MAX_ANY_ROWS)
-            .overrideTypes<CatalogRow[], { merge: false }>(),
-        );
-        // Stable sort: the server's order (exercise, then frame) is kept among equals.
-        rows = [...(any ?? [])].sort((a, b) => matchedWords(b, words) - matchedWords(a, words)).slice(0, MAX_SEARCH_ROWS);
-      }
-      return rows.flatMap((row) => {
+      const like: CatalogRowLike[] = (rows ?? []).flatMap((row) => {
         const picture = toCatalogPicture(row);
-        return picture ? [picture] : [];
+        return picture ? [{ picture, keywords: stringItems(row.keywords), muscleGroups: stringItems(row.muscle_groups), equipment: stringItems(row.equipment) }] : [];
       });
+      return buildCatalog(like);
     });
+    this.catalogCache = pending;
+    void pending.then((result) => {
+      if (!result.ok && this.catalogCache === pending) this.catalogCache = null;
+    });
+    return pending;
   }
 
   /** The library rows of these pictures (for their titles); unknown ids are left out. */

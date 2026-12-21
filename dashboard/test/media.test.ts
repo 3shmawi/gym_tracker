@@ -312,50 +312,63 @@ describe('saving steps', () => {
   });
 });
 
-describe('searching the picture library', () => {
-  it('asks for exercises that have all the words first, 60 rows at most', async () => {
-    const rows = [
-      { public_id: pid(55, 'tension'), exercise_key: 'ek-0055', frame: 'tension', title_en: 'Bench Press' },
-      { public_id: 'exercises/../../x', exercise_key: 'ek-0055', frame: 'tension', title_en: 'bad' },
-    ];
-    const { client, calls } = fake(() => ({ data: rows, error: null }));
-    const result = await new MediaRepository(client).search("Bench'; DROP TABLE x;--");
-    expect(result.ok && result.value.map((p) => p.publicId)).toEqual([pid(55)]);
+describe('the picture library catalog', () => {
+  const row = (n: number, frame: 'tension' | 'relaxation', extra: Record<string, unknown> = {}) => ({
+    public_id: pid(n, frame),
+    exercise_key: `ek-${String(n).padStart(4, '0')}`,
+    frame,
+    title_en: `Move ${n}`,
+    keywords: ['press'],
+    muscle_groups: ['chest'],
+    equipment: ['dumbbell'],
+    ...extra,
+  });
+
+  it('reads the whole library in one request, with no keyword filter', async () => {
+    const { client, calls } = fake(() => ({ data: [row(55, 'relaxation'), row(55, 'tension')], error: null }));
+    const result = await new MediaRepository(client).catalog();
+    expect(calls).toHaveLength(1);
     expect(calls[0]?.table).toBe('exercise_images');
-    expect(calls[0]?.columns).toBe('public_id, exercise_key, frame, title_en');
-    expect(calls[0]?.filters).toContainEqual(['contains', 'keywords', ['bench', 'drop', 'table', 'x']]);
-    expect(calls[0]?.filters).toContainEqual(['limit', 'rows', 60]);
-    // Something matched all the words: no second, wider question.
-    expect(calls).toHaveLength(1);
+    expect(calls[0]?.columns).toBe('public_id, exercise_key, frame, title_en, keywords, muscle_groups, equipment');
+    expect(calls[0]?.filters).toContainEqual(['limit', 'rows', 1000]);
+    expect(calls[0]?.filters.map((f) => f[0]).filter((k) => ['contains', 'overlaps', 'in', 'eq'].includes(k))).toEqual([]);
+    expect(result.ok && result.value.map((e) => [e.exerciseKey, e.frames.map((f) => f.frame)])).toEqual([['ek-0055', ['tension', 'relaxation']]]);
   });
 
-  it('with no exercise holding all the words: any word, the most words first', async () => {
-    const row = (n: number, words: string[]) => ({ public_id: pid(n, 'tension'), exercise_key: `ek-${String(n).padStart(4, '0')}`, frame: 'tension', title_en: `E${n}`, keywords: words });
-    const wide = [row(1, ['press']), row(2, ['flat', 'press']), row(3, ['dumbbell']), row(4, ['flat', 'dumbbell', 'x']), row(5, ['press', 'dumbbell'])];
-    const { client, calls } = fake((_c, n) => ({ data: n === 1 ? [] : wide, error: null }));
-    const result = await new MediaRepository(client).search('Flat Dumbbell Press');
+  it('skips invalid rows and drops bad array items', async () => {
+    const rows = [
+      row(1, 'tension', { keywords: ['ok', 7, null, 'x'.repeat(61), { a: 1 }], muscle_groups: ['chest', 'wings', 3], equipment: 'dumbbell' }),
+      { ...row(2, 'tension'), public_id: 'exercises/../../x' },
+      row(3, 'tension', { keywords: 'not an array', muscle_groups: null }),
+    ];
+    const { client } = fake(() => ({ data: rows, error: null }));
+    const result = await new MediaRepository(client).catalog();
+    expect(result.ok && result.value.map((e) => e.exerciseKey)).toEqual(['ek-0001', 'ek-0003']);
+    const first = result.ok ? result.value[0] : undefined;
+    expect(first?.muscles).toEqual(['chest']);
+    expect(first?.equipment).toEqual(['other']);
+    expect(first?.tokens).toContain('ok');
+    expect(first?.tokens.some((t) => t.length > 60)).toBe(false);
+  });
+
+  it('keeps a successful answer: the second call makes no request', async () => {
+    const { client, calls } = fake(() => ({ data: [row(1, 'tension')], error: null }));
+    const repo = new MediaRepository(client);
+    const one = await repo.catalog();
+    const two = await repo.catalog();
+    expect(calls).toHaveLength(1);
+    expect(two).toBe(one);
+  });
+
+  it('a failure is returned, not kept: the next call asks again', async () => {
+    let fail = true;
+    const { client, calls } = fake(() => (fail ? { data: null, error: { code: 'XX000', message: 'boom' } } : { data: [row(1, 'tension')], error: null }));
+    const repo = new MediaRepository(client);
+    expect((await repo.catalog()).ok).toBe(false);
+    fail = false;
+    const again = await repo.catalog();
+    expect(again.ok).toBe(true);
     expect(calls).toHaveLength(2);
-    expect(calls[1]?.columns).toBe('public_id, exercise_key, frame, title_en, keywords');
-    expect(calls[1]?.filters).toContainEqual(['overlaps', 'keywords', ['flat', 'dumbbell', 'press']]);
-    // Two words each first (4, 2, 5 in the server's order), then one word (1, 3).
-    expect(result.ok && result.value.map((p) => p.publicId)).toEqual([pid(2), pid(4), pid(5), pid(1), pid(3)]);
-  });
-
-  it('a single word that matches nothing asks once and finds nothing', async () => {
-    const { client, calls } = fake();
-    expect(await new MediaRepository(client).search('zzzz')).toEqual({ ok: true, value: [] });
-    expect(calls).toHaveLength(1);
-  });
-
-  it('a failing search is a failure, never a throw', async () => {
-    const { client } = fake(() => ({ data: null, error: { code: 'XX000', message: 'boom' } }));
-    expect((await new MediaRepository(client).search('bench press')).ok).toBe(false);
-  });
-
-  it('asks nothing for empty or symbol-only text', async () => {
-    const { client, calls } = fake();
-    expect(await new MediaRepository(client).search('  ;;; ')).toEqual({ ok: true, value: [] });
-    expect(calls).toHaveLength(0);
   });
 
   it('describe: only library ids, at most 6', async () => {

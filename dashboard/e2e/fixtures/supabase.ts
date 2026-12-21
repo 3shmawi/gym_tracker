@@ -486,16 +486,26 @@ export interface FakeCatalogRow {
   frame: 'tension' | 'relaxation';
   title_en: string;
   keywords: string[];
+  muscle_groups: string[];
+  equipment: string[];
 }
 
 /** A small slice of the picture library (exercise_images, 0013). */
 export const CATALOG: FakeCatalogRow[] = [
-  ['ek-0055', 'Dumbbell Bench Press', ['dumbbell', 'bench', 'press', 'chest', 'صدر', 'دمبل']],
-  ['ek-0056', 'Incline Dumbbell Press', ['incline', 'dumbbell', 'press', 'chest', 'صدر', 'دمبل']],
-  ['ek-0101', 'Barbell Squat', ['barbell', 'squat', 'legs', 'رجل', 'اسكوات']],
-  ['ek-0102', 'Leg Press', ['leg', 'press', 'machine', 'legs', 'رجل']],
-].flatMap(([key, title, words]) =>
-  (['tension', 'relaxation'] as const).map((frame) => ({ public_id: `exercises/${key as string}-${frame}`, exercise_key: key as string, frame, title_en: title as string, keywords: words as string[] })),
+  ['ek-0055', 'Dumbbell Bench Press', ['dumbbell', 'bench', 'press', 'chest', 'صدر', 'دمبل'], ['chest'], ['dumbbell', 'flat bench']],
+  ['ek-0056', 'Incline Dumbbell Press', ['incline', 'dumbbell', 'press', 'chest', 'صدر', 'دمبل'], ['chest'], ['dumbbell', 'bench: incline']],
+  ['ek-0101', 'Barbell Squat', ['barbell', 'squat', 'legs', 'رجل', 'اسكوات'], ['legs'], ['barbell']],
+  ['ek-0102', 'Leg Press', ['leg', 'press', 'machine', 'legs', 'رجل'], ['legs'], ['machine']],
+].flatMap(([key, title, words, muscles, equipment]) =>
+  (['tension', 'relaxation'] as const).map((frame) => ({
+    public_id: `exercises/${key as string}-${frame}`,
+    exercise_key: key as string,
+    frame,
+    title_en: title as string,
+    keywords: words as string[],
+    muscle_groups: muscles as string[],
+    equipment: equipment as string[],
+  })),
 );
 
 export interface FakePlan {
@@ -2219,7 +2229,9 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         const ids = (inList[1] ?? '').split(',').map((w) => w.replace(/^"|"$/g, ''));
         rows = rows.filter((r) => ids.includes(String(r.public_id)));
       }
-      return json(route, 200, rows.map((r) => ({ public_id: r.public_id, exercise_key: r.exercise_key, frame: r.frame, title_en: r.title_en, keywords: r.keywords })));
+      // Whatever columns are asked for (PostgREST's `select`).
+      const asked = (url.searchParams.get('select') ?? '').split(',').map((c) => c.trim()).filter((c) => c !== '');
+      return json(route, 200, rows.map((r) => Object.fromEntries(asked.map((c) => [c, r[c]]))));
     }
     if (path === '/rest/v1/gym_exercise_images' && method === 'GET') {
       if (behaviour.mediaFails) return json(route, 500, { code: 'XX000', message: 'boom' });

@@ -15,6 +15,19 @@ export function msg(lang: Lang, key: keyof typeof en, values: Record<string, str
   return text;
 }
 
+/** Opens the full-screen picture library of an exercise page and returns its dialog. */
+export async function openPictureLibrary(page: Page, lang: Lang = 'en') {
+  await page.getByRole('button', { name: msg(lang, 'piclib.open') }).click();
+  const dialog = page.getByRole('dialog', { name: msg(lang, 'piclib.title') });
+  await dialog.waitFor();
+  return dialog;
+}
+
+/** Types words into the open picture library's search box. */
+export async function searchLibrary(page: Page, words: string, lang: Lang = 'en'): Promise<void> {
+  await page.getByLabel(msg(lang, 'piclib.searchLabel')).fill(words);
+}
+
 /** Types the email, asks for a code, types the code and signs in (stops at the gym picker or members page). */
 export async function signInWithCode(page: Page, lang: Lang = 'en'): Promise<void> {
   await page.getByLabel(msg(lang, 'signIn.email'), { exact: true }).fill(EMAIL);

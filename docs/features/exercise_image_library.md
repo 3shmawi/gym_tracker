@@ -7,7 +7,8 @@ or several pictures. The app's bundled pictures for the 23 library exercises
 (`docs/features/exercise_images.md`) stay as they are: they work offline.
 
 **This change = data + tooling + docs.** Not here yet (next changes): the
-dashboard's picker, the cache in the app and on the web, Arabic exercise names.
+cache in the app and on the web, Arabic exercise names. The dashboard's picker
+is described below ("The dashboard's picture library").
 
 ## How it fits together
 ```
@@ -50,6 +51,49 @@ the app's library), `muscles`, `equipment`, `exercise_type`, `source_url`,
   policy, no grant). Checks in the table refuse a licence outside CC0 / CC BY /
   CC BY-SA, and a public id that is not `exercises/<a-z0-9->`.
   `supabase/tests/exercise_images_rls.test.sql` proves it.
+
+## The dashboard's picture library
+On an exercise page (Pictures → **Library** tab) **Browse the picture library**
+opens a full-screen picker (`dashboard/src/exercises/PictureLibraryDialog.tsx`;
+same `Dialog` as the other modals: focus trap, Escape closes, focus goes back
+to the button).
+- **Filters**: muscle chips (chest, back, shoulders, legs, arms, core) and
+  equipment chips (dumbbell, barbell, cable, machine, bodyweight, other: the
+  database's free-form `equipment` words are grouped by `equipmentKinds`). One
+  of each at most; picking the chosen one again clears it.
+- **Live search** (no Search button), started with the exercise's English name.
+  Runs in the browser (`pictureSearch.ts`), nothing typed is sent anywhere:
+  - text is normalized (lower case, accents, Arabic diacritics and tatweel
+    removed, أإآ → ا, ة → ه, ى → ي, Arabic-Indic digits → 0-9) and cut to 200
+    characters / 8 words of at most 30;
+  - English plurals are stemmed (`dumbbells` → `dumbbell`);
+  - Arabic ↔ English synonyms (`صدر`/chest/pec, `دمبل`/dumbbell, `أرجل`/leg, …);
+  - each word scores 3 exact (or synonym), 2 prefix (`pres` → `press`), 1 typo
+    (edit distance 1 for 4–6 letters, 2 for 7+, also against the start of a
+    longer word: `dumbel` → `dumbbell`);
+  - **all words first**: if any exercise has every word, only those are listed
+    ("leg press" finds the leg press, not the squat); otherwise exercises with
+    any word, most words first. A title that contains the whole text gets a
+    bonus. No words typed: the filtered list by title.
+- **Large view**: **View large** on a card shows the two frames side by side
+  (start and end) with the same toggle buttons and **Add both**; **Back to
+  results** returns focus to that card.
+- **Picking** edits the page's draft list (at most 6, first = cover) exactly as
+  before; the page's **Save pictures** still saves. A footer shows "N of 6
+  pictures chosen" and **Done**.
+- **Data**: the whole catalog is read once per session by
+  `MediaRepository.catalog()`: one request for `public_id, exercise_key, frame,
+  title_en, keywords, muscle_groups, equipment` (~600 rows, 1000 at most:
+  Supabase's default `max-rows`), grouped into ~300 exercises. A successful
+  load is kept; a failed one is retried on the next open. No user input goes
+  into any query (the old `keywords=cs/ov` requests are gone). Rows outside the
+  rules are dropped and array items are limited to 60 short strings.
+- **States**: loading, error with retry, offline ("Searching pictures needs
+  internet": the open button is disabled), nothing found (with **Clear search
+  and filters**), list full (more pictures cannot be added).
+- No database change and no new analytics event. Tests:
+  `dashboard/test/pictureSearch.test.ts`, `media.test.ts`,
+  `exercises-ui.test.tsx`, and `dashboard/e2e/exercises*.spec.ts`.
 
 ## Licence (the pictures)
 All 538 are Everkinetic drawings under **CC BY-SA 4.0** (the repo's

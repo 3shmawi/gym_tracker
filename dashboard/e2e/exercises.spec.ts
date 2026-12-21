@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { CLOUD_PATH, GYM_A, M, expect, test } from './fixtures/supabase';
-import { msg } from './fixtures/helpers';
+import { msg, openPictureLibrary, searchLibrary } from './fixtures/helpers';
 import { isPhone, open } from './fixtures/members';
 
 const en = (key: Parameters<typeof msg>[1], values?: Record<string, string | number>) => msg('en', key, values);
@@ -42,15 +42,17 @@ test.describe('one exercise: the main flow', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Flat Dumbbell Press' })).toBeVisible();
     await expect(page.getByText(en('pic.emptyTitle'))).toBeVisible();
 
-    // Search the library; the box starts with the exercise's name.
-    const box = page.getByLabel(en('pic.searchLabel'));
-    await box.fill('dumbbell press');
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
+    // The picture library; its box starts with the exercise's name.
+    await openPictureLibrary(page);
+    await expect(page.getByLabel(en('piclib.searchLabel'))).toHaveValue('Flat Dumbbell Press');
+    await searchLibrary(page, 'dumbbell press');
     // Exercises with every word only: the leg press has "press" but no "dumbbell".
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Incline Dumbbell Press' }) })).toBeVisible();
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Leg Press' }) })).toHaveCount(0);
     await page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Dumbbell Bench Press' }) }).click();
     await page.getByRole('button', { name: en('pic.frame', { frame: en('pic.start'), name: 'Incline Dumbbell Press' }) }).click();
+    await expect(page.getByText(en('piclib.chosen', { count: 3, max: 6 }))).toBeVisible();
+    await page.getByRole('button', { name: en('piclib.done') }).click();
     await expect(page.locator('.pic-card')).toHaveCount(3);
     await expect(page.getByText(en('pic.unsaved'))).toBeVisible();
 
@@ -254,18 +256,37 @@ test.describe('exercise media states', () => {
     await expect(rows(page)).toHaveCount(43);
   });
 
-  test('search: nothing has every word, so exercises with any of them are listed, best match first', async ({ page }) => {
+  test('library: nothing has every word, so exercises with any of them are listed, best match first', async ({ page }) => {
     await open(page, { path: exercisePath('flat_db_press') });
-    await page.getByLabel(en('pic.searchLabel')).fill('squat press');
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
+    await openPictureLibrary(page);
+    await searchLibrary(page, 'squat press');
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Barbell Squat' }) })).toBeVisible();
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Leg Press' }) })).toBeVisible();
     // A search with every word does not widen: "leg press" finds the leg press only.
-    await page.getByLabel(en('pic.searchLabel')).fill('leg press');
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
+    await searchLibrary(page, 'leg press');
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Leg Press' }) })).toBeVisible();
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Barbell Squat' }) })).toHaveCount(0);
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Incline Dumbbell Press' }) })).toHaveCount(0);
+  });
+
+  test('library: a typo finds the exercise, and a muscle chip narrows the list', async ({ page }) => {
+    await open(page, { path: exercisePath('flat_db_press') });
+    await openPictureLibrary(page);
+    await searchLibrary(page, 'dumbel');
+    await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Dumbbell Bench Press' }) })).toBeVisible();
+    await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Leg Press' }) })).toHaveCount(0);
+    await searchLibrary(page, '');
+    await expect(page.locator('.piclib .res-card')).toHaveCount(4);
+    const muscles = page.getByRole('group', { name: en('piclib.muscleLabel') });
+    await muscles.getByRole('button', { name: en('piclib.m.legs') }).click();
+    await expect(muscles.getByRole('button', { name: en('piclib.m.legs') })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.piclib .res-title')).toHaveText(['Barbell Squat', 'Leg Press']);
+    await page.getByRole('group', { name: en('piclib.equipLabel') }).getByRole('button', { name: en('piclib.e.machine') }).click();
+    await expect(page.locator('.piclib .res-title')).toHaveText(['Leg Press']);
+    await page.getByRole('button', { name: en('piclib.viewLargeLabel', { name: 'Leg Press' }) }).click();
+    await expect(page.locator('.piclib-large .pic')).toHaveCount(2);
+    await page.getByRole('button', { name: en('piclib.back') }).click();
+    await expect(page.getByRole('button', { name: en('piclib.viewLargeLabel', { name: 'Leg Press' }) })).toBeFocused();
   });
 
   test('offline: what is loaded stays, saving and searching wait', async ({ page, context }) => {
@@ -276,16 +297,17 @@ test.describe('exercise media states', () => {
     await expect(page.getByText(en('pic.searchOffline'))).toBeVisible();
     await page.getByLabel(en('vid.paste')).fill('https://youtu.be/dQw4w9WgXcQ');
     await expect(page.getByRole('button', { name: en('vid.save') })).toBeDisabled();
-    await expect(page.getByRole('button', { name: en('pic.searchGo') })).toBeDisabled();
+    await expect(page.getByRole('button', { name: en('piclib.open') })).toBeDisabled();
     await context.setOffline(false);
     await expect(page.getByRole('button', { name: en('vid.save') })).toBeEnabled();
   });
 
   test('server refusals show fixed messages and keep the draft', async ({ page }) => {
     const mock = await open(page, { path: exercisePath('abs'), savePictures: 'too_many_pictures_in_gym', saveVideo: 'forbidden' });
-    await page.getByLabel(en('pic.searchLabel')).fill('squat');
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
+    await openPictureLibrary(page);
+    await searchLibrary(page, 'squat');
     await page.getByRole('button', { name: en('pic.frame', { frame: en('pic.start'), name: 'Barbell Squat' }) }).click();
+    await page.getByRole('button', { name: en('piclib.done') }).click();
     await page.getByRole('button', { name: en('pic.save') }).click();
     await expect(page.getByRole('alert').filter({ hasText: en('media.errGymPictures') })).toBeVisible();
     await expect(page.locator('.pic-card')).toHaveCount(1);
@@ -303,8 +325,8 @@ test.describe('exercise media states', () => {
     await open(page, { path: exercisePath('abs'), pictures: ids.map((id, i) => ({ gym_id: GYM_A.id, exercise_id: 'abs', public_id: id, position: i + 1 })) });
     await expect(page.locator('.pic-card')).toHaveCount(6);
     await expect(page.getByText(en('pic.full', { max: 6 }))).toBeVisible();
-    await page.getByLabel(en('pic.searchLabel')).fill('leg');
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
+    await openPictureLibrary(page);
+    await searchLibrary(page, 'leg');
     await expect(page.getByRole('button', { name: en('pic.frame', { frame: en('pic.start'), name: 'Leg Press' }) })).toBeDisabled();
   });
 });
@@ -326,9 +348,10 @@ test.describe('exercises written into a plan', () => {
     await expect(own).toContainText(en('plan.ownExercise'));
     await own.click();
     await expect(page.getByRole('heading', { level: 1, name: 'Testt' })).toBeVisible();
-    await page.getByLabel(en('pic.searchLabel')).fill('dumbbell bench press');
-    await page.getByRole('button', { name: en('pic.searchGo') }).click();
+    await openPictureLibrary(page);
+    await searchLibrary(page, 'dumbbell bench press');
     await page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Dumbbell Bench Press' }) }).first().click();
+    await page.getByRole('button', { name: en('piclib.done') }).click();
     await page.getByRole('button', { name: en('pic.save') }).click();
     await expect(page.getByText(en('pic.saved'))).toBeVisible();
     expect(mock.rpcs.some((r) => r.name === 'set_gym_exercise_pictures' && r.body.p_exercise_id === 'ex-lq3k9a')).toBe(true);

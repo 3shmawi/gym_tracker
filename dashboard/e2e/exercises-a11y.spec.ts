@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { GYM_A, M, expect, test } from './fixtures/supabase';
-import { msg, type Lang, type Theme } from './fixtures/helpers';
+import { msg, openPictureLibrary, searchLibrary, type Lang, type Theme } from './fixtures/helpers';
 import { open, type OpenOptions } from './fixtures/members';
 
 const PNG = readFileSync(new URL('../public/logo-96.png', import.meta.url));
@@ -20,8 +20,8 @@ interface Screen {
 }
 
 async function searchPictures(page: Page, lang: Lang, words: string) {
-  await page.getByLabel(msg(lang, 'pic.searchLabel')).fill(words);
-  await page.getByRole('button', { name: msg(lang, 'pic.searchGo') }).click();
+  await openPictureLibrary(page, lang);
+  await searchLibrary(page, words, lang);
   await expect(page.locator('.res-card').first()).toBeVisible();
 }
 
@@ -42,11 +42,53 @@ const screens: Screen[] = [
     },
   },
   {
-    name: 'exercise, empty, with search results',
+    name: 'exercise, empty, with the picture library closed',
+    options: { path: one('flat_db_press') },
+    ready: async (page, lang) => {
+      await expect(page.getByRole('button', { name: msg(lang, 'piclib.open') })).toBeEnabled();
+    },
+  },
+  {
+    name: 'picture library open, with results and one picked',
     options: { path: one('flat_db_press') },
     ready: async (page, lang) => {
       await searchPictures(page, lang, 'press');
       await page.getByRole('button', { name: msg(lang, 'pic.addBothLabel', { name: 'Dumbbell Bench Press' }) }).click();
+    },
+  },
+  {
+    name: 'picture library open, filtered by a muscle',
+    options: { path: one('flat_db_press') },
+    ready: async (page, lang) => {
+      await openPictureLibrary(page, lang);
+      await page.getByRole('group', { name: msg(lang, 'piclib.muscleLabel') }).getByRole('button', { name: msg(lang, 'piclib.m.legs') }).click();
+      await expect(page.locator('.piclib .res-card').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'picture library open, nothing found',
+    options: { path: one('flat_db_press') },
+    ready: async (page, lang) => {
+      await openPictureLibrary(page, lang);
+      await searchLibrary(page, 'zzzzqqqq', lang);
+      await expect(page.getByText(msg(lang, 'piclib.none', { query: 'zzzzqqqq' }))).toBeVisible();
+    },
+  },
+  {
+    name: 'picture library open, large view',
+    options: { path: one('flat_db_press') },
+    ready: async (page, lang) => {
+      await openPictureLibrary(page, lang);
+      await page.getByRole('button', { name: msg(lang, 'piclib.viewLargeLabel', { name: 'Dumbbell Bench Press' }) }).click();
+      await expect(page.locator('.piclib-large')).toBeVisible();
+    },
+  },
+  {
+    name: 'picture library open, list full',
+    options: { path: one('abs'), pictures: six },
+    ready: async (page, lang) => {
+      await searchPictures(page, lang, 'press');
+      await expect(page.getByText(msg(lang, 'pic.full', { max: 6 })).last()).toBeVisible();
     },
   },
   {
@@ -201,14 +243,20 @@ test('Arabic is right to left and the link box stays left to right', async ({ pa
 
 test('pictures can be chosen, ordered and saved from the keyboard only', async ({ page }) => {
   const mock = await open(page, { path: one('flat_db_press') });
-  const box = page.getByLabel(msg('en', 'pic.searchLabel'));
-  await box.focus();
+  const opener = page.getByRole('button', { name: msg('en', 'piclib.open') });
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  // The search box has the focus; typing filters live.
+  await expect(page.getByLabel(msg('en', 'piclib.searchLabel'))).toBeFocused();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('press');
-  await page.keyboard.press('Enter');
   const add = page.getByRole('button', { name: msg('en', 'pic.addBothLabel', { name: 'Dumbbell Bench Press' }) });
   await add.focus();
   await page.keyboard.press('Enter');
+  // Escape closes the library and the focus goes back to the button that opened it.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(opener).toBeFocused();
   await expect(page.locator('.pic-card')).toHaveCount(2);
 
   // Move the second picture earlier: focus stays on a move button of that picture.

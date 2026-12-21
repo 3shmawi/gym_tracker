@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { linkHandler, navigate, navigateNow, pathOf, type Route } from '../app/router';
 import type { Failure } from '../core/failure';
-import { cleanName } from '../core/text';
 import { asListed, isCustomId, isGymExerciseId, libraryExercise } from '../exercises/catalog';
 import { gymExerciseLike, type GymSectionsRepository } from '../exercises/gymSections';
 import { useGymSections } from '../exercises/useGymSections';
 import { cleanStepText, STEP_MAX_LENGTH, STEPS_MAX, stepsProblem, type MediaRepository } from '../exercises/media';
-import { addAll, addPicture, MAX_PICTURES, movePicture, removePicture, sameList, SHELF_ID, searchWords, togglePicture } from '../exercises/pictures';
+import { addAll, addPicture, MAX_PICTURES, movePicture, removePicture, sameList, SHELF_ID, togglePicture } from '../exercises/pictures';
 import type { CatalogPicture, ExerciseLike, ExerciseStep, VideoRef } from '../exercises/types';
+import { PictureLibraryDialog } from '../exercises/PictureLibraryDialog';
 import { ShelfTab } from '../exercises/ShelfTab';
 import { UploadPanel } from '../exercises/UploadPanel';
 import { saveFailureKey, useCustomExercises, useGymMedia } from '../exercises/useGymMedia';
@@ -24,7 +24,6 @@ import { useLeaveWarning } from './useMembersList';
 
 // The box holds more than the parser accepts (2048), so a longer paste is refused, not cut.
 const LINK_MAX = 4096;
-const SEARCH_MAX = 120;
 
 interface Props {
   readonly gym: ManagedGym;
@@ -171,12 +170,6 @@ function Heading({ exercise }: { readonly exercise: ExerciseLike }) {
 
 // ------------------------------------------------------------- pictures ----
 
-type Search =
-  | { readonly state: 'idle' }
-  | { readonly state: 'searching'; readonly query: string }
-  | { readonly state: 'done'; readonly query: string; readonly results: readonly CatalogPicture[] }
-  | { readonly state: 'failed'; readonly query: string; readonly offline: boolean };
-
 interface PicturesProps {
   readonly gymId: string;
   readonly exercise: ExerciseLike;
@@ -198,14 +191,12 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
   const [titles, setTitles] = useState<ReadonlyMap<string, CatalogPicture>>(new Map());
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note>(null);
-  const [search, setSearch] = useState<Search>({ state: 'idle' });
-  const [query, setQuery] = useState(exercise.en);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [focus, setFocus] = useState<{ id: string; action: 'earlier' | 'later' } | null>(null);
   const [source, setSource] = useState<Source>('library');
   const [shelfKey, setShelfKey] = useState(0);
   const listRef = useRef<HTMLOListElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const searchToken = useRef(0);
 
   const dirty = !sameList(draft, saved);
   useEffect(() => {
@@ -213,7 +204,7 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
     return () => { onDirty(false); };
   }, [dirty, onDirty]);
 
-  // Titles of the saved pictures (for their names); search results add theirs.
+  // Titles of the saved pictures (for their names); the library picker adds theirs.
   useEffect(() => {
     let alive = true;
     void media.describe(saved).then((result) => {
@@ -251,27 +242,12 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
     setNote(null);
   };
 
-  const runSearch = async () => {
-    const words = searchWords(query);
-    if (words.length === 0) {
-      setSearch({ state: 'idle' });
-      return;
-    }
-    const mine = ++searchToken.current;
-    const shown = cleanName(query);
-    setSearch({ state: 'searching', query: shown });
-    const result = await media.search(query);
-    if (mine !== searchToken.current) return;
-    if (!result.ok) {
-      setSearch({ state: 'failed', query: shown, offline: result.failure.kind === 'offline' });
-      return;
-    }
+  const addTitles = (pictures: readonly CatalogPicture[]) => {
     setTitles((old) => {
       const next = new Map(old);
-      for (const p of result.value) next.set(p.publicId, p);
+      for (const p of pictures) next.set(p.publicId, p);
       return next;
     });
-    setSearch({ state: 'done', query: shown, results: result.value });
   };
 
   const save = async () => {
@@ -405,32 +381,27 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
         ) : null}
         {source === 'library' || !cloudName ? (
           <div class="stack-sm" role={cloudName ? 'tabpanel' : undefined} id="pic-panel-library" aria-labelledby={cloudName ? 'pic-tab-library' : undefined}>
-            <form
-              role="search"
-              class="toolbar"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void runSearch();
-              }}
-            >
-              <div class="field grow">
-                <label for="pic-search">{t('pic.searchLabel')}</label>
-                <input id="pic-search" class="in" type="search" maxLength={SEARCH_MAX} value={query} onInput={(event) => { setQuery(event.currentTarget.value); }} />
-              </div>
-              <button type="submit" class="btn self-end" disabled={!online || search.state === 'searching'}>
+            <p class="cap">{t('piclib.intro')}</p>
+            <div>
+              <button type="button" class="btn" disabled={!online} onClick={() => { setLibraryOpen(true); }}>
                 <Icon name="search" />
-                {t('pic.searchGo')}
+                {t('piclib.open')}
               </button>
-            </form>
-            <SearchResults
-              search={search}
-              online={online}
-              draft={draft}
-              cloudName={cloudName}
-              onToggle={(id) => { change(togglePicture(draft, id)); }}
-              onAddAll={(ids) => { change(addAll(draft, ids)); }}
-              onRetry={() => void runSearch()}
-            />
+            </div>
+            {!online ? <p class="cap" role="status">{t('pic.searchOffline')}</p> : null}
+            {libraryOpen ? (
+              <PictureLibraryDialog
+                media={media}
+                cloudName={cloudName}
+                online={online}
+                initialQuery={exercise.en}
+                draft={draft}
+                onToggle={(id) => { change(togglePicture(draft, id)); }}
+                onAddAll={(ids) => { change(addAll(draft, ids)); }}
+                onTitles={addTitles}
+                onClose={() => { setLibraryOpen(false); }}
+              />
+            ) : null}
             {cloudName ? <p class="cap">{t('ex.credit')}</p> : null}
           </div>
         ) : (
@@ -453,98 +424,6 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
         )}
       </div>
     </section>
-  );
-}
-
-interface ResultsProps {
-  readonly search: Search;
-  readonly online: boolean;
-  readonly draft: readonly string[];
-  readonly cloudName: string | null;
-  readonly onToggle: (publicId: string) => void;
-  readonly onAddAll: (publicIds: readonly string[]) => void;
-  readonly onRetry: () => void;
-}
-
-function SearchResults({ search, online, draft, cloudName, onToggle, onAddAll, onRetry }: ResultsProps) {
-  const { t } = useI18n();
-  const groups = useMemo(() => {
-    if (search.state !== 'done') return [];
-    const byKey = new Map<string, CatalogPicture[]>();
-    for (const p of search.results) {
-      const list = byKey.get(p.exerciseKey) ?? [];
-      list.push(p);
-      byKey.set(p.exerciseKey, list);
-    }
-    // tension (start) before relaxation (end)
-    return [...byKey.values()].map((list) => [...list].sort((a, b) => (a.frame === b.frame ? 0 : a.frame === 'tension' ? -1 : 1)));
-  }, [search]);
-
-  if (!online && search.state !== 'done') return <p class="cap" role="status">{t('pic.searchOffline')}</p>;
-  switch (search.state) {
-    case 'idle':
-      return <p class="cap">{t('pic.searchIdle')}</p>;
-    case 'searching':
-      return <p class="cap" role="status" aria-busy="true">{t('pic.searching')}</p>;
-    case 'failed':
-      return (
-        <div class="banner err" role="alert">
-          <Icon name="alert" />
-          <span>{search.offline ? t('pic.searchOffline') : t('pic.searchFailed')}</span>
-          <button type="button" class="btn sm" onClick={onRetry}>{t('state.retry')}</button>
-        </div>
-      );
-    case 'done':
-      break;
-  }
-  if (groups.length === 0) return <p class="cap" role="status">{t('pic.searchNone', { query: search.query })}</p>;
-  const full = draft.length >= MAX_PICTURES;
-  return (
-    <>
-      <p class="sr-only" role="status">{t('pic.results', { count: search.results.length })}</p>
-      <ul class="res-grid">
-        {groups.map((frames) => {
-          const first = frames[0];
-          if (!first) return null;
-          const ids = frames.map((f) => f.publicId);
-          const allIn = ids.every((id) => draft.includes(id));
-          const room = MAX_PICTURES - draft.length >= ids.filter((id) => !draft.includes(id)).length;
-          return (
-            <li key={first.exerciseKey} class="res-card">
-              <b class="cap res-title" lang="en">{first.title}</b>
-              <div class="res-frames">
-                {frames.map((f) => {
-                  const on = draft.includes(f.publicId);
-                  const frameName = f.frame === 'tension' ? t('pic.start') : t('pic.end');
-                  return (
-                    <button
-                      key={f.publicId}
-                      type="button"
-                      class={`res-frame${on ? ' on' : ''}`}
-                      aria-pressed={on}
-                      aria-label={t('pic.frame', { frame: frameName, name: f.title })}
-                      disabled={!on && full}
-                      onClick={() => { onToggle(f.publicId); }}
-                    >
-                      <Picture cloudName={cloudName} publicId={f.publicId} size="thumb" alt="" />
-                      <span class="res-label">
-                        {on ? <Icon name="check" /> : null}
-                        {frameName}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {frames.length > 1 ? (
-                <button type="button" class="btn sm" disabled={allIn || !room} aria-label={allIn ? undefined : t('pic.addBothLabel', { name: first.title })} onClick={() => { onAddAll(ids); }}>
-                  {allIn ? t('pic.bothAdded') : t('pic.addBoth')}
-                </button>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </>
   );
 }
 

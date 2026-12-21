@@ -25,7 +25,7 @@ const emptyMedia = (): GymMedia => ({ pictures: new Map(), videos: new Map(), st
 function fakeMedia() {
   const repo = {
     load: vi.fn(() => Promise.resolve(ok(emptyMedia()))),
-    search: vi.fn(() => Promise.resolve(ok([]))),
+    catalog: vi.fn(() => Promise.resolve(ok([]))),
     describe: vi.fn(() => Promise.resolve(ok([]))),
     savePictures: vi.fn(() => Promise.resolve(ok(undefined))),
     saveVideo: vi.fn(() => Promise.resolve(ok(undefined))),
@@ -512,7 +512,7 @@ describe('ExercisePage: the Section card', () => {
     const f = fakeSections(sampleData(), { load: vi.fn(() => Promise.resolve(fail ? failed({ kind: 'server' }) : ok(sampleData()))) });
     await page('barbell_squat', f);
     expect(host.textContent).toContain(en('gs.loadFailed'));
-    expect(host.querySelector('#pic-search')).not.toBeNull();
+    expect(button(en('piclib.open'))).toBeTruthy();
     fail = false;
     await click(button(en('gs.retry')));
     expect(host.textContent).toContain(en('gs.card.in', { where: 'Legs › Quads' }));
@@ -525,8 +525,7 @@ describe('ExercisePage: the Section card', () => {
       expect(host.textContent).toContain(en('gs.gymBadge'));
       expect(host.textContent).toContain(en('gs.card.in', { where: 'Warm-up › Cardio' }));
       expect(q<HTMLInputElement>('#gx-en').value).toBe('Rowing machine');
-      expect(host.querySelector('#pic-search')).not.toBeNull();
-      expect(q<HTMLInputElement>('#pic-search').value).toBe('Rowing machine');
+      expect(button(en('piclib.open'))).toBeTruthy();
     });
 
     it('is not found when unknown (or another gym\'s)', async () => {
@@ -626,11 +625,14 @@ describe('ExercisePage: the Section card', () => {
 
     it('saves pictures for it like for any exercise', async () => {
       const media = fakeMedia();
-      (media.search as ReturnType<typeof vi.fn>).mockResolvedValue(ok([{ publicId: 'exercises/ek-0055-tension', exerciseKey: 'ek-0055', frame: 'tension', title: 'Dumbbell Bench Press' }, { publicId: 'exercises/ek-0055-relaxation', exerciseKey: 'ek-0055', frame: 'relaxation', title: 'Dumbbell Bench Press' }]));
+      const frame = (f: 'tension' | 'relaxation') => ({ publicId: `exercises/ek-0055-${f}`, exerciseKey: 'ek-0055', frame: f, title: 'Dumbbell Bench Press' });
+      (media.catalog as ReturnType<typeof vi.fn>).mockResolvedValue(ok([{ exerciseKey: 'ek-0055', title: 'Dumbbell Bench Press', frames: [frame('tension'), frame('relaxation')], muscles: ['chest'], equipment: ['dumbbell'], tokens: ['dumbbell', 'bench', 'press'] }]));
       await page('gx_rowing01', fakeSections(sampleData()), { media });
-      await act(() => { q<HTMLFormElement>('form[role="search"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+      await click(button(en('piclib.open')));
       await flush();
+      await type(q<HTMLInputElement>('#piclib-search'), 'bench');
       await click(button(en('pic.addBothLabel', { name: 'Dumbbell Bench Press' })));
+      await click(button(en('piclib.done')));
       await click(button(en('pic.save')));
       expect((media as unknown as Record<string, ReturnType<typeof vi.fn>>).savePictures).toHaveBeenCalledWith(GYM_ID, 'gx_rowing01', ['exercises/ek-0055-tension', 'exercises/ek-0055-relaxation']);
     });
