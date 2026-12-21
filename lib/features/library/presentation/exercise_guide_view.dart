@@ -24,6 +24,7 @@ class ExerciseGuideView extends StatelessWidget {
     this.onAdd,
     this.onChoosePictures,
     this.gymPictures = const [],
+    this.gymShelf = const [],
     this.movePair = false,
     this.offline = false,
     this.onOpenCredits,
@@ -50,6 +51,9 @@ class ExerciseGuideView extends StatelessWidget {
   /// The pictures the member's gym chose, cover first; empty: the bundled
   /// drawing (or the placeholder). See [ExercisePicturesView].
   final List<ImageProvider> gymPictures;
+
+  /// Parallel to [gymPictures]: true for a picture the gym uploaded.
+  final List<bool> gymShelf;
 
   /// The gym's two pictures are the start and end of one move.
   final bool movePair;
@@ -138,6 +142,7 @@ class ExerciseGuideView extends StatelessWidget {
                 ExercisePicturesView(
                   exercise: e,
                   gymPictures: gymPictures,
+                  gymShelf: gymShelf,
                   movePair: movePair,
                   offline: offline,
                   onOpenCredits: onOpenCredits,

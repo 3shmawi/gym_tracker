@@ -290,6 +290,28 @@ No personal data is stored or sent. The package is built from one reviewed
 commit of `everkinetic/data` (`SOURCE_COMMIT`); the unreviewed folders
 (`images-png-unknown`, `images-ai`) are never read.
 
+### Gym-uploaded exercise pictures (migration 0064, Edge Function `gym_pictures`)
+Design: `docs/designs/gym_uploaded_pictures.md` (Cloudinary docs read
+2026-12-21). Map of what is secret and where it goes:
+- `CLOUDINARY_UPLOAD_API_KEY` / `CLOUDINARY_UPLOAD_API_SECRET`: a **separate**
+  Cloudinary API key made only for this function (revocable alone), kept as
+  GitHub **repository** secrets and pushed by `supabase.yml` ("Set the gym
+  pictures key": `env:` only, `umask 077` env file, `mask_secrets.sh`,
+  `supabase secrets set --env-file`). Read only by the Edge Function
+  `gym_pictures` and the `desk_api` route `admin_gym_picture_sweep`; never in
+  the dashboard, the app, a log or the database. Missing → uploads are off
+  (503 `uploads_off`). If one leaks: rotate it in the Cloudinary console first.
+- The key reaches the whole cloud (the library too), so every `destroy` checks
+  `^gym-pictures/<uuid>$` first (Deno tests).
+- The function accepts only JPEG/WebP (by bytes, never SVG/HTML), ≤ 2 MB,
+  ≤ 1600 px, removes JPEG APPn/COM segments and WebP EXIF/XMP before upload,
+  and sends Cloudinary fixed fields only. Logs: route, status, size.
+- Who: `private.can(gym, 'templates_exercises')`; limits in the database (100
+  per gym, 50 uploads per gym per day from an append-only count).
+- Files are public to anyone with the link (random uuid ids). Orphans and the
+  pictures of gyms closed for 30 days are removed by the weekly sweep
+  (`body-photos-sweep.yml` → "Weekly sweeps").
+
 ### Gym-chosen exercise pictures (migration 0015)
 Docs read 2026-11-03 (Supabase RLS, PostgreSQL 17 constraints/policies,
 PostgREST errors; read from their repositories, the sites were unreachable):
@@ -1357,7 +1379,7 @@ Body weight, body fat, InBody numbers, tape measurements and progress photos are
 - **What leaves the phone:** photos only with (backup on **and** "Back up progress photos") or a gym share with "Include photos". Row first, then file; a delete removes the file through the Storage API before the tombstone. No path, URL, token or id is logged or sent to analytics or Monitoring.
 - **Storage errors carry no URL or path:** a Storage API error's text can quote the URL (a lost connection reads `ClientException: …, uri=https://…/body-photos/<person>/<id>.jpg`). `SupabaseBodyRemote.storageCall` keeps only the kind and the status (`BodyStorageError`): a lost connection is a `NetworkFailure` (retried, not reported), 401/403 `UnauthorizedFailure`, 5xx `ServerFailure`; nothing from the message reaches a failure, Sentry or a log (`supabase_body_remote_test.dart`).
 - **Erasing:** turning backup off or erasing the backup removes the member's photo files through the Storage API first and aborts (nothing erased) if that fails.
-- **Weekly sweep:** the **Body photo sweep** workflow (`.github/workflows/body-photos-sweep.yml`, Mondays 03:47 UTC) calls `desk_api/admin_body_photo_sweep` with `DESK_ADMIN_TOKEN` (same gate as `admin_retention`: 404 without a 32+ character token, 401 for a wrong one, 403 with an Origin, JSON body `{}`). It lists the bucket's top-level folders (pages of 100, at most 50 pages), keeps names that are UUIDs, finds those with no `people` row in one `in` query, and removes `<uuid>.jpg` files of those folders through the Storage API (never SQL on `storage.objects`). The answer has counts only (`folders_checked`, `orphans`, `files_removed`). Tests: `body_sweep.test.ts`, `handler.test.ts`. Docs read 2026-12-19: Supabase Storage delete objects and list objects.
+- **Weekly sweep:** the **Weekly sweeps** workflow (`.github/workflows/body-photos-sweep.yml`, job `sweep`, Mondays 03:47 UTC) calls `desk_api/admin_body_photo_sweep` with `DESK_ADMIN_TOKEN` (same gate as `admin_retention`: 404 without a 32+ character token, 401 for a wrong one, 403 with an Origin, JSON body `{}`). It lists the bucket's top-level folders (pages of 100, at most 50 pages), keeps names that are UUIDs, finds those with no `people` row in one `in` query, and removes `<uuid>.jpg` files of those folders through the Storage API (never SQL on `storage.objects`). The answer has counts only (`folders_checked`, `orphans`, `files_removed`). Tests: `body_sweep.test.ts`, `handler.test.ts`. Docs read 2026-12-19: Supabase Storage delete objects and list objects.
 
 ## In-app guide: AI backend (migration 0063, PR 2, 2026-12-21)
 Spec: `docs/designs/in_app_guide.md` §7, §10.

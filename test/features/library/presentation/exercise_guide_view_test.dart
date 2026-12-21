@@ -27,6 +27,7 @@ Widget view({
   bool alreadyInDay = false,
   bool canAdd = true,
   List<ImageProvider> gymPictures = const [],
+  List<bool> gymShelf = const [],
   bool movePair = false,
   bool offline = false,
   bool solo = false,
@@ -50,6 +51,7 @@ Widget view({
     alreadyInDay: alreadyInDay,
     onAdd: canAdd ? () => c.adds++ : null,
     gymPictures: gymPictures,
+    gymShelf: gymShelf,
     movePair: movePair,
     offline: offline,
     onOpenCredits: () {},
@@ -159,6 +161,21 @@ void main() {
       expect(find.text('Illustration coming soon'), findsOneWidget);
     });
 
+    testWidgets('a plan-written exercise shows its shelf picture', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(
+          custom: true,
+          gymPictures: [picture('incline_machine_press')],
+          gymShelf: [true],
+        ),
+      );
+      expect(find.byKey(const Key('gym_picture_0')), findsOneWidget);
+      expect(find.text('Picture from your gym'), findsOneWidget);
+      expect(find.text('Illustration coming soon'), findsNothing);
+    });
+
     testWidgets('a plan-written exercise with no steps: no steps section', (
       tester,
     ) async {
@@ -262,6 +279,8 @@ void main() {
     'exercise_guide_no_picture': () => view(withoutPicture: true),
     'exercise_guide_gym_one_picture': () =>
         view(gymPictures: [picture('incline_machine_press')]),
+    'exercise_guide_gym_shelf_picture': () =>
+        view(gymPictures: [picture('incline_machine_press')], gymShelf: [true]),
     'exercise_guide_gym_move_pair': () => view(
       gymPictures: [picture('flat_db_press'), picture('incline_machine_press')],
       movePair: true,

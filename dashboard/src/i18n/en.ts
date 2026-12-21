@@ -4,6 +4,7 @@ import { bodyEn } from './bodyEn';
 import { checkinsEn } from './checkinsEn';
 import { feesEn } from './feesEn';
 import { messagesEn } from './messagesEn';
+import { uploadEn } from './uploadEn';
 import { importEn } from './importEn';
 import { updateEn } from './updateEn';
 import { guideEn } from './guideEn';
@@ -365,7 +366,6 @@ const base = {
   'pic.emptyTitle': 'No pictures from your gym yet',
   'pic.emptyBody': "Members see the app's own picture. Search below and add up to {max}.",
   'pic.full': "That's the most: {max} pictures for an exercise. Remove one to add another.",
-  'pic.searchTitle': 'Add from the picture library',
   'pic.searchLabel': 'Search the picture library (English or Arabic words)',
   'pic.searchGo': 'Search',
   'pic.searchIdle': 'Type a word like "press" or "صدر", then Search.',
@@ -2713,6 +2713,6 @@ const base = {
 // VITE_SHELL). Tests and Node tools have no `import.meta.env` or another shell, and get them.
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 const webBuild = import.meta.env?.VITE_SHELL === 'web';
-export const en = { ...base, ...bodyEn, ...checkinsEn, ...messagesEn, ...feesEn, ...guideEn, ...((webBuild ? {} : importEn) as typeof importEn), ...((webBuild ? {} : updateEn) as typeof updateEn) } as const;
+export const en = { ...base, ...bodyEn, ...checkinsEn, ...messagesEn, ...uploadEn, ...feesEn, ...guideEn, ...((webBuild ? {} : importEn) as typeof importEn), ...((webBuild ? {} : updateEn) as typeof updateEn) } as const;
 
 export type MessageKey = keyof typeof en;

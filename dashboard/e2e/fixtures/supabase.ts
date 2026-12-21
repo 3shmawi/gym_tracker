@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test as base, expect, type Page, type Route } from '@playwright/test';
 
@@ -397,6 +398,34 @@ export interface FakePictureRow {
   position: number;
 }
 
+/** A picture on a gym's shelf (the table gym_pictures): an upload of the gym. */
+export interface FakeShelfRow {
+  id: string;
+  gym_id: string;
+  created_at: string;
+  width?: number;
+  height?: number;
+  bytes?: number;
+}
+
+/** What the fake gym_pictures function and list_gym_pictures answer. */
+export interface PictureFunctionBehaviour {
+  /** The upload: ok, or one of the function's refusal codes (with its status). */
+  upload?: 'ok' | 'bad_request' | 'forbidden' | 'shelf_full' | 'too_many_uploads' | 'too_large' | 'unsupported_type' | 'upload_failed' | 'uploads_off' | 'unreachable';
+  delete?: 'ok' | 'forbidden' | 'not_found';
+  /** list_gym_pictures: ok, 42501, or a 500. */
+  list?: 'ok' | 'forbidden' | 'fails';
+  /** Milliseconds the upload waits, so the busy state can be seen. */
+  delayMs?: number;
+}
+
+/** One upload as the fake function received it (never the bytes). */
+export interface FakeUploadCall {
+  gym_id: string;
+  fileType: string;
+  size: number;
+}
+
 export interface FakeVideoRow {
   gym_id: string;
   exercise_id: string;
@@ -660,8 +689,12 @@ export interface MockOptions {
   steps?: FakeStepRow[];
   /** Extra rows of the picture library, e.g. hostile ones. */
   catalogExtra?: Record<string, unknown>[];
-  /** What set_gym_exercise_images answers. */
-  savePictures?: 'ok' | 'forbidden' | 'too_many_pictures_in_gym';
+  /** What set_gym_exercise_pictures answers. */
+  savePictures?: 'ok' | 'forbidden' | 'too_many_pictures_in_gym' | 'reload_needed';
+  /** The gym's own uploaded pictures (the shelf). Default: none. */
+  shelf?: FakeShelfRow[];
+  /** What the picture function and its list answer. */
+  pictureFunction?: PictureFunctionBehaviour;
   /** What writes to gym_exercise_videos answer. */
   saveVideo?: 'ok' | 'forbidden';
   /** What set_gym_exercise_steps answers. */
@@ -805,6 +838,9 @@ export interface Mock {
   /** D2: the live media tables, and every picture URL the page asked the CDN for. */
   readonly pictures: FakePictureRow[];
   readonly videos: FakeVideoRow[];
+  /** The live shelf (gym_pictures) and the uploads the function received. */
+  readonly shelf: FakeShelfRow[];
+  readonly shelfUploads: FakeUploadCall[];
   /** D2: the live gym_exercise_steps table (0029). */
   readonly steps: FakeStepRow[];
   readonly cdn: string[];
@@ -843,7 +879,7 @@ export interface Mock {
   /** Migration 0054: the open join requests, the live link and the codes handed out (the codes are shown once, so the test needs them). */
   readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean; checkins: FakeCheckin[]; clientDays: Record<string, number | null>; spaceDay: number | null; thread: { messages: FakeThreadMessage[]; muted: Record<string, boolean>; coachReadAt: Record<string, string | null>; clientReadAt: Record<string, string | null> }; fees: { monthly: Record<string, number>; payments: FakePayment[] } };
   /** Changes failure options in the middle of a test. */
-  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pushSetWeeklyFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
+  set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'pictureFunction' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pushSetWeeklyFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
 }
 
@@ -888,6 +924,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     patch: options.patch ?? 'ok',
     logoFile: options.logoFile ?? 'png',
     savePictures: options.savePictures ?? 'ok',
+    pictureFunction: options.pictureFunction ?? {},
     saveVideo: options.saveVideo ?? 'ok',
     saveSteps: options.saveSteps ?? 'ok',
     mediaFails: options.mediaFails ?? false,
@@ -931,6 +968,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     codes: [],
     pictures: options.pictures ?? [],
     videos: options.videos ?? [],
+    shelf: options.shelf ?? [],
+    shelfUploads: [],
     steps: options.steps ?? [],
     cdn: [],
     gx: { sections: options.gymSections?.sections ?? [], exercises: options.gymSections?.exercises ?? [], placements: options.gymSections?.placements ?? [] },
@@ -2187,13 +2226,16 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       const gymId = wanted(url, 'gym_id');
       return json(route, 200, mock.pictures.filter((r) => r.gym_id === gymId).sort((a, b) => a.exercise_id.localeCompare(b.exercise_id) || a.position - b.position).map((r) => ({ exercise_id: r.exercise_id, public_id: r.public_id, position: r.position })));
     }
-    if (path === '/rest/v1/rpc/set_gym_exercise_images') {
-      mock.rpcs.push({ name: 'set_gym_exercise_images', body: record });
+    if (path === '/rest/v1/rpc/set_gym_exercise_pictures') {
+      mock.rpcs.push({ name: 'set_gym_exercise_pictures', body: record });
       if (behaviour.savePictures === 'forbidden' || !isManager(String(record.p_gym_id))) return error(route, 403, '42501', 'forbidden');
       if (behaviour.savePictures === 'too_many_pictures_in_gym') return error(route, 400, '23514', 'too_many_pictures_in_gym');
+      if (behaviour.savePictures === 'reload_needed') return error(route, 400, '22023', 'reload_needed');
       const ids = record.p_public_ids as string[];
-      if (ids.some((id) => !catalog.some((c) => c.public_id === id))) return error(route, 409, '23503', 'insert or update on table "gym_exercise_images" violates foreign key constraint');
       const gymId = String(record.p_gym_id);
+      // A library id must be in the library; a shelf id on this gym's own shelf (the composite foreign keys).
+      const known = (id: string) => catalog.some((c) => c.public_id === id) || mock.shelf.some((r) => r.gym_id === gymId && `gym-pictures/${r.id}` === id);
+      if (ids.some((id) => !known(id))) return error(route, 409, '23503', 'insert or update on table "gym_exercise_images" violates foreign key constraint');
       const exerciseId = String(record.p_exercise_id);
       for (let i = mock.pictures.length - 1; i >= 0; i--) {
         const r = mock.pictures[i];
@@ -2201,6 +2243,48 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       }
       ids.forEach((id, i) => mock.pictures.push({ gym_id: gymId, exercise_id: exerciseId, public_id: id, position: i + 1 }));
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    if (path === '/rest/v1/rpc/list_gym_pictures') {
+      mock.rpcs.push({ name: 'list_gym_pictures', body: record });
+      const gymId = String(record.p_gym_id);
+      if (behaviour.pictureFunction.list === 'fails') return error(route, 500, 'XX000', 'boom');
+      if (behaviour.pictureFunction.list === 'forbidden' || !isManager(gymId)) return error(route, 403, '42501', 'forbidden');
+      const rows = mock.shelf.filter((r) => r.gym_id === gymId).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return json(route, 200, rows.map((r) => ({
+        id: r.id,
+        public_id: `gym-pictures/${r.id}`,
+        width: r.width ?? 1200,
+        height: r.height ?? 800,
+        bytes: r.bytes ?? 150_000,
+        created_at: r.created_at,
+        used_by: new Set(mock.pictures.filter((p) => p.gym_id === gymId && p.public_id === `gym-pictures/${r.id}`).map((p) => p.exercise_id)).size,
+      })));
+    }
+    if (path === '/functions/v1/gym_pictures/upload') {
+      // multipart/form-data: the text of the body is enough to read the two fields (never kept).
+      const text = route.request().postDataBuffer()?.toString('latin1') ?? '';
+      const gymId = /name="gym_id"\r\n\r\n([^\r]*)/.exec(text)?.[1] ?? '';
+      const fileType = /name="file"; filename="[^"]*"\r\nContent-Type: ([^\r]*)/.exec(text)?.[1] ?? '';
+      mock.shelfUploads.push({ gym_id: gymId, fileType, size: route.request().postDataBuffer()?.length ?? 0 });
+      if (behaviour.pictureFunction.delayMs) await new Promise((resolve) => setTimeout(resolve, behaviour.pictureFunction.delayMs));
+      const answer = behaviour.pictureFunction.upload ?? 'ok';
+      const refusals = { bad_request: 400, forbidden: 403, shelf_full: 409, too_many_uploads: 429, too_large: 413, unsupported_type: 415, upload_failed: 502, uploads_off: 503 } as const;
+      if (answer === 'unreachable') return route.abort('failed');
+      if (answer !== 'ok') return json(route, refusals[answer], { error: answer });
+      if (!isManager(gymId)) return json(route, 403, { error: 'forbidden' });
+      const id = randomUUID();
+      mock.shelf.push({ id, gym_id: gymId, created_at: new Date().toISOString(), width: 1200, height: 800, bytes: 90_000 });
+      return json(route, 200, { id, public_id: `gym-pictures/${id}`, width: 1200, height: 800 });
+    }
+    if (path === '/functions/v1/gym_pictures/delete') {
+      const row = mock.shelf.find((r) => r.id === record.id);
+      const answer = behaviour.pictureFunction.delete ?? 'ok';
+      if (answer === 'forbidden' || (row && !isManager(row.gym_id))) return json(route, 403, { error: 'forbidden' });
+      if (answer === 'not_found' || !row) return json(route, 404, { error: 'not_found' });
+      mock.shelf.splice(mock.shelf.indexOf(row), 1);
+      // The foreign key cascades into every exercise's list.
+      for (let i = mock.pictures.length - 1; i >= 0; i--) if (mock.pictures[i]?.public_id === `gym-pictures/${row.id}`) mock.pictures.splice(i, 1);
+      return json(route, 200, { ok: true });
     }
     if (path === '/rest/v1/gym_exercise_steps' && method === 'GET') {
       if (behaviour.mediaFails) return json(route, 500, { code: 'XX000', message: 'boom' });

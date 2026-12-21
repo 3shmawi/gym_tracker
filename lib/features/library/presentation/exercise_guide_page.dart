@@ -101,6 +101,7 @@ class _ExerciseGuidePageState extends ConsumerState<ExerciseGuidePage> {
       ))
         if (toImage(p.publicId, PictureSize.large) case final image?)
           (
+            shelf: p.isShelf,
             ref: LibraryPictureRef(
               publicId: p.publicId,
               exerciseKey: p.exerciseKey,
@@ -165,6 +166,7 @@ class _ExerciseGuidePageState extends ConsumerState<ExerciseGuidePage> {
           day?.exercises.any((e) => e.id == widget.exerciseId) ?? false,
       onAdd: canAdd ? () => unawaited(_add(day.id)) : null,
       gymPictures: [for (final g in gym) g.image],
+      gymShelf: [for (final g in gym) g.shelf],
       gymSteps: gymSteps,
       movePair: pictures.isMovePair,
       offline: offline,

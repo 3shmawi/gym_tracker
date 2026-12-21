@@ -1,8 +1,8 @@
 # Design: the gym's own exercise pictures (upload)
 
-Status: **waiting for the owner's approval** (draft 2026-12-21, reviewed by
-three goldfish reviewers: design, codebase details, zoom-out; all findings
-resolved below).
+Status: **approved by the owner 2026-12-21** (O1–O5 as below). Reviewed by
+three goldfish reviewers (design, codebase details, zoom-out); all findings
+resolved below.
 
 Owner's ask (2026-12-21): "From the dashboard, the owner or a captain can
 upload an exercise picture, because some exercises are not in the uploaded
@@ -254,10 +254,13 @@ at most 500 per run. Answer: counts only.
   `supabase.yml` step.
 
 ## 12. Analytics
-Dashboard: `gym_picture_uploaded`, `gym_picture_deleted`, no properties.
+Dashboard: `gym_picture_uploaded`, `gym_picture_deleted`, no properties —
+**deferred**: the dashboard has no analytics module yet (checked at build).
 
 ## 13. Open questions (checked at build time)
-1. Cloudinary delivery of a public id without extension (§9).
+1. ~~Cloudinary delivery of a public id without extension (§9).~~ Checked
+   2026-12-21 on Cloudinary's public `demo` cloud: `…/c_limit,w_160,f_webp,q_auto/sample`
+   answers 200 `image/webp`, same bytes as with `.png`.
 2. Role-limited API keys on our plan (§5).
 3. Cloudinary plan storage and bandwidth for 100 × ~300 KB × gyms.
 

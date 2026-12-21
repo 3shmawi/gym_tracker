@@ -10,7 +10,9 @@
 // Three separate admin routes, `admin_retention` (snapshot and photo retention),
 // `admin_reports` (message-report numbers),
 // `admin_body_photo_sweep` (removes the body progress photos of people who no
-// longer exist, docs/designs/body_progress.md §3.4) and `admin_push` (sends the alerts that are waiting with Web Push; also what
+// longer exist, docs/designs/body_progress.md §3.4), `admin_gym_picture_sweep`
+// (the gym's own exercise pictures: closed gyms' rows, and Cloudinary files
+// with no row, docs/designs/gym_uploaded_pictures.md §6) and `admin_push` (sends the alerts that are waiting with Web Push; also what
 // sends `desk_silent` and the other cron-made alerts), are for the scheduled
 // workflows only (see `adminRetention` and `adminPush` below).
 //
@@ -21,6 +23,10 @@
 import { opHash, payloadHash, sha256Hex } from "../_shared/desk/hash.ts";
 import { toDelete } from "./retention.ts";
 import { type BodySweepStore, sweepBodyPhotos } from "./body_sweep.ts";
+import {
+  type GymPictureSweepStore,
+  sweepGymPictures,
+} from "./gym_picture_sweep.ts";
 import { validateTx } from "../_shared/desk/rules.ts";
 import { decideUpdate, type UpdateFeed } from "./update.ts";
 import {
@@ -187,6 +193,8 @@ export type Deps = {
   removePhotos(paths: string[]): Promise<void>;
   /** The `body-photos` bucket and `public.people`, for `admin_body_photo_sweep`. */
   bodySweep: BodySweepStore;
+  /** The gym pictures table and Cloudinary, for `admin_gym_picture_sweep`. Absent: the route answers `skipped`. */
+  gymPictureSweep?: GymPictureSweepStore;
   /**
    * Sends the alerts that are waiting (Web Push, push.ts). Absent: Web Push is off.
    * Answers counts only; may throw (the caller never lets that change its answer).
@@ -375,6 +383,14 @@ export async function handleDesk(req: Request, deps: Deps): Promise<Response> {
     try {
       // Never any CORS headers: this route is not for browsers.
       return await adminBodyPhotoSweep(req, deps, { cors: {} });
+    } catch {
+      return failure(env, "error", 500);
+    }
+  }
+  if (name === "admin_gym_picture_sweep") {
+    try {
+      // Never any CORS headers: this route is not for browsers.
+      return await adminGymPictureSweep(req, deps, { cors: {} });
     } catch {
       return failure(env, "error", 500);
     }
@@ -693,6 +709,27 @@ async function adminBodyPhotoSweep(
   const stop = await adminGate(req, deps, env);
   if (stop !== null) return stop;
   const result = await sweepBodyPhotos(deps.bodySweep);
+  return reply(env, { ok: true, ...result }, 200);
+}
+
+/**
+ * `POST admin_gym_picture_sweep` (header `x-desk-admin`): drops the pictures
+ * of gyms closed over 30 days ago and destroys the Cloudinary files that have
+ * no row (older than a day, at most 500 per run). Gated exactly like
+ * `admin_retention`; the answer has counts only. Without the Cloudinary
+ * secrets only the database part runs and the answer says `skipped`.
+ */
+async function adminGymPictureSweep(
+  req: Request,
+  deps: Deps,
+  env: Env,
+): Promise<Response> {
+  const stop = await adminGate(req, deps, env);
+  if (stop !== null) return stop;
+  if (deps.gymPictureSweep === undefined) {
+    return reply(env, { ok: true, skipped: "not_configured" }, 200);
+  }
+  const result = await sweepGymPictures(deps.gymPictureSweep);
   return reply(env, { ok: true, ...result }, 200);
 }
 

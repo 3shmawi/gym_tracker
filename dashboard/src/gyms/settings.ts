@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CodedError } from '../core/failure';
+import { reencodeImage, sniffImage } from '../core/image';
 import { guard, unwrap, type Result } from '../core/result';
 import { cleanName } from '../core/text';
 import { parseBrandColor } from './brandColor';
@@ -27,10 +28,6 @@ export function validGymName(raw: unknown): string | null {
 
 export type LogoProblem = 'empty' | 'too_big' | 'wrong_type';
 
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const JPEG = [0xff, 0xd8, 0xff];
-const startsWith = (bytes: Uint8Array, sig: readonly number[]) => sig.every((b, i) => bytes[i] === b);
-
 /**
  * What the file really is, from its first bytes (never from its name or the
  * type the browser guessed), or the problem. `head` is at least the first
@@ -39,7 +36,8 @@ const startsWith = (bytes: Uint8Array, sig: readonly number[]) => sig.every((b, 
 export function checkLogoFile(file: { readonly size: number; readonly type: string }, head: Uint8Array): { readonly ok: true; readonly type: LogoType } | { readonly ok: false; readonly problem: LogoProblem } {
   if (file.size === 0 || head.length === 0) return { ok: false, problem: 'empty' };
   if (file.size > LOGO_MAX_BYTES) return { ok: false, problem: 'too_big' };
-  const type: LogoType | null = startsWith(head, PNG) ? 'image/png' : startsWith(head, JPEG) ? 'image/jpeg' : null;
+  const sniffed = sniffImage(head);
+  const type: LogoType | null = sniffed === 'png' ? 'image/png' : sniffed === 'jpeg' ? 'image/jpeg' : null;
   if (!type) return { ok: false, problem: 'wrong_type' };
   // The browser's guess must not contradict the bytes (e.g. an SVG renamed .png).
   if (file.type !== '' && file.type !== type) return { ok: false, problem: 'wrong_type' };
@@ -167,27 +165,6 @@ export class GymSettingsRepository {
  * time) never leaves the computer. Browser only (canvas).
  */
 export async function reencodeLogo(file: Blob, type: LogoType): Promise<Blob | null> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
-    const w = Math.max(1, Math.round(bitmap.width * scale));
-    const h = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    if (type === 'image/jpeg') {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, w, h);
-    }
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    bitmap.close();
-    const out = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, type, 0.9);
-    });
-    return out && out.size > 0 && out.size <= LOGO_MAX_BYTES ? out : null;
-  } catch {
-    return null;
-  }
+  const out = await reencodeImage(file, { maxSide: 512, type, quality: 0.9 });
+  return out && out.blob.size <= LOGO_MAX_BYTES ? out.blob : null;
 }

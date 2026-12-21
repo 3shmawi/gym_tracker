@@ -6,6 +6,8 @@ import type { Lang } from '../core/prefs';
 // (11 and more use the plain text, "{n} يوم"). Zero is Arabic only ("مفيش ...").
 export const PLURALS: Record<Lang, Readonly<Record<string, string>>> = {
   en: {
+  'up.usedBy_one': 'Used by 1 exercise',
+  'up.deleteBodyUsed_one': 'Used by 1 exercise. It disappears from it and from members\' apps. This can\'t be undone.',
   'coach.msg.newCount_one': '1 new message',
   'fees.dueSince_one': 'Due since 1 day',
   'fees.dueIn_one': 'Due in 1 day',
@@ -24,6 +26,12 @@ export const PLURALS: Record<Lang, Readonly<Record<string, string>>> = {
   'dk.cash.ops_one': '1 operation in this shift',
   },
   ar: {
+  'up.usedBy_one': 'مستخدمة في تمرين واحد',
+  'up.usedBy_two': 'مستخدمة في تمرينين',
+  'up.usedBy_few': 'مستخدمة في {n} تمارين',
+  'up.deleteBodyUsed_one': 'مستخدمة في تمرين واحد. هتختفي منه ومن تطبيق الأعضاء. ومينفعش ترجعها.',
+  'up.deleteBodyUsed_two': 'مستخدمة في تمرينين. هتختفي منهم ومن تطبيق الأعضاء. ومينفعش ترجعها.',
+  'up.deleteBodyUsed_few': 'مستخدمة في {n} تمارين. هتختفي منهم ومن تطبيق الأعضاء. ومينفعش ترجعها.',
   'coach.msg.newCount_one': 'رسالة جديدة',
   'coach.msg.newCount_two': 'رسالتين جديدتين',
   'coach.msg.newCount_few': '{n} رسايل جديدة',

@@ -285,6 +285,7 @@ already shows them (`gym_exercise_images.md`, `exercise_videos.md`).
 | D2.2 | One exercise: the chosen pictures (cover first, move earlier/later, remove, remove all, undo), search the 538-picture library with both frames of a move side by side ("Add both"), save; the gym's video (paste a link, see the id, save, remove, open on YouTube) | `src/pages/ExercisePage.tsx`, `src/ui/Picture.tsx` |
 | D2.3 | Arabic RTL in dark: a refused link, the 6-picture limit | same |
 | D2.4 | States: loading, nothing found, no pictures yet, error with retry, offline, saved, refused | same, `src/ui/states.tsx` |
+| D2.5 | Upload your own picture (docs/designs/gym_uploaded_pictures.md): a tile (choose, drop, or paste with Ctrl/⌘+V), a canvas preview with Rotate, then Upload; the picture joins this exercise's list (Save keeps it). Tabs **Library** / **Your pictures**: the gym's shelf (newest first, "N / 100", add to the list, delete with "Used by N exercises"). Refusals: type, size, can't decode ("save it as JPEG"), shelf full, 50 uploads a day, forbidden, offline, uploads off (tile hidden), reload needed (an old tab saving over a shelf picture) | `src/exercises/UploadPanel.tsx`, `src/exercises/ShelfTab.tsx`, `src/exercises/upload.ts`, `src/core/image.ts`, `src/exercises/media.ts` (`uploadPicture`, `listShelf`, `deletePicture`, save via `set_gym_exercise_pictures`) |
 
 ### Where the exercise list comes from
 The library lives in the app (`lib/features/library/data/exercise_catalog.dart`

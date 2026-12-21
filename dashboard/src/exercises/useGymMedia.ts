@@ -39,6 +39,19 @@ export function useGymMedia(repo: MediaRepository, gymId: string) {
     });
   }, []);
 
+  /** A shelf picture was deleted: the database took it out of every list, so the copy does too. */
+  const applyPictureDeleted = useCallback((publicId: string) => {
+    setData((d) => {
+      if (d.state !== 'ready') return d;
+      const pictures = new Map<string, readonly string[]>();
+      for (const [exercise, list] of d.media.pictures) {
+        const rest = list.filter((p) => p !== publicId);
+        if (rest.length > 0) pictures.set(exercise, rest);
+      }
+      return { state: 'ready', media: { ...d.media, pictures } };
+    });
+  }, []);
+
   const applyVideo = useCallback((exerciseId: string, video: VideoRef | null) => {
     setData((d) => {
       if (d.state !== 'ready') return d;
@@ -59,7 +72,7 @@ export function useGymMedia(repo: MediaRepository, gymId: string) {
     });
   }, []);
 
-  return { data, reload, applyPictures, applyVideo, applySteps };
+  return { data, reload, applyPictures, applyPictureDeleted, applyVideo, applySteps };
 }
 
 /** One fixed message per failure of a save; never the server's own text. */
@@ -81,6 +94,7 @@ export function saveFailureKey(failure: Failure): MessageKey {
       if (failure.reason === 'too_many_steps') return 'steps.max';
       return 'media.errInvalid';
     case 'invalid':
+      return failure.reason === 'reload_needed' ? 'pic.reloadNeeded' : 'media.errInvalid';
     case 'not_found':
       return 'media.errInvalid';
     default:

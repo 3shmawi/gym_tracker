@@ -6,6 +6,10 @@ export const MAX_PICTURES = 6;
 export const CLOUDINARY_HOST = 'res.cloudinary.com';
 
 export const PUBLIC_ID = /^exercises\/[a-z0-9][a-z0-9-]{0,79}$/;
+/** A picture of the gym's own shelf (an upload): a random uuid under gym-pictures/. */
+export const SHELF_ID = /^gym-pictures\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A picture a list may hold: from the library or from the gym's shelf. */
+export const isPictureId = (value: unknown): value is string => typeof value === 'string' && (PUBLIC_ID.test(value) || SHELF_ID.test(value));
 export const CLOUD_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 export const EXERCISE_KEY = /^ek-[a-z0-9]{1,20}$/;
 
@@ -19,15 +23,18 @@ export function pictureBase(cloudName: string): string | null {
 }
 
 /**
- * A picture URL from a library id and the cloud name, with fixed
+ * A picture URL from a library or shelf id and the cloud name, with fixed
  * transformations only; anything outside the rules gives null (the page then
  * shows a plain tile). Nothing a person types becomes part of the URL.
  */
 export function pictureUrl(cloudName: string | null, publicId: string, size: PictureSize): string | null {
-  if (cloudName === null || !PUBLIC_ID.test(publicId)) return null;
+  if (cloudName === null) return null;
+  const library = PUBLIC_ID.test(publicId);
+  if (!library && !SHELF_ID.test(publicId)) return null;
   const base = pictureBase(cloudName);
   if (base === null) return null;
-  return `${base}c_limit,w_${WIDTH[size]},f_webp,q_auto/${publicId}.png`;
+  // Library ids are stored with a .png; shelf ids have no extension.
+  return `${base}c_limit,w_${WIDTH[size]},f_webp,q_auto/${publicId}${library ? '.png' : ''}`;
 }
 
 /** Search words as the app makes them: lower case, Latin/Arabic letters and digits, ≤ 5 words of ≤ 30. */
@@ -48,7 +55,7 @@ export function searchWords(text: unknown): string[] {
 
 /** Adds a picture at the end; no change when it is there already or the list is full. */
 export function addPicture(list: readonly string[], publicId: string): readonly string[] {
-  if (!PUBLIC_ID.test(publicId) || list.includes(publicId) || list.length >= MAX_PICTURES) return list;
+  if (!isPictureId(publicId) || list.includes(publicId) || list.length >= MAX_PICTURES) return list;
   return [...list, publicId];
 }
 

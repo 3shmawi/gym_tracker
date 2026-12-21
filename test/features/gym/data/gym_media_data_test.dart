@@ -45,6 +45,7 @@ class _Remote implements GymMediaRepository {
 }
 
 void main() {
+  shelfTests();
   group(GymExercisePicture, () {
     test('reads a valid row and its exercise key and frame', () {
       final p = GymExercisePicture.tryParse(
@@ -556,6 +557,62 @@ void main() {
         expect(media.videoFor('a'), isNotNull);
         expect(media.stepsFor('a'), isNull);
       }
+    });
+  });
+}
+
+void shelfTests() {
+  const shelf = 'gym-pictures/0b6f1a52-3c4d-4e8a-9f10-a1b2c3d4e5f6';
+  group('shelf pictures (gym uploads)', () {
+    test('tryParse accepts a shelf id; isShelf; no exercise key', () {
+      final p = GymExercisePicture.tryParse(row('gx_abc123', shelf, 1))!;
+      expect(p.isShelf, isTrue);
+      expect(p.exerciseKey, isNull);
+      expect(p.frame, isNull);
+      final lib = GymExercisePicture.tryParse(
+        row('a', 'exercises/ek-0055-tension', 1),
+      )!;
+      expect(lib.isShelf, isFalse);
+      expect(lib.exerciseKey, 'ek-0055');
+    });
+
+    test('hostile shelf ids are dropped', () {
+      for (final bad in [
+        'gym-pictures/../x',
+        'gym-pictures/0B6F1A52-3C4D-4E8A-9F10-A1B2C3D4E5F6',
+        '$shelf.png',
+        'https://evil.example/$shelf',
+      ]) {
+        expect(
+          GymExercisePicture.tryParse(row('a', bad, 1)),
+          isNull,
+          reason: bad,
+        );
+      }
+    });
+
+    test('the offline copy keeps shelf ids (JSON round trip)', () {
+      final media = GymMedia.fromPictures([
+        pic('gx_abc123', shelf, 1),
+        pic('gx_abc123', 'exercises/ek-0055-tension', 2),
+      ]);
+      final back = GymMedia.fromJson(jsonDecode(jsonEncode(media.toJson())));
+      expect(back, media);
+      expect(back.picturesFor('gx_abc123').map((p) => p.publicId), [
+        shelf,
+        'exercises/ek-0055-tension',
+      ]);
+    });
+
+    test('a custom exercise with only a shelf picture has guide content', () {
+      final media = GymMedia.fromPictures([pic('gx_abc123', shelf, 1)]);
+      expect(GymMedia.isCustomId('gx_abc123'), isTrue);
+      expect(media.hasGuideContent('gx_abc123'), isTrue);
+    });
+
+    test('the library-only pattern refuses shelf ids', () {
+      expect(GymExercisePicture.publicIdPattern.hasMatch(shelf), isFalse);
+      expect(GymExercisePicture.shelfIdPattern.hasMatch(shelf), isTrue);
     });
   });
 }

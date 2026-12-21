@@ -35,6 +35,7 @@ Widget host(Widget child) => Scaffold(body: ListView(children: [child]));
 Future<void> pumpPictures(
   WidgetTester tester, {
   List<ImageProvider> pictures = const [],
+  List<bool> shelf = const [],
   bool movePair = false,
   bool offline = false,
   LibraryExercise? of,
@@ -46,6 +47,7 @@ Future<void> pumpPictures(
       ExercisePicturesView(
         exercise: of ?? exercise('flat_db_press'),
         gymPictures: pictures,
+        gymShelf: shelf,
         movePair: movePair,
         offline: offline,
         onOpenCredits: onOpenCredits,
@@ -76,6 +78,70 @@ Future<void> finishSlide(WidgetTester tester) async {
 }
 
 void main() {
+  group('shelf pictures (uploaded by the gym)', () {
+    testWidgets('credit line switches as you swipe; no auto-advance', (
+      tester,
+    ) async {
+      var opened = 0;
+      await pumpPictures(
+        tester,
+        pictures: [asset('pec_deck'), asset('leg_press')],
+        shelf: [false, true],
+        onOpenCredits: () => opened++,
+      );
+      // Library picture first: the Everkinetic link.
+      expect(find.text('Everkinetic · CC BY-SA 4.0'), findsOneWidget);
+      expect(find.byKey(const Key('gym_pictures_from_gym')), findsNothing);
+      expect(find.byKey(const Key('gym_pictures_toggle')), findsNothing);
+
+      await tester.fling(
+        find.byKey(const Key('gym_pictures_pages')),
+        const Offset(-400, 0),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Picture from your gym'), findsOneWidget);
+      expect(find.text('Everkinetic · CC BY-SA 4.0'), findsNothing);
+      expect(find.byKey(const Key('gym_pictures_credit')), findsNothing);
+      await tester.tap(find.text('Picture from your gym'));
+      expect(opened, 0);
+
+      // Back to the library picture.
+      await tester.fling(
+        find.byKey(const Key('gym_pictures_pages')),
+        const Offset(400, 0),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Everkinetic · CC BY-SA 4.0'), findsOneWidget);
+
+      // Nothing moves by itself.
+      await tester.pump(step * 2);
+      expect(badge('1 / 2'), findsOneWidget);
+    });
+
+    testWidgets('a single shelf picture says it is from the gym', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpPictures(tester, pictures: [asset('pec_deck')], shelf: [true]);
+      expect(find.text('Picture from your gym'), findsOneWidget);
+      expect(find.text('Everkinetic · CC BY-SA 4.0'), findsNothing);
+      expect(find.bySemanticsLabel('Picture from your gym'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('Arabic text', (tester) async {
+      await pumpPictures(
+        tester,
+        pictures: [asset('pec_deck')],
+        shelf: [true],
+        locale: const Locale('ar'),
+      );
+      expect(find.text('صورة من الجيم بتاعك'), findsOneWidget);
+    });
+  });
+
   group('source order', () {
     testWidgets('no gym pictures: the bundled drawing and the credit', (
       tester,
