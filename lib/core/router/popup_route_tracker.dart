@@ -27,6 +27,10 @@ class PopupRouteTracker extends NavigatorObserver {
   }
 
   void _sync() {
+    // A navigator torn down with a sheet still open (the app rebuilt, a
+    // test's app replaced) disposes the route without a pop: drop it, or
+    // the pill would stay aside for good.
+    _open.removeWhere((route) => route.navigator == null);
     if (_count.value == _open.length) return;
     final binding = SchedulerBinding.instance;
     if (binding.schedulerPhase == SchedulerPhase.idle) {

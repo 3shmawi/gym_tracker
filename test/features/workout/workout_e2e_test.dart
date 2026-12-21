@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,8 @@ import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_theme.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/settings/data/repositories/shared_prefs_settings_repository.dart';
+import 'package:gym_tracker/features/settings/presentation/settings_controller.dart';
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_view.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
@@ -33,6 +37,9 @@ void main() {
             LocalWorkoutRepository(prefs),
           ),
           clockProvider.overrideWithValue(() => now),
+          settingsRepositoryProvider.overrideWithValue(
+            SharedPrefsSettingsRepository(prefs),
+          ),
         ],
         child: AppUi.testWrap(
           AppScreenScale(
@@ -229,6 +236,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(pill, findsOneWidget);
   });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('the pill is back on Settings opened from the home menu '
+        '(${platform.name})', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      await pumpApp(tester, withPill: true);
+      await tester.tap(find.byKey(const Key('use_template_button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('template_split_5')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('template_split_5')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home_menu_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home_settings_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('workout_pill')), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 
   testWidgets('the pill steps aside while the keyboard is up', (tester) async {
     await startPlanAndOpenLibrary(tester);
