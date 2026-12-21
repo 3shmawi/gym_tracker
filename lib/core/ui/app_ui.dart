@@ -413,12 +413,17 @@ class AppIconButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.plain = false,
+    this.dot = false,
     super.key,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
+
+  /// A small brand dot at the top end ("new"). Put the word in [tooltip]
+  /// too: the dot alone is colour only.
+  final bool dot;
 
   /// Just the icon, no round surface (a button inside a list row, like
   /// "How to do it" on the workout screen): same 48×48 target.
@@ -443,23 +448,54 @@ class AppIconButton extends StatelessWidget {
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
-              child: plain
-                  ? _PlainIconButton(icon: icon, onPressed: onPressed)
-                  : AppUi.isLite(context)
-                  ? _LiteIconButton(icon: icon, onPressed: onPressed)
-                  : GlassButton(
-                      icon: Icon(icon),
-                      onTap: onPressed,
-                      // The default (56) drew past the 48-pt slot, so
-                      // neighbouring buttons and the title overlapped.
-                      width: AppDimens.minTouchTarget,
-                      height: AppDimens.minTouchTarget,
-                      iconSize: AppDimens.iconMd,
-                    ),
+              child: _withDot(
+                context,
+                plain
+                    ? _PlainIconButton(icon: icon, onPressed: onPressed)
+                    : AppUi.isLite(context)
+                    ? _LiteIconButton(icon: icon, onPressed: onPressed)
+                    : GlassButton(
+                        icon: Icon(icon),
+                        onTap: onPressed,
+                        // The default (56) drew past the 48-pt slot, so
+                        // neighbouring buttons and the title overlapped.
+                        width: AppDimens.minTouchTarget,
+                        height: AppDimens.minTouchTarget,
+                        iconSize: AppDimens.iconMd,
+                      ),
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// [AppIconButton.dot]: the button with a brand dot at its top end.
+extension on AppIconButton {
+  Widget _withDot(BuildContext context, Widget button) {
+    if (!dot) return button;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        button,
+        PositionedDirectional(
+          top: AppDimens.xs,
+          end: AppDimens.xs,
+          child: IgnorePointer(
+            child: Container(
+              key: const Key('app_icon_button_dot'),
+              width: AppDimens.sm,
+              height: AppDimens.sm,
+              decoration: BoxDecoration(
+                color: context.palette.brand,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

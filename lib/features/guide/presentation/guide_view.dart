@@ -156,6 +156,8 @@ class GuideView extends StatelessWidget {
               label: l10n.guideSearchHint,
               controller: searchController,
               maxLength: 300,
+              // The limit is rarely near: the counter shows only close to it.
+              counterFrom: 250,
               textInputAction: aiStatus == GuideAiStatus.ready
                   ? TextInputAction.send
                   : TextInputAction.search,
@@ -277,11 +279,13 @@ class GuideView extends StatelessWidget {
             a.text,
             style: AppTextStyles.body.copyWith(color: palette.textPrimary),
           ),
+          // The screen to open, as a compact row like the results.
           if (action != null)
-            AppSecondaryButton(
+            AppMenuRow(
               key: const Key('guide_ai_open'),
-              label: l10n.guideOpen,
-              onPressed: () => onAnswerOpen?.call(action),
+              icon: guideIconOf(context, action.action),
+              label: action.title,
+              onTap: () => onAnswerOpen?.call(action),
             ),
           Row(
             spacing: AppDimens.xs,
@@ -317,33 +321,45 @@ class GuideView extends StatelessWidget {
     );
   }
 
+  /// The actions as one list of compact rows (the Settings row layout):
+  /// title, the steps as the detail line, a chevron; the whole row opens.
   List<Widget> _cards(BuildContext context) => [
-    for (final item in items)
-      AppCard(
-        key: Key('guide_item_${item.action.name}'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppDimens.sm,
-          children: [
-            Text(
-              item.title,
-              style: AppTextStyles.title.copyWith(
-                color: context.palette.textPrimary,
+    if (items.isNotEmpty)
+      AppMenuCard(
+        rows: [
+          for (final item in items)
+            KeyedSubtree(
+              key: Key('guide_item_${item.action.name}'),
+              child: AppMenuRow(
+                key: Key('guide_open_${item.action.name}'),
+                icon: guideIconOf(context, item.action),
+                label: item.title,
+                detail: item.steps,
+                onTap: () => onOpen(item),
               ),
             ),
-            Text(
-              item.steps,
-              style: AppTextStyles.body.copyWith(
-                color: context.palette.textSecondary,
-              ),
-            ),
-            AppSecondaryButton(
-              key: Key('guide_open_${item.action.name}'),
-              label: context.l10n.guideOpen,
-              onPressed: () => onOpen(item),
-            ),
-          ],
-        ),
+        ],
       ),
   ];
 }
+
+/// The icon of an action's row, from the app's icon set.
+IconData guideIconOf(BuildContext context, GuideAction action) =>
+    switch (action) {
+      GuideAction.changePlan => AdaptiveIcons.edit(context),
+      GuideAction.startWorkout => AdaptiveIcons.nextWorkout(context),
+      GuideAction.seeProgress => AdaptiveIcons.chart(context),
+      GuideAction.exerciseHistory => AdaptiveIcons.clock(context),
+      GuideAction.howToExercise => AdaptiveIcons.video(context),
+      GuideAction.browseLibrary => AdaptiveIcons.planList(context),
+      GuideAction.writeNote => AdaptiveIcons.note(context),
+      GuideAction.trackBody => AdaptiveIcons.body(context),
+      GuideAction.backUp => AdaptiveIcons.cloudUpload(context),
+      GuideAction.changeLanguage => AdaptiveIcons.language(context),
+      GuideAction.changeTheme => AdaptiveIcons.theme(context),
+      GuideAction.myProfile => AdaptiveIcons.person(context),
+      GuideAction.gymNews => AdaptiveIcons.megaphone(context),
+      GuideAction.gymCard => AdaptiveIcons.gymCard(context),
+      GuideAction.joinGym => AdaptiveIcons.scanQr(context),
+      GuideAction.moveGames => AdaptiveIcons.move(context),
+    };

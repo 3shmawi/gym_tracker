@@ -94,6 +94,39 @@ void main() {
     });
   });
 
+  testWidgets('EmptyView and ErrorView show the help under the action', (
+    tester,
+  ) async {
+    await tester.pumpApp(
+      const Scaffold(
+        body: EmptyView(
+          message: 'Nothing',
+          action: Text('act'),
+          help: Text('helper'),
+        ),
+      ),
+    );
+    expect(find.text('helper'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('helper')).dy,
+      greaterThan(tester.getTopLeft(find.text('act')).dy),
+    );
+    await tester.pumpApp(
+      Scaffold(
+        body: ErrorView(
+          failure: const NetworkFailure(),
+          onRetry: () {},
+          help: const Text('helper'),
+        ),
+      ),
+    );
+    expect(find.text('helper'), findsOneWidget);
+    await tester.pumpApp(
+      const Scaffold(body: ErrorView(failure: NetworkFailure())),
+    );
+    expect(find.text('helper'), findsNothing);
+  });
+
   testWidgets('EmptyView shows its message', (tester) async {
     await tester.pumpApp(const Scaffold(body: EmptyView(message: 'Nothing')));
     expect(find.text('Nothing'), findsOneWidget);

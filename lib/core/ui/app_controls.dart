@@ -687,6 +687,7 @@ class AppTextField extends StatelessWidget {
     this.helper,
     this.error,
     this.maxLength,
+    this.counterFrom,
     this.textDirection,
     this.autofocus = false,
     this.onChanged,
@@ -722,6 +723,12 @@ class AppTextField extends StatelessWidget {
 
   /// Shown as "n/max"; typing past it is allowed so the error can explain.
   final int? maxLength;
+
+  /// Shows the "n/max" counter only once the text has this many characters
+  /// (a search field whose limit is rarely near). With it set and no helper
+  /// or error, the line under the field takes no room until the counter
+  /// shows. Null keeps the counter (and the line) always.
+  final int? counterFrom;
   final TextDirection? textDirection;
   final bool autofocus;
   final ValueChanged<String>? onChanged;
@@ -807,33 +814,47 @@ class AppTextField extends StatelessWidget {
             ),
           ),
         ),
-        SizedBox(height: AppDimens.xs),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                error ?? helper ?? '',
-                style: AppTextStyles.caption.copyWith(
-                  color: hasError ? palette.error : palette.textSecondary,
-                  fontWeight: hasError ? FontWeight.w700 : null,
-                ),
-              ),
-            ),
-            if (maxLength != null)
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: controller,
-                builder: (context, value, _) => Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(
-                    '${value.text.runes.length}/$maxLength',
-                    style: AppTextStyles.caption.copyWith(
-                      color: hasError ? palette.error : palette.textSecondary,
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, _) {
+            final length = value.text.runes.length;
+            final from = counterFrom;
+            final counter =
+                maxLength != null && (from == null || length >= from);
+            final line = error ?? helper;
+            if (from != null && line == null && !counter) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: EdgeInsetsDirectional.only(top: AppDimens.xs),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      line ?? '',
+                      style: AppTextStyles.caption.copyWith(
+                        color: hasError ? palette.error : palette.textSecondary,
+                        fontWeight: hasError ? FontWeight.w700 : null,
+                      ),
                     ),
                   ),
-                ),
+                  if (counter)
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        '$length/$maxLength',
+                        style: AppTextStyles.caption.copyWith(
+                          color: hasError
+                              ? palette.error
+                              : palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-          ],
+            );
+          },
         ),
       ],
     );

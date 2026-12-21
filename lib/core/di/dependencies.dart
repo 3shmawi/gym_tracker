@@ -38,6 +38,7 @@ import 'package:gym_tracker/features/body/data/sqlite_body_repository.dart';
 import 'package:gym_tracker/features/body/data/supabase_body_remote.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/guide/data/guide_consent_store.dart';
+import 'package:gym_tracker/features/guide/data/guide_discovery_store.dart';
 import 'package:gym_tracker/features/guide/data/supabase_guide_repository.dart';
 import 'package:gym_tracker/features/guide/domain/repositories/guide_repository.dart';
 import 'package:gym_tracker/features/gym/data/datasources/secret_store.dart';
@@ -132,6 +133,8 @@ abstract final class Dependencies {
   /// whether the person allowed questions to go to it.
   static GuideRepository guideRepository = const UnconfiguredGuideRepository();
   static GuideConsentStore guideConsentStore = InMemoryGuideConsentStore();
+  static GuideDiscoveryStore guideDiscoveryStore =
+      InMemoryGuideDiscoveryStore();
 
   /// The database under [workoutRepository]; null when the preferences are
   /// used (it could not be opened).
@@ -325,6 +328,9 @@ abstract final class Dependencies {
     bodyPhotoPrefs = PrefsBodyPhotoPrefs(prefs);
     bodyShareAskedStore = PrefsBodyShareAskedStore(prefs);
     guideConsentStore = PrefsGuideConsentStore(prefs);
+    // One more cold start for the help buttons' "new" dot.
+    guideDiscoveryStore = PrefsGuideDiscoveryStore(prefs);
+    await guideDiscoveryStore.countLaunch();
     // A damaged file was set aside and rebuilt from the old preferences:
     // the workouts came back, the notes did not. With backup on, the next
     // run brings them back from the account (docs/designs/notes.md §2).
