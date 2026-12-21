@@ -305,15 +305,27 @@ class KeepNextWorkout {
     required List<WorkoutSession> history,
     required ChosenDay? chosen,
     required DateTime now,
+    required String? workspace,
   }) {
     if (after.days.isEmpty) return null;
     if (before == null || before.days.isEmpty) return null;
-    final waiting = getNext(before, history, now: now, chosenDay: chosen).day;
+    final waiting = getNext(
+      before,
+      history,
+      now: now,
+      chosenDay: chosen,
+      workspace: workspace,
+    ).day;
     final target = _survivor(before, after, waiting.id);
     if (chosen != null && !chosen.byEdit && chosen.dayId == target) {
       return chosen;
     }
-    final natural = getNext(after, history, now: now).day.id;
+    final natural = getNext(
+      after,
+      history,
+      now: now,
+      workspace: workspace,
+    ).day.id;
     return natural == target ? null : ChosenDay(target, byEdit: true);
   }
 

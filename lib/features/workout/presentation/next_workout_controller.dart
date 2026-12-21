@@ -99,6 +99,7 @@ class NextWorkoutController extends AsyncNotifier<NextWorkout?> {
       // Resuming a workout started today isn't "another workout".
       workoutInProgress: draft != null,
       level: await _level(history, now),
+      workspace: _repo.workspaceMembershipId,
     );
   }
 

@@ -301,8 +301,13 @@ void main() {
     // Finished day a: b is next.
     final history = [done('a', DateTime(2026, 11, 9, 19))];
 
-    String nextAfter(WorkoutPlan after, ChosenDay? chosen) =>
-        getNext(after, history, now: now, chosenDay: chosen).day.id;
+    String nextAfter(WorkoutPlan after, ChosenDay? chosen) => getNext(
+      after,
+      history,
+      now: now,
+      chosenDay: chosen,
+      workspace: null,
+    ).day.id;
 
     test('renaming or adding days changes nothing', () {
       final after = edit.addDay(plan, n('d'), id: 'd');
@@ -313,6 +318,7 @@ void main() {
           history: history,
           chosen: null,
           now: now,
+          workspace: null,
         ),
         isNull,
       );
@@ -327,6 +333,7 @@ void main() {
         history: history,
         chosen: null,
         now: now,
+        workspace: null,
       );
       expect(chosen, const ChosenDay('b', byEdit: true));
       expect(nextAfter(after, chosen), 'b');
@@ -340,6 +347,7 @@ void main() {
         history: history,
         chosen: null,
         now: now,
+        workspace: null,
       );
       // a → c is what the history says anyway.
       expect(chosen, isNull);
@@ -354,6 +362,7 @@ void main() {
         history: history,
         chosen: null,
         now: now,
+        workspace: null,
       );
       expect(nextAfter(after, chosen), 'b');
     });
@@ -368,6 +377,7 @@ void main() {
           history: history,
           chosen: mine,
           now: now,
+          workspace: null,
         ),
         mine,
       );
@@ -378,6 +388,7 @@ void main() {
         history: history,
         chosen: mine,
         now: now,
+        workspace: null,
       );
       // c is gone: the day after it (wrapping) waits.
       expect(nextAfter(deleted, chosen), 'a');
@@ -391,8 +402,15 @@ void main() {
         history: history,
         chosen: null,
         now: now,
+        workspace: null,
       );
-      final next = getNext(after, history, now: now, chosenDay: chosen);
+      final next = getNext(
+        after,
+        history,
+        now: now,
+        chosenDay: chosen,
+        workspace: null,
+      );
       expect(next.day.id, 'b');
       // Due on the 10th (the day after the 9th) → not waiting yet; two
       // days later it is.
@@ -401,6 +419,7 @@ void main() {
         history,
         now: DateTime(2026, 11, 12),
         chosenDay: chosen,
+        workspace: null,
       );
       expect(later.waitingSince, DateTime(2026, 11, 10));
     });
@@ -413,6 +432,7 @@ void main() {
           history: const [],
           chosen: null,
           now: now,
+          workspace: null,
         ),
         isNull,
       );
@@ -425,7 +445,12 @@ void main() {
         'finished_at': '2026-11-09T17:00:00.000Z',
         'sets': <Object?>[],
       });
-      final next = getNext(PlanTemplates.fiveDaySplit, [old], now: now);
+      final next = getNext(
+        PlanTemplates.fiveDaySplit,
+        [old],
+        now: now,
+        workspace: null,
+      );
       expect(next.dayIndex, 1);
     });
   });

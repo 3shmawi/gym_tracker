@@ -87,6 +87,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
       _history,
       now: _now(),
       chosenDay: ChosenDay(draft.dayId),
+      workspace: _repo.workspaceMembershipId,
     );
     return ActiveWorkout(
       day: next.day,

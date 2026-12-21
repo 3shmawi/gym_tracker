@@ -16,6 +16,13 @@ import 'package:gym_tracker/features/workout/domain/usecases/suggest_weight.dart
 /// deleted, the plan starts again from day 1 (a plan edit pins the waiting
 /// day first, see `KeepNextWorkout`).
 ///
+/// Per workspace (solo, a gym or a coaching space): "done today", which day
+/// comes next, "trained today" and "waiting since" use only the sessions
+/// logged in the active workspace ([call]'s `workspace`, a membership id;
+/// null = solo), because plan templates reuse day ids. Last sets and weight
+/// suggestions prefer that workspace and fall back to any workspace. Notes,
+/// level, progress and history are personal and not handled here.
+///
 /// Move games rounds (`WorkoutSession.isMove`) are left out: they are not
 /// plan days.
 ///
@@ -32,6 +39,7 @@ class GetNextWorkout {
     WorkoutPlan plan,
     List<WorkoutSession> history, {
     required DateTime now,
+    required String? workspace,
     ChosenDay? chosenDay,
     bool workoutInProgress = false,
     LevelProgress level = LevelProgress.start,
@@ -41,9 +49,13 @@ class GetNextWorkout {
     }
     final sorted = [...history]
       ..sort((a, b) => a.finishedAt.compareTo(b.finishedAt));
+    final mine = [
+      for (final s in sorted)
+        if (s.membershipId == workspace) s,
+    ];
     // A Move games round is not a plan day: it never moves the plan on, and
     // a round today doesn't mean today's workout is done.
-    final last = sorted.where((s) => !s.isMove).lastOrNull;
+    final last = mine.where((s) => !s.isMove).lastOrNull;
     final chosenIndex = plan.indexOfDay(chosenDay?.dayId);
     final chosen = chosenIndex < 0 ? null : chosenIndex;
     final lastIndex = plan.indexOfDay(last?.dayId);
@@ -60,11 +72,11 @@ class GetNextWorkout {
           : null,
       trainedToday: !workoutInProgress && _sameDay(last?.finishedAt, now),
       level: level,
-      doneToday: _doneToday(plan, sorted, now),
+      doneToday: _doneToday(plan, mine, now),
       exercises: [
         for (final exercise in day.exercises)
           () {
-            final lastSets = _lastSetsFor(exercise.id, sorted);
+            final lastSets = _lastSetsFor(exercise.id, mine, sorted);
             return ExercisePreview(
               exercise: exercise,
               lastSets: lastSets,
@@ -115,11 +127,18 @@ class GetNextWorkout {
   }
 
   /// The most recent session that has this exercise (it may be another
-  /// day of the plan with the same exercise, e.g. day 1 and day 4).
-  List<LoggedSet> _lastSetsFor(String id, List<WorkoutSession> sorted) {
-    for (final session in sorted.reversed) {
-      final sets = session.setsFor(id);
-      if (sets.isNotEmpty) return sets;
+  /// day of the plan with the same exercise, e.g. day 1 and day 4). Looks in
+  /// this workspace's sessions first, then in all of them.
+  List<LoggedSet> _lastSetsFor(
+    String id,
+    List<WorkoutSession> mine,
+    List<WorkoutSession> all,
+  ) {
+    for (final from in [mine, all]) {
+      for (final session in from.reversed) {
+        final sets = session.setsFor(id);
+        if (sets.isNotEmpty) return sets;
+      }
     }
     return const [];
   }

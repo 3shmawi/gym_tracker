@@ -306,6 +306,7 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
       history: _history,
       chosen: _chosen,
       now: _now(),
+      workspace: _repo.workspaceMembershipId,
     );
     final saved = await _repo.savePlan(plan);
     // A newer edit was made meanwhile: it carries this change and shows
@@ -344,7 +345,13 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
 
   String? _nextDayId(WorkoutPlan plan) => plan.days.isEmpty
       ? null
-      : _getNext(plan, _history, now: _now(), chosenDay: _chosen).day.id;
+      : _getNext(
+          plan,
+          _history,
+          now: _now(),
+          chosenDay: _chosen,
+          workspace: _repo.workspaceMembershipId,
+        ).day.id;
 
   String _newId(String prefix) {
     final plan = state.value?.plan ?? const WorkoutPlan(days: []);

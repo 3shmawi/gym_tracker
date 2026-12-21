@@ -18,7 +18,12 @@ void main() {
       );
 
   test('starts at day 1 with no history', () {
-    final next = get(plan, const [], now: DateTime(2026, 11, 2));
+    final next = get(
+      plan,
+      const [],
+      now: DateTime(2026, 11, 2),
+      workspace: null,
+    );
     expect(next.dayIndex, 0);
     expect(next.totalDays, 5);
     expect(next.day.name.ar, 'بنش وضهر');
@@ -31,47 +36,65 @@ void main() {
   });
 
   test('advances by finished session, not by date', () {
-    final next = get(plan, [
-      session(0, DateTime(2026, 11, 2, 19)),
-    ], now: DateTime(2026, 11, 3, 18));
+    final next = get(
+      plan,
+      [session(0, DateTime(2026, 11, 2, 19))],
+      now: DateTime(2026, 11, 3, 18),
+      workspace: null,
+    );
     expect(next.dayIndex, 1);
     expect(next.waitingSince, isNull, reason: 'next day is not a skip');
   });
 
   test('a skipped day keeps the same workout and says it waited', () {
-    final next = get(plan, [
-      session(0, DateTime(2026, 11, 2, 19)), // Monday
-    ], now: DateTime(2026, 11, 5, 18)); // Thursday
+    final next = get(
+      plan,
+      [
+        session(0, DateTime(2026, 11, 2, 19)), // Monday
+      ],
+      now: DateTime(2026, 11, 5, 18),
+      workspace: null,
+    ); // Thursday
     expect(next.dayIndex, 1, reason: 'still day 2, not day 4');
     expect(next.waitingSince, DateTime(2026, 11, 3));
   });
 
   test('wraps around after the last day', () {
-    final next = get(plan, [
-      session(4, DateTime(2026, 11, 6)),
-    ], now: DateTime(2026, 11, 7));
+    final next = get(
+      plan,
+      [session(4, DateTime(2026, 11, 6))],
+      now: DateTime(2026, 11, 7),
+      workspace: null,
+    );
     expect(next.dayIndex, 0);
   });
 
   test('uses the latest session even if history is unsorted', () {
-    final next = get(plan, [
-      session(2, DateTime(2026, 11, 4)),
-      session(0, DateTime(2026, 11, 2)),
-    ], now: DateTime(2026, 11, 5));
+    final next = get(
+      plan,
+      [session(2, DateTime(2026, 11, 4)), session(0, DateTime(2026, 11, 2))],
+      now: DateTime(2026, 11, 5),
+      workspace: null,
+    );
     expect(next.dayIndex, 3);
   });
 
   test('last sets come from any day with the same exercise', () {
     // Abs is on day 1 and day 4: day 1's sets feed day 4's suggestion.
-    final next = get(plan, [
-      session(0, DateTime(2026, 11, 2), const [
-        LoggedSet(exerciseId: 'abs', weight: 50, reps: 15),
-        LoggedSet(exerciseId: 'abs', weight: 50, reps: 15),
-        LoggedSet(exerciseId: 'abs', weight: 50, reps: 15),
-      ]),
-      session(1, DateTime(2026, 11, 3)),
-      session(2, DateTime(2026, 11, 4)),
-    ], now: DateTime(2026, 11, 5));
+    final next = get(
+      plan,
+      [
+        session(0, DateTime(2026, 11, 2), const [
+          LoggedSet(exerciseId: 'abs', weight: 50, reps: 15),
+          LoggedSet(exerciseId: 'abs', weight: 50, reps: 15),
+          LoggedSet(exerciseId: 'abs', weight: 50, reps: 15),
+        ]),
+        session(1, DateTime(2026, 11, 3)),
+        session(2, DateTime(2026, 11, 4)),
+      ],
+      now: DateTime(2026, 11, 5),
+      workspace: null,
+    );
     expect(next.dayIndex, 3);
     final abs = next.exercises.firstWhere((e) => e.exercise.id == 'abs');
     expect(abs.lastSets, hasLength(3));
@@ -80,7 +103,12 @@ void main() {
 
   test('a plan without days is rejected', () {
     expect(
-      () => get(const WorkoutPlan(days: []), const [], now: DateTime(2026)),
+      () => get(
+        const WorkoutPlan(days: []),
+        const [],
+        now: DateTime(2026),
+        workspace: null,
+      ),
       throwsArgumentError,
     );
   });
@@ -91,6 +119,7 @@ void main() {
       [session(0, DateTime(2026, 11, 2))],
       now: DateTime(2026, 11, 9),
       chosenDay: const ChosenDay('day-3'),
+      workspace: null,
     );
     expect(next.dayIndex, 2);
     expect(next.waitingSince, isNull);
@@ -104,6 +133,7 @@ void main() {
           const [],
           now: DateTime(2026),
           chosenDay: ChosenDay(bad),
+          workspace: null,
         ).dayIndex,
         0,
         reason: bad,
@@ -113,22 +143,33 @@ void main() {
 
   group('trained today', () {
     test('a workout finished earlier today', () {
-      final next = get(plan, [
-        session(0, DateTime(2026, 11, 2, 7)),
-      ], now: DateTime(2026, 11, 2, 19));
+      final next = get(
+        plan,
+        [session(0, DateTime(2026, 11, 2, 7))],
+        now: DateTime(2026, 11, 2, 19),
+        workspace: null,
+      );
       expect(next.trainedToday, isTrue);
       expect(next.dayIndex, 1, reason: 'the plan still moves on');
     });
 
     test('yesterday or never: no', () {
       expect(
-        get(plan, [
-          session(0, DateTime(2026, 11, 1, 23)),
-        ], now: DateTime(2026, 11, 2, 7)).trainedToday,
+        get(
+          plan,
+          [session(0, DateTime(2026, 11, 1, 23))],
+          now: DateTime(2026, 11, 2, 7),
+          workspace: null,
+        ).trainedToday,
         isFalse,
       );
       expect(
-        get(plan, const [], now: DateTime(2026, 11, 2)).trainedToday,
+        get(
+          plan,
+          const [],
+          now: DateTime(2026, 11, 2),
+          workspace: null,
+        ).trainedToday,
         isFalse,
       );
     });
@@ -139,6 +180,7 @@ void main() {
         [session(0, DateTime(2026, 11, 2, 7))],
         now: DateTime(2026, 11, 2, 19),
         workoutInProgress: true,
+        workspace: null,
       );
       expect(next.trainedToday, isFalse);
     });
@@ -152,27 +194,39 @@ void main() {
     );
 
     test('a round after day 2 does not reset the plan to day 1', () {
-      final next = get(plan, [
-        session(1, DateTime(2026, 11, 2, 19)),
-        round(DateTime(2026, 11, 3, 8)),
-      ], now: DateTime(2026, 11, 3, 18));
+      final next = get(
+        plan,
+        [
+          session(1, DateTime(2026, 11, 2, 19)),
+          round(DateTime(2026, 11, 3, 8)),
+        ],
+        now: DateTime(2026, 11, 3, 18),
+        workspace: null,
+      );
       expect(next.dayIndex, 2);
     });
 
     test("a round today doesn't mean today's workout is done", () {
-      final next = get(plan, [
-        session(0, DateTime(2026, 11, 2, 19)),
-        round(DateTime(2026, 11, 3, 8)),
-      ], now: DateTime(2026, 11, 3, 18));
+      final next = get(
+        plan,
+        [
+          session(0, DateTime(2026, 11, 2, 19)),
+          round(DateTime(2026, 11, 3, 8)),
+        ],
+        now: DateTime(2026, 11, 3, 18),
+        workspace: null,
+      );
       expect(next.trainedToday, isFalse);
       expect(next.waitingSince, isNull);
     });
 
     test('only rounds: still day 1, nothing waiting', () {
-      final next = get(plan, [
-        round(DateTime(2026, 11, 1, 8)),
-        round(DateTime(2026, 11, 2, 8)),
-      ], now: DateTime(2026, 11, 5, 18));
+      final next = get(
+        plan,
+        [round(DateTime(2026, 11, 1, 8)), round(DateTime(2026, 11, 2, 8))],
+        now: DateTime(2026, 11, 5, 18),
+        workspace: null,
+      );
       expect(next.dayIndex, 0);
       expect(next.waitingSince, isNull);
     });
@@ -199,7 +253,7 @@ void main() {
     ]) => WorkoutSession(dayId: day, finishedAt: at, sets: sets);
 
     List<DoneToday> run(List<WorkoutSession> h, {WorkoutPlan p = small}) =>
-        get(p, h, now: today).doneToday;
+        get(p, h, now: today, workspace: null).doneToday;
 
     test('empty with no session today, and not yesterday', () {
       expect(run(const []), isEmpty);
@@ -264,8 +318,117 @@ void main() {
         [done('a', DateTime(2026, 11, 3, 9))],
         now: today,
         workoutInProgress: true,
+        workspace: null,
       );
       expect(next.doneToday, hasLength(1));
+    });
+  });
+
+  group('per workspace', () {
+    const name = LocalizedName(ar: 'س', en: 'S');
+    const bench = Exercise(id: 'bench', name: name);
+    const row = Exercise(id: 'row', name: name);
+    const ws = WorkoutPlan(
+      days: [
+        WorkoutDay(id: 'day-1', name: name, exercises: [bench]),
+        WorkoutDay(id: 'day-2', name: name, exercises: [row]),
+        WorkoutDay(id: 'day-3', name: name, exercises: [bench, row]),
+      ],
+    );
+    final today = DateTime(2026, 11, 10, 18);
+
+    WorkoutSession at(
+      String day,
+      DateTime when, {
+      String? m,
+      List<LoggedSet> sets = const [
+        LoggedSet(exerciseId: 'bench', weight: 50, reps: 10),
+      ],
+    }) => WorkoutSession(
+      dayId: day,
+      finishedAt: when,
+      sets: sets,
+      membershipId: m,
+    );
+
+    NextWorkout ask(List<WorkoutSession> h, String? workspace) =>
+        get(ws, h, now: today, workspace: workspace);
+
+    test('a gym workout is not done today in the coach workspace', () {
+      final h = [
+        at('day-1', DateTime(2026, 11, 10, 9), m: 'm-gym'),
+        at('day-3', DateTime(2026, 11, 6, 9), m: 'm-coach'),
+      ];
+      final next = ask(h, 'm-coach');
+      expect(next.doneToday, isEmpty);
+      expect(next.trainedToday, isFalse);
+      expect(next.day.id, 'day-1');
+      expect(next.waitingSince, DateTime(2026, 11, 7));
+    });
+
+    test('the same session counts in its own workspace', () {
+      final h = [at('day-1', DateTime(2026, 11, 10, 9), m: 'm-gym')];
+      final next = ask(h, 'm-gym');
+      expect(next.doneToday, hasLength(1));
+      expect(next.trainedToday, isTrue);
+      expect(next.day.id, 'day-2');
+    });
+
+    test('solo sees only sessions without a membership', () {
+      final h = [
+        at('day-1', DateTime(2026, 11, 10, 9), m: 'm-gym'),
+        at('day-2', DateTime(2026, 11, 10, 10), m: 'm-coach'),
+      ];
+      final next = ask(h, null);
+      expect(next.doneToday, isEmpty);
+      expect(next.trainedToday, isFalse);
+      expect(next.day.id, 'day-1');
+      final solo = ask([...h, at('day-2', DateTime(2026, 11, 9, 9))], null);
+      expect(solo.day.id, 'day-3');
+    });
+
+    test('last sets prefer this workspace, else fall back to any', () {
+      const rowSet = LoggedSet(exerciseId: 'row', weight: 70, reps: 10);
+      final h = [
+        at(
+          'day-1',
+          DateTime(2026, 11, 3, 9),
+          m: 'm-coach',
+          sets: const [LoggedSet(exerciseId: 'bench', weight: 40, reps: 10)],
+        ),
+        at(
+          'day-1',
+          DateTime(2026, 11, 5, 9),
+          m: 'm-gym',
+          sets: const [LoggedSet(exerciseId: 'bench', weight: 60, reps: 10)],
+        ),
+        at('day-2', DateTime(2026, 11, 6, 9), m: 'm-gym', sets: const [rowSet]),
+      ];
+      final next = get(
+        ws,
+        h,
+        now: today,
+        workspace: 'm-coach',
+        chosenDay: const ChosenDay('day-3'),
+      );
+      final byId = {for (final e in next.exercises) e.exercise.id: e};
+      expect(byId['bench']!.lastSets.single.weight, 40);
+      expect(byId['row']!.lastSets.single.weight, 70);
+    });
+
+    test('Move games rounds are still ignored', () {
+      final h = [
+        WorkoutSession(
+          dayId: WorkoutSession.moveDayId,
+          finishedAt: DateTime(2026, 11, 10, 8),
+          sets: const [LoggedSet(exerciseId: 'push_ups', weight: 0, reps: 20)],
+          membershipId: 'm-coach',
+        ),
+      ];
+      final next = ask(h, 'm-coach');
+      expect(next.day.id, 'day-1');
+      expect(next.trainedToday, isFalse);
+      expect(next.doneToday, isEmpty);
     });
   });
 }

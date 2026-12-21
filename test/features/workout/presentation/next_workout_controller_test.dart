@@ -13,11 +13,17 @@ import 'package:gym_tracker/features/workout/domain/repositories/workout_reposit
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../helpers/scoped_workout_repository.dart';
+
 /// Fails loading the plan [failuresLeft] times, then delegates.
 class _FlakyRepo implements WorkoutRepository {
   new(this._inner);
 
   final WorkoutRepository _inner;
+
+  @override
+  String? get workspaceMembershipId => _inner.workspaceMembershipId;
+
   int failuresLeft = 1;
 
   @override
@@ -352,6 +358,39 @@ void main() {
       expect(next.level.comeback, isTrue);
       expect(next.level.weeksToNext, 1);
       expect(ok(await repo.loadBestLevel()), Level.pro);
+    });
+  });
+
+  group('per workspace', () {
+    Future<void> gymWorkoutToday() async {
+      ok(await repo.savePlan(PlanTemplates.fiveDaySplit));
+      ok(
+        await repo.saveSession(
+          WorkoutSession(
+            dayId: legacyDayId(0),
+            finishedAt: DateTime(2026, 11, 5, 9),
+            sets: const [],
+            membershipId: 'm-gym',
+          ),
+        ),
+      );
+    }
+
+    test("another workspace's workout doesn't count here", () async {
+      await gymWorkoutToday();
+      final next = await container(ScopedWorkoutRepository(repo, 'm-coach'))
+          .read(nextWorkoutControllerProvider.future);
+      expect(next!.dayIndex, 0);
+      expect(next.trainedToday, isFalse);
+      expect(next.doneToday, isEmpty);
+    });
+
+    test("the repository's workspace scopes the workout", () async {
+      await gymWorkoutToday();
+      final next = await container(ScopedWorkoutRepository(repo, 'm-gym'))
+          .read(nextWorkoutControllerProvider.future);
+      expect(next!.dayIndex, 1);
+      expect(next.trainedToday, isTrue);
     });
   });
 }

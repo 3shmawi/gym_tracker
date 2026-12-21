@@ -98,6 +98,7 @@ void main() {
           dayId: days[0].id,
           finishedAt: now.subtract(const Duration(days: 1)),
           sets: const [],
+          membershipId: 'm1',
         ),
       );
       store.data['m1'] = const StoredGymPlan(
@@ -129,6 +130,7 @@ void main() {
           dayId: days[0].id,
           finishedAt: now.subtract(const Duration(days: 1)),
           sets: const [],
+          membershipId: 'm1',
         ),
       );
       store.data['m1'] = const StoredGymPlan(

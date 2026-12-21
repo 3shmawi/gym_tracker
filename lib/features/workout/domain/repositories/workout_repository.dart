@@ -8,6 +8,10 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_session.dar
 /// Where the plan and finished workouts live. Saved on the phone first, so
 /// logging works offline.
 abstract interface class WorkoutRepository {
+  /// The membership id workouts are logged under in the active workspace;
+  /// null = solo.
+  String? get workspaceMembershipId;
+
   /// The member's plan, or null when they have none yet.
   Future<Result<WorkoutPlan?>> loadPlan();
 

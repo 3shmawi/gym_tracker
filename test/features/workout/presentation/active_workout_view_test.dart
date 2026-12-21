@@ -40,6 +40,7 @@ ActiveWorkout workout(int day, List<LoggedSet> sets, {DateTime? restEndsAt}) {
     _history,
     now: _now,
     chosenDay: ChosenDay(legacyDayId(day)),
+    workspace: null,
   );
   final draft = WorkoutDraft(
     dayId: legacyDayId(day),
