@@ -40,6 +40,8 @@ class NextWorkoutView extends StatelessWidget {
     this.onBuildPlan,
     this.onEditDay,
     this.onJoinGym,
+    this.onOpenAccount,
+    this.accountUnread = false,
     this.onOpenMove,
     this.onOpenNotes,
     this.onOpenHelp,
@@ -119,6 +121,13 @@ class NextWorkoutView extends StatelessWidget {
   /// "Join your gym": for people training alone (no gym account yet).
   final VoidCallback? onJoinGym;
 
+  /// Opens My account (signed in to a gym); the menu row is hidden while null.
+  final VoidCallback? onOpenAccount;
+
+  /// Something new in My account (gym news, coach messages): a dot on its
+  /// menu row.
+  final bool accountUnread;
+
   /// Move games: the card under the level (not during a workout) and a
   /// menu row; `fromCard` says which, for analytics. Null: flag off.
   final void Function({required bool fromCard})? onOpenMove;
@@ -127,10 +136,21 @@ class NextWorkoutView extends StatelessWidget {
     AppLocalizations l10n,
     BuildContext context,
   ) => [
+    if (onOpenAccount != null)
+      HomeMenuEntry(
+        key: const Key('home_account_button'),
+        icon: AdaptiveIcons.account(context),
+        label: l10n.settingsMyAccount,
+        detail: l10n.homeMenuAccountDetail,
+        secondary: true,
+        badgeLabel: accountUnread ? l10n.homeMenuAccountUnread : null,
+        badgeKey: const Key('home_account_dot'),
+        onTap: onOpenAccount!,
+      ),
     if (onOpenWorkspace != null)
       HomeMenuEntry(
         key: const Key('home_workspace_button'),
-        icon: Icons.swap_horiz,
+        icon: AdaptiveIcons.swap(context),
         label: l10n.homeMenuWorkspace,
         detail: l10n.homeMenuWorkspaceDetail,
         secondary: true,
@@ -139,7 +159,7 @@ class NextWorkoutView extends StatelessWidget {
     else if (onJoinGym != null)
       HomeMenuEntry(
         key: const Key('home_join_gym_button'),
-        icon: Icons.qr_code_scanner,
+        icon: AdaptiveIcons.scanQr(context),
         label: l10n.settingsJoinGym,
         detail: l10n.homeMenuJoinGymDetail,
         secondary: true,
@@ -148,7 +168,7 @@ class NextWorkoutView extends StatelessWidget {
     if (onOpenPlan != null && state.value != null)
       HomeMenuEntry(
         key: const Key('home_plan_button'),
-        icon: Icons.format_list_bulleted,
+        icon: AdaptiveIcons.planList(context),
         label: l10n.planTitle,
         detail: l10n.homeMenuPlanDetail,
         onTap: onOpenPlan!,
@@ -156,7 +176,7 @@ class NextWorkoutView extends StatelessWidget {
     if (onOpenProgress != null)
       HomeMenuEntry(
         key: const Key('home_progress_button'),
-        icon: Icons.show_chart,
+        icon: AdaptiveIcons.chart(context),
         label: l10n.progressTitle,
         detail: l10n.homeMenuProgressDetail,
         onTap: onOpenProgress!,
@@ -164,7 +184,7 @@ class NextWorkoutView extends StatelessWidget {
     if (onOpenMove != null)
       HomeMenuEntry(
         key: const Key('home_move_button'),
-        icon: Icons.sports_gymnastics,
+        icon: AdaptiveIcons.move(context),
         label: l10n.homeMenuMove,
         detail: l10n.homeMenuMoveDetail,
         onTap: () => onOpenMove!(fromCard: false),
@@ -215,7 +235,7 @@ class NextWorkoutView extends StatelessWidget {
         AppIconButton(
           key: const Key('home_menu_button'),
           tooltip: l10n.homeMenuTitle,
-          icon: Icons.menu,
+          icon: AdaptiveIcons.menu(context),
           onPressed: () =>
               unawaited(showHomeMenu(context, _menuEntries(l10n, context))),
         ),

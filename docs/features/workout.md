@@ -851,7 +851,10 @@ styled like Settings (2026-11-22): a green-tinted icon tile, the name, a short
 line saying what is there, and a chevron (at least 56 high, a hairline between
 rows; screen readers hear the name and the line). First card, training:
 *Your plan* (when there is one), *Progress*, *Move*. Second card
-(`HomeMenuEntry.secondary`): *Gym or solo* (people with a gym account) or
+(`HomeMenuEntry.secondary`): *My account* first (people with a gym account,
+key `home_account_button`; a brand dot, `home_account_dot`, while gym news or
+coach messages are unread: `accountUnreadProvider`), then *Gym or solo*
+(people with a gym account) or
 *Join your gym* (people training alone, so the way into a gym is one tap from
 home), and *Settings*. Each row keeps its old key (`home_plan_button`, ...).
 To add a destination, add one `HomeMenuEntry` (with its `detail`) in

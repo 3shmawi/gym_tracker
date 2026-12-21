@@ -71,11 +71,11 @@ Future<void> announcementsFlow(
 
   // Profile: "Gym news" with a dot.
   await openHomeMenu(tester);
-  await tester.tap(find.byKey(const Key('home_settings_button')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('settings_account')));
+  await tester.tap(find.byKey(const Key('home_account_button')));
   await tester.pumpAndSettle();
   await beat(tester);
+  await tester.ensureVisible(find.byKey(const Key('profile_gym_news')));
+  await tester.pumpAndSettle();
   expect(find.text('Gym news'), findsOneWidget);
   expect(find.byKey(const Key('profile_gym_news_dot')), findsOneWidget);
   await beat(tester, 1500);

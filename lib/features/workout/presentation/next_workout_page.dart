@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/backup/presentation/backup_offer.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_providers.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_sheet.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
+import 'package:gym_tracker/features/gym/presentation/account_unread.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/workspace_switcher.dart';
@@ -59,6 +60,12 @@ class NextWorkoutPage extends ConsumerWidget {
           },
           onOpenSettings: () =>
               unawaited(context.push<void>(AppRoutes.settings)),
+          // My account (gym, coach, messages): one tap from the menu, with
+          // a dot while something is unread.
+          onOpenAccount: signedIn
+              ? () => unawaited(context.push<void>(AppRoutes.profile))
+              : null,
+          accountUnread: signedIn && ref.watch(accountUnreadProvider),
           // Only people with a gym account choose where they train.
           onOpenWorkspace: signedIn
               ? () => unawaited(openWorkspaceSwitcher(context, ref))

@@ -174,6 +174,18 @@ light/dark, phone and desktop with axe (`e2e/owner-reports-range.spec.ts`).
 The desk's Reports page (N3b, rail item "Reports") renders the same view (`MoneyView`) without the CSV menu and
 without the "synced from the desk" line (`e2e/desk-reports.spec.ts`, `e2e/desk-a11y.spec.ts`).
 
+## Settings-style lists (Settings, My account)
+Every row on these two screens is an `AppMenuRow` inside an `AppMenuCard`, under
+an `AppGroupHeader`, so items never jump when a word gets longer:
+- the **start** is always a 40-px tile (an icon, or a gym logo / letters);
+- the **middle** is the label plus at most one detail line (a value or a
+  status); long text wraps here and moves nothing else;
+- the **end** is fixed: a chevron (opens something), a switch (toggles) or
+  nothing (info only); a badge or dot sits just before the chevron;
+- danger actions (delete account, leave coach) are rows with `danger: true`,
+  never big buttons; every list ends with the screen's own exit rows and
+  nothing is pinned over the list (bottom padding `AppDimens.xl` + inset).
+
 ## Screen checklist (each screen in the design → code)
 - Matches the design at 375×812, and still works on a small phone (320 wide),
   a large phone and a tablet.

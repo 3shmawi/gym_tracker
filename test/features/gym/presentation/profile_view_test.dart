@@ -11,6 +11,7 @@ import 'package:gym_tracker/features/gym/presentation/profile_view.dart';
 
 import '../../../helpers/gym_fakes.dart';
 import '../../../helpers/gym_logo_fakes.dart';
+import '../../../helpers/menu_alignment.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
 import '../../workout/presentation/plan_samples.dart' show SheetHost;
@@ -37,8 +38,10 @@ ProfileView view({
   bool gymNewsUnread = false,
   Map<String, ImageProvider> logos = const {},
   VoidCallback? onHome,
+  VoidCallback? onSoloImport,
 }) => ProfileView(
   onHome: onHome,
+  onSoloImport: onSoloImport,
   onGymCard: onGymCard,
   gymCardLinked: gymCardLinked,
   logos: logos,
@@ -128,6 +131,66 @@ void main() {
       expect(find.text(l10nEn.profileNoEmail), findsOneWidget);
     });
 
+    testWidgets('every row ends and starts at the same x, long name too', (
+      tester,
+    ) async {
+      final longName = 'G' * 60;
+      for (final scale in [1.0, 2.0]) {
+        Future<(List<double>, List<double>)> measure(String gym) async {
+          await tester.pumpApp(
+            withTextScale(
+              scale,
+              ProfileView(
+                session: anonymousSession,
+                state: AsyncData(GymSnapshot(memberships: [member(gym: gym)])),
+                onSwitch: () {},
+                onSignOut: () {},
+                onDelete: () {},
+                onRetry: () {},
+                onGymCard: () {},
+                onGymNews: () {},
+                gymNewsUnread: true,
+                onSoloImport: () {},
+              ),
+            ),
+          );
+          tester.view.physicalSize = const Size(1125, 8000);
+          await tester.pumpAndSettle();
+          return (chevronEnds(tester), tileStarts(tester));
+        }
+
+        final (shortEnds, shortStarts) = await measure('Iron House');
+        final (longEnds, longStarts) = await measure(longName);
+        // Rows without a chevron (sign out, delete) have no entry.
+        expect(shortEnds.toSet(), hasLength(1), reason: 'x$scale');
+        expect(longEnds.toSet(), shortEnds.toSet(), reason: 'x$scale');
+        expect(shortStarts.toSet(), hasLength(1));
+        expect(longStarts.toSet(), shortStarts.toSet());
+      }
+    });
+
+    testWidgets('sign out and delete are reached by scrolling, not covered', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(onGymCard: () {}, onGymNews: () {}, onSoloImport: () {}),
+      );
+      final out = find.byKey(const Key('profile_sign_out'));
+      final delete = find.byKey(const Key('profile_delete'));
+      await tester.scrollUntilVisible(
+        delete,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(out, findsOneWidget);
+      // Nothing is pinned over the list: tapping the last row reaches it.
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(tester.getBottomLeft(delete).dy, lessThanOrEqualTo(screen.height));
+      expect(delete.hitTestable(), findsOneWidget);
+      expect(out.hitTestable(), findsOneWidget);
+    });
+
     testWidgets('sign out and delete are separate buttons', (tester) async {
       final calls = <String>[];
       await tester.pumpApp(
@@ -137,7 +200,9 @@ void main() {
           onSwitch: () => calls.add('switch'),
         ),
       );
+      await tester.ensureVisible(find.byKey(const Key('profile_sign_out')));
       await tester.tap(find.byKey(const Key('profile_sign_out')));
+      await tester.ensureVisible(find.byKey(const Key('profile_delete')));
       await tester.tap(find.byKey(const Key('profile_delete')));
       await tester.tap(find.byKey(const Key('profile_switch')));
       expect(calls, ['out', 'delete', 'switch']);

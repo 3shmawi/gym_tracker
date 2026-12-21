@@ -6,6 +6,7 @@ import 'package:gym_tracker/features/settings/domain/entities/app_settings.dart'
 import 'package:gym_tracker/features/settings/presentation/settings_view.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../../helpers/menu_alignment.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
 
@@ -32,6 +33,58 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('1.2.3 (45)'), findsOneWidget);
+    });
+
+    testWidgets('every row ends and starts at the same x', (tester) async {
+      for (final scale in [1.0, 2.0]) {
+        await tester.pumpApp(
+          withTextScale(
+            scale,
+            SettingsView(
+              settings: const AppSettings(),
+              onLocaleChanged: (_) {},
+              onThemeModeChanged: (_) {},
+              onOpenPlan: () {},
+              onOpenAccount: () {},
+              onOpenLicenses: () {},
+              onOpenPrivacy: () {},
+              onOpenTerms: () {},
+              onOpenMoveCheck: () {},
+              bodyUnits: BodyUnitSystem.metric,
+              onBodyUnitsChanged: (_) {},
+            ),
+          ),
+        );
+        tester.view.physicalSize = const Size(1125, 8000);
+        await tester.pumpAndSettle();
+        final ends = chevronEnds(tester);
+        expect(ends.length, greaterThan(8));
+        expect(ends.toSet(), hasLength(1), reason: 'chevrons at x1 $scale');
+        expect(tileStarts(tester).toSet(), hasLength(1));
+        expect(tileWidths(tester).toSet(), hasLength(1));
+      }
+    });
+
+    testWidgets('a long language name does not move the chevrons', (
+      tester,
+    ) async {
+      Future<double> endAt(double scale) async {
+        await tester.pumpApp(
+          withTextScale(
+            scale,
+            SettingsView(
+              settings: const AppSettings(),
+              onLocaleChanged: (_) {},
+              onThemeModeChanged: (_) {},
+              onOpenPlan: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return chevronEnds(tester).first;
+      }
+
+      expect(await endAt(2), await endAt(1));
     });
 
     testWidgets('reports theme and language choices', (tester) async {
@@ -78,7 +131,12 @@ void main() {
       await tester.pumpApp(settings(units: BodyUnitSystem.metric));
       await tester.pumpAndSettle();
       expect(find.text(l10nEn.bodyUnitsTitle), findsOneWidget);
+      expect(find.text(l10nEn.bodyUnitsMetric), findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings_body_units')));
+      await tester.pumpAndSettle();
+      expect(find.text(l10nEn.bodyUnitsHelper), findsOneWidget);
       await tester.tap(find.byKey(const Key('settings_body_units_imperial')));
+      await tester.pumpAndSettle();
       expect(picked, BodyUnitSystem.imperial);
     });
 

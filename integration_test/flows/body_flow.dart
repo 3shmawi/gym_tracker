@@ -142,6 +142,7 @@ Future<void> bodyFlow(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('home_menu_button')));
   await tester.pumpAndSettle();
   await tap(find.byKey(const Key('home_settings_button')), 1200);
+  await tap(find.byKey(const Key('settings_body_units')), 1000);
   await tap(find.byKey(const Key('settings_body_units_imperial')), 1500);
   await tester.pageBack();
   await tester.pumpAndSettle();

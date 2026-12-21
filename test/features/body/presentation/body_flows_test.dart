@@ -142,10 +142,12 @@ void main() {
       final app = GymApp();
       await app.pump(tester, overrides: overrides(), at: '/settings');
       expect(find.byType(SettingsView), findsOneWidget);
-      final imperial = find.byKey(const Key('settings_body_units_imperial'));
-      await tester.ensureVisible(imperial);
+      final row = find.byKey(const Key('settings_body_units'));
+      await tester.ensureVisible(row);
       await tester.pumpAndSettle();
-      await tester.tap(imperial);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings_body_units_imperial')));
       await tester.pumpAndSettle();
       expect(units.system, BodyUnitSystem.imperial);
     });
@@ -153,7 +155,7 @@ void main() {
     testWidgets('flag off: no units row', (tester) async {
       final app = GymApp();
       await app.pump(tester, overrides: overrides(on: false), at: '/settings');
-      expect(find.byKey(const Key('settings_body_units_metric')), findsNothing);
+      expect(find.byKey(const Key('settings_body_units')), findsNothing);
     });
   });
 

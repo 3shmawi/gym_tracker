@@ -11,6 +11,7 @@ class WorkspaceTile extends StatelessWidget {
     required this.colorIndex,
     this.image,
     this.brandColor,
+    this.size = 44,
     super.key,
   });
 
@@ -19,16 +20,20 @@ class WorkspaceTile extends StatelessWidget {
   final ImageProvider? image;
   final Color? brandColor;
 
+  /// Design pixels; 40 inside a menu row.
+  final double size;
+
   @override
   Widget build(BuildContext context) {
     if (gym.isCoach && image == null) {
-      return AppLogoTile.icon(AdaptiveIcons.coach(context));
+      return AppLogoTile.icon(AdaptiveIcons.coach(context), size: size);
     }
     return AppLogoTile(
       initials: gym.initials,
       colorIndex: colorIndex,
       image: image,
       brandColor: brandColor,
+      size: size,
     );
   }
 }

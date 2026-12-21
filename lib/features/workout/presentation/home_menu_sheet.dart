@@ -15,6 +15,8 @@ class HomeMenuEntry {
     required this.onTap,
     this.detail,
     this.secondary = false,
+    this.badgeLabel,
+    this.badgeKey,
   });
 
   final Key key;
@@ -28,6 +30,11 @@ class HomeMenuEntry {
   /// Account and app rows (gym, settings): in the second card, under the
   /// training rows.
   final bool secondary;
+
+  /// Spoken label of a small brand dot before the chevron (something new
+  /// there); null: no dot.
+  final String? badgeLabel;
+  final Key? badgeKey;
 }
 
 /// Opens the home menu: where you train, your plan, progress, settings (and
@@ -45,6 +52,8 @@ Future<void> showHomeMenu(BuildContext context, List<HomeMenuEntry> entries) =>
               label: e.label,
               detail: e.detail,
               secondary: e.secondary,
+              badgeLabel: e.badgeLabel,
+              badgeKey: e.badgeKey,
               onTap: () {
                 Navigator.of(sheet).pop();
                 e.onTap();
@@ -107,6 +116,20 @@ class HomeMenuSheet extends StatelessWidget {
                     icon: e.icon,
                     label: e.label,
                     detail: e.detail,
+                    badge: e.badgeLabel == null
+                        ? null
+                        : Semantics(
+                            label: e.badgeLabel,
+                            child: Container(
+                              key: e.badgeKey,
+                              width: AppDimens.sm,
+                              height: AppDimens.sm,
+                              decoration: BoxDecoration(
+                                color: palette.brand,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
                     onTap: e.onTap,
                   ),
               ],
