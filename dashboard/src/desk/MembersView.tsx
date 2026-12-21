@@ -75,7 +75,7 @@ export function MembersView(props: MembersViewProps) {
     body = (
       <StateBlock icon="members" title={t('dk.members.empty.title')}>
         <p class="sub">{t('dk.members.empty.body')}</p>
-        <button type="button" class="btn pri" disabled={readOnly} onClick={props.onNew}>
+        <button type="button" class="btn pri" data-guide-target="new-member" disabled={readOnly} onClick={props.onNew}>
           {t('dk.members.new')} <kbd>F3</kbd>
         </button>
       </StateBlock>
@@ -148,7 +148,7 @@ export function MembersView(props: MembersViewProps) {
           <h1 id="dk-members-h" class="dk-title">
             {t('dk.members.title')} {data === null ? null : <span class="acc num">{data.total}</span>}
           </h1>
-          <button type="button" class="btn pri dk-act" disabled={readOnly} onClick={props.onNew}>
+          <button type="button" class="btn pri dk-act" data-guide-target="new-member" disabled={readOnly} onClick={props.onNew}>
             {t('dk.members.new')} <kbd>F3</kbd>
           </button>
         </div>

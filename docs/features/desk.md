@@ -575,7 +575,7 @@ starts on the **lock screen** (nobody is signed in until a PIN is typed).
 | Backup page | `BackupView` / `BackupPage` | three layer cards, restore from a local copy (owner PIN), refused txs card with "send a report to support", extra folder (read-only), loading, error with retry, offline, read-only |
 | Repair | `RepairPage` | newest local copy goes back after the owner PIN; none: says so |
 
-**Keyboard**: F12 staff switch; digits type into the PIN (Arabic-Indic digits
+**Keyboard**: F1 help (G4, `dashboard/src/guide/`; also the Help button at the bottom of the rail); F12 staff switch; digits type into the PIN (Arabic-Indic digits
 are mapped to 0-9 by `normalizePin` before `pin_verify` / `pin_set`);
 Backspace deletes; Enter confirms; Esc clears the typed digits, then goes back
 or closes. Ctrl K focuses the member search (W2b-1). Dialogs reuse `ui/Dialog.tsx` (focus trap, focus returns).
@@ -709,7 +709,7 @@ refocused after every result, and a second Enter while one check-in runs is
 ignored (one write per scan). The field takes at most 100 characters.
 
 **Shortcuts**: F2 Check-in (cursor in the scan field, also from another field),
-F3 new member, Ctrl K member search (Enter opens Members with the query, Esc
+F1 help, F3 new member, Ctrl K member search (Enter opens Members with the query, Esc
 clears), F4 member page of the card, F8 let in on a refused card, F12 staff
 switch (W1b). Every one is off behind a dialog; F4 / F8 are also off while
 typing in another field (the scan field counts as the card, so the scanner

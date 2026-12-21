@@ -6,6 +6,8 @@ import { initials, maskEmail } from '../core/text';
 import type { ManagedGym } from '../gyms/gyms';
 import { can, canReports, canSeeTemplates } from '../gyms/permissions';
 import { useI18n } from '../i18n';
+import { WebHelp } from '../guide/WebHelp';
+import { isTypingTarget } from '../guide/keys';
 import { Icon } from './icons';
 import { CONTACT_EMAIL } from './rich';
 
@@ -41,6 +43,7 @@ export function Footer() {
 export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav, requestsOpen, children }: ShellProps) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
 
@@ -90,6 +93,21 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
     };
   }, [open]);
 
+  // `?` opens the help (only in a gym, and not while typing or behind another dialog).
+  useLayoutEffect(() => {
+    if (gym === undefined) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '?' || event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return;
+      if (document.querySelector('[role="dialog"]') !== null) return;
+      event.preventDefault();
+      setHelpOpen(true);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [gym]);
+
   const otherLang = lang === 'ar' ? 'en' : 'ar';
   const toggleLang = () => {
     onPrefs({ ...prefs, lang: otherLang });
@@ -128,6 +146,12 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
         <Icon name="chevronDown" />
       </a>
     ) : null;
+
+  const helpButton = gym ? (
+    <button type="button" class="ib" data-testid="help-button" aria-label={t('guide.web.button')} title={t('guide.web.buttonKey')} aria-haspopup="dialog" onClick={() => { setHelpOpen(true); }}>
+      <Icon name="help" />
+    </button>
+  ) : null;
 
   const navLink = (key: 'members' | 'coach_week' | 'exercises' | 'templates' | 'settings' | 'activity' | 'desk' | 'today' | 'followup' | 'money' | 'alerts' | 'announcements' | 'requests') => {
     const route: Route = gym ? { name: key, gymId: gym.id } : { name: 'home' };
@@ -203,6 +227,7 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
         </a>
         <div class="hdr-tools">
           {gymSwitch(false)}
+          {helpButton}
           <div class="sp" />
           <button type="button" class="btn ghost sm" lang={otherLang} aria-label={t('app.switchLanguageLabel')} onClick={toggleLang}>
             {t('app.switchLanguage')}
@@ -223,6 +248,12 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
           {gymSwitch(true)}
           {nav ? navLinks : null}
           <div class="rule" />
+          {gym ? (
+            <button type="button" class="navitem" onClick={() => { closeMenu(); setHelpOpen(true); }}>
+              <Icon name="help" />
+              {t('guide.web.button')}
+            </button>
+          ) : null}
           <button type="button" class="navitem" onClick={toggleLang} aria-label={t('app.switchLanguageLabel')}>
             <Icon name="language" />
             <span lang={otherLang}>{t('app.switchLanguage')}</span>
@@ -267,6 +298,7 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
         </main>
       </div>
       <Footer />
+      {helpOpen && gym ? <WebHelp gym={gym} onClose={() => { setHelpOpen(false); }} /> : null}
     </div>
   );
 }

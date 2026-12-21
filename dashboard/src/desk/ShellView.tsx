@@ -57,6 +57,8 @@ export interface ShellViewProps {
   busy: boolean;
   onNavigate: (page: DeskPage) => void;
   onSwitch: () => void;
+  /** The Help item at the bottom of the rail (F1). */
+  onHelp?: (() => void) | undefined;
   onBannerAction: (kind: Banner['kind']) => void;
   onOpenShift?: (() => void) | undefined;
   search?: TopSearch | undefined;
@@ -74,7 +76,7 @@ export interface ShellViewProps {
 const initial = (name: string): string => Array.from(name.trim())[0] ?? '?';
 
 /** The window: the dark rail, the top bar (gym, clock, sync chip, staff), the banners and the page. */
-export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, showFollowup, showRequests, busy, onNavigate, onSwitch, onBannerAction, onOpenShift, search, notices, parallelRun, update, reduceEffects, onDismissNotice, children }: ShellViewProps) {
+export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noShift, page, showFollowup, showRequests, busy, onNavigate, onSwitch, onHelp, onBannerAction, onOpenShift, search, notices, parallelRun, update, reduceEffects, onDismissNotice, children }: ShellViewProps) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const clock = clockParts(lang, now);
@@ -94,6 +96,11 @@ export function ShellView({ gymName, now, staff, chip, lastSyncAt, banners, noSh
           {NAV.filter((item) => (item.page !== 'followup' || showFollowup === true) && (item.page !== 'requests' || showRequests === true)).map(navButton)}
         </div>
         {navButton({ page: 'settings', icon: 'settings', label: 'dk.nav.settings' })}
+        {onHelp === undefined ? null : (
+          <button type="button" class="dk-nav-btn" data-testid="dk-help" aria-label={t('guide.title')} title={t('guide.desk.nav')} aria-haspopup="dialog" onClick={onHelp}>
+            <Icon name="help" />
+          </button>
+        )}
         <button type="button" class="dk-avatar-btn" aria-label={t('dk.nav.switch', { name: staff.name })} title="F12" onClick={onSwitch}>
           <span aria-hidden="true">{initial(staff.name)}</span>
         </button>

@@ -111,7 +111,7 @@ export function BackupView({ data, selected, readOnly, busy, notice, report, onS
           </div>
           <div class="dk-big-v">{data.lastLocalCopyAt === null ? t('dk.bk.never') : dayWhen(i18n, lang, data.now, data.lastLocalCopyAt)}</div>
           <p class="cap">{t('dk.bk.local.body')}</p>
-          <button type="button" class="btn sm self-start" disabled={busy} onClick={onMakeCopy}>
+          <button type="button" class="btn sm self-start" data-guide-target="backup-copy" disabled={busy} onClick={onMakeCopy}>
             {t('dk.bk.local.make')}
           </button>
         </section>
@@ -188,7 +188,7 @@ export function BackupView({ data, selected, readOnly, busy, notice, report, onS
                     ? t('dk.imp.card.none')
                     : t('dk.imp.card.last', { members: data.importCard.last.members, subs: data.importCard.last.subscriptions, payments: data.importCard.last.payments })}
               </p>
-              <button type="button" class="btn sm self-start" onClick={onOpenImport}>
+              <button type="button" class="btn sm self-start" data-guide-target="import-open" onClick={onOpenImport}>
                 {t('dk.imp.card.open')}
               </button>
             </section>

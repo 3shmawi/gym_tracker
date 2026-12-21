@@ -106,7 +106,7 @@ export function ExerciseSectionsPage({ gym, sections: repo, online }: { readonly
     <section class="stack" data-gym={gym.id}>
       {head}
       <div class="toolbar">
-        <button type="button" class="btn pri" disabled={busy || !online || atLimit} onClick={() => { setModal({ kind: 'add', parent: null }); }}>
+        <button type="button" class="btn pri" data-guide-target="add-section" disabled={busy || !online || atLimit} onClick={() => { setModal({ kind: 'add', parent: null }); }}>
           <Icon name="plus" />
           {t('gs.add')}
         </button>

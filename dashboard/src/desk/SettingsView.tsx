@@ -278,7 +278,7 @@ function ProductsSection({ products, readOnly, onAddProduct, onEditProduct, onCo
 function StaffSection({ staff, readOnly, onAddStaff, onEditStaff, onChangePin }: SettingsViewProps & { staff: StaffRow[] }) {
   const { t } = useI18n();
   return (
-    <section id="dk-set-staff" class="dk-set-card" aria-labelledby="dk-set-staff-h">
+    <section id="dk-set-staff" class="dk-set-card" data-guide-target="staff" aria-labelledby="dk-set-staff-h">
       <SectionHead id="dk-set-staff" title={t('dk.set.staff.title')} action={{ label: t('dk.set.staff.add'), onClick: onAddStaff, disabled: readOnly }} />
       <ul class="dk-staff-grid">
         {staff.map((s) => {

@@ -176,7 +176,7 @@ export function MoneyView({
   );
 
   const chips = (
-    <div class="chips rep-presets" role="group" aria-label={t('rng.presets')}>
+    <div class="chips rep-presets" role="group" data-guide-target="money-range" aria-label={t('rng.presets')}>
       {PRESETS.map((p) => (
         <button type="button" key={p} class={`chip${preset === p ? ' on' : ''}`} aria-pressed={preset === p} data-testid={`preset-${p}`} onClick={() => { onPick(p); }}>
           {t(PRESET_KEY[p])}

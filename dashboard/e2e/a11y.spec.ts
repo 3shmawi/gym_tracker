@@ -48,6 +48,27 @@ const screens: Screen[] = [
     },
   },
   {
+    name: 'help dialog with suggestions',
+    signedIn: true,
+    open: async (page, lang) => {
+      await page.goto(`/g/${GYM_A.id}/members`);
+      await expect(page.getByRole('heading', { level: 1, name: msg(lang, 'members.title') })).toBeVisible();
+      await page.keyboard.press('Shift+?');
+      await expect(page.getByRole('dialog', { name: msg(lang, 'guide.title') })).toBeVisible();
+    },
+  },
+  {
+    name: 'help dialog with results',
+    signedIn: true,
+    open: async (page, lang) => {
+      await page.goto(`/g/${GYM_A.id}/members`);
+      await expect(page.getByRole('heading', { level: 1, name: msg(lang, 'members.title') })).toBeVisible();
+      await page.keyboard.press('Shift+?');
+      await page.getByLabel(msg(lang, 'guide.search.label'), { exact: true }).fill(lang === 'ar' ? 'خطة' : 'plan');
+      await expect(page.getByTestId('guide-list').getByRole('listitem').first()).toBeVisible();
+    },
+  },
+  {
     name: 'not found',
     signedIn: true,
     open: async (page, lang) => {
