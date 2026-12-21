@@ -129,8 +129,10 @@ has `code` and `message`.
 ## The app (P-B)
 Design: boards 1.1–2.1 and 5.1 of the approved board.
 
-**Source order** on the exercise screen: the gym's pictures (by `position`),
-then the bundled drawing, then the library placeholder. A picture that fails
+**Source order** on the exercise screen: the gym's pictures (by `position`,
+library or uploaded ones mixed), then the bundled drawing, then the library
+placeholder. The credit line follows the picture on screen: Everkinetic for a
+library or bundled one, "Picture from your gym" for an uploaded one. A picture that fails
 (404, offline with nothing cached) is dropped silently; when every gym picture
 fails, the bundled drawing shows. Never an error screen.
 
@@ -138,7 +140,9 @@ fails, the bundled drawing shows. Never an error screen.
 12 / 48 / 28 (12 at the bottom without dots), the counter `1 / 4` at the top
 start (an LTR isolate, so Arabic never reads `4 / 1`), the dots at the bottom
 (mirrored in RTL), the pause button (48×48) at the bottom end. Under the card:
-"ⓘ Everkinetic · CC BY-SA 4.0" (opens the licenses page) and, when it applies,
+"ⓘ Everkinetic · CC BY-SA 4.0" (opens the licenses page) while a library or
+bundled picture shows, "ⓘ Picture from your gym" (plain text, no link) while a
+picture the gym uploaded shows (it follows the swipe), and, when it applies,
 "· Swipe for the next picture" (unrelated pictures) or "· Your gym's pictures
 show when you're back online" (offline, nothing cached). The bundled drawing
 and the placeholder sit in the same card. Library rows (board 5.1): the
@@ -164,8 +168,11 @@ copy, works offline). The same entity, store and sync will carry the gym's
 video (V-B).
 
 **Picture URLs** (`lib/core/media/cloudinary_url.dart`): built only from a
-public id `exercises/[a-z0-9-]` and a cloud name `[a-z0-9_-]`; anything else
-returns null and the bundled drawing shows. Fixed transformations:
+public id `exercises/[a-z0-9-]` (library, URL ends in `.png`) or
+`gym-pictures/<lower-case uuid>` (a gym's own upload, "shelf"; the URL ends in
+the bare uuid, no extension: `…/c_limit,w_640,f_webp,q_auto/gym-pictures/<uuid>`)
+and a cloud name `[a-z0-9_-]`; anything else (upper case, an extension on a
+shelf id, `../`, a URL) returns null and the bundled drawing shows. Fixed transformations:
 `c_limit,w_160|640,f_webp,q_auto`. `f_webp` instead of `f_auto`: `f_auto`
 picks the format from the request's `Accept` header (a request without one
 gets PNG; one that advertises AVIF could get AVIF, which Flutter can't decode).
@@ -278,11 +285,68 @@ were read from their repositories:
 
 No exercise id, name, picture id or URL (`test/security/exercise_library_test.dart`).
 
+## Gym-uploaded pictures (shelf)
+Design: [docs/designs/gym_uploaded_pictures.md](../designs/gym_uploaded_pictures.md).
+An owner or a captain with `templates_exercises` uploads a picture for an
+exercise the library lacks; it goes to the gym's **shelf**, then to the
+exercise's list like a library picture.
+
+**App:** `GymExercisePicture` accepts a library id or a shelf id (`isShelf`;
+`exerciseKey`/`frame` stay null for shelf ids, so a shelf picture never
+auto-advances: swipe only). The library-only pattern is still used by
+`SoloPictures.choose` and `CatalogPicture`: solo members can't store shelf ids.
+The phone's copy, cache and sync are unchanged; a gym's own exercise
+(`gx_…` / `ex-…`) whose only picture is a shelf picture shows it on its guide
+screen.
+
+**Table `gym_pictures`** (`id` uuid, `gym_id` cascade, `public_id` generated
+`gym-pictures/<id>`, `width`/`height` 1–1600, `bytes` ≤ 2 MB, `uploaded_by`
+set null on person delete, `created_at`). RLS on; no write grants; members of
+the gym read `id, gym_id, public_id, width, height, created_at`; `bytes` and
+`uploaded_by` only through `list_gym_pictures`. `private.gym_picture_uploads`
+is the daily ledger.
+
+**RPCs:** `set_gym_exercise_pictures(gym, exercise, ids)` (library and shelf
+ids; replaces the old save for the new dashboard); the old
+`set_gym_exercise_images` keeps its signature and answers `22023
+reload_needed` when the exercise has shelf rows; `list_gym_pictures(gym)`
+(staff: shelf with "used by N exercises"); `delete_gym_picture(id)` (removes
+the row, its uses and the Cloudinary file); `can_upload_gym_picture` and
+`add_gym_picture` are for the Edge Function (service role for the latter).
+
+**Edge Function `gym_pictures`:**
+- Upload: `multipart/form-data` with `gym_id` and `file` (JPEG or WebP, ≤ 2 MB,
+  ≤ 1600 px; metadata stripped) → `{ id, public_id, width, height }`.
+- Delete: `{ id }`.
+- Errors: `400 bad_request`, `403 forbidden`, `409 shelf_full`,
+  `413 too_large`, `415 unsupported_type`, `429 too_many_uploads`,
+  `502 upload_failed`, `503 uploads_off`.
+
+**Limits:** 100 pictures per shelf; 50 uploads per gym per day. A closed
+gym's pictures are removed after 30 days by the weekly sweep
+(`desk_api` → `admin_gym_picture_sweep`).
+
+**Secrets** (repository secrets, set as Edge Function secrets on deploy):
+`CLOUDINARY_UPLOAD_API_KEY`, `CLOUDINARY_UPLOAD_API_SECRET`,
+`CLOUDINARY_CLOUD_NAME`. The app only knows the cloud name.
+
+**Analytics:** none new. The dashboard has no analytics module (the spec's
+`gym_picture_uploaded` / `gym_picture_deleted` wait for one); the app's
+`exercise_pictures_viewed` is unchanged.
+
+**Deploy order:** the dashboard saves through `set_gym_exercise_pictures`, so
+it ships in the same merge as migration 0064 (both deploy on merge). Until the
+upload secrets are set, the function answers `uploads_off` and the dashboard
+hides the upload tile; choosing library pictures works as before.
+
 ## Not done here
 The dashboard's picker is built (D2, `dashboard.md` → "D2 Exercise media"; it
-uses the contract above: §1 search, §2 read, §3 the RPC). Gym pictures for exercises the captain wrote
-(`ex-…` ids) are stored and synced, but the app has an exercise screen only for
-library exercises.
+uses the contract above: §1 search, §2 read, §3 the RPC), and now uploads
+(above). Gym pictures for exercises the captain wrote (`ex-…` ids) show on
+their guide screen only when the gym has content for them. Not done: the
+optional Cloudinary strict-transformations hardening (manual, enabled only
+after checking every URL live); old apps (before this change) skip shelf
+pictures.
 
 ## Demo & post
 Hook: "Your coach picks how each exercise looks."

@@ -6,8 +6,10 @@ import { asListed, isCustomId, isGymExerciseId, libraryExercise } from '../exerc
 import { gymExerciseLike, type GymSectionsRepository } from '../exercises/gymSections';
 import { useGymSections } from '../exercises/useGymSections';
 import { cleanStepText, STEP_MAX_LENGTH, STEPS_MAX, stepsProblem, type MediaRepository } from '../exercises/media';
-import { addAll, MAX_PICTURES, movePicture, removePicture, sameList, searchWords, togglePicture } from '../exercises/pictures';
+import { addAll, addPicture, MAX_PICTURES, movePicture, removePicture, sameList, SHELF_ID, searchWords, togglePicture } from '../exercises/pictures';
 import type { CatalogPicture, ExerciseLike, ExerciseStep, VideoRef } from '../exercises/types';
+import { ShelfTab } from '../exercises/ShelfTab';
+import { UploadPanel } from '../exercises/UploadPanel';
 import { saveFailureKey, useCustomExercises, useGymMedia } from '../exercises/useGymMedia';
 import { formatSeconds, parseYouTubeLink, watchUrl } from '../exercises/youtube';
 import type { ManagedGym } from '../gyms/gyms';
@@ -38,7 +40,7 @@ type Note = { readonly tone: 'ok' | 'err'; readonly key: MessageKey } | null;
 export function ExercisePage({ gym, exerciseId, media, sections, cloudName, online }: Props) {
   const { t } = useI18n();
   const lib = libraryExercise(exerciseId);
-  const { data, reload, applyPictures, applyVideo, applySteps } = useGymMedia(media, gym.id);
+  const { data, reload, applyPictures, applyPictureDeleted, applyVideo, applySteps } = useGymMedia(media, gym.id);
   // One leave guard for every unsaved draft on the page (a later guard would replace an earlier one).
   const [picturesDirty, setPicturesDirty] = useState(false);
   const [stepsDirty, setStepsDirty] = useState(false);
@@ -122,6 +124,7 @@ export function ExercisePage({ gym, exerciseId, media, sections, cloudName, onli
         cloudName={cloudName}
         online={online}
         onSaved={(list) => { applyPictures(exercise.id, list); }}
+        onPictureDeleted={applyPictureDeleted}
         onDirty={setPicturesDirty}
       />
       <VideoPanel
@@ -182,10 +185,14 @@ interface PicturesProps {
   readonly cloudName: string | null;
   readonly online: boolean;
   readonly onSaved: (list: readonly string[]) => void;
+  /** A shelf picture was deleted for good: the page's copy of every list drops it. */
+  readonly onPictureDeleted: (publicId: string) => void;
   readonly onDirty: (dirty: boolean) => void;
 }
 
-function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSaved, onDirty }: PicturesProps) {
+type Source = 'library' | 'shelf';
+
+function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSaved, onPictureDeleted, onDirty }: PicturesProps) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<readonly string[]>(saved);
   const [titles, setTitles] = useState<ReadonlyMap<string, CatalogPicture>>(new Map());
@@ -194,6 +201,8 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
   const [search, setSearch] = useState<Search>({ state: 'idle' });
   const [query, setQuery] = useState(exercise.en);
   const [focus, setFocus] = useState<{ id: string; action: 'earlier' | 'later' } | null>(null);
+  const [source, setSource] = useState<Source>('library');
+  const [shelfKey, setShelfKey] = useState(0);
   const listRef = useRef<HTMLOListElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const searchToken = useRef(0);
@@ -231,6 +240,7 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
   }, [focus, draft]);
 
   const nameOf = (id: string) => {
+    if (SHELF_ID.test(id)) return t('up.ownName');
     const p = titles.get(id);
     if (!p) return id.replace(/^exercises\//, '');
     return `${p.title} · ${p.frame === 'tension' ? t('pic.start') : t('pic.end')}`;
@@ -279,6 +289,16 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
   };
 
   const full = draft.length >= MAX_PICTURES;
+
+  // Arrow keys move between the two tabs (and select, as the tabs are cheap to open).
+  const tabKeys = (event: KeyboardEvent) => {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const next: Source = event.key === 'Home' ? 'library' : event.key === 'End' ? 'shelf' : source === 'library' ? 'shelf' : 'library';
+    setSource(next);
+    document.getElementById(`pic-tab-${next}`)?.focus();
+  };
 
   return (
     <section class="panel" aria-labelledby="pics-title">
@@ -351,35 +371,86 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
         ) : null}
       </div>
 
-      <div class="pic-search stack-sm">
-        <h3 class="h3">{t('pic.searchTitle')}</h3>
-        <form
-          role="search"
-          class="toolbar"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void runSearch();
-          }}
-        >
-          <div class="field grow">
-            <label for="pic-search">{t('pic.searchLabel')}</label>
-            <input id="pic-search" class="in" type="search" maxLength={SEARCH_MAX} value={query} onInput={(event) => { setQuery(event.currentTarget.value); }} />
-          </div>
-          <button type="submit" class="btn self-end" disabled={!online || search.state === 'searching'}>
-            <Icon name="search" />
-            {t('pic.searchGo')}
-          </button>
-        </form>
-        <SearchResults
-          search={search}
+      {cloudName ? (
+        <UploadPanel
+          gymId={gymId}
+          media={media}
           online={online}
-          draft={draft}
-          cloudName={cloudName}
-          onToggle={(id) => { change(togglePicture(draft, id)); }}
-          onAddAll={(ids) => { change(addAll(draft, ids)); }}
-          onRetry={() => void runSearch()}
+          listFull={full}
+          onUploaded={(publicId) => { change(addPicture(draft, publicId)); }}
+          onShelfChanged={() => { setShelfKey((k) => k + 1); }}
         />
-        {cloudName ? <p class="cap">{t('ex.credit')}</p> : null}
+      ) : null}
+
+      <div class="pic-search stack-sm">
+        <h3 class="h3">{t('pic.addTitle')}</h3>
+        {cloudName ? (
+          <div class="seg" role="tablist" aria-label={t('pic.tabsLabel')} onKeyDown={tabKeys}>
+            {(['library', 'shelf'] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`pic-tab-${id}`}
+                aria-selected={source === id}
+                aria-controls={`pic-panel-${id}`}
+                tabIndex={source === id ? 0 : -1}
+                class={source === id ? 'on' : ''}
+                onClick={() => { setSource(id); }}
+              >
+                {id === 'library' ? t('pic.tabLibrary') : t('pic.tabShelf')}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {source === 'library' || !cloudName ? (
+          <div class="stack-sm" role={cloudName ? 'tabpanel' : undefined} id="pic-panel-library" aria-labelledby={cloudName ? 'pic-tab-library' : undefined}>
+            <form
+              role="search"
+              class="toolbar"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void runSearch();
+              }}
+            >
+              <div class="field grow">
+                <label for="pic-search">{t('pic.searchLabel')}</label>
+                <input id="pic-search" class="in" type="search" maxLength={SEARCH_MAX} value={query} onInput={(event) => { setQuery(event.currentTarget.value); }} />
+              </div>
+              <button type="submit" class="btn self-end" disabled={!online || search.state === 'searching'}>
+                <Icon name="search" />
+                {t('pic.searchGo')}
+              </button>
+            </form>
+            <SearchResults
+              search={search}
+              online={online}
+              draft={draft}
+              cloudName={cloudName}
+              onToggle={(id) => { change(togglePicture(draft, id)); }}
+              onAddAll={(ids) => { change(addAll(draft, ids)); }}
+              onRetry={() => void runSearch()}
+            />
+            {cloudName ? <p class="cap">{t('ex.credit')}</p> : null}
+          </div>
+        ) : (
+          <div class="stack-sm" role="tabpanel" id="pic-panel-shelf" aria-labelledby="pic-tab-shelf">
+            <ShelfTab
+              gymId={gymId}
+              media={media}
+              cloudName={cloudName}
+              online={online}
+              refreshKey={shelfKey}
+              draft={draft}
+              listFull={full}
+              onAdd={(id) => { change(addPicture(draft, id)); }}
+              onDeleted={(id) => {
+                setDraft((d) => removePicture(d, id));
+                onPictureDeleted(id);
+              }}
+            />
+          </div>
+        )}
       </div>
     </section>
   );

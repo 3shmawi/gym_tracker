@@ -3,6 +3,7 @@ import { bodyAr } from './bodyAr';
 import { checkinsAr } from './checkinsAr';
 import { feesAr } from './feesAr';
 import { messagesAr } from './messagesAr';
+import { uploadAr } from './uploadAr';
 import { importAr } from './importAr';
 import { updateAr } from './updateAr';
 import { guideAr } from './guideAr';
@@ -365,7 +366,6 @@ const base = {
   'pic.emptyTitle': 'مفيش صور من الجيم لسه',
   'pic.emptyBody': 'الأعضاء بيشوفوا صورة التطبيق. دوّر تحت وضيف لحد {max} صور.',
   'pic.full': 'وصلت لأقصى عدد: {max} صور للتمرين. شيل صورة الأول عشان تضيف غيرها.',
-  'pic.searchTitle': 'ضيف من مكتبة الصور',
   'pic.searchLabel': 'دوّر في مكتبة الصور (كلمات عربي أو إنجليزي)',
   'pic.searchGo': 'دوّر',
   'pic.searchIdle': 'اكتب كلمة زي "صدر" أو "press" ودوّر.',
@@ -2712,4 +2712,4 @@ const base = {
 // Desk-only strings: see en.ts.
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 const webBuild = import.meta.env?.VITE_SHELL === 'web';
-export const ar: Record<MessageKey, string> = { ...base, ...bodyAr, ...checkinsAr, ...messagesAr, ...feesAr, ...guideAr, ...((webBuild ? {} : importAr) as typeof importAr), ...((webBuild ? {} : updateAr) as typeof updateAr) };
+export const ar: Record<MessageKey, string> = { ...base, ...bodyAr, ...checkinsAr, ...messagesAr, ...uploadAr, ...feesAr, ...guideAr, ...((webBuild ? {} : importAr) as typeof importAr), ...((webBuild ? {} : updateAr) as typeof updateAr) };

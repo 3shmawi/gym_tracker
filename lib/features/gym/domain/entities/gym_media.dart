@@ -1,10 +1,12 @@
+import 'package:gym_tracker/core/media/cloudinary_url.dart';
 import 'package:gym_tracker/core/media/youtube_link.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:meta/meta.dart';
 
 /// One picture a gym's captain chose for an exercise (`gym_exercise_images`,
-/// migration 0015). Only the library's `public_id` is kept: the URL is built
-/// on the phone by a fixed builder.
+/// migration 0015). Only the `public_id` (a library one or one of the gym's
+/// own uploads, `gym-pictures/<uuid>`) is kept: the URL is built on the phone
+/// by a fixed builder.
 @immutable
 class GymExercisePicture {
   const new({
@@ -18,12 +20,19 @@ class GymExercisePicture {
     r'^(?:[a-z][a-z0-9_]{0,63}|ex-[a-z0-9]{1,20}(?:-[0-9]{1,4})?)$',
   );
 
-  /// `exercises/ek-<id>-<frame>` (the library's public ids).
+  /// `exercises/ek-<id>-<frame>` (the library's public ids). Library only:
+  /// solo choices and the catalog use it, so they never hold a shelf id.
   static final publicIdPattern = RegExp(r'^exercises/[a-z0-9][a-z0-9-]{0,79}$');
+
+  /// `gym-pictures/<uuid>` (a picture the gym uploaded).
+  static RegExp get shelfIdPattern => CloudinaryUrl.shelfPublicId;
 
   final String exerciseId;
   final String publicId;
   final int position;
+
+  /// A picture the gym uploaded (not from the library).
+  bool get isShelf => shelfIdPattern.hasMatch(publicId);
 
   /// The library exercise the picture shows (`ek-0055`), and which frame
   /// (`tension` = start of the move, `relaxation` = end); null for an id
@@ -48,7 +57,8 @@ class GymExercisePicture {
         publicId is! String ||
         position is! int ||
         !exerciseIdPattern.hasMatch(exercise) ||
-        !publicIdPattern.hasMatch(publicId) ||
+        !(publicIdPattern.hasMatch(publicId) ||
+            shelfIdPattern.hasMatch(publicId)) ||
         position < 1 ||
         position > GymMedia.maxPicturesPerExercise) {
       return null;

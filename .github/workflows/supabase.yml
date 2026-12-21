@@ -6,6 +6,9 @@
 # the owner alerts (docs/features/desk.md → W7).
 # Optional: DESK_ADMIN_TOKEN, set as the desk_api function secret of the same
 # name (the desk retention workflow sends it; docs/features/desk.md → W1a-3).
+# Optional: CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_API_KEY and
+# CLOUDINARY_UPLOAD_API_SECRET, set as function secrets (the gym's own exercise
+# pictures, docs/designs/gym_uploaded_pictures.md; without them uploads are off).
 # Keep migrations backward compatible: the live app keeps running while the
 # store review of the new version is pending.
 name: Supabase deploy
@@ -101,6 +104,30 @@ jobs:
           envfile="$RUNNER_TEMP/guide.env"
           trap 'rm -f "$envfile"' EXIT
           printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" > "$envfile"
+          ./scripts/mask_secrets.sh "$envfile"
+          supabase secrets set --env-file "$envfile" --project-ref "$PROJECT_REF"
+
+      # The gym's own exercise pictures (docs/designs/gym_uploaded_pictures.md
+      # §5): the `gym_pictures` function stores them on Cloudinary with its own
+      # upload key (not the `cloudinary` environment's library key). All three
+      # stay function secrets: never in the app, the dashboard or env/*.json.
+      # `desk_api` reads the same secrets for the weekly sweep.
+      - name: Set the gym pictures key
+        if: steps.ref.outputs.ready == 'true'
+        env:
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_UPLOAD_API_KEY: ${{ secrets.CLOUDINARY_UPLOAD_API_KEY }}
+          CLOUDINARY_UPLOAD_API_SECRET: ${{ secrets.CLOUDINARY_UPLOAD_API_SECRET }}
+        run: |
+          if [ -z "$CLOUDINARY_CLOUD_NAME" ] || [ -z "$CLOUDINARY_UPLOAD_API_KEY" ] || [ -z "$CLOUDINARY_UPLOAD_API_SECRET" ]; then
+            echo "::warning::CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_API_KEY or CLOUDINARY_UPLOAD_API_SECRET is not set: gym picture uploads answer uploads_off and the dashboard hides Upload (docs/features/gym_exercise_images.md)."
+            exit 0
+          fi
+          umask 077
+          envfile="$RUNNER_TEMP/gym_pictures.env"
+          trap 'rm -f "$envfile"' EXIT
+          printf 'CLOUDINARY_CLOUD_NAME=%s\nCLOUDINARY_UPLOAD_API_KEY=%s\nCLOUDINARY_UPLOAD_API_SECRET=%s\n' \
+            "$CLOUDINARY_CLOUD_NAME" "$CLOUDINARY_UPLOAD_API_KEY" "$CLOUDINARY_UPLOAD_API_SECRET" > "$envfile"
           ./scripts/mask_secrets.sh "$envfile"
           supabase secrets set --env-file "$envfile" --project-ref "$PROJECT_REF"
 

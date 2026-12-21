@@ -20,6 +20,11 @@ import {
 } from "./handler.ts";
 import { drainWebPush } from "./web_push_admin.ts";
 import {
+  cloudinaryConfig,
+  destroyShelfPicture,
+  listShelfPictures,
+} from "../_shared/cloudinary.ts";
+import {
   type AnnouncementClaim,
   drainAnnouncements,
 } from "../notify_members/drain.ts";
@@ -166,6 +171,36 @@ function makeDeps(admin: Admin): Deps {
         const { error } = await admin.storage.from(BODY_BUCKET).remove(paths);
         if (error) throw new Error("remove failed");
       },
+    },
+    gymPictureSweep: {
+      async livePublicIds() {
+        // Drops the closed gyms' rows (and their activity-free cascade) ...
+        const { error: sweepError } = await admin.rpc("gym_picture_sweep");
+        if (sweepError) throw new Error("sweep failed");
+        // ... then reads every live id in pages: the RPC's own answer would
+        // be cut at the API's max_rows, and a short list would make live
+        // pictures look like orphans.
+        const ids: string[] = [];
+        for (let from = 0;; from += PAGE_ROWS) {
+          const { data, error } = await admin.from("gym_pictures")
+            .select("public_id")
+            .order("id", { ascending: true })
+            .range(from, from + PAGE_ROWS - 1);
+          if (error) throw new Error("live ids failed");
+          for (const row of data ?? []) {
+            if (typeof row.public_id === "string") ids.push(row.public_id);
+          }
+          if ((data ?? []).length < PAGE_ROWS) return ids;
+        }
+      },
+      cloudinary: (() => {
+        const cfg = cloudinaryConfig((name) => Deno.env.get(name));
+        if (cfg === null) return null;
+        return {
+          list: (cursor: string | null) => listShelfPictures(cfg, cursor),
+          destroy: (publicId: string) => destroyShelfPicture(cfg, publicId),
+        };
+      })(),
     },
     randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
     async pair({ code, deviceName, ip, keyHash }) {

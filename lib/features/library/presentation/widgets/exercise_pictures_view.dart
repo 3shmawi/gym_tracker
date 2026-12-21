@@ -30,6 +30,7 @@ class ExercisePicturesView extends StatefulWidget {
   const new({
     required this.exercise,
     this.gymPictures = const [],
+    this.gymShelf = const [],
     this.movePair = false,
     this.offline = false,
     this.onOpenCredits,
@@ -43,6 +44,10 @@ class ExercisePicturesView extends StatefulWidget {
 
   final LibraryExercise exercise;
   final List<ImageProvider> gymPictures;
+
+  /// Parallel to [gymPictures]: true for a picture the gym uploaded (credit
+  /// "Picture from your gym" instead of the library's). Missing: library.
+  final List<bool> gymShelf;
   final bool movePair;
 
   /// The device is offline: when every gym picture failed, says they show
@@ -276,12 +281,23 @@ class _ExercisePicturesViewState extends State<ExercisePicturesView>
       hint = null;
     }
     final credited = shown.isNotEmpty || hasBundled;
+    final current = shown.isEmpty
+        ? null
+        : shown[_page.clamp(0, shown.length - 1)];
+    final shelf =
+        current != null &&
+        current < widget.gymShelf.length &&
+        widget.gymShelf[current];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         stage,
         if (credited)
-          _CreditLine(onOpen: widget.onOpenCredits, hint: hint)
+          _CreditLine(
+            onOpen: shelf ? null : widget.onOpenCredits,
+            hint: hint,
+            fromGym: shelf,
+          )
         else
           SizedBox(height: AppDimens.sm),
       ],
@@ -480,12 +496,14 @@ class _LoadingBox extends StatelessWidget {
 }
 
 /// "Everkinetic · CC BY-SA 4.0" under the picture; opens the licenses page
-/// where the author, the licence and what we changed are listed.
+/// where the author, the licence and what we changed are listed. For a
+/// picture the gym uploaded ([fromGym]): "Picture from your gym", plain text.
 class _CreditLine extends StatelessWidget {
-  const new({required this.onOpen, this.hint});
+  const new({required this.onOpen, this.hint, this.fromGym = false});
 
   final VoidCallback? onOpen;
   final String? hint;
+  final bool fromGym;
 
   @override
   Widget build(BuildContext context) {
@@ -503,15 +521,25 @@ class _CreditLine extends StatelessWidget {
         ),
         Flexible(
           child: Text(
-            l10n.exercisePicturesCredit,
+            fromGym
+                ? l10n.exercisePicturesFromGym
+                : l10n.exercisePicturesCredit,
+            key: fromGym ? const Key('gym_pictures_from_gym') : null,
             style: style,
-            textDirection: TextDirection.ltr,
+            textDirection: fromGym ? null : TextDirection.ltr,
           ),
         ),
       ],
     );
     final link = onOpen == null
-        ? credit
+        ? (fromGym
+              ? Semantics(
+                  container: true,
+                  label: l10n.exercisePicturesFromGym,
+                  excludeSemantics: true,
+                  child: credit,
+                )
+              : credit)
         : Semantics(
             container: true,
             button: true,

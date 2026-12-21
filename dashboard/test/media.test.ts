@@ -372,7 +372,7 @@ describe('saving pictures', () => {
     const { client, calls } = fake(() => ({ data: null, error: null }));
     const result = await new MediaRepository(client).savePictures(GYM, 'leg_press', [pid(2), pid(1)]);
     expect(result.ok).toBe(true);
-    expect(calls).toEqual([{ op: 'rpc', rpc: 'set_gym_exercise_images', args: { p_gym_id: GYM, p_exercise_id: 'leg_press', p_public_ids: [pid(2), pid(1)] }, filters: [] }]);
+    expect(calls).toEqual([{ op: 'rpc', rpc: 'set_gym_exercise_pictures', args: { p_gym_id: GYM, p_exercise_id: 'leg_press', p_public_ids: [pid(2), pid(1)] }, filters: [] }]);
   });
 
   it('an empty list removes them all', async () => {

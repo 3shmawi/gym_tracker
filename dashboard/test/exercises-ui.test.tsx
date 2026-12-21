@@ -4,20 +4,28 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Failure } from '../src/core/failure';
 import type { Lang } from '../src/core/prefs';
-import { failed, ok } from '../src/core/result';
+import { failed, ok, type Result } from '../src/core/result';
 import type { MediaRepository } from '../src/exercises/media';
-import type { CatalogPicture, ExerciseLike, ExerciseStep, GymMedia, VideoRef } from '../src/exercises/types';
+import type { CatalogPicture, ExerciseLike, ExerciseStep, GymMedia, ShelfPicture, UploadedPicture, VideoRef } from '../src/exercises/types';
 import type { ManagedGym } from '../src/gyms/gyms';
 import { ALL_PERMISSIONS } from '../src/gyms/permissions';
 import { I18nContext, makeI18n, translate, type MessageKey } from '../src/i18n';
+import { prepareUpload, type PrepareResult } from '../src/exercises/upload';
 import { ExercisePage } from '../src/pages/ExercisePage';
 import { ExercisesPage } from '../src/pages/ExercisesPage';
 import { fakeSections } from './fakeSections';
+
+// Decoding and canvas are the browser's; the page's flow is what these tests are about.
+vi.mock('../src/exercises/upload', async (importOriginal) => ({ ...(await importOriginal<typeof import('../src/exercises/upload')>()), prepareUpload: vi.fn() }));
 
 const GYM_ID = 'b0000000-0000-4000-8000-000000000001';
 const gym: ManagedGym = { id: GYM_ID, name: 'Power Gym', role: 'captain', permissions: ALL_PERMISSIONS, allTrainees: true, logoPath: null, historyAfterEnd: 'readable', brandColor: null, kind: 'gym', memberCount: 5 };
 const pid = (n: number, frame: 'tension' | 'relaxation' = 'tension') => `exercises/ek-${String(n).padStart(4, '0')}-${frame}`;
 const pic = (n: number, frame: 'tension' | 'relaxation', title: string): CatalogPicture => ({ publicId: pid(n, frame), exerciseKey: `ek-${String(n).padStart(4, '0')}`, frame, title });
+const UP_ID = '0b8c2f3e-5d1a-4c7b-9e60-1a2b3c4d5e6f';
+const UP_PUBLIC = `gym-pictures/${UP_ID}`;
+const SHELF_2 = '11111111-2222-4333-8444-555555555555';
+const shelfPic = (id: string, usedBy: number): ShelfPicture => ({ id, publicId: `gym-pictures/${id}`, width: 1200, height: 800, bytes: 100_000, createdAt: new Date('2026-12-20T10:00:00Z'), usedBy });
 const en = (key: MessageKey, params?: Record<string, string | number>) => translate('en', key, params);
 
 const CATALOG: CatalogPicture[] = [
@@ -42,6 +50,9 @@ function fakeRepo(media: GymMedia = gymMedia(), over: Record<string, unknown> = 
     steps: vi.fn((): Promise<ReturnType<typeof ok<readonly ExerciseStep[]>>> => Promise.resolve(ok([]))),
     saveSteps: vi.fn(() => Promise.resolve(ok(undefined))),
     customExercises: vi.fn(() => Promise.resolve(ok([]))),
+    listShelf: vi.fn((): Promise<Result<ShelfPicture[]>> => Promise.resolve(ok([]))),
+    uploadPicture: vi.fn((): Promise<Result<UploadedPicture>> => Promise.resolve(ok({ id: UP_ID, publicId: UP_PUBLIC, width: 1600, height: 900 }))),
+    deletePicture: vi.fn((): Promise<Result<void>> => Promise.resolve(ok(undefined))),
     ...over,
   };
   return { ...repo, repo: repo as unknown as MediaRepository };
@@ -101,7 +112,7 @@ async function submit(form: HTMLFormElement) {
   await act(() => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   await flush();
 }
-const chosen = () => all('.pic-card').map((el) => el.dataset.pic);
+const chosen = () => all('ol.pic-grid .pic-card').map((el) => el.dataset.pic);
 
 // ---------------------------------------------------------------- list ----
 
@@ -603,6 +614,348 @@ describe('ExercisesPage: steps badge', () => {
     expect(badges).toHaveLength(1);
     expect(badges[0]?.textContent).toContain('Leg Press');
     expect(m('.ex-row .badge.keep:last-of-type')).toBeTruthy();
+  });
+});
+
+// -------------------------------------------------------------- upload ----
+
+const CLOUD = 'azm-media';
+const prepared: PrepareResult = { ok: true, picture: { blob: new Blob(['x'], { type: 'image/webp' }), width: 1600, height: 900, type: 'image/webp' } };
+const imageFile = () => new File(['x'], 'photo.jpg', { type: 'image/jpeg' });
+
+async function mountUpload(f: ReturnType<typeof fakeRepo>, opts: { exercise?: string; online?: boolean; lang?: Lang; cloud?: string | null } = {}) {
+  await mount(
+    <ExercisePage gym={gym} exerciseId={opts.exercise ?? 'flat_db_press'} media={f.repo} sections={noSections.repo} cloudName={opts.cloud === undefined ? CLOUD : opts.cloud} online={opts.online ?? true} />,
+    opts.lang ?? 'en',
+  );
+}
+async function choose(file: File) {
+  const input = m<HTMLInputElement>('input[type="file"]');
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  await act(() => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+  await flush();
+}
+const tile = () => m<HTMLButtonElement>('.up-tile');
+const noteText = () => m('.up .live-slot').textContent;
+
+describe('ExercisePage: upload your own picture', () => {
+  beforeEach(() => {
+    vi.mocked(prepareUpload).mockReset();
+    vi.mocked(prepareUpload).mockResolvedValue(prepared);
+  });
+
+  it('has no upload and no tabs without a picture cloud', async () => {
+    await mountUpload(fakeRepo(), { cloud: null });
+    expect(all('.up-tile')).toHaveLength(0);
+    expect(all('[role="tab"]')).toHaveLength(0);
+    expect(all('form[role="search"]')).toHaveLength(1);
+  });
+
+  it('the tile is a real button that opens a file input with the allowed types, plus the two hints', async () => {
+    await mountUpload(fakeRepo());
+    expect(tile().tagName).toBe('BUTTON');
+    expect(tile().textContent).toContain(en('up.tile'));
+    const input = m<HTMLInputElement>('input[type="file"]');
+    expect(input.accept).toBe('image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif');
+    const click = vi.spyOn(input, 'click');
+    await act(() => { tile().click(); });
+    expect(click).toHaveBeenCalled();
+    expect(m('.up').textContent).toContain(en('up.pasteHint'));
+    expect(m('.up').textContent).toContain(en('up.faceHint'));
+  });
+
+  it('picks, previews with Rotate, uploads, and the picture joins the list as cover (Save is still pressed)', async () => {
+    const f = fakeRepo();
+    await mountUpload(f);
+    await choose(imageFile());
+    expect(prepareUpload).toHaveBeenCalledWith(expect.any(File), 0);
+    expect(all('.up-tile')).toHaveLength(0);
+    expect(m('.up-preview canvas').getAttribute('aria-label')).toBe(en('up.previewLabel'));
+    await click(byLabel(en('up.rotate')));
+    expect(prepareUpload).toHaveBeenLastCalledWith(expect.any(File), 1);
+    await click(byLabel(en('up.rotate')));
+    expect(prepareUpload).toHaveBeenLastCalledWith(expect.any(File), 2);
+    await click(byLabel(en('up.upload')));
+    expect(f.uploadPicture).toHaveBeenCalledWith(GYM_ID, (prepared as { picture: { blob: Blob } }).picture.blob);
+    expect(chosen()).toEqual([UP_PUBLIC]);
+    expect(all('.pic-badge')[0]?.textContent).toBe(en('pic.cover'));
+    expect(m('.pic-card img').getAttribute('src')).toBe(`https://res.cloudinary.com/${CLOUD}/image/upload/c_limit,w_640,f_webp,q_auto/${UP_PUBLIC}`);
+    expect(noteText()).toContain(en('up.added'));
+    expect(f.savePictures).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(en('pic.save'));
+    // The tile is back, with focus.
+    expect(document.activeElement).toBe(tile());
+    await click(byLabel(en('pic.save')));
+    expect(f.savePictures).toHaveBeenCalledWith(GYM_ID, 'flat_db_press', [UP_PUBLIC]);
+  });
+
+  it('cancel drops the preview and sends nothing', async () => {
+    const f = fakeRepo();
+    await mountUpload(f);
+    await choose(imageFile());
+    await click(byLabel(en('up.cancel')));
+    expect(all('.up-preview')).toHaveLength(0);
+    expect(f.uploadPicture).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(tile());
+  });
+
+  it('shows a busy state while uploading and blocks a second press', async () => {
+    let finish: (r: Result<UploadedPicture>) => void = () => undefined;
+    const uploadPicture = vi.fn(() => new Promise<Result<UploadedPicture>>((resolve) => { finish = resolve; }));
+    const f = fakeRepo(gymMedia(), { uploadPicture });
+    await mountUpload(f);
+    await choose(imageFile());
+    await click(byLabel(en('up.upload')));
+    expect(m('.up-preview').getAttribute('aria-busy')).toBe('true');
+    expect(byLabel(en('up.uploading')).disabled).toBe(true);
+    expect(byLabel(en('up.rotate')).disabled).toBe(true);
+    await act(() => { finish(ok({ id: UP_ID, publicId: UP_PUBLIC, width: 1, height: 1 })); });
+    await flush();
+    expect(uploadPicture).toHaveBeenCalledTimes(1);
+    expect(chosen()).toEqual([UP_PUBLIC]);
+  });
+
+  it('with a full list the picture stays on the shelf only, and says so', async () => {
+    const six = [1, 2, 3, 4, 5, 6].map((n) => pid(n));
+    const f = fakeRepo(gymMedia([['abs', six]]));
+    await mountUpload(f, { exercise: 'abs' });
+    await choose(imageFile());
+    await click(byLabel(en('up.upload')));
+    expect(f.uploadPicture).toHaveBeenCalled();
+    expect(chosen()).toEqual(six);
+    expect(noteText()).toContain(en('up.addedShelfOnly'));
+  });
+
+  it.each([
+    ['unsupported_type', { kind: 'invalid', reason: 'unsupported_type' }, 'up.errType'],
+    ['too_large', { kind: 'invalid', reason: 'too_large' }, 'up.errTooLarge'],
+    ['shelf_full', { kind: 'conflict', reason: 'shelf_full' }, 'up.errShelfFull'],
+    ['too_many_uploads', { kind: 'rate_limited', reason: 'too_many_uploads' }, 'up.errToday'],
+    ['forbidden', { kind: 'forbidden' }, 'media.errForbidden'],
+    ['upload_failed', { kind: 'server', reason: 'upload_failed' }, 'up.errFailed'],
+    ['bad_request', { kind: 'invalid', reason: 'bad_request' }, 'media.errInvalid'],
+    ['offline', { kind: 'offline' }, 'up.errOffline'],
+  ] as const)('a refusal (%s) shows its own fixed message and keeps the preview to retry', async (_name, failure, key) => {
+    const uploadPicture = vi.fn(() => Promise.resolve(failed<UploadedPicture>(failure as Failure)));
+    const f = fakeRepo(gymMedia(), { uploadPicture });
+    await mountUpload(f);
+    await choose(imageFile());
+    await click(byLabel(en('up.upload')));
+    expect(m('.up [role="alert"]').textContent).toContain(en(key, { max: key === 'up.errToday' ? 50 : 100 }));
+    expect(all('.up-preview')).toHaveLength(1);
+    expect(chosen()).toEqual([]);
+  });
+
+  it.each([
+    ['unsupported_type', 'up.errType'],
+    ['too_large', 'up.errTooLarge'],
+    ['cannot_decode', 'up.errDecode'],
+  ] as const)('a picture that cannot be prepared (%s) is refused before any request', async (problem, key) => {
+    vi.mocked(prepareUpload).mockResolvedValue({ ok: false, problem });
+    const f = fakeRepo();
+    await mountUpload(f);
+    await choose(imageFile());
+    expect(m('.up [role="alert"]').textContent).toContain(en(key));
+    expect(all('.up-preview')).toHaveLength(0);
+    expect(f.uploadPicture).not.toHaveBeenCalled();
+  });
+
+  it('when uploads are off the tile goes away quietly', async () => {
+    const uploadPicture = vi.fn(() => Promise.resolve(failed<UploadedPicture>({ kind: 'server', reason: 'uploads_off' })));
+    const f = fakeRepo(gymMedia(), { uploadPicture });
+    await mountUpload(f);
+    await choose(imageFile());
+    await click(byLabel(en('up.upload')));
+    expect(all('.up-tile')).toHaveLength(0);
+    expect(all('.up-preview')).toHaveLength(0);
+    expect(all('.up [role="alert"]')).toHaveLength(0);
+    expect(m('.up').textContent).toContain(en('up.off'));
+  });
+
+  it('offline: the tile is disabled and says why', async () => {
+    await mountUpload(fakeRepo(), { online: false });
+    expect(tile().disabled).toBe(true);
+    expect(m('.up').textContent).toContain(en('up.offline'));
+  });
+
+  const clipboard = (files: File[], text = '') => {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: { files, getData: () => text } });
+    return event;
+  };
+
+  it('pasting an image anywhere on the page starts the upload flow', async () => {
+    const f = fakeRepo();
+    await mountUpload(f);
+    const event = clipboard([new File(['x'], 'image.png', { type: 'image/png' })]);
+    await act(() => { document.body.dispatchEvent(event); });
+    await flush();
+    expect(event.defaultPrevented).toBe(true);
+    expect(prepareUpload).toHaveBeenCalledWith(expect.any(File), 0);
+    expect(all('.up-preview')).toHaveLength(1);
+  });
+
+  it('a paste with no image, or text going into the search box, is left alone', async () => {
+    await mountUpload(fakeRepo());
+    const text = clipboard([]);
+    await act(() => { document.body.dispatchEvent(text); });
+    expect(text.defaultPrevented).toBe(false);
+    const box = clipboard([new File(['x'], 'a.png', { type: 'image/png' })], 'flat dumbbell');
+    await act(() => { m('#pic-search').dispatchEvent(box); });
+    expect(box.defaultPrevented).toBe(false);
+    expect(prepareUpload).not.toHaveBeenCalled();
+  });
+
+  it('dropping a picture on the tile starts the flow; dropping something else says it is not a picture', async () => {
+    await mountUpload(fakeRepo());
+    const drop = (files: File[]) => {
+      const event = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { files } });
+      return event;
+    };
+    await act(() => { tile().dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true })); });
+    expect(tile().className).toContain('over');
+    await act(() => { tile().dispatchEvent(drop([])); });
+    expect(m('.up [role="alert"]').textContent).toContain(en('up.errType'));
+    expect(prepareUpload).not.toHaveBeenCalled();
+    await act(() => { tile().dispatchEvent(drop([imageFile()])); });
+    await flush();
+    expect(prepareUpload).toHaveBeenCalledTimes(1);
+    expect(all('.up-preview')).toHaveLength(1);
+  });
+});
+
+describe('ExercisePage: your pictures (the shelf)', () => {
+  const tabs = () => all('[role="tab"]');
+  const openShelf = () => click(byLabel(en('pic.tabShelf')));
+
+  it('has an accessible tablist: Library first and selected, Your pictures second', async () => {
+    await mountUpload(fakeRepo());
+    expect(m('[role="tablist"]').getAttribute('aria-label')).toBe(en('pic.tabsLabel'));
+    expect(tabs().map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([[en('pic.tabLibrary'), 'true'], [en('pic.tabShelf'), 'false']]);
+    expect(m('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe('pic-tab-library');
+    expect(all('form[role="search"]')).toHaveLength(1);
+    await openShelf();
+    expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+    expect(m('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe('pic-tab-shelf');
+    expect(all('form[role="search"]')).toHaveLength(0);
+    // Arrow keys move between the tabs.
+    await act(() => { tabs()[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); });
+    expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tabs()[0]);
+  });
+
+  it('lists the shelf newest first with the count and "used by"; add puts it in the list', async () => {
+    const f = fakeRepo(gymMedia(), { listShelf: vi.fn(() => Promise.resolve(ok([shelfPic(UP_ID, 2), shelfPic(SHELF_2, 0)]))) });
+    await mountUpload(f);
+    await openShelf();
+    expect(f.listShelf).toHaveBeenCalledWith(GYM_ID);
+    expect(m('.shelf').textContent).toContain(en('up.shelfCount', { count: 2, max: 100 }));
+    const cards = all('.shelf .pic-card');
+    expect(cards.map((c) => c.dataset.shelf)).toEqual([UP_ID, SHELF_2]);
+    expect(cards[0]?.textContent).toContain(en('up.usedBy', { n: 2 }));
+    expect(cards[1]?.textContent).toContain(en('up.unused'));
+    await click(byLabel(en('up.addToListLabel', { n: 2 })));
+    expect(chosen()).toEqual([`gym-pictures/${SHELF_2}`]);
+    // Already in the list: the button says so and is off.
+    const inList = all('.shelf .pic-card')[1]?.querySelector('button.btn');
+    expect(inList?.textContent).toContain(en('up.inList'));
+    expect((inList as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('with a full list, add is off with the reason', async () => {
+    const six = [1, 2, 3, 4, 5, 6].map((n) => pid(n));
+    const f = fakeRepo(gymMedia([['abs', six]]), { listShelf: vi.fn(() => Promise.resolve(ok([shelfPic(UP_ID, 0)]))) });
+    await mountUpload(f, { exercise: 'abs' });
+    await openShelf();
+    const add = m<HTMLButtonElement>('.shelf .pic-card button.btn');
+    expect(add.disabled).toBe(true);
+    expect(add.textContent).toContain(en('up.listFull'));
+  });
+
+  it('deleting asks first and says how many exercises use the picture, then removes it everywhere', async () => {
+    const f = fakeRepo(gymMedia([['flat_db_press', [UP_PUBLIC, pid(55)]]]), { listShelf: vi.fn(() => Promise.resolve(ok([shelfPic(UP_ID, 3), shelfPic(SHELF_2, 0)]))) });
+    await mountUpload(f);
+    expect(chosen()).toEqual([UP_PUBLIC, pid(55)]);
+    await openShelf();
+    await click(byLabel(en('up.delete', { n: 1 })));
+    const dialog = m('[role="dialog"]');
+    expect(dialog.textContent).toContain(en('up.deleteTitle'));
+    expect(dialog.textContent).toContain(en('up.deleteBodyUsed', { n: 3 }));
+    expect(f.deletePicture).not.toHaveBeenCalled();
+    await click(byLabel(en('up.deleteAction')));
+    expect(f.deletePicture).toHaveBeenCalledWith(UP_ID);
+    expect(all('.shelf .pic-card').map((c) => c.dataset.shelf)).toEqual([SHELF_2]);
+    expect(chosen()).toEqual([pid(55)]);
+    expect(m('.shelf .live-slot').textContent).toContain(en('up.deleted'));
+    // The saved list lost it too (the database cascades), so nothing is left to save.
+    expect(byLabel(en('pic.save')).disabled).toBe(true);
+  });
+
+  it('an unused picture is deleted with the short question; cancel keeps it', async () => {
+    const f = fakeRepo(gymMedia(), { listShelf: vi.fn(() => Promise.resolve(ok([shelfPic(UP_ID, 0)]))) });
+    await mountUpload(f);
+    await openShelf();
+    await click(byLabel(en('up.delete', { n: 1 })));
+    expect(m('[role="dialog"]').textContent).toContain(en('up.deleteBody'));
+    await click(byLabel(en('name.cancel')));
+    expect(all('[role="dialog"]')).toHaveLength(0);
+    expect(f.deletePicture).not.toHaveBeenCalled();
+    expect(all('.shelf .pic-card')).toHaveLength(1);
+  });
+
+  it('a refused delete keeps the picture and shows the fixed message', async () => {
+    const deletePicture = vi.fn(() => Promise.resolve(failed({ kind: 'forbidden' })));
+    const f = fakeRepo(gymMedia(), { deletePicture, listShelf: vi.fn(() => Promise.resolve(ok([shelfPic(UP_ID, 0)]))) });
+    await mountUpload(f);
+    await openShelf();
+    await click(byLabel(en('up.delete', { n: 1 })));
+    await click(byLabel(en('up.deleteAction')));
+    expect(m('.shelf [role="alert"]').textContent).toContain(en('media.errForbidden'));
+    expect(all('.shelf .pic-card')).toHaveLength(1);
+  });
+
+  it('states: empty, error with retry, offline', async () => {
+    const listShelf = vi.fn().mockResolvedValueOnce(failed({ kind: 'server' })).mockResolvedValueOnce(ok([]));
+    const f = fakeRepo(gymMedia(), { listShelf });
+    await mountUpload(f);
+    await openShelf();
+    expect(host.textContent).toContain(en('state.errorTitle'));
+    await click(byLabel(en('state.retry')));
+    expect(host.textContent).toContain(en('up.shelfEmptyTitle'));
+    expect(host.textContent).toContain(en('up.shelfCount', { count: 0, max: 100 }));
+
+    await act(() => { render(null, host); });
+    const g = fakeRepo(gymMedia(), { listShelf: vi.fn(() => Promise.resolve(ok([shelfPic(UP_ID, 0)]))) });
+    await mountUpload(g, { online: false });
+    await openShelf();
+    expect(host.textContent).toContain(en('up.shelfOffline'));
+    expect(byLabel(en('up.delete', { n: 1 })).disabled).toBe(true);
+  });
+
+  it('the shelf reloads after an upload while it is open', async () => {
+    const listShelf = vi.fn().mockResolvedValueOnce(ok([])).mockResolvedValueOnce(ok([shelfPic(UP_ID, 0)]));
+    const f = fakeRepo(gymMedia(), { listShelf });
+    await mountUpload(f);
+    await openShelf();
+    expect(all('.shelf .pic-card')).toHaveLength(0);
+    await choose(imageFile());
+    await click(byLabel(en('up.upload')));
+    expect(listShelf).toHaveBeenCalledTimes(2);
+    expect(all('.shelf .pic-card')).toHaveLength(1);
+  });
+
+  it('works in Arabic: Arabic tabs, tile, counts and plural "used by"', async () => {
+    const f = fakeRepo(gymMedia(), { listShelf: vi.fn(() => Promise.resolve(ok([shelfPic(UP_ID, 2), shelfPic(SHELF_2, 4)]))) });
+    await mountUpload(f, { lang: 'ar' });
+    expect(tile().textContent).toContain(translate('ar', 'up.tile'));
+    expect(m('.up').textContent).toContain(translate('ar', 'up.faceHint'));
+    expect(tabs().map((t) => t.textContent)).toEqual([translate('ar', 'pic.tabLibrary'), translate('ar', 'pic.tabShelf')]);
+    await click(byLabel(translate('ar', 'pic.tabShelf')));
+    const cards = all('.shelf .pic-card');
+    expect(cards[0]?.textContent).toContain('مستخدمة في تمرينين');
+    expect(cards[1]?.textContent).toContain('مستخدمة في 4 تمارين');
+    expect(m('.shelf').textContent).toContain(translate('ar', 'up.shelfCount', { count: 2, max: 100 }));
   });
 });
 

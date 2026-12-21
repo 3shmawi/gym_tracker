@@ -50,6 +50,24 @@ void main() {
     expect(mine.first.publicId, pic(1));
   });
 
+  test('shelf ids are refused: library only', () async {
+    const shelf = 'gym-pictures/0b6f1a52-3c4d-4e8a-9f10-a1b2c3d4e5f6';
+    final result = await solo.choose('flat_db_press', [shelf, pic(1)]);
+    final mine = (result as Success<GymMedia>).value.picturesFor(
+      'flat_db_press',
+    );
+    expect(mine.map((p) => p.publicId), [pic(1)]);
+    expect(
+      CatalogPicture.tryParse({
+        'public_id': shelf,
+        'exercise_key': 'ek-0055',
+        'frame': 'tension',
+        'title_en': 'x',
+      }),
+      isNull,
+    );
+  });
+
   test('a hostile exercise id is refused, nothing saved', () async {
     for (final id in ['', '<script>', "x'; drop table --", 'a' * 200]) {
       expect(await solo.choose(id, [pic(1)]), isA<Failed<Object?>>());

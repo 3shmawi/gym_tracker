@@ -463,3 +463,15 @@ verify_jwt = true
 [functions.guide]
 enabled = true
 verify_jwt = true
+
+# The gym's own exercise pictures (docs/designs/gym_uploaded_pictures.md §5):
+# a manager uploads (multipart, <= 2 MB, JPEG or WebP) or deletes a picture.
+# The platform checks the JWT before the function runs; the function checks
+# it again, the permission and limit RPCs run as the caller, and only the row
+# write uses the service role. Secrets it reads: CLOUDINARY_CLOUD_NAME,
+# CLOUDINARY_UPLOAD_API_KEY, CLOUDINARY_UPLOAD_API_SECRET (`supabase secrets
+# set`, from the workflow); never logged or returned. Files, tokens, gym ids
+# and names are never logged.
+[functions.gym_pictures]
+enabled = true
+verify_jwt = true

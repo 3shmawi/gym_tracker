@@ -69,3 +69,24 @@ export interface GymMedia {
   /** Exercise ids the gym wrote steps for (the steps are read on the exercise page). */
   readonly steps: ReadonlySet<string>;
 }
+
+/** A picture on the gym's shelf (an upload): what list_gym_pictures answers, checked. */
+export interface ShelfPicture {
+  readonly id: string;
+  /** `gym-pictures/<id>`. */
+  readonly publicId: string;
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: number;
+  readonly createdAt: Date | null;
+  /** How many exercises of the gym show it. */
+  readonly usedBy: number;
+}
+
+/** What the upload function answers when it stored a picture. */
+export interface UploadedPicture {
+  readonly id: string;
+  readonly publicId: string;
+  readonly width: number;
+  readonly height: number;
+}

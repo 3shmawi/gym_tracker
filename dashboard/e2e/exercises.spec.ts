@@ -64,7 +64,7 @@ test.describe('one exercise: the main flow', () => {
     await page.getByRole('button', { name: en('pic.save') }).click();
     await expect(page.getByText(en('pic.saved'))).toBeVisible();
     expect(mock.rpcs.at(-1)).toEqual({
-      name: 'set_gym_exercise_images',
+      name: 'set_gym_exercise_pictures',
       body: { p_gym_id: GYM_A.id, p_exercise_id: 'flat_db_press', p_public_ids: [pid('ek-0056', 'tension'), pid('ek-0055', 'tension'), pid('ek-0055', 'relaxation')] },
     });
 
@@ -331,7 +331,7 @@ test.describe('exercises written into a plan', () => {
     await page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Dumbbell Bench Press' }) }).first().click();
     await page.getByRole('button', { name: en('pic.save') }).click();
     await expect(page.getByText(en('pic.saved'))).toBeVisible();
-    expect(mock.rpcs.some((r) => r.name === 'set_gym_exercise_images' && r.body.p_exercise_id === 'ex-lq3k9a')).toBe(true);
+    expect(mock.rpcs.some((r) => r.name === 'set_gym_exercise_pictures' && r.body.p_exercise_id === 'ex-lq3k9a')).toBe(true);
     // Straight to the page (reload) works too: the plans name it.
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'Testt' })).toBeVisible();

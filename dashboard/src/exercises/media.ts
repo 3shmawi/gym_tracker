@@ -1,12 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { CodedError, isMissingFunction } from '../core/failure';
-import { failed, guard, unwrap, type Result } from '../core/result';
+import { CodedError, isMissingFunction, toFailure, type Failure } from '../core/failure';
+import { failed, guard, ok, unwrap, type Result } from '../core/result';
 import { cleanName } from '../core/text';
 import { isGymId } from '../gyms/gyms';
 import { cleanPlanName } from '../plans/model';
 import { isCustomId } from './catalog';
-import { EXERCISE_KEY, MAX_PICTURES, PUBLIC_ID, searchWords } from './pictures';
-import type { CatalogPicture, ExerciseLike, ExerciseStep, GymMedia, VideoRef } from './types';
+import { EXERCISE_KEY, isPictureId, MAX_PICTURES, PUBLIC_ID, SHELF_ID, searchWords } from './pictures';
+import type { CatalogPicture, ExerciseLike, ExerciseStep, GymMedia, ShelfPicture, UploadedPicture, VideoRef } from './types';
 import { isValidVideo } from './youtube';
 
 // A gym's exercise media. Every rule lives in the database; this file only
@@ -14,8 +14,11 @@ import { isValidVideo } from './youtube';
 // - exercise_images (0013): public read; search with `keywords && words`
 //   (values of an array filter, never SQL);
 // - gym_exercise_images (0015): read = the gym's members; save = the RPC
-//   set_gym_exercise_images (security invoker: the policies decide; one
-//   transaction replaces the list; owner/captain with a permanent session);
+//   set_gym_exercise_pictures (0031+: security invoker, the policies decide;
+//   one transaction replaces the list; library and shelf ids; owner/captain
+//   with a permanent session). The gym's own uploads (the shelf, table
+//   gym_pictures) are listed by list_gym_pictures and stored and deleted by
+//   the Edge Function gym_pictures (docs/designs/gym_uploaded_pictures.md);
 // - gym_exercise_videos (0017): read the same; insert (gym_id, exercise_id,
 //   video_id, start, end), update (video_id, start, end), delete. Not an
 //   upsert: PostgREST's upsert writes every sent column in DO UPDATE SET,
@@ -73,13 +76,111 @@ function matchedWords(row: CatalogRow, words: readonly string[]): number {
   return words.filter((w) => keywords.includes(w)).length;
 }
 
+/** The refusal codes of the gym_pictures function (docs/designs/gym_uploaded_pictures.md §5). */
+const FUNCTION_CODES: Readonly<Record<string, Failure>> = {
+  bad_request: { kind: 'invalid', reason: 'bad_request' },
+  forbidden: { kind: 'forbidden' },
+  not_found: { kind: 'not_found' },
+  shelf_full: { kind: 'conflict', reason: 'shelf_full' },
+  too_many_uploads: { kind: 'rate_limited', reason: 'too_many_uploads' },
+  too_large: { kind: 'invalid', reason: 'too_large' },
+  unsupported_type: { kind: 'invalid', reason: 'unsupported_type' },
+  upload_failed: { kind: 'server', reason: 'upload_failed' },
+  uploads_off: { kind: 'server', reason: 'uploads_off' },
+};
+
+/** A refusal by status alone, for an answer without a known code. */
+function failureOfStatus(status: number): Failure {
+  if (status === 400) return FUNCTION_CODES.bad_request ?? { kind: 'invalid' };
+  if (status === 401) return { kind: 'session_ended' };
+  if (status === 403) return { kind: 'forbidden' };
+  if (status === 404) return { kind: 'not_found' };
+  if (status === 409) return FUNCTION_CODES.shelf_full ?? { kind: 'conflict' };
+  if (status === 413) return FUNCTION_CODES.too_large ?? { kind: 'invalid' };
+  if (status === 415) return FUNCTION_CODES.unsupported_type ?? { kind: 'invalid' };
+  if (status === 429) return FUNCTION_CODES.too_many_uploads ?? { kind: 'rate_limited' };
+  if (status === 503) return FUNCTION_CODES.uploads_off ?? { kind: 'server' };
+  if (status === 502) return FUNCTION_CODES.upload_failed ?? { kind: 'server' };
+  return { kind: 'server' };
+}
+
+/**
+ * The failure of a non-2xx answer of an Edge Function. supabase-js gives a
+ * FunctionsHttpError whose `context` is the Response; its JSON `{"error": code}`
+ * is read when it is one of the known codes, never shown as text. A request
+ * that never arrived (FunctionsFetchError, no network) is `offline`.
+ */
+export async function functionFailure(error: unknown): Promise<Failure> {
+  const e = error as { name?: unknown; context?: unknown } | null;
+  if (e?.name === 'FunctionsFetchError') return { kind: 'offline' };
+  const context = e?.context as { status?: unknown; json?: unknown } | null | undefined;
+  const status = typeof context?.status === 'number' ? context.status : 0;
+  let code = '';
+  if (typeof context?.json === 'function') {
+    try {
+      const body = (await (context as { json(): Promise<unknown> }).json()) as { error?: unknown } | null;
+      if (typeof body?.error === 'string') code = body.error;
+    } catch {
+      // No JSON: the status says it.
+    }
+  }
+  const known = Object.hasOwn(FUNCTION_CODES, code) ? FUNCTION_CODES[code] : undefined;
+  if (known) return known;
+  if (status > 0) return failureOfStatus(status);
+  return toFailure(error);
+}
+
+const SHELF_MAX = 100;
+const SHELF_PICTURE_BYTES_MAX = 2 * 1024 * 1024;
+const PICTURE_SIDE_MAX = 1600;
+const USED_BY_MAX = 1200;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const intIn = (v: unknown, min: number, max: number): number | null => {
+  const n = intOrNull(v);
+  return n !== null && n >= min && n <= max ? n : null;
+};
+
+/** The shelf as list_gym_pictures answers it; a row outside the rules is dropped, never shown. */
+export function toShelf(rows: readonly unknown[]): ShelfPicture[] {
+  const out: ShelfPicture[] = [];
+  const seen = new Set<string>();
+  for (const raw of rows) {
+    const row = raw as Record<string, unknown> | null;
+    if (typeof row !== 'object' || row === null) continue;
+    const { id, public_id: publicId } = row;
+    if (typeof id !== 'string' || !UUID.test(id) || seen.has(id) || typeof publicId !== 'string' || !SHELF_ID.test(publicId) || publicId !== `gym-pictures/${id}`) continue;
+    const width = intIn(row.width, 1, PICTURE_SIDE_MAX);
+    const height = intIn(row.height, 1, PICTURE_SIDE_MAX);
+    const bytes = intIn(row.bytes, 1, SHELF_PICTURE_BYTES_MAX);
+    const usedBy = intIn(row.used_by, 0, USED_BY_MAX);
+    if (width === null || height === null || bytes === null || usedBy === null) continue;
+    const at = typeof row.created_at === 'string' ? new Date(row.created_at) : null;
+    seen.add(id);
+    out.push({ id, publicId, width, height, bytes, createdAt: at && !Number.isNaN(at.getTime()) ? at : null, usedBy });
+    if (out.length >= SHELF_MAX) break;
+  }
+  return out;
+}
+
+/** The function's answer to an upload: the new picture, checked. */
+export function toUploaded(raw: unknown): UploadedPicture | null {
+  const row = raw as Record<string, unknown> | null;
+  if (typeof row !== 'object' || row === null) return null;
+  const { id, public_id: publicId } = row;
+  if (typeof id !== 'string' || !UUID.test(id) || typeof publicId !== 'string' || publicId !== `gym-pictures/${id}` || !SHELF_ID.test(publicId)) return null;
+  const width = intIn(row.width, 1, PICTURE_SIDE_MAX);
+  const height = intIn(row.height, 1, PICTURE_SIDE_MAX);
+  return width === null || height === null ? null : { id, publicId, width, height };
+}
+
 const intOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
 
 /** Rows outside the rules are dropped, never shown. */
 export function toGymMedia(pictureRows: readonly PictureRow[], videoRows: readonly VideoRow[], stepExerciseIds: readonly unknown[] = []): GymMedia {
   const byExercise = new Map<string, { id: string; position: number }[]>();
   for (const row of pictureRows) {
-    if (!isExerciseId(row.exercise_id) || typeof row.public_id !== 'string' || !PUBLIC_ID.test(row.public_id)) continue;
+    if (!isExerciseId(row.exercise_id) || !isPictureId(row.public_id)) continue;
     const position = intOrNull(row.position);
     if (position === null || position < 1 || position > MAX_PICTURES) continue;
     const list = byExercise.get(row.exercise_id) ?? [];
@@ -324,20 +425,64 @@ export class MediaRepository {
     });
   }
 
-  /** Replaces the exercise's pictures (array order = position; [] removes them all). */
+  /** Replaces the exercise's pictures (array order = position; [] removes them all). Library and shelf ids. */
   async savePictures(gymId: string, exerciseId: string, publicIds: readonly string[]): Promise<Result<void>> {
     return guard(async () => {
       if (!isGymId(gymId) || !isExerciseId(exerciseId)) throw refuse('22023', 'invalid_list');
       if (publicIds.length > MAX_PICTURES) throw refuse('23514', 'too_many_pictures');
-      if (!publicIds.every((p) => PUBLIC_ID.test(p)) || new Set(publicIds).size !== publicIds.length) throw refuse('22023', 'invalid_list');
+      if (!publicIds.every((p) => isPictureId(p)) || new Set(publicIds).size !== publicIds.length) throw refuse('22023', 'invalid_list');
       unwrap(
-        await this.supabase.rpc('set_gym_exercise_images', {
+        await this.supabase.rpc('set_gym_exercise_pictures', {
           p_gym_id: gymId,
           p_exercise_id: exerciseId,
           p_public_ids: [...publicIds],
         }),
       );
     });
+  }
+
+  /** The gym's shelf (its uploaded pictures), newest first. Needs templates_exercises (else `forbidden`). */
+  async listShelf(gymId: string): Promise<Result<ShelfPicture[]>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => {
+      const data = unwrap(await this.supabase.rpc('list_gym_pictures', { p_gym_id: gymId })) as unknown;
+      return toShelf(Array.isArray(data) ? (data as unknown[]) : []);
+    });
+  }
+
+  /**
+   * Sends one prepared picture (already compressed in the browser) to the
+   * function, which checks it, strips its metadata and stores it on the shelf.
+   * Refusals come back as a Failure with a stable `reason`: shelf_full,
+   * too_many_uploads (rate_limited), too_large, unsupported_type, bad_request,
+   * upload_failed, uploads_off.
+   */
+  async uploadPicture(gymId: string, blob: Blob): Promise<Result<UploadedPicture>> {
+    if (!isGymId(gymId)) return failed({ kind: 'not_found' });
+    if (blob.size === 0) return failed(FUNCTION_CODES.bad_request ?? { kind: 'invalid' });
+    try {
+      const form = new FormData();
+      form.append('gym_id', gymId);
+      form.append('file', blob, blob.type === 'image/jpeg' ? 'picture.jpg' : 'picture.webp');
+      const response = await this.supabase.functions.invoke('gym_pictures/upload', { body: form });
+      if (response.error) return failed(await functionFailure(response.error));
+      const picture = toUploaded(response.data);
+      return picture ? ok(picture) : failed({ kind: 'server' });
+    } catch (error: unknown) {
+      return failed(toFailure(error));
+    }
+  }
+
+  /** Deletes a shelf picture everywhere (it leaves every exercise that shows it). */
+  async deletePicture(id: string): Promise<Result<void>> {
+    if (!UUID.test(id)) return failed({ kind: 'not_found' });
+    try {
+      const response = await this.supabase.functions.invoke('gym_pictures/delete', { body: { id } });
+      if (response.error) return failed(await functionFailure(response.error));
+      return (response.data as { ok?: unknown } | null)?.ok === true ? ok(undefined) : failed({ kind: 'server' });
+    } catch (error: unknown) {
+      return failed(toFailure(error));
+    }
   }
 
   /** The gym's steps for one exercise, in order ([] = none: members see the app's). */

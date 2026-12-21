@@ -37,6 +37,9 @@ const ACTIVE: DeskAuth = {
   retired_at: null,
 };
 
+const NOW_FOR_GYM = Date.parse("2026-12-21T12:00:00Z");
+const GP = (n: number) => `gym-pictures/${U(n)}`;
+
 type Opts = {
   auth?: DeskAuth | null;
   rateOk?: boolean;
@@ -56,6 +59,8 @@ type Opts = {
   bodyFolders?: string[];
   bodyFiles?: Record<string, string[]>;
   bodyPeople?: string[];
+  gymLive?: string[];
+  gymCloud?: { publicId: string; createdAt: number }[] | null;
   link?: LinkCodeResult;
   doorCheck?: DoorCheckResult;
   doorRotate?: DoorRotateResult;
@@ -86,6 +91,7 @@ function setup(opts: Opts = {}) {
     removed: [] as string[][],
     removedPhotos: [] as string[][],
     removedBody: [] as string[][],
+    gymDestroyed: [] as string[],
     livePhotoGyms: [] as string[],
     link: [] as { deskId: string; customerId: string }[],
     doorCheck: [] as { deskId: string; code: string }[],
@@ -304,6 +310,18 @@ function setup(opts: Opts = {}) {
         calls.removedBody.push(paths);
         return Promise.resolve();
       },
+    },
+    gymPictureSweep: {
+      livePublicIds: () => Promise.resolve(opts.gymLive ?? []),
+      cloudinary: opts.gymCloud === null ? null : {
+        list: () =>
+          Promise.resolve({ items: opts.gymCloud ?? [], nextCursor: null }),
+        destroy: (publicId) => {
+          calls.gymDestroyed.push(publicId);
+          return Promise.resolve();
+        },
+      },
+      now: () => NOW_FOR_GYM,
     },
   };
   return { deps, calls };
@@ -2464,6 +2482,110 @@ Deno.test("admin_body_photo_sweep: a storage failure is a plain 500 without deta
   deps.bodySweep.listTop = () => Promise.reject(new Error("secret " + ADMIN));
   const res = await handleDesk(
     request("admin_body_photo_sweep", {}, adminHeaders()),
+    deps,
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await res.json(), { ok: false, error: "error" });
+});
+
+// ---- admin_gym_picture_sweep ----------------------------------------------------------------
+
+Deno.test("admin_gym_picture_sweep: the route does not exist without a long enough token", async () => {
+  for (const adminToken of [undefined, "", "short", "a".repeat(31)]) {
+    const { res, json, calls } = await call(
+      "admin_gym_picture_sweep",
+      {},
+      { adminToken },
+      adminHeaders("a".repeat(31)),
+    );
+    assertEquals(res.status, 404);
+    assertEquals(json, { ok: false, error: "not_found" });
+    assertEquals(calls.gymDestroyed, []);
+  }
+});
+
+Deno.test("admin_gym_picture_sweep: a wrong or missing token is 401, an Origin is 403", async () => {
+  const opts = {
+    adminToken: ADMIN,
+    gymCloud: [{ publicId: GP(1), createdAt: 0 }],
+  };
+  const wrong = await call("admin_gym_picture_sweep", {}, opts, {
+    "x-desk-admin": "b".repeat(40),
+  });
+  const missing = await call("admin_gym_picture_sweep", {}, opts, {});
+  assertEquals(wrong.res.status, 401);
+  assertEquals(missing.res.status, 401);
+  const browser = await call("admin_gym_picture_sweep", {}, opts, {
+    ...adminHeaders(),
+    origin: ORIGIN,
+  });
+  assertEquals(browser.res.status, 403);
+  assertEquals(browser.calls.gymDestroyed, []);
+});
+
+Deno.test("admin_gym_picture_sweep: destroys old files with no row and answers counts only", async () => {
+  const old = NOW_FOR_GYM - 3 * 24 * 60 * 60 * 1000;
+  const { res, json, calls } = await call(
+    "admin_gym_picture_sweep",
+    {},
+    {
+      adminToken: ADMIN,
+      gymLive: [GP(1)],
+      gymCloud: [
+        { publicId: GP(1), createdAt: old }, // has a row
+        { publicId: GP(2), createdAt: old }, // orphan
+        { publicId: GP(3), createdAt: NOW_FOR_GYM - 1000 }, // too new
+      ],
+    },
+    adminHeaders(),
+  );
+  assertEquals(res.status, 200);
+  assertEquals(json, {
+    ok: true,
+    live: 1,
+    listed: 3,
+    orphans: 1,
+    destroyed: 1,
+    failed: 0,
+  });
+  assertEquals(calls.gymDestroyed, [GP(2)]);
+  assertEquals(calls.removedBody, []);
+  assertEquals(calls.removed, []);
+});
+
+Deno.test("admin_gym_picture_sweep: without the Cloudinary secrets it answers skipped, not an error", async () => {
+  const { res, json, calls } = await call(
+    "admin_gym_picture_sweep",
+    {},
+    { adminToken: ADMIN, gymLive: [GP(1), GP(2)], gymCloud: null },
+    adminHeaders(),
+  );
+  assertEquals(res.status, 200);
+  assertEquals(json, { ok: true, live: 2, skipped: "cloudinary_off" });
+  assertEquals(calls.gymDestroyed, []);
+});
+
+Deno.test("admin_gym_picture_sweep: needs a JSON body of {} and POST", async () => {
+  const opts = { adminToken: ADMIN };
+  assertEquals(
+    (await call("admin_gym_picture_sweep", { x: 1 }, opts, adminHeaders())).res
+      .status,
+    400,
+  );
+  const { deps } = setup(opts);
+  const get = await handleDesk(
+    request("admin_gym_picture_sweep", {}, adminHeaders(), "GET"),
+    deps,
+  );
+  assertEquals(get.status, 405);
+});
+
+Deno.test("admin_gym_picture_sweep: a failure is a plain 500 without details", async () => {
+  const { deps } = setup({ adminToken: ADMIN });
+  deps.gymPictureSweep!.livePublicIds = () =>
+    Promise.reject(new Error("secret " + ADMIN));
+  const res = await handleDesk(
+    request("admin_gym_picture_sweep", {}, adminHeaders()),
     deps,
   );
   assertEquals(res.status, 500);

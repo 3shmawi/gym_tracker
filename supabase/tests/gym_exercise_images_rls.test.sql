@@ -45,7 +45,12 @@ insert into public.gym_exercise_images (id, gym_id, exercise_id, public_id, posi
   ('f2000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-00000000000a', 'flat_db_press', 'exercises/ek-0001-relaxation', 2),
   ('f2000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-00000000000b', 'flat_db_press', 'exercises/ek-0001-tension', 1);
 
-select plan(55);
+-- Shelf pictures (0064): one for gym A, one for gym B.
+insert into public.gym_pictures (id, gym_id, width, height, bytes) values
+  ('f3000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-00000000000a', 800, 600, 50000),
+  ('f3000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-00000000000b', 800, 600, 50000);
+
+select plan(62);
 
 -- Shape ---------------------------------------------------------------------
 select ok((select relrowsecurity from pg_class where oid = 'public.gym_exercise_images'::regclass),
@@ -58,6 +63,8 @@ select is((select prosecdef from pg_proc where oid = 'public.set_gym_exercise_im
   false, 'the save function runs as the caller (RLS applies)');
 select ok(not has_function_privilege('anon', 'public.set_gym_exercise_images(uuid, text, text[])', 'execute'),
   'anon cannot call the save function');
+select ok(not has_function_privilege('anon', 'public.set_gym_exercise_pictures(uuid, text, text[])', 'execute'),
+  'anon cannot call the shelf-aware save function');
 
 -- anon ----------------------------------------------------------------------
 set local role anon;
@@ -147,7 +154,7 @@ select throws_ok($$ insert into public.gym_exercise_images (gym_id, exercise_id,
 select throws_ok($$ insert into public.gym_exercise_images (gym_id, exercise_id, public_id, position) values ('d0000000-0000-4000-8000-00000000000a', 'flat_db_press', 'exercises/ek-9999-tension', 4) $$,
   '23503', null, 'an unknown picture is refused');
 select throws_ok($$ insert into public.gym_exercise_images (gym_id, exercise_id, public_id, position) values ('d0000000-0000-4000-8000-00000000000a', 'flat_db_press', 'https://evil.example/x.png', 4) $$,
-  '23503', null, 'a URL instead of a public id is refused');
+  '23514', 'new row for relation "gym_exercise_images" violates check constraint "gym_exercise_images_one_source"', 'a URL instead of a public id is refused');
 select throws_ok($$ insert into public.gym_exercise_images (gym_id, exercise_id, public_id, position) values ('d0000000-0000-4000-8000-00000000000a', 'flat_db_press', 'exercises/ek-0002-relaxation', 0) $$,
   '23514', null, 'position 0 is refused');
 select lives_ok($$ insert into public.gym_exercise_images (gym_id, exercise_id, public_id, position) values
@@ -208,6 +215,31 @@ select throws_ok($$ select public.set_gym_exercise_images('d0000000-0000-4000-80
   '23514', null, 'the save function refuses a crafted exercise id');
 select is((select count(*)::int from public.gym_exercise_images where gym_id = 'd0000000-0000-4000-8000-00000000000a' and exercise_id = 'pec_deck'),
   1, 'a refused save leaves the old list');
+reset role;
+reset request.jwt.claims;
+
+-- Shelf pictures through set_gym_exercise_pictures (0064) ---------------------------
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}';
+select lives_ok($$ select public.set_gym_exercise_pictures('d0000000-0000-4000-8000-00000000000a', 'shelf_ex',
+    array['gym-pictures/f3000000-0000-4000-8000-000000000001', 'exercises/ek-0008-tension']) $$,
+  'the captain saves a list with a shelf picture and a library picture');
+select results_eq($$ select public_id, position::int from public.gym_exercise_images
+    where gym_id = 'd0000000-0000-4000-8000-00000000000a' and exercise_id = 'shelf_ex' order by position $$,
+  $$ values ('gym-pictures/f3000000-0000-4000-8000-000000000001', 1), ('exercises/ek-0008-tension', 2) $$,
+  'both kinds are stored in order');
+select throws_ok($$ select public.set_gym_exercise_images('d0000000-0000-4000-8000-00000000000a', 'shelf_ex',
+    array['exercises/ek-0008-tension']) $$,
+  '22023', 'reload_needed', 'the old save refuses an exercise that holds a shelf picture');
+select lives_ok($$ select public.set_gym_exercise_images('d0000000-0000-4000-8000-00000000000a', 'pec_deck',
+    array['exercises/ek-0008-tension']) $$,
+  'the old save still works on a library-only exercise');
+select throws_ok($$ select public.set_gym_exercise_pictures('d0000000-0000-4000-8000-00000000000a', 'shelf_ex',
+    array['gym-pictures/f3000000-0000-4000-8000-000000000002']) $$,
+  '23503', null, 'another gym''s shelf picture is refused');
+select throws_ok($$ select public.set_gym_exercise_pictures('d0000000-0000-4000-8000-00000000000a', 'shelf_ex',
+    array['https://res.cloudinary.com/x/image/upload/gym-pictures/f3000000-0000-4000-8000-000000000001']) $$,
+  '23514', null, 'a URL is refused');
 reset role;
 reset request.jwt.claims;
 

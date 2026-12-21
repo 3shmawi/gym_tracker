@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { GYM_A, M, expect, test } from './fixtures/supabase';
 import { msg, type Lang, type Theme } from './fixtures/helpers';
 import { open, type OpenOptions } from './fixtures/members';
 
+const PNG = readFileSync(new URL('../public/logo-96.png', import.meta.url));
+const seed = () => [{ id: '0b8c2f3e-5d1a-4c7b-9e60-1a2b3c4d5e6f', gym_id: GYM_A.id, created_at: '2026-12-20T10:00:00Z' }, { id: '11111111-2222-4333-8444-555555555555', gym_id: GYM_A.id, created_at: '2026-12-19T10:00:00Z' }];
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 const LIST = `/g/${GYM_A.id}/exercises`;
 const one = (id: string) => `${LIST}/${id}`;
@@ -106,6 +109,48 @@ const screens: Screen[] = [
     },
   },
   {
+    name: 'exercise, upload preview',
+    options: { path: one('flat_db_press') },
+    ready: async (page, lang) => {
+      await page.locator('input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
+      await expect(page.getByRole('img', { name: msg(lang, 'up.previewLabel') })).toBeVisible();
+    },
+  },
+  {
+    name: 'exercise, upload refused',
+    options: { path: one('flat_db_press'), pictureFunction: { upload: 'shelf_full' } },
+    ready: async (page, lang) => {
+      await page.locator('input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
+      await page.getByRole('button', { name: msg(lang, 'up.upload') }).click();
+      await expect(page.getByRole('alert').filter({ hasText: msg(lang, 'up.errShelfFull', { max: 100 }) })).toBeVisible();
+    },
+  },
+  {
+    name: 'exercise, your pictures tab',
+    options: { path: one('flat_db_press'), shelf: seed(), pictures: [{ gym_id: GYM_A.id, exercise_id: 'leg_press', public_id: `gym-pictures/${seed()[0]?.id ?? ''}`, position: 1 }] },
+    ready: async (page, lang) => {
+      await page.getByRole('tab', { name: msg(lang, 'pic.tabShelf') }).click();
+      await expect(page.locator('.shelf .pic-card')).toHaveCount(2);
+    },
+  },
+  {
+    name: 'exercise, your pictures: delete asked',
+    options: { path: one('flat_db_press'), shelf: seed() },
+    ready: async (page, lang) => {
+      await page.getByRole('tab', { name: msg(lang, 'pic.tabShelf') }).click();
+      await page.getByRole('button', { name: msg(lang, 'up.delete', { n: 1 }) }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
+  },
+  {
+    name: 'exercise, your pictures: empty',
+    options: { path: one('flat_db_press') },
+    ready: async (page, lang) => {
+      await page.getByRole('tab', { name: msg(lang, 'pic.tabShelf') }).click();
+      await expect(page.getByText(msg(lang, 'up.shelfEmptyTitle'))).toBeVisible();
+    },
+  },
+  {
     name: 'exercises list with a plan exercise',
     options: {
       path: LIST,
@@ -177,6 +222,32 @@ test('pictures can be chosen, ordered and saved from the keyboard only', async (
   await page.keyboard.press('Enter');
   await expect(page.getByText(msg('en', 'pic.saved'))).toBeVisible();
   expect(mock.rpcs.at(-1)?.body.p_public_ids).toEqual([pid('ek-0055', 'relaxation'), pid('ek-0055', 'tension')]);
+});
+
+test('the picture tabs and the upload tile work from the keyboard only', async ({ page }) => {
+  const mock = await open(page, { path: one('flat_db_press'), shelf: seed() });
+  const library = page.getByRole('tab', { name: msg('en', 'pic.tabLibrary') });
+  const yours = page.getByRole('tab', { name: msg('en', 'pic.tabShelf') });
+  await expect(library).toHaveAttribute('aria-selected', 'true');
+  // Only the selected tab is in the tab order; the arrow keys move between them.
+  await library.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(yours).toBeFocused();
+  await expect(yours).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.shelf .pic-card')).toHaveCount(2);
+  // Add the first shelf picture to the list with the keyboard.
+  await page.getByRole('button', { name: msg('en', 'up.addToListLabel', { n: 1 }) }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('ol.pic-grid .pic-card')).toHaveCount(1);
+  await page.getByRole('button', { name: msg('en', 'pic.save') }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(msg('en', 'pic.saved'))).toBeVisible();
+  // Newest first: the first card is the picture of 20 December.
+  expect(mock.rpcs.at(-1)?.body.p_public_ids).toEqual([`gym-pictures/${seed()[0]?.id ?? ''}`]);
+  // The tile is a real button that can be reached and has a name.
+  await page.locator('.up-tile').focus();
+  await expect(page.locator('.up-tile')).toBeFocused();
+  await expect(page.locator('.up-tile')).toHaveAccessibleName(new RegExp(msg('en', 'up.tile')));
 });
 
 test('steps can be written, moved and saved from the keyboard only; the boxes follow their language', async ({ page }) => {
