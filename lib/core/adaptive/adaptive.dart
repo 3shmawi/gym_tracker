@@ -373,4 +373,69 @@ abstract final class AdaptiveIcons {
   /// A message waiting to be sent (SF `clock`).
   static IconData clock(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.clock : Icons.schedule;
+
+  /// "Your plan" (a list of exercises).
+  static IconData planList(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.list_bullet
+      : Icons.format_list_bulleted;
+
+  /// The theme row (light / dark).
+  static IconData theme(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.circle_lefthalf_fill
+      : Icons.contrast;
+
+  /// "My account".
+  static IconData account(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.person_crop_circle
+      : Icons.account_circle_outlined;
+
+  /// Open-source licenses.
+  static IconData licenses(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.doc_plaintext
+      : Icons.description_outlined;
+
+  /// The pose check for testers.
+  static IconData moveCheck(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.person_crop_square
+      : Icons.accessibility_new_rounded;
+
+  /// Switch between gyms.
+  static IconData swap(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.arrow_right_arrow_left
+      : Icons.swap_horiz;
+
+  /// Upload a solo log to the gym.
+  static IconData cloudUpload(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.cloud_upload
+      : Icons.cloud_upload_outlined;
+
+  /// Sign out / leave.
+  static IconData logout(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.square_arrow_right : Icons.logout;
+
+  /// Info (the version row).
+  static IconData info(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.info : Icons.info_outline;
+
+  /// An e-mail.
+  static IconData mail(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.mail : Icons.mail_outline;
+
+  /// Share (the coach card's "share my solo workouts").
+  static IconData share(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.share : Icons.ios_share;
+
+  /// The menu button.
+  static IconData menu(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.line_horizontal_3 : Icons.menu;
+
+  /// Training stats (the progress row of the menu).
+  static IconData chart(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.chart_bar_alt_fill
+      : Icons.show_chart;
+
+  /// Move games.
+  static IconData move(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.sportscourt
+      : Icons.sports_gymnastics;
 }

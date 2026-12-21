@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
@@ -847,12 +848,17 @@ class AppSwitchRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.detail,
+    this.icon,
     super.key,
   });
 
   final String label;
   final String? detail;
   final bool value;
+
+  /// A 40-px tile at the start, like [AppMenuRow], when the row sits in an
+  /// [AppMenuCard].
+  final IconData? icon;
 
   /// null disables the row.
   final ValueChanged<bool>? onChanged;
@@ -861,6 +867,7 @@ class AppSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final enabled = onChanged != null;
+    final icon = this.icon;
     return MergeSemantics(
       child: InkWell(
         onTap: enabled ? () => onChanged!(!value) : null,
@@ -872,6 +879,12 @@ class AppSwitchRow extends StatelessWidget {
             child: Row(
               spacing: AppDimens.sm2,
               children: [
+                if (icon != null)
+                  _MenuTile(
+                    icon: icon,
+                    color: Theme.of(context).colorScheme.primary,
+                    enabled: enabled,
+                  ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1254,14 +1267,18 @@ class AppMenuCard extends StatelessWidget {
 
   final List<Widget> rows;
 
+  /// The card's inner padding; other cards on the same screens use it too,
+  /// so every tile starts at the same x.
+  static EdgeInsetsDirectional get padding => EdgeInsetsDirectional.symmetric(
+    horizontal: AppDimens.sm2,
+    vertical: AppDimens.xs,
+  );
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     return AppCard(
-      padding: EdgeInsetsDirectional.symmetric(
-        horizontal: AppDimens.sm2,
-        vertical: AppDimens.xs,
-      ),
+      padding: padding,
       child: Column(
         children: [
           for (final (i, row) in rows.indexed)
@@ -1279,30 +1296,94 @@ class AppMenuCard extends StatelessWidget {
   }
 }
 
-/// One option in an [AppMenuCard]: a tinted icon tile, the label, an
-/// optional detail line, and at the end a chevron (it opens something) or
-/// [trailing] (a switch). [danger] tints it in the error colour (delete);
-/// a null [onTap] greys it out. At least 56 high.
-class AppMenuRow extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.detail,
-    this.danger = false,
-    this.chevron = true,
-    this.trailing,
-    super.key,
-  });
+/// The 40-px tinted icon tile at the start of a menu row.
+class _MenuTile extends StatelessWidget {
+  const new({required this.icon, required this.color, this.enabled = true});
 
   final IconData icon;
+  final Color color;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = AppDimens.scaled(40);
+    return Container(
+      width: side,
+      height: side,
+      decoration: BoxDecoration(
+        color: enabled
+            ? color.withValues(alpha: 0.16)
+            : context.palette.fillSubtle,
+        borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+      ),
+      child: Icon(icon, size: AppDimens.iconMd, color: color),
+    );
+  }
+}
+
+/// A group's name above its [AppMenuCard] (Settings, My account): one top
+/// and bottom spacing everywhere, so the groups line up.
+class AppGroupHeader extends StatelessWidget {
+  const new(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsetsDirectional.only(
+      top: AppDimens.md,
+      bottom: AppDimens.xs + 2,
+    ),
+    child: AppSectionLabel(title),
+  );
+}
+
+/// One option in an [AppMenuCard]. The start is a 40-px tile (an [icon], or
+/// a [leading] widget such as a gym logo), the middle is the label plus at
+/// most one [detail] line (long text wraps there and moves nothing), the end
+/// is fixed: a chevron, a [trailing] switch, or nothing. A [badge] sits just
+/// before the chevron. [danger] tints it in the error colour (delete); a
+/// null [onTap] greys it out unless it is an [info] row. At least 56 high.
+class AppMenuRow extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.leading,
+    this.detail,
+    this.detailDirection,
+    this.detailKey,
+    this.badge,
+    this.danger = false,
+    this.chevron = true,
+    this.info = false,
+    this.trailing,
+    super.key,
+  }) : assert(icon != null || leading != null, 'Give an icon or a leading');
+
+  final IconData? icon;
+
+  /// Replaces the icon tile (a gym logo); it must be 40 design pixels.
+  final Widget? leading;
   final String label;
   final String? detail;
+
+  /// LTR for values like `1.2.3 (45)` in Arabic.
+  final TextDirection? detailDirection;
+
+  /// For tests that read the detail.
+  final Key? detailKey;
+
+  /// Shown just before the chevron (a news dot, an unread count).
+  final Widget? badge;
   final VoidCallback? onTap;
   final bool danger;
 
   /// The end chevron, for rows that open a screen or a sheet.
   final bool chevron;
+
+  /// A row with no tap that is not greyed out (the version).
+  final bool info;
 
   /// Shown at the end instead of the chevron (e.g. a switch).
   final Widget? trailing;
@@ -1311,8 +1392,7 @@ class AppMenuRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final scheme = Theme.of(context).colorScheme;
-    final enabled = onTap != null;
-    final tile = AppDimens.scaled(40);
+    final enabled = onTap != null || info;
     final accent = !enabled
         ? palette.textTertiary
         : danger
@@ -1320,9 +1400,10 @@ class AppMenuRow extends StatelessWidget {
         : scheme.primary;
     final detail = this.detail;
     final trailing = this.trailing;
+    final badge = this.badge;
     return MergeSemantics(
       child: Semantics(
-        button: trailing == null,
+        button: trailing == null && onTap != null,
         enabled: enabled,
         child: InkWell(
           borderRadius: BorderRadius.circular(AppDimens.radiusMd),
@@ -1334,17 +1415,8 @@ class AppMenuRow extends StatelessWidget {
               child: Row(
                 spacing: AppDimens.sm2,
                 children: [
-                  Container(
-                    width: tile,
-                    height: tile,
-                    decoration: BoxDecoration(
-                      color: enabled
-                          ? accent.withValues(alpha: 0.16)
-                          : palette.fillSubtle,
-                      borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-                    ),
-                    child: Icon(icon, size: AppDimens.iconMd, color: accent),
-                  ),
+                  leading ??
+                      _MenuTile(icon: icon!, color: accent, enabled: enabled),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1364,6 +1436,8 @@ class AppMenuRow extends StatelessWidget {
                         if (detail != null)
                           Text(
                             detail,
+                            key: detailKey,
+                            textDirection: detailDirection,
                             style: AppTextStyles.caption.copyWith(
                               color: palette.textSecondary,
                             ),
@@ -1371,13 +1445,14 @@ class AppMenuRow extends StatelessWidget {
                       ],
                     ),
                   ),
+                  ?badge,
                   if (trailing != null)
                     trailing
                   else if (chevron)
-                    // chevron_right mirrors itself in RTL: it points to the
-                    // end edge in both languages.
+                    // Mirrors itself in RTL: points to the end edge in both
+                    // languages, with the iOS look on iOS.
                     Icon(
-                      Icons.chevron_right,
+                      AdaptiveIcons.forward(context),
                       size: AppDimens.iconMd,
                       color: palette.textTertiary,
                     ),

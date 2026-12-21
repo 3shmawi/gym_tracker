@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/features/workout/presentation/home_menu_sheet.dart';
 
 import '../../../helpers/pump_app.dart';
@@ -51,7 +52,22 @@ void main() {
     expect(find.text('Second'), findsNothing, reason: 'the sheet closed');
   });
 
-  List<HomeMenuEntry> entries({bool gym = false}) => [
+  List<HomeMenuEntry> entries(
+    BuildContext context, {
+    bool gym = false,
+    bool unread = false,
+  }) => [
+    if (gym)
+      HomeMenuEntry(
+        key: const Key('acc'),
+        icon: AdaptiveIcons.account(context),
+        label: 'My account',
+        detail: 'Your gyms, coach and messages',
+        secondary: true,
+        badgeLabel: unread ? 'Something new' : null,
+        badgeKey: const Key('acc_dot'),
+        onTap: () {},
+      ),
     if (gym)
       HomeMenuEntry(
         key: const Key('w'),
@@ -101,14 +117,44 @@ void main() {
     ),
   ];
 
+  testWidgets('a badge label shows a dot before the chevron', (tester) async {
+    late BuildContext sheetContext;
+    await tester.pumpApp(
+      Builder(
+        builder: (context) {
+          sheetContext = context;
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    unawaited(showHomeMenu(sheetContext, entries(sheetContext, gym: true)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('acc_dot')), findsNothing);
+    Navigator.of(sheetContext).pop();
+    await tester.pumpAndSettle();
+    unawaited(
+      showHomeMenu(
+        sheetContext,
+        entries(sheetContext, gym: true, unread: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('acc_dot')), findsOneWidget);
+  });
+
   screensUiTests({
     'home_menu': () => SheetHost(
       background: const SizedBox.expand(),
-      open: (context) => showHomeMenu(context, entries()),
+      open: (context) => showHomeMenu(context, entries(context)),
     ),
     'home_menu_gym': () => SheetHost(
       background: const SizedBox.expand(),
-      open: (context) => showHomeMenu(context, entries(gym: true)),
+      open: (context) => showHomeMenu(context, entries(context, gym: true)),
+    ),
+    'home_menu_account_unread': () => SheetHost(
+      background: const SizedBox.expand(),
+      open: (context) =>
+          showHomeMenu(context, entries(context, gym: true, unread: true)),
     ),
   });
 }

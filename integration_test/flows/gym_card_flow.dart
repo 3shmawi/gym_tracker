@@ -66,11 +66,11 @@ Future<void> gymCardFlow(
 
   // Profile: "Link my gym card".
   await openHomeMenu(tester);
-  await tester.tap(find.byKey(const Key('home_settings_button')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('settings_account')));
+  await tester.tap(find.byKey(const Key('home_account_button')));
   await tester.pumpAndSettle();
   await beat(tester);
+  await tester.ensureVisible(find.byKey(const Key('profile_gym_card')));
+  await tester.pumpAndSettle();
   expect(find.text('Link my gym card'), findsOneWidget);
   await tester.tap(find.byKey(const Key('profile_gym_card')));
   await tester.pumpAndSettle();

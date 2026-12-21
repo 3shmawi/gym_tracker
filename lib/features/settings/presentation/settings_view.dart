@@ -101,9 +101,9 @@ class SettingsView extends StatelessWidget {
         ),
         children: [
           if (onOpenHelp != null)
-            SettingsGroup(
-              children: [
-                SettingsRow(
+            AppMenuCard(
+              rows: [
+                AppMenuRow(
                   key: const Key('settings_help'),
                   label: l10n.guideTitle,
                   icon: AdaptiveIcons.help(context),
@@ -112,29 +112,30 @@ class SettingsView extends StatelessWidget {
               ],
             ),
           if (onOpenPlan != null) ...[
-            SettingsSectionHeader(l10n.settingsWorkout),
-            SettingsGroup(
-              children: [
-                SettingsRow(
+            AppGroupHeader(l10n.settingsWorkout),
+            AppMenuCard(
+              rows: [
+                AppMenuRow(
                   key: const Key('settings_plan'),
                   label: l10n.planTitle,
-                  icon: Icons.format_list_bulleted,
+                  detail: l10n.homeMenuPlanDetail,
+                  icon: AdaptiveIcons.planList(context),
                   onTap: onOpenPlan,
                 ),
               ],
             ),
           ],
           ?backup,
-          SettingsSectionHeader(l10n.settingsAppearance),
-          SettingsGroup(
-            children: [
+          AppGroupHeader(l10n.settingsAppearance),
+          AppMenuCard(
+            rows: [
               GuideTargetMarker(
                 target: GuideTarget.settingsLanguage,
-                child: SettingsRow(
+                child: AppMenuRow(
                   key: const Key('settings_language'),
                   label: l10n.settingsLanguage,
-                  icon: Icons.translate,
-                  value: languages[languageIndex].$1,
+                  icon: AdaptiveIcons.language(context),
+                  detail: languages[languageIndex].$1,
                   onTap: () async {
                     final picked = await showSettingsChoice(
                       context: context,
@@ -148,11 +149,11 @@ class SettingsView extends StatelessWidget {
               ),
               GuideTargetMarker(
                 target: GuideTarget.settingsTheme,
-                child: SettingsRow(
+                child: AppMenuRow(
                   key: const Key('settings_theme'),
                   label: l10n.settingsTheme,
-                  icon: Icons.contrast,
-                  value: themeLabel(settings.themeMode),
+                  icon: AdaptiveIcons.theme(context),
+                  detail: themeLabel(settings.themeMode),
                   onTap: () async {
                     final picked = await showSettingsChoice(
                       context: context,
@@ -168,66 +169,88 @@ class SettingsView extends StatelessWidget {
                   },
                 ),
               ),
-              // In the same card as language and theme: two cards with no
-              // header between them touched (owner report 2026-12-20).
               if (bodyUnits case final system? when onBodyUnitsChanged != null)
-                SettingsBodyUnitsRow(
-                  system: system,
-                  onChanged: onBodyUnitsChanged!,
+                AppMenuRow(
+                  key: const Key('settings_body_units'),
+                  label: l10n.bodyUnitsTitle,
+                  icon: AdaptiveIcons.scale(context),
+                  detail: system == BodyUnitSystem.metric
+                      ? l10n.bodyUnitsMetric
+                      : l10n.bodyUnitsImperial,
+                  onTap: () async {
+                    final picked = await showSettingsChoice(
+                      context: context,
+                      title: l10n.bodyUnitsTitle,
+                      subtitle: l10n.bodyUnitsHelper,
+                      choices: [l10n.bodyUnitsMetric, l10n.bodyUnitsImperial],
+                      keys: const [
+                        Key('settings_body_units_metric'),
+                        Key('settings_body_units_imperial'),
+                      ],
+                      selected: system == BodyUnitSystem.metric ? 0 : 1,
+                    );
+                    if (picked != null) {
+                      onBodyUnitsChanged!(
+                        picked == 0
+                            ? BodyUnitSystem.metric
+                            : BodyUnitSystem.imperial,
+                      );
+                    }
+                  },
                 ),
             ],
           ),
           if (onOpenAccount != null || onJoinGym != null) ...[
-            SettingsSectionHeader(l10n.settingsAccount),
-            SettingsGroup(
-              children: [
+            AppGroupHeader(l10n.settingsAccount),
+            AppMenuCard(
+              rows: [
                 if (onOpenAccount != null)
-                  SettingsRow(
+                  AppMenuRow(
                     key: const Key('settings_account'),
                     label: l10n.settingsMyAccount,
-                    icon: Icons.account_circle_outlined,
+                    icon: AdaptiveIcons.account(context),
                     onTap: onOpenAccount,
                   )
                 else
-                  SettingsRow(
+                  AppMenuRow(
                     key: const Key('settings_join_gym'),
                     label: l10n.settingsJoinGym,
-                    icon: Icons.qr_code_scanner,
+                    icon: AdaptiveIcons.scanQr(context),
                     onTap: onJoinGym,
                   ),
               ],
             ),
           ],
-          SettingsSectionHeader(l10n.settingsAbout),
-          SettingsGroup(
-            children: [
+          AppGroupHeader(l10n.settingsAbout),
+          AppMenuCard(
+            rows: [
               const SettingsVersionTile(),
               if (onOpenPrivacy != null)
-                SettingsRow(
+                AppMenuRow(
                   key: const Key('settings_privacy'),
                   label: l10n.legalPrivacy,
-                  icon: Icons.privacy_tip_outlined,
+                  icon: AdaptiveIcons.privacy(context),
                   onTap: onOpenPrivacy,
                 ),
               if (onOpenTerms != null)
-                SettingsRow(
+                AppMenuRow(
                   key: const Key('settings_terms'),
                   label: l10n.legalTerms,
-                  icon: Icons.gavel_outlined,
+                  icon: AdaptiveIcons.terms(context),
                   onTap: onOpenTerms,
                 ),
               if (onOpenLicenses != null)
-                SettingsRow(
+                AppMenuRow(
                   key: const Key('settings_licenses'),
                   label: l10n.settingsLicenses,
-                  icon: Icons.description_outlined,
+                  icon: AdaptiveIcons.licenses(context),
                   onTap: onOpenLicenses,
                 ),
               if (onOpenMoveCheck != null)
-                SettingsRow(
+                AppMenuRow(
                   key: const Key('settings_move_check'),
                   label: l10n.settingsMoveCheck,
-                  icon: Icons.accessibility_new_rounded,
+                  icon: AdaptiveIcons.moveCheck(context),
                   onTap: onOpenMoveCheck,
                 ),
             ],

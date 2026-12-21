@@ -387,12 +387,24 @@ void main() {
       await app.pump(tester, at: '/profile');
       expect(find.byType(ProfileView), findsOneWidget);
 
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('profile_sign_out')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('profile_sign_out')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('sign_out_stay')));
       await tester.pumpAndSettle();
       expect(app.account.signOuts, 0);
 
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('profile_sign_out')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('profile_sign_out')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('sign_out_confirm')));
@@ -417,6 +429,12 @@ void main() {
       expect(container.read(trainingBackupEnabledProvider), isFalse);
 
       FeatureFlags.overrides[Flags.trainingBackup] = true;
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('profile_sign_out')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('profile_sign_out')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('sign_out_confirm')));

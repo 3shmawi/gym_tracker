@@ -42,10 +42,20 @@
   training?" (home bar button, profile). Ended memberships are listed below:
   *Read only* or *Locked* by the gym's setting; neither can be opened to log.
   A membership that ended, or a session that is gone → back to solo.
-- **My account** (`/profile`, board 4): who you are, your gyms, *Change where you
-  train*, **Sign out** (confirm dialog; one-way for anonymous accounts), **Add
-  email** ("Secure your account": `updateUser(email)`, the account keeps its id,
-  memberships and history) and **Delete account** (`/profile/delete`).
+- **My account** (`/profile`, board 4) is one tap from the home menu (the *My
+  account* row, with a dot while gym news or coach messages are unread) and
+  also *Settings → Account*, where people look for Sign out and Delete. Same row layout as Settings
+  (docs/design.md → "Settings-style lists"), no button pinned over the list.
+  Top to bottom: the header (avatar, name, gyms); **Where you train** (a row
+  per gym with its logo and role, then *Change where you train*); the
+  body-share card, *My coaches* and the coach card (its last row is *Leave
+  coach*, a danger row); **Your gym** (*My gym card*, *Gym news* with the unread
+  dot, *Add my solo history* / done) when any of them is on; **Account** (*Secure
+  your account* with **Add email** while anonymous — `updateUser(email)`, the
+  account keeps its id, memberships and history — then **Sign out** (confirm
+  dialog; one-way for anonymous accounts) and **Delete account**
+  (`/profile/delete`, a danger row), and the "Signed in as …" line under the
+  card). Sign out and Delete are the end of the scrolling list.
 - **Delete account** (board 4): what is lost, "also delete this phone's
   workouts" (off by default), an owner types the gym name, `delete-account
   {confirm:"delete"}`; `409 last_owner` says which gyms to hand over first.

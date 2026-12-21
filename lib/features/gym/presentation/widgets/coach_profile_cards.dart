@@ -70,10 +70,8 @@ class MyCoachesCard extends StatelessWidget {
       key: const Key('my_coaches'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(container: true, child: AppSectionLabel(l10n.myCoachesTitle)),
-        SizedBox(height: AppDimens.sm),
-        AppCard(child: body),
-        SizedBox(height: AppDimens.sm2),
+        AppGroupHeader(l10n.myCoachesTitle),
+        AppCard(padding: AppMenuCard.padding, child: body),
       ],
     );
   }
@@ -99,7 +97,7 @@ class _RequestRow extends StatelessWidget {
       children: [
         AppListRow(
           key: Key('coach_request_${request.id}'),
-          leading: AppLogoTile(initials: request.initials),
+          leading: AppLogoTile(initials: request.initials, size: 40),
           title: l10n.coachWorkspaceName(request.coachName),
           detail: l10n.coachRequestWaiting,
           divider: false,
@@ -290,82 +288,83 @@ class CoachCard extends StatelessWidget {
       key: const Key('coach_card'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(container: true, child: AppSectionLabel(l10n.coachCardTitle)),
-        SizedBox(height: AppDimens.sm),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppListRow(
-                key: const Key('coach_card_header'),
-                leading: WorkspaceTile(
-                  gym: coach.gym,
-                  colorIndex: 0,
-                  image: logo,
-                  brandColor: color,
-                ),
-                title: workspaceTitle(l10n, coach.gym),
-                divider: false,
+        AppGroupHeader(l10n.coachCardTitle),
+        AppMenuCard(
+          rows: [
+            AppMenuRow(
+              key: const Key('coach_card_header'),
+              leading: WorkspaceTile(
+                gym: coach.gym,
+                colorIndex: 0,
+                image: logo,
+                brandColor: color,
+                size: 40,
               ),
-              if (checkin != null)
-                _CheckinRow(
-                  checkin: checkin!,
-                  now: now ?? DateTime.now(),
-                  onTap: onCheckin,
-                ),
-              if (coachFee?.value case final fee?)
-                _CoachFeeLine(fee: fee, now: now ?? DateTime.now()),
-              if (onMessages != null)
-                _MessagesRow(
-                  unread: messagesUnread?.value ?? 0,
-                  onTap: onMessages,
-                ),
-              switch (coaching) {
-                AsyncData(:final value) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AppSwitchRow(
-                      key: const Key('coach_share_solo'),
-                      label: l10n.coachShareSolo,
-                      detail: l10n.coachShareSoloNote,
-                      value: value.sharing,
-                      onChanged: onSharing,
-                    ),
-                    if (value.contactPhone != null)
-                      Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          top: AppDimens.xs,
-                          bottom: AppDimens.sm,
-                        ),
-                        child: Text(
-                          l10n.coachPhoneSaved(value.contactPhone!),
-                          key: const Key('coach_phone'),
-                          style: AppTextStyles.body.copyWith(
-                            color: palette.textSecondary,
-                          ),
+              label: workspaceTitle(l10n, coach.gym),
+              info: true,
+              chevron: false,
+              onTap: null,
+            ),
+            if (checkin != null)
+              _CheckinRow(
+                checkin: checkin!,
+                now: now ?? DateTime.now(),
+                onTap: onCheckin,
+              ),
+            if (coachFee?.value case final fee?)
+              _CoachFeeLine(fee: fee, now: now ?? DateTime.now()),
+            if (onMessages != null)
+              _MessagesRow(
+                unread: messagesUnread?.value ?? 0,
+                onTap: onMessages,
+              ),
+            switch (coaching) {
+              AsyncData(:final value) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSwitchRow(
+                    key: const Key('coach_share_solo'),
+                    icon: AdaptiveIcons.share(context),
+                    label: l10n.coachShareSolo,
+                    detail: l10n.coachShareSoloNote,
+                    value: value.sharing,
+                    onChanged: onSharing,
+                  ),
+                  if (value.contactPhone != null)
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: AppDimens.scaled(40) + AppDimens.sm2,
+                        bottom: AppDimens.sm,
+                      ),
+                      child: Text(
+                        l10n.coachPhoneSaved(value.contactPhone!),
+                        key: const Key('coach_phone'),
+                        style: AppTextStyles.body.copyWith(
+                          color: palette.textSecondary,
                         ),
                       ),
-                  ],
-                ),
-                AsyncError(:final error) when info == null => _ErrorRow(
-                  key: const Key('coach_card_error'),
-                  failure: AppFailure.from(error),
-                  onRetry: onRetry,
-                ),
-                _ => const _BusyRow(key: Key('coach_card_loading')),
-              },
-              AppDangerButton(
-                key: const Key('coach_leave'),
-                style: AppDangerStyle.outlined,
-                label: l10n.coachLeave,
-                onPressed: () async {
-                  if (await askLeaveCoach(context, coach)) onLeave();
-                },
+                    ),
+                ],
               ),
-            ],
-          ),
+              AsyncError(:final error) when info == null => _ErrorRow(
+                key: const Key('coach_card_error'),
+                failure: AppFailure.from(error),
+                onRetry: onRetry,
+              ),
+              _ => const _BusyRow(key: Key('coach_card_loading')),
+            },
+            AppMenuRow(
+              key: const Key('coach_leave'),
+              icon: AdaptiveIcons.logout(context),
+              label: l10n.coachLeave,
+              danger: true,
+              chevron: false,
+              onTap: () async {
+                if (await askLeaveCoach(context, coach)) onLeave();
+              },
+            ),
+          ],
         ),
-        SizedBox(height: AppDimens.sm2),
       ],
     );
   }
@@ -388,27 +387,18 @@ class _CheckinRow extends StatelessWidget {
         state != null &&
         !state.submitted &&
         state.phaseAt(now) == CheckinPhase.open;
-    return AppListRow(
+    return AppMenuRow(
       key: const Key('coach_checkin_row'),
-      leading: AppOrb(
-        icon: state?.submitted ?? false
-            ? AdaptiveIcons.check(context)
-            : AdaptiveIcons.calendar(context),
-        size: 40,
-        tone: needsIt ? AppOrbTone.primary : AppOrbTone.muted,
-      ),
-      title: l10n.checkinCardTitle,
+      icon: state?.submitted ?? false
+          ? AdaptiveIcons.check(context)
+          : AdaptiveIcons.calendar(context),
+      label: l10n.checkinCardTitle,
       detail: state == null ? null : CheckinFormat.cardLine(l10n, state, now),
-      trailing: needsIt
+      badge: needsIt
           ? AppBadge(label: l10n.checkinBadgeOpen, tone: AppTone.fresh)
-          : Icon(
-              AdaptiveIcons.forward(context),
-              textDirection: Directionality.of(context),
-              size: AppDimens.iconMd,
-              color: context.palette.textSecondary,
-            ),
+          : null,
+      info: onTap == null,
       onTap: onTap,
-      divider: false,
     );
   }
 }
@@ -476,35 +466,27 @@ class _MessagesRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Semantics(
+      container: true,
       label: unread > 0
           ? l10n.messagesCardSemantics(unread)
           : l10n.messagesCardTitle,
       button: true,
       excludeSemantics: true,
       onTap: onTap,
-      child: AppListRow(
+      child: AppMenuRow(
         key: const Key('coach_messages_row'),
-        leading: AppOrb(
-          icon: AdaptiveIcons.chat(context),
-          size: 40,
-          tone: unread > 0 ? AppOrbTone.primary : AppOrbTone.muted,
-        ),
-        title: l10n.messagesCardTitle,
+        icon: AdaptiveIcons.chat(context),
+        label: l10n.messagesCardTitle,
         detail: unread > 0 ? null : l10n.messagesCardDetail,
-        trailing: unread > 0
+        badge: unread > 0
             ? AppBadge(
                 key: const Key('coach_messages_badge'),
                 label: l10n.messagesCardNew(unread),
                 tone: AppTone.fresh,
               )
-            : Icon(
-                AdaptiveIcons.forward(context),
-                textDirection: Directionality.of(context),
-                size: AppDimens.iconMd,
-                color: context.palette.textSecondary,
-              ),
+            : null,
+        info: onTap == null,
         onTap: onTap,
-        divider: false,
       ),
     );
   }

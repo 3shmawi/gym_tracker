@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gym_tracker/core/adaptive/adaptive.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
@@ -9,7 +10,6 @@ import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
-import 'package:gym_tracker/features/settings/presentation/widgets/settings_tiles.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:intl/intl.dart';
 
@@ -52,13 +52,13 @@ class BackupCardView extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SettingsSectionHeader(l10n.backupCardTitle),
-          SettingsGroup(
-            children: [
-              SettingsRow(
+          AppGroupHeader(l10n.backupCardTitle),
+          AppMenuCard(
+            rows: [
+              AppMenuRow(
                 key: const Key('settings_backup'),
                 label: l10n.settingsBackup,
-                icon: Icons.cloud_upload_outlined,
+                icon: AdaptiveIcons.cloudUpload(context),
                 onTap: onOpen,
               ),
             ],
@@ -106,7 +106,7 @@ class BackupCardView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsSectionHeader(l10n.backupCardTitle),
+        AppGroupHeader(l10n.backupCardTitle),
         AppCard(
           key: const Key('backup_card'),
           child: Column(

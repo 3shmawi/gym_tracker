@@ -85,6 +85,8 @@ Widget view(
   VoidCallback? onBuildPlan,
   ValueChanged<String>? onEditDay,
   VoidCallback? onOpenWorkspace,
+  VoidCallback? onOpenAccount,
+  bool accountUnread = false,
   void Function({required bool fromCard})? onOpenMove,
   VoidCallback? onOpenNotes,
   VoidCallback? onOpenHelp,
@@ -113,6 +115,8 @@ Widget view(
   onBuildPlan: onBuildPlan ?? () {},
   onEditDay: onEditDay ?? (_) {},
   onOpenWorkspace: onOpenWorkspace,
+  onOpenAccount: onOpenAccount,
+  accountUnread: accountUnread,
   onOpenMove: onOpenMove,
   onOpenNotes: onOpenNotes,
   onOpenHelp: onOpenHelp,
@@ -741,6 +745,56 @@ void main() {
       await tester.tap(find.byKey(const Key('home_workspace_button')));
       await tester.pumpAndSettle();
       expect(opened, 1);
+    });
+  });
+
+  group('the My account row', () {
+    testWidgets('is hidden without a callback', (tester) async {
+      await tester.pumpApp(view(AsyncData(day1Waiting())));
+      await openHomeMenu(tester);
+      expect(find.byKey(const Key('home_account_button')), findsNothing);
+    });
+
+    testWidgets('is first in the second card, no dot, and calls back', (
+      tester,
+    ) async {
+      var opened = 0;
+      await tester.pumpApp(
+        view(
+          AsyncData(day1Waiting()),
+          onOpenAccount: () => opened++,
+          onOpenWorkspace: () {},
+        ),
+      );
+      await openHomeMenu(tester);
+      final account = find.byKey(const Key('home_account_button'));
+      final workspace = find.byKey(const Key('home_workspace_button'));
+      final settings = find.byKey(const Key('home_settings_button'));
+      expect(account, findsOneWidget);
+      expect(find.byKey(const Key('home_account_dot')), findsNothing);
+      expect(
+        tester.getTopLeft(account).dy,
+        lessThan(tester.getTopLeft(workspace).dy),
+      );
+      expect(
+        tester.getTopLeft(workspace).dy,
+        lessThan(tester.getTopLeft(settings).dy),
+      );
+      await tester.tap(account);
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+    });
+
+    testWidgets('shows the dot only when something is new', (tester) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(day1Waiting()),
+          onOpenAccount: () {},
+          accountUnread: true,
+        ),
+      );
+      await openHomeMenu(tester);
+      expect(find.byKey(const Key('home_account_dot')), findsOneWidget);
     });
   });
 
