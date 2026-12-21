@@ -1404,6 +1404,7 @@ Spec: `docs/designs/in_app_guide.md` §7, §10.
   plain text (PR 3).
 - **Logs:** one line, `{event:"guide", outcome}`; never the question, the
   answer, the key or the request.
+- **App side (PR 3).** The AI is off until the person taps **Allow** on a consent sheet (what is sent, to Google Gemini, that people at Google may read it, no personal or health details); the choice is `guide.ai_consent` and can be changed in Settings → Help. The app hides the AI in the EEA, Switzerland and the UK (device locale country; the server's 451 is the real gate). The question is never logged, never put in analytics and never kept after the sheet closes; the answer is plain text (no links) and its action and exercise id are checked again.
 
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the

@@ -19,7 +19,9 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-12-20 (online coaching: what a
+    // The privacy policy last changed 2026-12-21 (the AI guide in Help:
+    // questions go to Google Gemini after the member allows it; before that,
+    // 2026-12-20, online coaching: what a
     // client pays the coach, recorded by the coach; messages with the coach;
     // photos picked for a check-in; before that, weekly check-ins and a shared
     // body measurement, body progress: measurements and progress photos;
@@ -28,7 +30,7 @@ void main() {
     // terms: 2026-12-20 (messages with your coach; before that the online
     // coaching section).
     for (final (name, date) in [
-      ('privacy.html', '2026-12-20'),
+      ('privacy.html', '2026-12-21'),
       ('terms.html', '2026-12-20'),
     ]) {
       expect(RegExp(date).allMatches(page(name)).length, 2, reason: name);

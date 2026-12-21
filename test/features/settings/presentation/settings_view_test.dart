@@ -133,6 +133,35 @@ void main() {
       expect(opened, 1);
     });
 
+    testWidgets('the AI answers switch shows only when given, and reports', (
+      tester,
+    ) async {
+      final changes = <bool>[];
+      Widget settings({bool? guideAi}) => SettingsView(
+        settings: const AppSettings(),
+        onLocaleChanged: (_) {},
+        onThemeModeChanged: (_) {},
+        onOpenHelp: () {},
+        guideAi: guideAi,
+        onGuideAiChanged: changes.add,
+      );
+      await tester.pumpApp(settings());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings_guide_ai')), findsNothing);
+
+      await tester.pumpApp(settings(guideAi: false));
+      await tester.pumpAndSettle();
+      expect(find.text(l10nEn.settingsGuideAi), findsOneWidget);
+      expect(find.text(l10nEn.settingsGuideAiDetail), findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings_guide_ai')));
+      expect(changes, [true]);
+
+      await tester.pumpApp(settings(guideAi: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings_guide_ai')));
+      expect(changes, [true, false]);
+    });
+
     testWidgets('the licenses row opens the licenses page', (tester) async {
       var opened = 0;
       await tester.pumpApp(

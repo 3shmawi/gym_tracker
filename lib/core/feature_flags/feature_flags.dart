@@ -163,4 +163,10 @@ abstract final class Flags {
   /// at the control (docs/designs/in_app_guide.md §5). Off, and off when the
   /// flag service has no value: neither entry point shows.
   static const inAppGuide = 'in_app_guide';
+
+  /// AI answers in the help sheet (docs/designs/in_app_guide.md §8): an
+  /// "Ask the AI guide" button sends the question to the `guide` function,
+  /// after the person allows it. Needs [inAppGuide] too. Off, and off when
+  /// the flag service has no value: the sheet is search only.
+  static const inAppGuideAi = 'in_app_guide_ai';
 }

@@ -37,6 +37,9 @@ import 'package:gym_tracker/features/body/data/sqlite_body_queue.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_repository.dart';
 import 'package:gym_tracker/features/body/data/supabase_body_remote.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
+import 'package:gym_tracker/features/guide/data/guide_consent_store.dart';
+import 'package:gym_tracker/features/guide/data/supabase_guide_repository.dart';
+import 'package:gym_tracker/features/guide/domain/repositories/guide_repository.dart';
 import 'package:gym_tracker/features/gym/data/datasources/secret_store.dart';
 import 'package:gym_tracker/features/gym/data/datasources/secure_install_id_store.dart';
 import 'package:gym_tracker/features/gym/data/in_memory_coach_message_store.dart';
@@ -124,6 +127,11 @@ abstract final class Dependencies {
   /// The last known feature flag answers (`FlagCache`).
   static FlagCache flagCache = InMemoryFlagCache();
   static late WorkoutRepository workoutRepository;
+
+  /// The AI guide (docs/designs/in_app_guide.md): the `guide` function, and
+  /// whether the person allowed questions to go to it.
+  static GuideRepository guideRepository = const UnconfiguredGuideRepository();
+  static GuideConsentStore guideConsentStore = InMemoryGuideConsentStore();
 
   /// The database under [workoutRepository]; null when the preferences are
   /// used (it could not be opened).
@@ -316,6 +324,7 @@ abstract final class Dependencies {
     bodyPhotoFiles = LocalBodyPhotoFiles();
     bodyPhotoPrefs = PrefsBodyPhotoPrefs(prefs);
     bodyShareAskedStore = PrefsBodyShareAskedStore(prefs);
+    guideConsentStore = PrefsGuideConsentStore(prefs);
     // A damaged file was set aside and rebuilt from the old preferences:
     // the workouts came back, the notes did not. With backup on, the next
     // run brings them back from the account (docs/designs/notes.md §2).
@@ -407,8 +416,10 @@ abstract final class Dependencies {
       gymCatalogRepository = SupabaseGymCatalogRepository(Backend.client);
       gymLogoRepository = SupabaseGymLogoRepository(Backend.client);
       pictureCatalog = SupabasePictureCatalogRepository(Backend.client);
+      guideRepository = SupabaseGuideRepository(Backend.client);
     } else {
       gymRepository = const UnconfiguredGymRepository();
+      guideRepository = const UnconfiguredGuideRepository();
       accountRepository = const UnconfiguredAccountRepository();
       soloImportRepository = const UnconfiguredSoloImportRepository();
       coachMessagesRepository = const UnconfiguredCoachMessagesRepository();

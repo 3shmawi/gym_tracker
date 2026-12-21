@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/guide/domain/entities/guide_action.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_consent.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_texts.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_view.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
@@ -34,6 +35,12 @@ Widget view({
   VoidCallback? onRetry,
   String query = '',
   AppFailure? failure,
+  GuideAiStatus aiStatus = GuideAiStatus.hidden,
+  GuideAiView ai = const GuideAiView.idle(),
+  VoidCallback? onAsk,
+  ValueChanged<GuideItem>? onAnswerOpen,
+  ValueChanged<String>? onFeedback,
+  VoidCallback? onAiRetry,
 }) => AppScaffold(
   body: Align(
     alignment: Alignment.bottomCenter,
@@ -45,6 +52,12 @@ Widget view({
       onChanged: onChanged ?? (_) {},
       onOpen: onOpen ?? (_) {},
       onRetry: onRetry,
+      aiStatus: aiStatus,
+      ai: ai,
+      onAsk: onAsk,
+      onAnswerOpen: onAnswerOpen,
+      onFeedback: onFeedback,
+      onAiRetry: onAiRetry,
     ),
   ),
 );
@@ -124,6 +137,153 @@ void main() {
     });
   });
 
+  group('AI answers', () {
+    const answer = GuideAiView.answer(
+      text: 'Open your plan and tap a day.',
+      action: _plan,
+    );
+
+    testWidgets('hidden: nothing of the AI shows', (tester) async {
+      await tester.pumpApp(view(query: 'plan', ai: answer));
+      expect(find.byKey(const Key('guide_ask')), findsNothing);
+      expect(find.byKey(const Key('guide_ai_answer')), findsNothing);
+      expect(find.byKey(const Key('guide_ai_note')), findsNothing);
+    });
+
+    testWidgets('ready: Ask shows only with text, and reports', (tester) async {
+      var asked = 0;
+      await tester.pumpApp(
+        view(aiStatus: GuideAiStatus.ready, onAsk: () => asked++),
+      );
+      expect(find.byKey(const Key('guide_ask')), findsNothing);
+      await tester.pumpApp(
+        view(
+          query: 'plan',
+          aiStatus: GuideAiStatus.ready,
+          onAsk: () => asked++,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('guide_ask')));
+      expect(asked, 1);
+      expect(find.text(l10nEn.guideAsk), findsOneWidget);
+      // The G0 list stays.
+      expect(find.byKey(const Key('guide_item_changePlan')), findsOneWidget);
+    });
+
+    testWidgets('Send on the keyboard asks', (tester) async {
+      var asked = 0;
+      await tester.pumpApp(
+        view(
+          query: 'plan',
+          aiStatus: GuideAiStatus.ready,
+          onAsk: () => asked++,
+        ),
+      );
+      await tester.showKeyboard(find.byKey(const Key('guide_search')));
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      expect(asked, 1);
+    });
+
+    testWidgets('answer: text, Open, rating once, disclaimer', (tester) async {
+      GuideItem? opened;
+      final rated = <String>[];
+      await tester.pumpApp(
+        view(
+          query: 'plan',
+          aiStatus: GuideAiStatus.ready,
+          ai: answer,
+          onAnswerOpen: (i) => opened = i,
+          onFeedback: rated.add,
+        ),
+      );
+      expect(find.text('Open your plan and tap a day.'), findsOneWidget);
+      expect(find.text(l10nEn.guideAiDisclaimer), findsOneWidget);
+      await tester.tap(find.byKey(const Key('guide_ai_open')));
+      expect(opened?.action, GuideAction.changePlan);
+      await tester.tap(find.byKey(const Key('guide_feedback_up')));
+      await tester.tap(find.byKey(const Key('guide_feedback_down')));
+      expect(rated, ['up', 'down']);
+    });
+
+    testWidgets('a rated answer no longer reports', (tester) async {
+      final rated = <String>[];
+      await tester.pumpApp(
+        view(
+          query: 'plan',
+          aiStatus: GuideAiStatus.ready,
+          ai: const GuideAiView.answer(text: 'ok', feedback: 'up'),
+          onFeedback: rated.add,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('guide_feedback_down')));
+      expect(rated, isEmpty);
+      expect(find.byKey(const Key('guide_ai_open')), findsNothing);
+    });
+
+    testWidgets('busy and failed offer retry; quota does not', (tester) async {
+      var retries = 0;
+      for (final (problem, retry) in [
+        (GuideProblem.busy, true),
+        (GuideProblem.failed, true),
+        (GuideProblem.quota, false),
+        (GuideProblem.unavailable, false),
+      ]) {
+        await tester.pumpApp(
+          view(
+            query: 'plan',
+            aiStatus: GuideAiStatus.ready,
+            ai: GuideAiView.failed(GuideFailure(problem)),
+            onAiRetry: () => retries++,
+          ),
+        );
+        expect(
+          find.byKey(const Key('guide_ai_retry')),
+          retry ? findsOneWidget : findsNothing,
+          reason: problem.name,
+        );
+      }
+      await tester.pumpApp(
+        view(
+          query: 'plan',
+          aiStatus: GuideAiStatus.ready,
+          ai: const GuideAiView.failed(GuideFailure(GuideProblem.busy)),
+          onAiRetry: () => retries++,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('guide_ai_retry')));
+      expect(retries, 1);
+    });
+
+    testWidgets('another failure shows the error view with retry', (
+      tester,
+    ) async {
+      var retries = 0;
+      await tester.pumpApp(
+        view(
+          query: 'plan',
+          aiStatus: GuideAiStatus.ready,
+          ai: const GuideAiView.failed(NetworkFailure()),
+          onAiRetry: () => retries++,
+        ),
+      );
+      await tester.tap(find.text(l10nEn.retry));
+      expect(retries, 1);
+    });
+
+    testWidgets('status notes replace the Ask button', (tester) async {
+      for (final (status, text) in [
+        (GuideAiStatus.signedOut, l10nEn.guideAiSignedOut),
+        (GuideAiStatus.region, l10nEn.guideAiRegion),
+        (GuideAiStatus.offline, l10nEn.guideAiOffline),
+        (GuideAiStatus.declined, l10nEn.guideAiDeclined),
+      ]) {
+        await tester.pumpApp(view(query: 'plan', aiStatus: status));
+        expect(find.text(text), findsOneWidget, reason: status.name);
+        expect(find.byKey(const Key('guide_ask')), findsNothing);
+      }
+    });
+  });
+
   // The screenshots show the real texts in each variant's language.
   Widget localized(
     List<GuideAction> actions, {
@@ -142,6 +302,20 @@ void main() {
           ),
       ],
     ),
+  );
+
+  Widget aiView({
+    GuideAiStatus status = GuideAiStatus.ready,
+    GuideAiView ai = const GuideAiView.idle(),
+    VoidCallback? onAiRetry,
+  }) => view(
+    query: 'plan',
+    status: GuideStatus.results,
+    items: const [_plan],
+    aiStatus: status,
+    ai: ai,
+    onAsk: () {},
+    onAiRetry: onAiRetry,
   );
 
   screensUiTests({
@@ -165,5 +339,30 @@ void main() {
       failure: const NetworkFailure(),
       onRetry: () {},
     ),
+    'guide_ai_ready': aiView,
+    'guide_ai_loading': () => _still(aiView(ai: const GuideAiView.loading())),
+    'guide_ai_answer': () => aiView(
+      ai: const GuideAiView.answer(
+        text: 'Open your plan and tap a day to change its exercises.',
+        action: _plan,
+      ),
+    ),
+    'guide_ai_error': () => aiView(
+      ai: const GuideAiView.failed(NetworkFailure()),
+      onAiRetry: () {},
+    ),
+    'guide_ai_quota': () =>
+        aiView(ai: const GuideAiView.failed(GuideFailure(GuideProblem.quota))),
+    'guide_ai_busy': () => aiView(
+      ai: const GuideAiView.failed(GuideFailure(GuideProblem.busy)),
+      onAiRetry: () {},
+    ),
+    'guide_ai_unavailable': () => aiView(
+      ai: const GuideAiView.failed(GuideFailure(GuideProblem.unavailable)),
+    ),
+    'guide_ai_signed_out': () => aiView(status: GuideAiStatus.signedOut),
+    'guide_ai_region': () => aiView(status: GuideAiStatus.region),
+    'guide_ai_offline': () => aiView(status: GuideAiStatus.offline),
+    'guide_ai_declined': () => aiView(status: GuideAiStatus.declined),
   });
 }

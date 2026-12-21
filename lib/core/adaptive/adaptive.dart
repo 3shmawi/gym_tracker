@@ -195,6 +195,14 @@ abstract final class AdaptiveIcons {
   static IconData send(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.arrow_up_circle_fill : Icons.send;
 
+  static IconData thumbUp(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.hand_thumbsup
+      : Icons.thumb_up_outlined;
+
+  static IconData thumbDown(BuildContext context) => context.isCupertino
+      ? CupertinoIcons.hand_thumbsdown
+      : Icons.thumb_down_outlined;
+
   static IconData copy(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.doc_on_doc : Icons.copy_outlined;
 
