@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_help_button.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
@@ -23,8 +24,21 @@ class ProgressView extends StatelessWidget {
     required this.onOpen,
     this.covers = const {},
     this.bodyCard,
+    this.onOpenHelp,
+    this.helpDot = false,
+    this.askLink,
     super.key,
   });
+
+  /// The help sheet (null: the `in_app_guide` flag is off, no "?" button).
+  final VoidCallback? onOpenHelp;
+
+  /// The "?" button shows the "new" dot.
+  final bool helpDot;
+
+  /// The "Not sure what to do? Ask" link for a question (null: none), put
+  /// under the empty and error messages.
+  final Widget? Function(String query, {required bool error})? askLink;
 
   /// The Body card (`body_progress` flag on), shown above the lifts; null
   /// hides it.
@@ -66,13 +80,29 @@ class ProgressView extends StatelessWidget {
     return AppScaffold(
       title: l10n.progressTitle,
       padBottom: false,
+      actions: [
+        if (onOpenHelp != null)
+          GuideHelpButton(
+            key: const Key('progress_help_button'),
+            onPressed: onOpenHelp!,
+            dot: helpDot,
+          ),
+      ],
       body: switch (state) {
         AsyncData(value: null) => withCard(
-          EmptyView(icon: Icons.show_chart, message: l10n.progressNoPlan),
+          EmptyView(
+            icon: Icons.show_chart,
+            message: l10n.progressNoPlan,
+            help: askLink?.call(l10n.guideAskProgressEmpty, error: false),
+          ),
         ),
         AsyncData(value: final all?) when all.every((p) => !p.started) =>
           withCard(
-            EmptyView(icon: Icons.show_chart, message: l10n.progressEmpty),
+            EmptyView(
+              icon: Icons.show_chart,
+              message: l10n.progressEmpty,
+              help: askLink?.call(l10n.guideAskProgressEmpty, error: false),
+            ),
           ),
         AsyncData(value: final all?) => _ProgressList(
           all: all,
@@ -83,6 +113,7 @@ class ProgressView extends StatelessWidget {
         AsyncError(:final error) => ErrorView(
           failure: error is AppFailure ? error : UnknownFailure(error),
           onRetry: onRetry,
+          help: askLink?.call(l10n.guideAskError, error: true),
         ),
         _ => const LoadingView(),
       },

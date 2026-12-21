@@ -9,6 +9,7 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_help_button.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
@@ -29,6 +30,9 @@ class PlanView extends StatelessWidget {
     required this.onDeleteDay,
     required this.onMoveDay,
     this.onRefresh,
+    this.onOpenHelp,
+    this.helpDot = false,
+    this.askLink,
     super.key,
   });
 
@@ -39,6 +43,16 @@ class PlanView extends StatelessWidget {
   final Future<void> Function()? onRefresh;
   final VoidCallback onRetry;
   final VoidCallback onRetrySave;
+
+  /// The help sheet (null: the `in_app_guide` flag is off, no "?" button).
+  final VoidCallback? onOpenHelp;
+
+  /// The "?" button shows the "new" dot.
+  final bool helpDot;
+
+  /// The "Not sure what to do? Ask" link for a question (null: none), put
+  /// under the empty and error messages.
+  final Widget? Function(String query, {required bool error})? askLink;
   final ValueChanged<String> onOpenDay;
   final ValueChanged<LocalizedName> onAddDay;
   final void Function(String dayId, LocalizedName name) onRenameDay;
@@ -51,6 +65,14 @@ class PlanView extends StatelessWidget {
     return AppScaffold(
       title: l10n.planTitle,
       padBottom: false,
+      actions: [
+        if (onOpenHelp != null)
+          GuideHelpButton(
+            key: const Key('plan_help_button'),
+            onPressed: onOpenHelp!,
+            dot: helpDot,
+          ),
+      ],
       body: switch (state) {
         AsyncData(value: PlanEditorState(saveFailure: final _?)) => EmptyView(
           icon: Icons.error_outline,
@@ -61,6 +83,7 @@ class PlanView extends StatelessWidget {
             label: l10n.retry,
             onPressed: onRetrySave,
           ),
+          help: askLink?.call(l10n.guideAskError, error: true),
         ),
         AsyncData(:final value)
             when value.plan.days.isEmpty &&
@@ -73,6 +96,7 @@ class PlanView extends StatelessWidget {
               icon: Icons.hourglass_empty,
               message: l10n.planWaitingTitle,
               detail: l10n.planWaitingBody,
+              help: askLink?.call(l10n.guideAskPlanWaiting, error: false),
             ),
           ),
         AsyncData(:final value) when value.plan.days.isEmpty => EmptyView(
@@ -85,6 +109,7 @@ class PlanView extends StatelessWidget {
             icon: Icons.add,
             onPressed: () => _addDay(context),
           ),
+          help: askLink?.call(l10n.guideAskPlanEmpty, error: false),
         ),
         AsyncData(:final value) => _Days(
           editor: value,
@@ -98,6 +123,7 @@ class PlanView extends StatelessWidget {
         AsyncError(:final error) => ErrorView(
           failure: error is AppFailure ? error : UnknownFailure(error),
           onRetry: onRetry,
+          help: askLink?.call(l10n.guideAskError, error: true),
         ),
         _ => const LoadingView(),
       },

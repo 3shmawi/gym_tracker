@@ -6,6 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/route_return.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_ask_link.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_discovery.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_providers.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_sheet.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
@@ -40,11 +44,18 @@ class _PlanPageState extends ConsumerState<PlanPage> with RefreshOnReturn {
   Widget build(BuildContext context) {
     final controller = ref.read(planEditorControllerProvider.notifier);
     final inGym = ref.watch(activeMembershipProvider) != null;
+    final guideOn = ref.watch(inAppGuideEnabledProvider);
     return GuideSpotlightScope(
       extra: guideExtraOf(context),
       child: PlanView(
         onRefresh: inGym ? ref.read(gymSyncProvider).syncPlan : null,
         state: ref.watch(planEditorControllerProvider),
+        onOpenHelp: guideOn ? () => unawaited(showGuideSheet(context)) : null,
+        helpDot: ref.watch(guideDiscoveryDotProvider),
+        askLink: guideOn
+            ? (query, {required error}) =>
+                  GuideAskLink(query: query, error: error)
+            : null,
         onRetry: () => unawaited(controller.retry()),
         onRetrySave: () => unawaited(controller.retrySave()),
         onOpenDay: (id) => unawaited(context.push<void>(AppRoutes.planDay(id))),

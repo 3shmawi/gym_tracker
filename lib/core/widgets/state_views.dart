@@ -52,6 +52,7 @@ class EmptyView extends StatelessWidget {
     this.icon = Icons.inbox_outlined,
     this.detail,
     this.action,
+    this.help,
     super.key,
   });
 
@@ -64,6 +65,9 @@ class EmptyView extends StatelessWidget {
   /// The way out of the empty state, e.g. "Start with the 5-day plan".
   final Widget? action;
 
+  /// Help under the action ("Not sure what to do? Ask"); null: none.
+  final Widget? help;
+
   @override
   Widget build(BuildContext context) {
     return _CenteredMessage(
@@ -71,15 +75,19 @@ class EmptyView extends StatelessWidget {
       message: message,
       detail: detail,
       action: action,
+      help: help,
     );
   }
 }
 
 class ErrorView extends StatelessWidget {
-  const new({required this.failure, this.onRetry, super.key});
+  const new({required this.failure, this.onRetry, this.help, super.key});
 
   final AppFailure failure;
   final VoidCallback? onRetry;
+
+  /// Help under the retry button ("Not sure what to do? Ask"); null: none.
+  final Widget? help;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +99,7 @@ class ErrorView extends StatelessWidget {
       action: onRetry == null
           ? null
           : AdaptiveButton(onPressed: onRetry, child: Text(context.l10n.retry)),
+      help: help,
     );
   }
 }
@@ -101,18 +110,22 @@ class _CenteredMessage extends StatelessWidget {
     required this.message,
     this.detail,
     this.action,
+    this.help,
   });
 
   final IconData icon;
   final String message;
   final String? detail;
   final Widget? action;
+  final Widget? help;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Scrolls when a small screen or a big font leaves too little room (the
+    // help link under the action made it taller).
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.all(AppDimens.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -135,6 +148,7 @@ class _CenteredMessage extends StatelessWidget {
               ),
             ],
             if (action != null) ...[SizedBox(height: AppDimens.lg), action!],
+            if (help != null) ...[SizedBox(height: AppDimens.sm), help!],
           ],
         ),
       ),

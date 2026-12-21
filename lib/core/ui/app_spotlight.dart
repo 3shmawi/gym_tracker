@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/app_text_styles.dart';
@@ -20,6 +21,29 @@ class SpotlightLayout {
 
   /// True when the bubble is under the hole, false when it is above.
   final bool below;
+}
+
+/// How many spotlights are up (0 or 1 in practice).
+final ValueNotifier<int> _spotlightsUp = ValueNotifier(0);
+
+/// Whether a spotlight is up. What floats above the whole router (the
+/// workout pill) steps aside, so it never covers the lit control or the hint.
+final appSpotlightUpProvider = NotifierProvider<_SpotlightUp, bool>(
+  _SpotlightUp.new,
+);
+
+class _SpotlightUp extends Notifier<bool> {
+  @override
+  bool build() {
+    void update() {
+      final up = _spotlightsUp.value > 0;
+      if (ref.mounted && up != state) state = up;
+    }
+
+    _spotlightsUp.addListener(update);
+    ref.onDispose(() => _spotlightsUp.removeListener(update));
+    return _spotlightsUp.value > 0;
+  }
 }
 
 /// Works out the spotlight layout. The bubble goes under the hole when it
@@ -71,6 +95,7 @@ Future<void> showAppSpotlight(
   void close() {
     if (closed) return;
     closed = true;
+    _spotlightsUp.value--;
     entry
       ..remove()
       ..dispose();
@@ -90,6 +115,7 @@ Future<void> showAppSpotlight(
     ),
   );
   overlay.insert(entry);
+  _spotlightsUp.value++;
   unawaited(
     SemanticsService.sendAnnouncement(View.of(context), hint, direction),
   );

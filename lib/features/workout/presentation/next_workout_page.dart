@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_offer.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_ask_link.dart';
+import 'package:gym_tracker/features/guide/presentation/guide_discovery.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_providers.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_sheet.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
@@ -78,6 +80,11 @@ class NextWorkoutPage extends ConsumerWidget {
               unawaited(context.push<void>(AppRoutes.progress)),
           onOpenHelp: ref.watch(inAppGuideEnabledProvider)
               ? () => unawaited(showGuideSheet(context))
+              : null,
+          helpDot: ref.watch(guideDiscoveryDotProvider),
+          askLink: ref.watch(inAppGuideEnabledProvider)
+              ? (query, {required error}) =>
+                    GuideAskLink(query: query, error: error)
               : null,
           onOpenNotes: ref.watch(notesEnabledProvider)
               ? () => unawaited(context.push<void>(AppRoutes.notesCompose))
