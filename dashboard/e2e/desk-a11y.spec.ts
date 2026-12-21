@@ -1075,6 +1075,25 @@ const productScreens: Screen[] = [
 screens.push(...productScreens);
 screens.push(
   {
+    name: 'help: suggestions',
+    seed: {},
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await page.keyboard.press('F1');
+      await expect(page.getByRole('dialog', { name: dk(lang, 'guide.title') })).toBeVisible();
+    },
+  },
+  {
+    name: 'help: results',
+    seed: {},
+    open: async (page, lang) => {
+      await asOwner(page, lang);
+      await page.getByRole('button', { name: dk(lang, 'guide.title') }).click();
+      await page.getByLabel(dk(lang, 'guide.search.label'), { exact: true }).fill(lang === 'ar' ? 'اشتراك' : 'subscription');
+      await expect(page.getByTestId('guide-list').getByRole('listitem').first()).toBeVisible();
+    },
+  },
+  {
     name: 'follow-up: lists with a contacted member',
     seed: { anaRemind: true },
     setup: async (desk) => {

@@ -96,7 +96,7 @@ export function AnnouncementsView(props: AnnouncementsViewProps) {
 
   return (
     <>
-      <section class="panel ann-form" data-testid="ann-form">
+      <section class="panel ann-form" data-guide-target="announce-form" data-testid="ann-form">
         <div class="field">
           <label for="ann-title">{t('ann.titleLabel')}</label>
           <input

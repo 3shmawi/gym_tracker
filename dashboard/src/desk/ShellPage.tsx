@@ -8,6 +8,11 @@ import { loadShellInput, shellState, type Banner, type ShellInput } from '../des
 import { can, type StaffRow } from '../desksync/staff';
 import type { SyncStatus } from '../desksync/sync';
 import { useI18n } from '../i18n';
+import { DESK_ACTIONS, type DeskGuideAction } from '../guide/actions';
+import { DeskHelp } from '../guide/HelpHost';
+import { offeredDeskActions } from '../guide/offered';
+import { pulseTarget } from '../guide/pulse';
+import { suggestedDesk } from '../guide/suggested';
 import { BackupPage } from './BackupPage';
 import { CashPage } from './CashPage';
 import { CheckInPage } from './CheckInPage';
@@ -66,6 +71,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
   const [failed, setFailed] = useState(false);
   const [who, setWho] = useState<StaffRow | null>(deps.staff.current);
   const [switching, setSwitching] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   // The person whom the owner's PIN opened Follow-up for (they lack `remind`): it ends when someone else signs in.
   const [remindFor, setRemindFor] = useState<string | null>(null);
   // Same for Reports (they lack `reports`): ends when someone else signs in. The owner's PIN only lets them look.
@@ -207,6 +213,9 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
       } else if (event.key === 'F3') {
         event.preventDefault();
         newMember();
+      } else if (event.key === 'F1') {
+        event.preventDefault();
+        setHelpOpen(true);
       }
     };
     document.addEventListener('keydown', onKey);
@@ -403,6 +412,7 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
           else go(next);
         }}
         onSwitch={() => { setSwitching(true); }}
+        onHelp={() => { setHelpOpen(true); }}
         onBannerAction={bannerAction}
         search={{
           value: search,
@@ -433,6 +443,20 @@ export function ShellPage({ deps, onReload }: { readonly deps: DeskDeps; readonl
           onClose={() => { setForm(null); }}
         />
       )}
+      {helpOpen ? (
+        <DeskHelp
+          offered={offeredDeskActions(who)}
+          suggested={suggestedDesk(page, offeredDeskActions(who))}
+          onClose={() => { setHelpOpen(false); }}
+          onOpen={(action: DeskGuideAction) => {
+            const def = DESK_ACTIONS.find((candidate) => candidate.id === action);
+            if (def === undefined) return;
+            setHelpOpen(false);
+            go(def.page);
+            if (def.target !== undefined) pulseTarget(def.target);
+          }}
+        />
+      ) : null}
       {switching ? (
         <StaffSwitchPage
           deps={deps}

@@ -124,6 +124,7 @@ export function CheckInView(props: CheckInViewProps) {
           <input
             ref={scanRef}
             data-scan="1"
+            data-guide-target="scan"
             class="dk-scan-in"
             type="text"
             dir="auto"

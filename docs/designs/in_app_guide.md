@@ -525,6 +525,95 @@ and `docs/release.md` (setting the secret); PR 3: `website/` privacy policy
 and terms, `store/play_app_content.json`, Apple privacy labels note;
 `docs/deep_links.md` unchanged (no new routes).
 
+## 15. Owner web and desk guide (PR 4, G4, no AI)
+
+Status: **approved by the owner 2026-12-21; built the same day**. No AI, no network call,
+no personal data: a help search like G0, for the captain web dashboard
+(`dashboard/`, web) and Azm Desk (the same code in the Tauri shell).
+
+### 15.1 Where it opens
+- **Web dashboard**: a "?" button in the gym's top bar (next to the gym
+  switcher) and the `?` key (when no text field has focus). Opens a dialog
+  with the same layout as the app's sheet: search field (300 chars), 2–3
+  suggestions for the current page, results, each with steps and **Open**.
+- **Desk**: a "Help" item at the bottom of the side rail and `F1`. Same
+  dialog, the desk's own action list.
+- No flag: the dashboard and desk have no feature-flag or PostHog code, and
+  the help is read-only text that opens pages the person can already open.
+  It ships on for everyone (the owner reviews the screenshots in the PR).
+
+### 15.2 Actions: typed, never raw paths
+- `dashboard/src/guide/actions.ts`: `type OwnerGuideAction = 'addMember' |
+  'addCaptain' | 'captainPermissions' | 'editPlan' | 'copyPlan' |
+  'saveTemplate' | 'templates' | 'exercises' | 'exerciseSections' |
+  'gymSettings' | 'announce' | 'answerRequests' | 'money' | 'followup' |
+  'today' | 'pairDesk' | 'activity' | 'coachWeek'` (final list checked
+  against each page while building; an action whose page or control doesn't
+  exist is dropped, not invented).
+- Each web action names a `Route['name']` (the existing typed union in
+  `app/router.ts`) and, where the page needs a member, says "open a member
+  first" in its steps instead of guessing one. Navigation goes through the
+  existing `pathOf(route)`, so only real pages can open.
+- Offered only when `routeAllowed(route, gym)` (`app/access.ts`) is true for
+  this person and gym kind (coach spaces have no desk, money or requests) —
+  the same rule as the pages, so the guide never offers a page that shows
+  "not found".
+- Desk actions: `type DeskGuideAction = 'checkIn' | 'newMember' | 'renew' |
+  'freeze' | 'sell' | 'cash' | 'expenses' | 'followup' | 'requests' |
+  'reports' | 'backup' | 'importMembers' | 'staffPins' | 'printCard'`, each
+  naming a `DeskPage` (`desk/ShellView.tsx`) and the staff permission it
+  needs (`desksync/staff.ts` `PERMISSIONS`); offered only when the signed-in
+  staff member has it (the owner has all).
+
+### 15.3 Texts and search
+- Titles, keywords and steps in `dashboard/src/i18n/guideEn.ts` and
+  `guideAr.ts` (the existing split-file pattern), checked by the existing
+  i18n key test.
+- `dashboard/src/guide/search.ts`: the same scoring as the app's
+  `SearchGuide` (whole word 2, prefix 1, both languages at once, Arabic
+  normalisation: a small port of the app's `text_normalize.dart` into
+  `dashboard/src/guide/normalize.ts`; `core/text.ts` has none), max 5 results. Pure, unit-tested.
+
+### 15.4 Pointing at the control
+- No overlay library. The target page marks the control with
+  `data-guide-target="<id>"`; after navigation the guide scrolls it into
+  view and adds a CSS class for a 2-second outline pulse (no motion with
+  `prefers-reduced-motion`). Missing target → the page just opens.
+
+### 15.5 Not in G4
+- No AI on web or desk (the server function and quota stay app-only). If
+  wanted later, it reuses PR 2's function with an owner action list and the
+  same consent and region rules — its own spec.
+- No new pages, routes, tables or permissions.
+
+### 15.6 Tests and docs
+- Vitest: every action's route exists in `Route`, every desk action's page
+  in `DeskPage`, offered actions pass `routeAllowed` / the staff permission,
+  coach spaces get no desk actions, search scoring (English, Arabic, both,
+  300-char cap, hostile input), i18n keys in both languages.
+- Playwright e2e (existing `dashboard/e2e/`): open help → type "add member"
+  → Open → the add members page with the pulse.
+- No analytics: the dashboard sends none today, and G4 doesn't add any.
+- Docs: this section, `docs/features/in_app_guide.md` status, the dashboard
+  and desk docs' help line.
+
+### 15.7 What building showed (differences from the text above)
+- The action lists live in `dashboard/src/guide/actions.ts` (`OWNER_ACTIONS`,
+  `DESK_ACTIONS`): 18 web and 14 desk actions, all kept (each page and control
+  was checked). The web `Route` of a plan action is the Members list (a plan
+  needs a member: the steps say "open a member first"); there is no pulse for
+  those, nor for follow-up, today, requests, templates or the coach week (no
+  single control that is always there).
+- The web actions add three rules to `routeAllowed`: `needs` (a captain needs
+  `members_plans` for the plan actions), `ownerOnly` (adding a captain,
+  captain permissions, gym settings) and `noCoach` (captain permissions).
+- Both languages are searched at once from the message tables, so the scoring
+  functions are generic (`searchGuide<A>`); `HelpHost.tsx` builds the entries.
+- On a phone the web top bar is the menu, so the menu has a Help item too.
+- The desk rail gets one more button (Help, F1); `desk-shell.spec.ts` counts 11.
+- Strings: `i18n/guideEn.ts` / `guideAr.ts`, three steps per action.
+- No analytics and no flag, as specified.
+
 ## Review log (2026-12-20)
 - Design reviewer: no session for most trainees → §7.1 (signed-in only,
   owner decision). AI on every keystroke → Ask button only (§8). Anonymous

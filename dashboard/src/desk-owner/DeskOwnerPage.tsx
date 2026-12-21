@@ -191,7 +191,7 @@ export function DeskOwnerPage({ gym, desk, online }: { readonly gym: ManagedGym;
             ) : null}
           </dl>
           <div class="acts-row">
-            <button type="button" class="btn pri" data-testid="desk-move" disabled={!online || making} onClick={() => void makeCode()}>
+            <button type="button" class="btn pri" data-guide-target="pair-desk" data-testid="desk-move" disabled={!online || making} onClick={() => void makeCode()}>
               {making ? t('owd.working') : t('owd.move')}
             </button>
             <button
@@ -212,7 +212,7 @@ export function DeskOwnerPage({ gym, desk, online }: { readonly gym: ManagedGym;
         <div class="panel" data-testid="desk-none">
           <StateBlock icon="monitor" title={t('owd.noneTitle')}>
             <p class="sub">{t('owd.noneBody')}</p>
-            <button type="button" class="btn pri" data-testid="desk-setup" disabled={!online || making} onClick={() => void makeCode()}>
+            <button type="button" class="btn pri" data-guide-target="pair-desk" data-testid="desk-setup" disabled={!online || making} onClick={() => void makeCode()}>
               {making ? t('owd.working') : t('owd.setup')}
             </button>
           </StateBlock>

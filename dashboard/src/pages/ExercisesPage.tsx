@@ -149,7 +149,7 @@ export function ExercisesPage({ gym, media, sections, cloudName }: { readonly gy
       {head}
       {canManage ? (
         <div class="toolbar">
-          <button type="button" class="btn pri" disabled={gymData === null} onClick={() => { setCreating(true); }}>
+          <button type="button" class="btn pri" data-guide-target="add-exercise" disabled={gymData === null} onClick={() => { setCreating(true); }}>
             <Icon name="plus" />
             {t('gs.newExercise')}
           </button>

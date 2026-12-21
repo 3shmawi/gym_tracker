@@ -206,7 +206,7 @@ export function ActivityPage({ gym, activity, members, online }: { readonly gym:
   return (
     <section class="stack" data-gym={gym.id}>
       {head}
-      <form class="toolbar" role="search" aria-label={t('activity.filters')} onSubmit={(event) => { event.preventDefault(); }}>
+      <form class="toolbar" role="search" data-guide-target="activity-filters" aria-label={t('activity.filters')} onSubmit={(event) => { event.preventDefault(); }}>
         <div class="field">
           <label for="act-person">{t('activity.filterPerson')}</label>
           <select id="act-person" class="in" data-testid="activity-filter-person" value={filters.person} onChange={(event) => { change({ person: event.currentTarget.value }); }}>

@@ -862,3 +862,13 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .due-row .badge{align-self:flex-start}
 .stat b.stat-text{font-size:18px;line-height:1.3}
 .stat b.nowrap,.pay-amount.nowrap{white-space:nowrap}
+
+/* The help (guide/): the list in its dialog, and the outline that points at the control it opened. */
+.guide-list{list-style:none;margin:0;padding:0}
+.guide-item{gap:8px;padding:14px 16px}
+.guide-steps{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:4px;color:var(--t2);font-size:14px;line-height:1.45}
+.guide-pulse{outline:3px solid var(--focus);outline-offset:3px;border-radius:12px}
+@media (prefers-reduced-motion:no-preference){
+  .guide-pulse{animation:guide-pulse 1s ease-in-out 2}
+}
+@keyframes guide-pulse{50%{outline-offset:8px}}

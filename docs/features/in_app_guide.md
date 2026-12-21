@@ -4,9 +4,31 @@
 > **Status: PR 1 (G0: help search + spotlight, no AI) built behind the
 > `in_app_guide` flag, 2026-12-20. PR 2 (the AI backend: `guide` Edge
 > Function, quota, Gemini free tier) built 2026-12-21. PR 3 (AI answers in
-> the app, G1 + G2, flag `in_app_guide_ai`) built 2026-12-21.** G3 (the progress summary) **needs a paid Gemini tier**, so
+> the app, G1 + G2, flag `in_app_guide_ai`) built 2026-12-21. PR 4 (G4: Help
+> on the captain web dashboard and Azm Desk, no AI, no flag) built
+> 2026-12-21.** G3 (the progress summary) **needs a paid Gemini tier**, so
 > it is on hold ([designs/in_app_guide.md](../designs/in_app_guide.md) §3, §9).
 > The rest of this page is the plan and the recommendations agreed so far.
+
+## What is built (PR 4: Help on the web dashboard and Azm Desk, 2026-12-21)
+Design: [designs/in_app_guide.md](../designs/in_app_guide.md) §15. No AI, no
+network call, no analytics, no flag (the dashboard has none): a help search
+like G0, shipped on for everyone. Code: `dashboard/src/guide/`.
+- **Web**: a "?" button in the gym top bar (the menu's Help item on a phone) and
+  the `?` key (not while typing, not over another dialog). **Desk**: a Help
+  button at the bottom of the rail and `F1`.
+- The dialog: search field (300 characters), 2–3 suggestions for the page, up
+  to 5 results, each with three steps and **Open**. Both languages are searched
+  at once (same scoring and Arabic normalising as the app).
+- Only actions the person may use: the web list follows `routeAllowed` plus
+  `needs` / `ownerOnly` / `noCoach`; the desk list follows the staff
+  permissions (the owner has all). Coaching spaces get no desk, money,
+  requests or captains.
+- **Open** goes to the real page (`pathOf(route)` / the desk page) and
+  outlines the control (`data-guide-target`, class `guide-pulse`, 2 s, off with
+  reduced motion, nothing if the control is missing).
+- Tests: `test/guide.test.ts`, `test/guide-ui.test.tsx`, e2e `guide.spec.ts`,
+  `desk-guide.spec.ts`, and the dialog in `a11y.spec.ts` / `desk-a11y.spec.ts`.
 
 ## What is built (PR 3: AI answers in the app, 2026-12-21)
 Flag `in_app_guide_ai` (needs `in_app_guide` too). Off: the sheet is search

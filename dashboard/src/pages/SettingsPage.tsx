@@ -198,7 +198,7 @@ export function SettingsPage({ gym, settings, loadLogo, online, onChanged, coach
       <div class="grid2">
         <section class="panel" aria-labelledby="s-identity">
           <h2 class="h2" id="s-identity">{t('set.identity')}</h2>
-          <form class="stack-sm" onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
+          <form class="stack-sm" data-guide-target="gym-name" onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
             <div class="field">
               <label for="gym-name">{t('set.name')}</label>
               <input id="gym-name" class={`in plain-text${nameProblem ? ' bad' : ''}`} value={name} maxLength={GYM_NAME_MAX * 4} aria-invalid={nameProblem !== null} aria-describedby="gym-name-hint gym-name-err" onInput={(e) => { setName(e.currentTarget.value); say('name', null); }} />

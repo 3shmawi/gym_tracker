@@ -223,6 +223,7 @@ export function AddMembersPage({
               <label for="names">{t('add.names')}</label>
               <textarea
                 id="names"
+                data-guide-target="names"
                 class={`in names${tooMany || tooLong ? ' bad' : ''}`}
                 value={text}
                 maxLength={NAMES_TEXT_MAX}

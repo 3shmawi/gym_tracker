@@ -151,7 +151,7 @@ export function AddCaptainPage({
     <section class="stack narrow">
       {back}
       <h1 class="h1">{t('add.titleCaptain')}</h1>
-      <form class="panel" noValidate data-testid="add-captain-form" onSubmit={submit}>
+      <form class="panel" noValidate data-guide-target="add-captain" data-testid="add-captain-form" onSubmit={submit}>
         <p class="sub">{t('addCaptain.intro')}</p>
         <div class="field">
           <label for="captain-name">{t('addCaptain.name')}</label>
