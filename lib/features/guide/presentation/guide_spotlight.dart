@@ -91,7 +91,15 @@ class _GuideScopeState extends State<GuideSpotlightScope> {
   final _keys = <GuideTarget, GlobalKey>{};
   bool _shown = false;
 
-  void register(GuideTarget target, GlobalKey key) => _keys[target] = key;
+  void register(GuideTarget target, GlobalKey key) {
+    _keys[target] = key;
+    // The control can come after the first frame (the screen was still
+    // loading its data): show the waiting spotlight now.
+    final extra = widget.extra;
+    if (!_shown && extra is GuideSpotlight && extra.target == target) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_show()));
+    }
+  }
 
   void unregister(GuideTarget target, GlobalKey key) {
     if (_keys[target] == key) _keys.remove(target);
@@ -123,7 +131,21 @@ class _GuideScopeState extends State<GuideSpotlightScope> {
     if (extra is! GuideSpotlight) return;
     final target = extra.target;
     final control = _keys[target]?.currentContext;
+    // Not built yet: [register] calls again when it is.
     if (control == null) return;
+    // Measure only once the screen has finished sliding in, or the hole
+    // lands where the control was mid-transition.
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation != null && animation.status != AnimationStatus.completed) {
+      void onStatus(AnimationStatus status) {
+        if (status != AnimationStatus.completed) return;
+        animation.removeStatusListener(onStatus);
+        unawaited(_show());
+      }
+
+      animation.addStatusListener(onStatus);
+      return;
+    }
     _shown = true;
     await Scrollable.ensureVisible(control);
     if (!mounted || !context.mounted) return;

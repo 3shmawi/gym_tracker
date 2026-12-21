@@ -10,7 +10,7 @@ import 'package:integration_test/integration_test.dart';
 
 import '../test/helpers/gym_fakes.dart'
     show FakeAccountRepository, emailSession;
-import 'app_test.dart' show freshInstall, useFakeRestAlarm;
+import 'app_test.dart' show freshInstall, useFakeRestAlarm, waitFor;
 import 'helpers/demo.dart';
 
 /// The in-app guide (docs/designs/in_app_guide.md, docs/features/
@@ -72,9 +72,9 @@ void main() {
 
     // Open: the plan screen, and the spotlight points at the days.
     await tester.tap(find.byKey(const Key('guide_open_changePlan')));
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(find.byKey(const Key('app_spotlight')), findsOneWidget);
+    // The spotlight comes once the screen has slid in and built the days;
+    // it closes by itself after 4 s, so wait for it rather than settle.
+    await waitFor(tester, find.byKey(const Key('app_spotlight')));
     await beat(tester, 2500);
   });
 
@@ -131,9 +131,9 @@ void main() {
 
     // Open: the plan screen.
     await tester.tap(find.byKey(const Key('guide_ai_open')));
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(find.byKey(const Key('app_spotlight')), findsOneWidget);
+    // The spotlight comes once the screen has slid in and built the days;
+    // it closes by itself after 4 s, so wait for it rather than settle.
+    await waitFor(tester, find.byKey(const Key('app_spotlight')));
     await beat(tester, 2500);
   });
 }
