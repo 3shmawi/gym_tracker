@@ -2,10 +2,64 @@
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
 > **Status: PR 1 (G0: help search + spotlight, no AI) built behind the
-> `in_app_guide` flag, 2026-12-20.** G1–G3 (the AI guide, exercise how-to, the
-> progress summary) are PR 2–5 of the approved spec
-> ([designs/in_app_guide.md](../designs/in_app_guide.md) §3). The rest of this
-> page is the plan and the recommendations agreed so far.
+> `in_app_guide` flag, 2026-12-20. PR 2 (the AI backend: `guide` Edge
+> Function, quota, Gemini free tier) built 2026-12-21, no app change yet (PR 3
+> wires the app).** G3 (the progress summary) **needs a paid Gemini tier**, so
+> it is on hold ([designs/in_app_guide.md](../designs/in_app_guide.md) §3, §9).
+> The rest of this page is the plan and the recommendations agreed so far.
+
+## What is built (PR 2: the AI backend, 2026-12-21)
+| Piece | Where |
+|---|---|
+| Edge Function `guide` (`verify_jwt = true`): validation, region check, key check, quota, model call, re-check of the reply | `supabase/functions/guide/` (`index.ts`, `handler.ts`, `validate.ts`, `model.ts`, `prompt.ts`) |
+| Feature knowledge sent as the system prompt (user-facing English summaries of each feature) | `supabase/functions/guide/knowledge.ts` |
+| Quota: `guide_usage`, `guide_usage_total`, `guide_take_quota()`, `guide_give_back_quota()`, daily purge | `supabase/migrations/0063_guide_usage.sql`, pgTAP `supabase/tests/guide_usage_rls.test.sql`, `guide_usage_total_rls.test.sql` |
+| The secret `GEMINI_API_KEY` (Supabase function secret, set on deploy) | `.github/workflows/supabase.yml` → "Set the guide key" |
+| Eval set (112 questions: English, Egyptian Arabic, Franco-Arabic, typos, off-topic, hostile) and runner | `supabase/functions/guide/eval/`, `scripts/guide_eval.sh` |
+
+**The function.** `POST` `{q, lang, screen, actions}` (body ≤ 8 KB) → `200
+{answer, action, exercise_id}`. Checks in this order: method (405), body
+size (413), validation (400 `invalid_request`: `q` 1–300 characters with no
+control or bidi characters, `lang` en/ar, `screen` `^[a-z_]{1,40}$`, 1–16
+unique known `actions`, no other key, **no `summary`**), region (451 `region`
+for the EEA, Switzerland and the UK, from the `cf-ipcountry` header), key (503
+`not_configured`), quota (429 `quota`, 401 no user), then the model with a 12 s
+deadline (429 `busy`, 502 `model_failed`, 504 `timeout`; the quota is given
+back for each of these). The reply is re-checked: `action` only if it was in the
+request, `exercise_id` only with `howToExercise` and a catalog id, `answer`
+stripped of control and bidi characters and cut to 400 characters. Nothing is
+stored; the only log line is `{event:"guide", outcome}`.
+
+**The model.** Gemini Interactions API (`store: false`, key in the
+`x-goog-api-key` header, one fixed JSON schema, `thinking_level` minimal, 400
+output tokens). Default model `gemini-3.5-flash-lite`; the non-secret
+function env `GUIDE_MODEL` overrides it (must look like `gemini-…`). One retry
+on a network error or HTTP 5xx, never on 429.
+
+**Quota.** 30 questions a day per user, 200 a day in total (UTC day), kept in
+`private.guide_daily_limit()` / `guide_total_limit()`. Only answered questions
+count. Rows older than 7 days are purged daily (`purge-guide-usage` in
+`schedule_maintenance()`).
+
+**The secret.** `GEMINI_API_KEY`: a Google AI Studio key in a project with no
+billing linked. Set it once with `gh secret set GEMINI_API_KEY`, then re-run
+**Supabase deploy** (docs/release.md, docs/security.md). Without it the function
+answers `not_configured` and the app (PR 3) shows the help search only.
+
+**Free-tier limits (owner decisions 2026-12-21).** On Gemini's unpaid services
+Google may use content to improve its products and human reviewers may read
+input and output; unpaid services may not be offered in the EEA, Switzerland
+or the UK. So: no personal or training data is sent, the AI is refused for
+those regions (server check now, app check in PR 3), and the training summary
+(G3) needs a paid tier.
+
+**Analytics events.** None new in PR 2 (the app events come with PR 3).
+
+**Running the eval.** It calls the real model and spends free-tier quota, so
+it is run by hand before a prompt, knowledge or model change, never in CI:
+`GEMINI_API_KEY=… ./scripts/guide_eval.sh` (about 8 minutes for the 112
+questions; optional `GUIDE_MODEL=…`). It prints each miss and the accuracy per
+language (English, Arabic, Franco-Arabic).
 
 ## What is built (PR 1)
 | Piece | Where |
@@ -237,7 +291,8 @@ not only the guide. `guide_action_completed` is the real success rate.
 - Security: `test/security/deep_link_test.dart` cases for hostile action
   names; hostile input tests for the question field.
 - Backend: Edge Function tests (auth required, length cap, rate limit,
-  reply restricted to the allowed actions).
+  reply restricted to the allowed actions): `supabase/functions/guide/*_test.ts`
+  (Deno, fake model and fake `fetch`, never the real API) and the pgTAP files above.
 - **Evaluation set**: about 100 real questions (English, Egyptian Arabic,
   Franco-Arabic like "ezay a8ayar el plan", typos), each with the expected
   action. Run it before any prompt or model change; grow it from 👎 answers.

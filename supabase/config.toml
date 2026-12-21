@@ -453,3 +453,13 @@ verify_jwt = true
 [functions.notify_members]
 enabled = true
 verify_jwt = true
+
+# In-app guide (docs/designs/in_app_guide.md §7): a signed-in user asks one
+# question; the function answers with Gemini (free tier). The platform checks
+# the JWT before the function runs; the function checks it again, the quota
+# RPCs run as the caller, and the body is capped at 8 KB. The one secret it
+# reads is GEMINI_API_KEY (`supabase secrets set`); it is never logged or
+# returned, and nothing about the question or the answer is stored.
+[functions.guide]
+enabled = true
+verify_jwt = true
