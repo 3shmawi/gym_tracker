@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coach_message.dart';
@@ -11,18 +13,26 @@ typedef MessagesRpc = Future<Object?> Function(
   Map<String, Object?> params,
 );
 
+/// Asks `notify_members` to push the message with this id at once.
+typedef MessageSentNotify = Future<void> Function(String messageId);
+
 /// [CoachMessagesRepository] on Supabase: the RPCs of migration 0060
 /// (`send_coach_message`, `coach_messages_page`, `mark_thread_read`,
 /// `delete_my_message`, `report_message`, `my_thread_unread`). Never reads a
 /// table: the tables are closed to the app. No text is ever logged; a failure
-/// carries a word, not what was written.
+/// carries a word, not what was written. A successful send asks
+/// `notify_members` to push at once (the scheduled sweep is the backup).
 class SupabaseCoachMessagesRepository implements CoachMessagesRepository {
-  const new(this._client, {this.rpc, this.retries = 2});
+  const new(this._client, {this.rpc, this.notify, this.retries = 2});
 
   final SupabaseClient _client;
 
   /// Calls the RPCs; the default asks Supabase. Tests pass answers.
   final MessagesRpc? rpc;
+
+  /// Asks `notify_members` to push a sent message; the default calls the
+  /// Edge Function. Tests pass a fake.
+  final MessageSentNotify? notify;
 
   /// Network and server errors are tried again this many times. A send is
   /// safe to repeat: its `client_id` makes the server answer `duplicate`.
@@ -32,6 +42,24 @@ class SupabaseCoachMessagesRepository implements CoachMessagesRepository {
     final override = rpc;
     if (override != null) return override(function, params);
     return _client.rpc<Object?>(function, params: params);
+  }
+
+  /// Fire and forget: a push that fails never fails the send, and nothing is
+  /// logged (no id, no text).
+  Future<void> _notifySent(String messageId) async {
+    try {
+      final override = notify;
+      if (override != null) {
+        await override(messageId);
+      } else {
+        await _client.functions.invoke(
+          'notify_members',
+          body: {'message_id': messageId},
+        );
+      }
+    } on Object {
+      // Swallowed on purpose: the scheduled sweep sends it later.
+    }
   }
 
   /// The answer as a map; `{ok: false, error}` becomes a [MessageFailure]
@@ -86,6 +114,7 @@ class SupabaseCoachMessagesRepository implements CoachMessagesRepository {
     if (id is! String || id.isEmpty || id.length > 64) {
       throw const FormatException('message answer without id');
     }
+    unawaited(_notifySent(id));
     return MessageReceipt(id: id, duplicate: map['duplicate'] == true);
   }, retries: retries);
 

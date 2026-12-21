@@ -6,6 +6,7 @@ import {
   coachRequestIdOf,
   type Deps,
   handleNotify,
+  messageIdOf,
   preflight,
   requestIdOf,
   withCors,
@@ -16,6 +17,7 @@ const ANN = "0194a1b2-0000-7000-8000-0000000000b1";
 const REQ = "0194a1b2-0000-7000-8000-0000000000c1";
 const COACH_REQ = "0194a1b2-0000-7000-8000-0000000000d1";
 const COACH_MSG = "0194a1b2-0000-7000-8000-0000000000e1";
+const MSG = "0194a1b2-0000-7000-8000-0000000000f1";
 const SECRET_TOKEN = "eyJhbGciOiJFUzI1NiJ9.very-secret-token.signature";
 
 type Fakes = {
@@ -24,6 +26,8 @@ type Fakes = {
   ownsRequest?: boolean | "throw" | "absent";
   ownsCoachRequest?: boolean | "throw" | "absent";
   ownsCoachMessage?: boolean | "throw" | "absent";
+  sentMessage?: "client" | "coach" | null | "throw" | "absent";
+  webPush?: boolean;
   configured?: boolean;
   drain?: () => Promise<unknown>;
   waitUntil?: boolean;
@@ -36,6 +40,8 @@ function setup(f: Fakes = {}) {
     ownsCoachRequest: [] as string[],
     ownsCoachMessage: [] as string[],
     drained: 0,
+    webDrained: 0,
+    sent: [] as string[],
   };
   const background: Promise<unknown>[] = [];
   const deps: Deps = {
@@ -71,6 +77,22 @@ function setup(f: Fakes = {}) {
           ? Promise.reject(new Error("db " + SECRET_TOKEN))
           : Promise.resolve(f.ownsCoachMessage !== false);
       },
+    sentMessage: f.sentMessage === "absent" ? undefined : (userId, id) => {
+      calls.sent.push(`${userId}/${id}`);
+      if (f.sentMessage === "throw") {
+        return Promise.reject(new Error("db " + SECRET_TOKEN));
+      }
+      return Promise.resolve(
+        f.sentMessage === undefined
+          ? "client"
+          : (f.sentMessage as "client" | "coach" | null),
+      );
+    },
+    webPushConfigured: () => f.webPush ?? true,
+    drainWebPush: () => {
+      calls.webDrained++;
+      return Promise.resolve({ sent: 1 });
+    },
     configured: () => f.configured ?? true,
     drain: () => {
       calls.drained++;
@@ -524,4 +546,108 @@ Deno.test("CORS: answers carry the header for the owner web only, and keep statu
   const other = withCors(base(), "https://evil.example");
   assertEquals(other.headers.get("access-control-allow-origin"), null);
   await other.body?.cancel();
+});
+
+Deno.test("messageIdOf: exactly one key, a lower-case UUID", () => {
+  assertEquals(messageIdOf({ message_id: MSG }), MSG);
+  for (
+    const body of [
+      null,
+      [],
+      {},
+      7,
+      { message_id: 5 },
+      { message_id: [MSG] },
+      { message_id: "' or 1=1 --" },
+      { message_id: MSG.toUpperCase() },
+      { message_id: MSG, announcement_id: ANN },
+      { coach_message_id: MSG },
+    ]
+  ) {
+    assertEquals(messageIdOf(body), null, JSON.stringify(body));
+  }
+});
+
+Deno.test("a message id: a client's message (guest session) drains the Web Push only", async () => {
+  const r = await run(
+    { caller: { userId: USER, anonymous: true }, sentMessage: "client" },
+    post({ message_id: MSG }),
+  );
+  assertEquals(r.res.status, 202);
+  assertEquals(r.json, { ok: true });
+  assertEquals(r.calls.sent, [`${USER}/${MSG}`]);
+  await Promise.all(r.background);
+  assertEquals(r.calls.webDrained, 1);
+  assertEquals(r.calls.drained, 0);
+});
+
+Deno.test("a message id: a coach's message drains the phone push only", async () => {
+  const r = await run({ sentMessage: "coach" }, post({ message_id: MSG }));
+  assertEquals(r.res.status, 202);
+  await Promise.all(r.background);
+  assertEquals(r.calls.drained, 1);
+  assertEquals(r.calls.webDrained, 0);
+});
+
+Deno.test("a message id: someone else's is 403, a failing check 500, a missing check 400", async () => {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const other = await run({ sentMessage: null }, post({ message_id: MSG }));
+    assertEquals(other.res.status, 403);
+    assertEquals(other.json, { ok: false, error: "forbidden" });
+    const boom = await run({ sentMessage: "throw" }, post({ message_id: MSG }));
+    assertEquals(boom.res.status, 500);
+    assertEquals(JSON.stringify(boom.json).includes(SECRET_TOKEN), false);
+    const absent = await run(
+      { sentMessage: "absent" },
+      post({ message_id: MSG }),
+    );
+    assertEquals(absent.res.status, 400);
+    for (const r of [other, boom, absent]) {
+      assertEquals(r.calls.drained + r.calls.webDrained, 0);
+    }
+  } finally {
+    console.error = original;
+  }
+});
+
+Deno.test("a message id: push not configured means 200 push off, nothing drained", async () => {
+  const web = await run(
+    { sentMessage: "client", webPush: false },
+    post({ message_id: MSG }),
+  );
+  assertEquals(web.res.status, 200);
+  assertEquals(web.json, { ok: true, push: "off" });
+  const fcm = await run(
+    { sentMessage: "coach", configured: false },
+    post({ message_id: MSG }),
+  );
+  assertEquals(fcm.res.status, 200);
+  assertEquals(fcm.json, { ok: true, push: "off" });
+  for (const r of [web, fcm]) {
+    assertEquals(r.calls.drained + r.calls.webDrained, 0);
+  }
+});
+
+Deno.test("a message id: hostile bodies are 400; a guest with the other kinds is still 403", async () => {
+  for (
+    const body of [
+      { message_id: MSG, announcement_id: ANN },
+      { message_id: "nope" },
+      { message_id: 5 },
+      { message_id: [MSG] },
+      { message_id: "' or 1=1 --" },
+      [MSG],
+    ]
+  ) {
+    const r = await run({}, post(body));
+    assertEquals(r.res.status, 400, JSON.stringify(body));
+    assertEquals(r.calls.sent, []);
+  }
+  const guest = await run(
+    { caller: { userId: USER, anonymous: true } },
+    post({ coach_message_id: COACH_MSG }),
+  );
+  assertEquals(guest.res.status, 403);
 });

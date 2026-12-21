@@ -1317,7 +1317,7 @@ Migration 0056 keeps a client's role fixed inside a coach space.
   person name, and nothing in analytics. Logs are counts only (`coach_joins joins=.. sent=.. dead=.. failed=..`).
 - `coach_join_claim` and `coach_join_result` are `service_role` only (pgTAP: `coach_joined_push.test.sql`);
   `notify_pending` and `notify_claimed_at` are on a table no client can read or write.
-- The `notify_members` handler accepts `{ coach_message_id }` only from the active owner of the coaching space of an existing, undeleted coach-sent message (same 403 otherwise), and `{ coach_request_id }` only from the active owner of that coaching space;
+- The `notify_members` handler accepts `{ message_id }` from the message's own sender only: the client of its thread (guest sessions allowed) or the active owner of its coaching space for a coach-sent one, the message undeleted and at most 10 minutes old; anyone else gets the same 403, and it only sends what is already waiting. It accepts `{ coach_message_id }` only from the active owner of the coaching space of an existing, undeleted coach-sent message (same 403 otherwise), and `{ coach_request_id }` only from the active owner of that coaching space;
   an unknown id, a non-owner and a guest get the same 403, and extra keys are a 400.
 
 ### Online coaching check-ins (C2a, migration 0058)

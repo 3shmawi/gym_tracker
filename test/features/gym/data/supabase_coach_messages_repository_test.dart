@@ -12,12 +12,14 @@ class _Client extends Mock implements SupabaseClient;
 
 /// The RPCs of migration 0060, with answers set by the test.
 void main() {
+  notifyTests();
   late List<(String, Map<String, Object?>)> calls;
   late Object? Function(String function) answer;
 
   SupabaseCoachMessagesRepository repo() => SupabaseCoachMessagesRepository(
     _Client(),
     retries: 0,
+    notify: (_) async {},
     rpc: (function, params) async {
       calls.add((function, params));
       final a = answer(function);
@@ -208,6 +210,76 @@ void main() {
         answer = (_) => bad;
         expect(failure(await repo().unread('m1')), isA<ValidationFailure>());
       }
+    });
+  });
+}
+
+/// The push after a send (`notify_members`): never fails the send.
+void notifyTests() {
+  group('send → notify_members', () {
+    late List<String> notified;
+    late Future<void> Function(String id) onNotify;
+    late Object? Function() answer;
+
+    SupabaseCoachMessagesRepository repo() => SupabaseCoachMessagesRepository(
+      _Client(),
+      retries: 0,
+      notify: (id) {
+        notified.add(id);
+        return onNotify(id);
+      },
+      rpc: (function, params) async {
+        final a = answer();
+        if (a is Exception) throw a;
+        return a;
+      },
+    );
+
+    setUp(() {
+      notified = [];
+      onNotify = (_) async {};
+      answer = () => {'ok': true, 'id': 'm9'};
+    });
+
+    test('a sent message is notified once with its id', () async {
+      final r = await repo().send('m1', 'c1', 'hello');
+      expect(r, isA<Success<MessageReceipt>>());
+      expect(notified, ['m9']);
+    });
+
+    test('a duplicate is notified too', () async {
+      answer = () => {'ok': true, 'id': 'm9', 'duplicate': true};
+      final r = await repo().send('m1', 'c1', 'hello');
+      expect(r, isA<Success<MessageReceipt>>());
+      expect(notified, ['m9']);
+    });
+
+    test('a failure answer is not notified', () async {
+      answer = () => {'ok': false, 'error': 'muted'};
+      final r = await repo().send('m1', 'c1', 'hello');
+      expect(r, isA<Failed<MessageReceipt>>());
+      expect(notified, isEmpty);
+    });
+
+    test('invalid text is not notified', () async {
+      final r = await repo().send('m1', 'c1', '');
+      expect(r, isA<Failed<MessageReceipt>>());
+      expect(notified, isEmpty);
+    });
+
+    test('a notify that throws or fails never fails the send', () async {
+      onNotify = (_) => throw Exception('boom');
+      expect(
+        await repo().send('m1', 'c1', 'hello'),
+        isA<Success<MessageReceipt>>(),
+      );
+      onNotify = (_) => Future<void>.error(Exception('boom'));
+      expect(
+        await repo().send('m1', 'c1', 'hello'),
+        isA<Success<MessageReceipt>>(),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(notified, ['m9', 'm9']);
     });
   });
 }
