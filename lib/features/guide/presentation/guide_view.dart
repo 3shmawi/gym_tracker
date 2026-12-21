@@ -158,6 +158,11 @@ class GuideView extends StatelessWidget {
               maxLength: 300,
               // The limit is rarely near: the counter shows only close to it.
               counterFrom: 250,
+              // Voice input is the keyboard's own mic: no speech package and
+              // no microphone permission in the app.
+              helper: aiStatus == GuideAiStatus.ready
+                  ? l10n.guideVoiceTip
+                  : null,
               textInputAction: aiStatus == GuideAiStatus.ready
                   ? TextInputAction.send
                   : TextInputAction.search,

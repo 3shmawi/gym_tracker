@@ -93,6 +93,15 @@ void main() {
       expect(find.text('260/300'), findsOneWidget);
     });
 
+    testWidgets('the keyboard-mic tip shows only when the AI can answer', (
+      tester,
+    ) async {
+      await tester.pumpApp(view());
+      expect(find.text(l10nEn.guideVoiceTip), findsNothing);
+      await tester.pumpApp(view(aiStatus: GuideAiStatus.ready));
+      expect(find.text(l10nEn.guideVoiceTip), findsOneWidget);
+    });
+
     testWidgets('Open reports the item', (tester) async {
       GuideItem? opened;
       await tester.pumpApp(view(onOpen: (i) => opened = i));

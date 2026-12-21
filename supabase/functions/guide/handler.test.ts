@@ -37,7 +37,10 @@ function setup(opts: {
         return Promise.race([
           r(),
           new Promise<ModelResult>((resolve) =>
-            signal.addEventListener("abort", () => resolve({ kind: "failed" }))
+            signal.addEventListener(
+              "abort",
+              () => resolve({ kind: "failed", reason: "timeout" }),
+            )
           ),
         ]);
       }
@@ -167,7 +170,7 @@ Deno.test("busy gives back once and is 429 busy", async () => {
 Deno.test("failed gives back once and is 502 model_failed", async () => {
   const { res, body, log } = await run(
     post(GOOD),
-    setup({ result: { kind: "failed" } }),
+    setup({ result: { kind: "failed", reason: "http 400" } }),
   );
   assertEquals(res.status, 502);
   assertEquals(body, { error: "model_failed" });
