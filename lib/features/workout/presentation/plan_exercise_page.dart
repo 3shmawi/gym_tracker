@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/core/router/route_up.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_media.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/library/presentation/library_providers.dart';
@@ -26,7 +27,7 @@ class PlanExercisePage extends ConsumerWidget {
       exerciseId: exerciseId,
       onRetry: () => unawaited(controller.retry()),
       onRetrySave: () => unawaited(controller.retrySave()),
-      onBackToPlan: () => context.go(AppRoutes.plan),
+      onBackToPlan: () => context.backTo(AppRoutes.plan),
       onRename: (name) =>
           unawaited(controller.renameExercise(dayId, exerciseId, name)),
       onSetTargets: ({sets, reps, restSeconds, weightStep, unit}) => unawaited(

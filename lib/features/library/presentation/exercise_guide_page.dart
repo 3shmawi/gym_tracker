@@ -9,6 +9,7 @@ import 'package:gym_tracker/core/media/media_cache.dart';
 import 'package:gym_tracker/core/media/video_info.dart';
 import 'package:gym_tracker/core/network/device_online.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/core/router/route_up.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_media.dart';
 import 'package:gym_tracker/features/gym/presentation/choose_pictures_sheet.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
@@ -160,7 +161,8 @@ class _ExerciseGuidePageState extends ConsumerState<ExerciseGuidePage> {
       exercise: exercise,
       customId: customId,
       customName: customName,
-      onBack: () => context.go(AppRoutes.plan),
+      onBack: () =>
+          context.canPop() ? context.pop() : context.backTo(AppRoutes.plan),
       dayName: canAdd ? day.name.of(lang) : null,
       alreadyInDay:
           day?.exercises.any((e) => e.id == widget.exerciseId) ?? false,

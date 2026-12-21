@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
+import 'package:gym_tracker/core/router/route_up.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_day_view.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 
@@ -22,7 +23,7 @@ class PlanDayPage extends ConsumerWidget {
       dayId: dayId,
       onRetry: () => unawaited(controller.retry()),
       onRetrySave: () => unawaited(controller.retrySave()),
-      onBackToPlan: () => context.go(AppRoutes.plan),
+      onBackToPlan: () => context.backTo(AppRoutes.plan),
       onOpenExercise: (id) =>
           unawaited(context.push<void>(AppRoutes.planExercise(dayId, id))),
       onRenameDay: (name) => unawaited(controller.renameDay(dayId, name)),

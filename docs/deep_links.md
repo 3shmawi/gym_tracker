@@ -127,3 +127,25 @@ and came back as titles from this session, and `developers.cloudflare.com` is
 blocked in it, so those two rest on Apple's documented rules (HTTPS, status
 200 without redirects, `application/json`, `components` format, CDN cache)
 plus a check of the live site's headers. Re-read them when you next touch this.
+
+## No dead ends
+
+A link, a notification or a `context.go` can open a page with nothing behind
+it (`/plan`, `/workout`, `/profile`, …). The user must never be stuck there:
+
+- **Safety net in `AppScaffold`.** A page that can't pop, isn't a root path
+  (`/` and `/welcome`) and passes no `leading` of its own gets a back button
+  that does `context.go(upOf(path))`; Android's system back does the same
+  (`PopScope`) instead of closing the app. `upOf` (`lib/core/router/route_up.dart`)
+  drops the last segment; when the parent isn't a screen of its own (or the
+  path is top-level, unknown, or a `/join/...` screen) it returns `/`.
+  `registeredRoutePatterns` there must list every route (a test checks it
+  against the router); add new routes to it.
+- **`context.backTo(location)`.** For "Back to …" buttons: if that page is
+  below in the stack it pops down to it (keeping the pages under it, so back
+  still works); otherwise it `go`es there and the safety net gives that page a
+  back button. Never `context.go(<parent>)` from a "back" button.
+- Pages with their own `leading` (workout's close, join's back, profile's
+  home) are unchanged and must go somewhere sensible themselves.
+
+Tests: `test/core/router/route_up_test.dart`, `no_dead_end_test.dart`.
