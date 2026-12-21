@@ -28,7 +28,7 @@ final workoutPillCornerProvider =
 
 class WorkoutPillCornerController extends Notifier<MiniCorner> {
   @override
-  MiniCorner build() => MiniCorner.bottomEnd;
+  MiniCorner build() => MiniCorner.topEnd;
 
   // A method, like the mini player's: callers read it as an action.
   // ignore: use_setters_to_change_properties
@@ -153,7 +153,6 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
   bool _docked = false;
   bool _starting = false;
   Timer? _tick;
-  final GlobalKey _key = GlobalKey();
 
   /// The screen the pill was last shown on: a new one shows it expanded,
   /// then tucks it ([tuckAfter]).
@@ -169,6 +168,12 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
   /// be moved and tucked away).
   static const tuckAfter = Duration(milliseconds: 2500);
 
+  /// How long the pill stays out when a rest ends while it is tucked.
+  static const restOverShow = Duration(seconds: 5);
+
+  /// The kind of data last shown, to see a rest turn into "go" once.
+  Type? _lastType;
+
   /// The slide between the pill and the tab.
   static const tuckDuration = Duration(milliseconds: 350);
 
@@ -179,10 +184,23 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
     super.dispose();
   }
 
-  /// A new screen: show the pill, then tuck it, unless a rest is counting
-  /// down or just ended (that is what the member is waiting for).
+  /// A new screen: show the pill, then tuck it (whatever its state; the
+  /// tab carries the rest). A rest ending brings it out once.
   void _onScreen(String path, WorkoutPillData data) {
-    if (path == _shownOn) return;
+    final restEnded = _lastType == PillResting && data is PillRestOver;
+    _lastType = data.runtimeType;
+    if (path == _shownOn) {
+      if (restEnded && _docked && !MediaQuery.disableAnimationsOf(context)) {
+        _tuck?.cancel();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _docked = false);
+        });
+        _tuck = Timer(restOverShow, () {
+          if (mounted && _drag == Offset.zero) setState(() => _docked = true);
+        });
+      }
+      return;
+    }
     _shownOn = path;
     // A new screen starts with the pill in view.
     if (_scrolledAway) {
@@ -191,14 +209,12 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
       });
     }
     _tuck?.cancel();
-    final timeCritical = data is PillResting || data is PillRestOver;
     // Expanded on arrival (after this frame: never setState in build).
     if (_docked) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => _docked = false);
       });
     }
-    if (timeCritical) return;
     _tuck = Timer(tuckAfter, () {
       if (mounted && _drag == Offset.zero) setState(() => _docked = true);
     });
@@ -290,8 +306,11 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
     }
   }
 
-  Offset _centre() {
-    final box = _key.currentContext?.findRenderObject() as RenderBox?;
+  /// The pill's centre on screen. Measured from the pill's own context, not
+  /// a GlobalKey: the pill can be in the tree twice for a moment (sliding
+  /// out while it comes back in), and a GlobalKey cannot.
+  Offset _centre(BuildContext pill) {
+    final box = pill.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return Offset.zero;
     return box.localToGlobal(Offset.zero) +
         box.size.center(Offset.zero) +
@@ -371,6 +390,11 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
 
     final progress = switch (data) {
       PillActive(:final done, :final total) when total > 0 => done / total,
+      PillResting(:final endsAt, :final totalSeconds) when totalSeconds > 0 =>
+        (endsAt.difference(now).inMilliseconds / 1000 / totalSeconds).clamp(
+          0.0,
+          1.0,
+        ),
       _ => 0.0,
     };
     // One slot at the edge: the pill (inset by the margin) or the tab. The
@@ -389,6 +413,16 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
       key: const ValueKey('workout_pill_tab_slot'),
       atStart: atStart,
       progress: progress,
+      mode: switch (data) {
+        PillResting() => TabMode.rest,
+        PillRestOver() => TabMode.restOver,
+        _ => TabMode.progress,
+      },
+      secondsLeft: switch (data) {
+        PillResting(:final endsAt) =>
+          (endsAt.difference(now).inMilliseconds / 1000).ceil().clamp(0, 5999),
+        _ => 0,
+      },
       onTap: () {
         _tuck?.cancel();
         setState(() => _docked = false);
@@ -410,42 +444,43 @@ class WorkoutPillHostState extends ConsumerState<WorkoutPillHost> {
               setState(() => _docked = true);
             },
           },
-          child: GestureDetector(
-            key: _key,
-            onPanUpdate: (d) {
-              // Being moved: no tucking under the finger.
-              _tuck?.cancel();
-              setState(() => _drag += d.delta);
-            },
-            onPanEnd: (_) {
-              final centre = _centre();
-              final width = media.size.width;
-              final pastLeft = centre.dx < 0;
-              final pastRight = centre.dx > width;
-              ref
-                  .read(workoutPillCornerProvider.notifier)
-                  .moveTo(
-                    nearestCorner(
-                      x: pastLeft
-                          ? 0
-                          : pastRight
-                          ? width
-                          : centre.dx,
-                      y: centre.dy,
-                      width: width,
-                      height: media.size.height,
-                      rtl: rtl,
-                    ),
-                  );
-              setState(() {
-                _drag = Offset.zero;
-                if (pastLeft || pastRight) _docked = true;
-              });
-            },
-            child: WorkoutPillView(
-              data: data,
-              now: now,
-              onTap: () => unawaited(_open(data)),
+          child: Builder(
+            builder: (pillContext) => GestureDetector(
+              onPanUpdate: (d) {
+                // Being moved: no tucking under the finger.
+                _tuck?.cancel();
+                setState(() => _drag += d.delta);
+              },
+              onPanEnd: (_) {
+                final centre = _centre(pillContext);
+                final width = media.size.width;
+                final pastLeft = centre.dx < 0;
+                final pastRight = centre.dx > width;
+                ref
+                    .read(workoutPillCornerProvider.notifier)
+                    .moveTo(
+                      nearestCorner(
+                        x: pastLeft
+                            ? 0
+                            : pastRight
+                            ? width
+                            : centre.dx,
+                        y: centre.dy,
+                        width: width,
+                        height: media.size.height,
+                        rtl: rtl,
+                      ),
+                    );
+                setState(() {
+                  _drag = Offset.zero;
+                  if (pastLeft || pastRight) _docked = true;
+                });
+              },
+              child: WorkoutPillView(
+                data: data,
+                now: now,
+                onTap: () => unawaited(_open(data)),
+              ),
             ),
           ),
         ),

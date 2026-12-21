@@ -118,14 +118,18 @@ Status: slice 3 started (rest notification), plus levels.
   One tap opens the workout; when the workout is under the current screen
   (the how-to page opened from it) it goes back to it instead of opening a
   second one. Drag it to any corner (`workoutPillCornerProvider`, default
-  bottom end); drag it past a side to tuck it there as a tab; one tap brings
+  top end, under the app bar: most screens keep Save / Log / Add at the bottom); drag it past a side to tuck it there as a tab; one tap brings
   it back. **Auto-tuck** (owner, 2026-12-03: members didn't know it could
   be moved or tucked): on every newly opened screen the pill shows expanded,
   then after 2.5 s (`WorkoutPillHostState.tuckAfter`) slides into its edge
   tab (350 ms slide + fade; just switches with Reduce Motion). Once per
-  screen: after the tab brings it back it stays. Not while a rest counts
-  down or just ended (that is what the member is waiting for), nor while
-  being dragged. It stacks above the video mini player when both are in the same
+  screen: after the tab brings it back it stays. It tucks in every state
+  (since 2026-12-21; before, a rest or "Go!" never tucked and stayed on
+  screen for minutes): the tab's ring then shows the rest left (label
+  "Rest: 42 s left") or a full green ring after the rest ("Rest over: tap
+  to go back"). When a rest ends while it is tucked it comes out once and
+  tucks again after 5 s (`WorkoutPillHostState.restOverShow`; with Reduce
+  Motion it just switches). Never while being dragged. It stacks above the video mini player when both are in the same
   corner. Screen readers: one
   button with the whole state ("Resume workout: Flat Dumbbell Press, 2 of 7
   exercises done"), and a "Tuck the workout button at the edge" action.

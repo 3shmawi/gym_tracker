@@ -293,6 +293,9 @@ class _Disc extends StatelessWidget {
   );
 }
 
+/// What the tucked tab's ring stands for.
+enum TabMode { progress, rest, restOver }
+
 /// The pill tucked at the screen's edge (board 5.5): a small tab with the
 /// ring. One tap brings the pill back.
 class WorkoutPillTab extends StatelessWidget {
@@ -300,8 +303,16 @@ class WorkoutPillTab extends StatelessWidget {
     required this.atStart,
     required this.progress,
     required this.onTap,
+    this.mode = TabMode.progress,
+    this.secondsLeft = 0,
     super.key,
   });
+
+  /// What the ring shows: the exercises done, the rest left, or "go".
+  final TabMode mode;
+
+  /// Seconds of rest left (for [TabMode.rest]'s label).
+  final int secondsLeft;
 
   /// At the start edge (left in English, right in Arabic).
   final bool atStart;
@@ -314,7 +325,11 @@ class WorkoutPillTab extends StatelessWidget {
     final radius = Radius.circular(AppDimens.pillHeight / 2);
     return Semantics(
       button: true,
-      label: context.l10n.pillTabLabel,
+      label: switch (mode) {
+        TabMode.progress => context.l10n.pillTabLabel,
+        TabMode.rest => context.l10n.pillTabResting(secondsLeft),
+        TabMode.restOver => context.l10n.pillTabRestOver,
+      },
       excludeSemantics: true,
       child: Material(
         key: const Key('workout_pill_tab'),
@@ -340,7 +355,7 @@ class WorkoutPillTab extends StatelessWidget {
             height: AppDimens.pillHeight,
             child: Center(
               child: WorkoutPillRing(
-                value: progress,
+                value: mode == TabMode.restOver ? 1 : progress,
                 size: AppDimens.scaled(30),
                 child: const SizedBox.shrink(),
               ),

@@ -1454,6 +1454,19 @@
   "@pillTabLabel": {
     "description": "Exercise pictures / floating workout pill (design: Azm — exercise pictures, workout pill)."
   },
+  "pillTabResting": "Rest: {seconds} s left",
+  "@pillTabResting": {
+    "description": "Exercise pictures / floating workout pill (design: Azm — exercise pictures, workout pill).",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "pillTabRestOver": "Rest over: tap to go back",
+  "@pillTabRestOver": {
+    "description": "Exercise pictures / floating workout pill (design: Azm — exercise pictures, workout pill)."
+  },
   "pillMoveHint": "Drag to move it to another corner",
   "@pillMoveHint": {
     "description": "Exercise pictures / floating workout pill (design: Azm — exercise pictures, workout pill)."

@@ -391,4 +391,111 @@ void main() {
     expect(find.text('65 kg'), findsOneWidget);
     expect(find.text('↑ Increase'), findsOneWidget);
   });
+
+  Future<void> restOnLibrary(WidgetTester tester) async {
+    await pumpApp(tester, withPill: true);
+    await tester.tap(find.byKey(const Key('use_template_button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('change_day_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('choose_day_2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start workout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('log_set_button')));
+    await tester.pumpAndSettle();
+    // Out of the workout (its screen would end the rest by itself).
+    await tester.tap(find.byKey(const Key('workout_close')));
+    await tester.pumpAndSettle();
+    unawaited(appRouter.push<void>(AppRoutes.library));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a rest on a new screen: expanded, then tucked; the tab shows '
+      'the rest; the end brings it out once', (tester) async {
+    await restOnLibrary(tester);
+    final pill = find.byKey(const Key('workout_pill'));
+    final tab = find.byKey(const Key('workout_pill_tab'));
+    expect(pill, findsOneWidget);
+    expect(find.text('Rest'), findsOneWidget);
+
+    await tester.pump(WorkoutPillHostState.tuckAfter);
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(tab, findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'Rest: \d+ s left')), findsWidgets);
+    final ring = tester.widget<CircularProgressIndicator>(
+      find.descendant(
+        of: tab,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+    );
+    expect(ring.value, closeTo(1, 0.1), reason: 'the rest has just begun');
+
+    // The rest runs out while tucked: out once, tucked again.
+    now = now.add(const Duration(minutes: 3));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+    expect(find.text('Go!'), findsOneWidget);
+    await tester.pump(WorkoutPillHostState.restOverShow);
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(tab, findsOneWidget);
+    expect(find.bySemanticsLabel('Rest over: tap to go back'), findsWidgets);
+    await tester.pump(WorkoutPillHostState.restOverShow * 3);
+    await tester.pumpAndSettle();
+    expect(tab, findsOneWidget, reason: 'it came out only once');
+  });
+
+  testWidgets('rest over on a new screen tucks after tuckAfter', (
+    tester,
+  ) async {
+    await restOnLibrary(tester);
+    now = now.add(const Duration(minutes: 3));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(WorkoutPillHostState.restOverShow);
+    await tester.pumpAndSettle();
+    unawaited(appRouter.push<void>(AppRoutes.libraryExercise('flat_db_press')));
+    await tester.pumpAndSettle();
+    final pill = find.byKey(const Key('workout_pill'));
+    expect(pill, findsOneWidget);
+    expect(find.text('Go!'), findsOneWidget);
+    await tester.pump(WorkoutPillHostState.tuckAfter);
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(find.byKey(const Key('workout_pill_tab')), findsOneWidget);
+  });
+
+  testWidgets('the tab tapped while the pill still slides out: no clash', (
+    tester,
+  ) async {
+    await restOnLibrary(tester);
+    await tester.pump(WorkoutPillHostState.tuckAfter);
+    // Mid-slide: the pill leaving, the tab coming in.
+    await tester.pump(WorkoutPillHostState.tuckDuration ~/ 3);
+    await tester.tap(
+      find.byKey(const Key('workout_pill_tab')),
+      warnIfMissed: false,
+    );
+    await tester.pump(WorkoutPillHostState.tuckDuration ~/ 3);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('workout_pill')), findsOneWidget);
+  });
+
+  testWidgets('the pill sits under the bar at the end edge by default', (
+    tester,
+  ) async {
+    await restOnLibrary(tester);
+    final box = tester.getRect(find.byKey(const Key('workout_pill')));
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(box.top, greaterThanOrEqualTo(kToolbarHeight));
+    expect(box.right, greaterThan(size.width / 2));
+    expect(box.top, lessThan(size.height / 3));
+  });
 }
