@@ -177,4 +177,95 @@ void main() {
       expect(next.waitingSince, isNull);
     });
   });
+
+  group('doneToday', () {
+    const name = LocalizedName(ar: 'س', en: 'S');
+    const bench = Exercise(id: 'bench', name: name);
+    const row = Exercise(id: 'row', name: name);
+    const small = WorkoutPlan(
+      days: [
+        WorkoutDay(id: 'a', name: name, exercises: [bench, row]),
+        WorkoutDay(id: 'b', name: name, exercises: [row]),
+      ],
+    );
+    final today = DateTime(2026, 11, 3, 18);
+    const benchSet = LoggedSet(exerciseId: 'bench', weight: 50, reps: 10);
+    const rowSet = LoggedSet(exerciseId: 'row', weight: 40, reps: 10);
+
+    WorkoutSession done(
+      String day,
+      DateTime at, [
+      List<LoggedSet> sets = const [benchSet],
+    ]) => WorkoutSession(dayId: day, finishedAt: at, sets: sets);
+
+    List<DoneToday> run(List<WorkoutSession> h, {WorkoutPlan p = small}) =>
+        get(p, h, now: today).doneToday;
+
+    test('empty with no session today, and not yesterday', () {
+      expect(run(const []), isEmpty);
+      expect(run([done('a', DateTime(2026, 11, 2, 19))]), isEmpty);
+    });
+
+    test('one session: exercises in the order first logged, with sets', () {
+      final r = run([
+        done('a', DateTime(2026, 11, 3, 9), [rowSet, benchSet, rowSet]),
+      ]);
+      expect(r, hasLength(1));
+      expect(r.single.dayId, 'a');
+      expect(r.single.dayName, name);
+      expect(r.single.exercises.map((e) => e.exercise.id), ['row', 'bench']);
+      expect(r.single.exercises.first.sets, hasLength(2));
+    });
+
+    test('two sessions: newest first', () {
+      final r = run([
+        done('b', DateTime(2026, 11, 3, 15), [rowSet]),
+        done('a', DateTime(2026, 11, 3, 8)),
+      ]);
+      expect(r.map((d) => d.dayId), ['b', 'a']);
+    });
+
+    test('a Move round is left out', () {
+      final r = run([
+        WorkoutSession(
+          dayId: WorkoutSession.moveDayId,
+          finishedAt: DateTime(2026, 11, 3, 9),
+          sets: const [benchSet],
+        ),
+      ]);
+      expect(r, isEmpty);
+    });
+
+    test('an exercise gone from the plan is left out; none left: no entry', () {
+      final r = run([
+        done('a', DateTime(2026, 11, 3, 9), [
+          benchSet,
+          const LoggedSet(exerciseId: 'gone', weight: 1, reps: 1),
+        ]),
+        done('a', DateTime(2026, 11, 3, 10), [
+          const LoggedSet(exerciseId: 'gone', weight: 1, reps: 1),
+        ]),
+      ]);
+      expect(r, hasLength(1));
+      expect(r.single.exercises.map((e) => e.exercise.id), ['bench']);
+    });
+
+    test('a deleted day has no name; the exercise is found in any day', () {
+      final r = run([
+        done('zzz', DateTime(2026, 11, 3, 9), [rowSet]),
+      ]);
+      expect(r.single.dayName, isNull);
+      expect(r.single.exercises.single.exercise, row);
+    });
+
+    test('shown while another workout is in progress', () {
+      final next = get(
+        small,
+        [done('a', DateTime(2026, 11, 3, 9))],
+        now: today,
+        workoutInProgress: true,
+      );
+      expect(next.doneToday, hasLength(1));
+    });
+  });
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_offer.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_providers.dart';
@@ -12,6 +13,7 @@ import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/gym/presentation/workspace_switcher.dart';
 import 'package:gym_tracker/features/move/presentation/move_providers.dart';
+import 'package:gym_tracker/features/notes/presentation/exercise_notes_sheet.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
@@ -19,6 +21,7 @@ import 'package:gym_tracker/features/workout/presentation/next_workout_controlle
 import 'package:gym_tracker/features/workout/presentation/next_workout_view.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/plan_template_sheet.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/train_again_sheet.dart';
+import 'package:gym_tracker/l10n/l10n.dart';
 
 class NextWorkoutPage extends ConsumerWidget {
   const new({super.key});
@@ -79,6 +82,35 @@ class NextWorkoutPage extends ConsumerWidget {
                     '${AppRoutes.move}?from=${fromCard ? 'card' : 'menu'}',
                   ),
                 )
+              : null,
+          // Done today: each exercise opens the notes sheet the workout uses.
+          onNoteExercise: ref.watch(notesEnabledProvider)
+              ? ({required exerciseId, required dayId, required name}) {
+                  final done = next.value?.doneToday
+                      .where(
+                        (s) =>
+                            s.dayId == dayId &&
+                            s.exercises.any((e) => e.exercise.id == exerciseId),
+                      )
+                      .firstOrNull;
+                  unawaited(
+                    Analytics.capture('today_note_opened', {
+                      'exercises': done?.exercises.length ?? 0,
+                    }),
+                  );
+                  unawaited(
+                    showExerciseNotesSheet(
+                      context,
+                      exerciseId: exerciseId,
+                      title: context.l10n.notesForExercise(name),
+                      dayId: dayId,
+                      source: NoteSource.workout,
+                      onSeeAll: () => unawaited(
+                        context.push<void>(AppRoutes.notesFor(exerciseId)),
+                      ),
+                    ),
+                  );
+                }
               : null,
           onOpenExercise: (id) =>
               unawaited(context.push<void>(AppRoutes.exerciseHistory(id))),

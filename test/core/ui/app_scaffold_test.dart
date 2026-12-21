@@ -352,6 +352,33 @@ void main() {
     expect(settings.fontPackage, 'cupertino_icons');
   });
 
+  // Regression (2026-12-20): on iOS the forward chevron pointed right in
+  // Arabic, away from the reading direction, on the Body card and the coach
+  // rows. Both platforms' forward chevron must mirror in RTL, and the iOS one
+  // is still the Cupertino glyph.
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('the forward chevron mirrors in Arabic on ${platform.name}', (
+      tester,
+    ) async {
+      late IconData forward;
+      await _pumpGlass(
+        tester,
+        Builder(
+          builder: (context) {
+            forward = AdaptiveIcons.forward(context);
+            return const SizedBox.shrink();
+          },
+        ),
+        platform: platform,
+      );
+      expect(forward.matchTextDirection, isTrue);
+      if (platform == TargetPlatform.iOS) {
+        expect(forward.codePoint, CupertinoIcons.chevron_forward.codePoint);
+        expect(forward.fontPackage, 'cupertino_icons');
+      }
+    });
+  }
+
   // Regression: premium glass on every card in a list used too much memory
   // and iOS killed the app while scrolling (Sentry GYM_TRACKER-12).
   testWidgets('cards in a scrolling list use the lightweight glass on iOS', (

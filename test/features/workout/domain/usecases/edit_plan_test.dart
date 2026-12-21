@@ -223,7 +223,7 @@ void main() {
       );
     });
 
-    test('a full day, a locked day and an unknown day are refused', () {
+    test('a full day and an unknown day are refused', () {
       var p = plan;
       for (var i = 0; i < PlanLimits.maxExercisesPerDay - 1; i++) {
         p = edit.addExercise(p, 'b', n('e$i'), id: 'e$i');
@@ -231,10 +231,6 @@ void main() {
       expect(
         () => edit.addLibraryExercise(p, 'b', squat),
         refused(PlanEditError.tooMany),
-      );
-      expect(
-        () => edit.addLibraryExercise(plan, 'a', squat, lockedDayId: 'a'),
-        refused(PlanEditError.lockedDay),
       );
       expect(
         () => edit.addLibraryExercise(plan, 'zzz', squat),
@@ -263,25 +259,37 @@ void main() {
     });
   });
 
-  group('the day of the workout in progress is locked', () {
-    test('no rename, delete or exercise changes', () {
-      void locked(WorkoutPlan Function() change) =>
-          expect(change, refused(PlanEditError.lockedDay));
-      locked(() => edit.renameDay(plan, 'a', n('x'), lockedDayId: 'a'));
-      locked(() => edit.deleteDay(plan, 'a', lockedDayId: 'a'));
-      locked(
-        () => edit.addExercise(plan, 'a', n('x'), id: 'x', lockedDayId: 'a'),
+  group('the day of the workout in progress', () {
+    test('everything on it can be edited', () {
+      const squat = Exercise(
+        id: 'barbell_squat',
+        name: LocalizedName(ar: 'بار اسكوات حر', en: 'Barbell Back Squat'),
       );
-      locked(() => edit.deleteExercise(plan, 'a', 'a1', lockedDayId: 'a'));
-      locked(() => edit.moveExercise(plan, 'a', 0, 1, lockedDayId: 'a'));
-      locked(() => edit.setTargets(plan, 'a', 'a1', sets: 5, lockedDayId: 'a'));
-      locked(
-        () =>
-            edit.setSuperset(plan, 'a', 'a1', withNext: true, lockedDayId: 'a'),
+      const a1 = 'a1';
+      var p = edit.renameDay(plan, 'a', n('x'));
+      expect(p.dayById('a')!.name, n('x'));
+      p = edit.addExercise(plan, 'a', n('x'), id: 'x');
+      expect(p.dayById('a')!.exercises.last.id, 'x');
+      p = edit.addLibraryExercise(plan, 'a', squat);
+      expect(p.dayById('a')!.exercises.last.id, 'barbell_squat');
+      p = edit.deleteExercise(plan, 'a', a1);
+      expect(p.dayById('a')!.exercises.any((e) => e.id == a1), isFalse);
+      p = edit.moveExercise(plan, 'a', 0, 1);
+      expect(p.dayById('a')!.exercises[1].id, a1);
+      p = edit.setTargets(plan, 'a', a1, sets: 5);
+      expect(p.dayById('a')!.exercises.first.targetSets, 5);
+      p = edit.setSuperset(plan, 'a', a1, withNext: true);
+      expect(p.dayById('a')!.exercises.first.supersetWithNext, isTrue);
+    });
+
+    test('only deleting the day itself is refused', () {
+      expect(
+        () => edit.deleteDay(plan, 'a', lockedDayId: 'a'),
+        refused(PlanEditError.lockedDay),
       );
     });
 
-    test('other days stay editable and the locked day can move', () {
+    test('other days can be deleted and the day can move', () {
       final p = edit.deleteDay(plan, 'b', lockedDayId: 'a');
       expect(ids(p), ['a', 'c']);
       expect(ids(edit.moveDay(plan, 0, 2)), ['b', 'c', 'a']);

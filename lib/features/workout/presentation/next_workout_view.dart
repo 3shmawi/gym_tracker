@@ -13,6 +13,7 @@ import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/presentation/home_menu_sheet.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/done_today_card.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/exercise_preview_row.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/level_card.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/train_again_sheet.dart';
@@ -42,6 +43,7 @@ class NextWorkoutView extends StatelessWidget {
     this.onOpenMove,
     this.onOpenNotes,
     this.onOpenHelp,
+    this.onNoteExercise,
     this.covers = const {},
     this.latestNotes = const {},
     this.onRefresh,
@@ -60,6 +62,15 @@ class NextWorkoutView extends StatelessWidget {
 
   /// The help sheet (null: the `in_app_guide` flag is off).
   final VoidCallback? onOpenHelp;
+
+  /// Opens the notes sheet of an exercise done today ("Done today" card).
+  /// Null: notes are off, the row opens the exercise's history instead.
+  final void Function({
+    required String exerciseId,
+    required String dayId,
+    required String name,
+  })?
+  onNoteExercise;
 
   /// The gym's picture of each exercise (by id); the others show their
   /// bundled drawing.
@@ -219,6 +230,7 @@ class NextWorkoutView extends StatelessWidget {
           onChooseDay: onChooseDay,
           onOpenExercise: onOpenExercise,
           onEditDay: onEditDay,
+          onNoteExercise: onNoteExercise,
           onOpenMove: inProgress || onOpenMove == null
               ? null
               : () => onOpenMove!(fromCard: true),
@@ -274,6 +286,7 @@ class _Workout extends StatelessWidget {
     this.now = DateTime.now,
     this.onOpenExercise,
     this.onEditDay,
+    this.onNoteExercise,
     this.onOpenMove,
     this.covers = const {},
     this.latestNotes = const {},
@@ -288,6 +301,12 @@ class _Workout extends StatelessWidget {
   final Map<String, String> latestNotes;
   final Map<String, ImageProvider> covers;
   final ValueChanged<String>? onEditDay;
+  final void Function({
+    required String exerciseId,
+    required String dayId,
+    required String name,
+  })?
+  onNoteExercise;
   final ValueChanged<String>? onOpenExercise;
   final VoidCallback? onStart;
   final bool inProgress;
@@ -447,6 +466,17 @@ class _Workout extends StatelessWidget {
                   semanticLabel: dayOf,
                 ),
                 SizedBox(height: AppDimens.md),
+                // Under the waiting day's header (the next workout reads
+                // first), above its exercise list.
+                if (next.doneToday.isNotEmpty) ...[
+                  DoneTodayCard(
+                    sessions: next.doneToday,
+                    latestNotes: latestNotes,
+                    onOpenExercise: onOpenExercise,
+                    onNoteExercise: onNoteExercise,
+                  ),
+                  SizedBox(height: AppDimens.md),
+                ],
                 if (empty)
                   AppCard(
                     child: Padding(

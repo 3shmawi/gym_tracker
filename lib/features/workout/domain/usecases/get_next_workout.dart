@@ -60,6 +60,7 @@ class GetNextWorkout {
           : null,
       trainedToday: !workoutInProgress && _sameDay(last?.finishedAt, now),
       level: level,
+      doneToday: _doneToday(plan, sorted, now),
       exercises: [
         for (final exercise in day.exercises)
           () {
@@ -72,6 +73,45 @@ class GetNextWorkout {
           }(),
       ],
     );
+  }
+
+  /// Workouts finished today, newest first. Exercises in the order first
+  /// logged, found by id in any day of the plan (ids no longer in the plan
+  /// are left out; a workout left with none is left out).
+  static List<DoneToday> _doneToday(
+    WorkoutPlan plan,
+    List<WorkoutSession> sorted,
+    DateTime now,
+  ) {
+    final byId = <String, Exercise>{};
+    for (final d in plan.days) {
+      for (final e in d.exercises) {
+        byId.putIfAbsent(e.id, () => e);
+      }
+    }
+    final done = <DoneToday>[];
+    for (final s in sorted.reversed) {
+      if (s.isMove || !_sameDay(s.finishedAt, now)) continue;
+      final ids = <String>[];
+      for (final set in s.sets) {
+        if (!ids.contains(set.exerciseId)) ids.add(set.exerciseId);
+      }
+      final exercises = [
+        for (final id in ids)
+          if (byId[id] != null)
+            DoneExercise(exercise: byId[id]!, sets: s.setsFor(id)),
+      ];
+      if (exercises.isEmpty) continue;
+      done.add(
+        DoneToday(
+          dayId: s.dayId,
+          dayName: plan.dayById(s.dayId)?.name,
+          finishedAt: s.finishedAt,
+          exercises: exercises,
+        ),
+      );
+    }
+    return done;
   }
 
   /// The most recent session that has this exercise (it may be another

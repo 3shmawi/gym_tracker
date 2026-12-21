@@ -24,10 +24,11 @@ templates as gyms have them, and later weekly check-ins, messages and fees.
 | C4a1 | Coach fees, the server: `coach_fees`, `coach_payments`, record / void / page / summary RPCs, `my_coach_fee` (a date only), retention (migration 0062). The flag stays off. See "Coach fees, the server (C4a1)" below | done |
 | C4a2 | Coach fees on the coach's web: the Payments tab (fee, record, void, paid until), "Due to renew" and the month total on This week, Due / Due soon chips on Clients. See "Coach fees on the web (C4a2)" below and [`dashboard.md`](dashboard.md) → "Payments (C4a2)" | done |
 | C4a3 | The paid-until line on the coach card (a date only), behind flag `coach_fee_status`. See "Paid until in the app (C4a3)" below | done |
+| C1d | The 18+ question on the join screen (design Q12), spec [`c1d_age.md`](../handoff/online_coaching_specs/c1d_age.md) | this PR |
 
-Nothing is visible to anyone yet: coaching spaces exist only when the
+Coaching spaces exist only when the
 developer creates one with `admin_create_coach_space` (secret key), and the
-app side is behind the `online_coaching` feature flag (off by default). Flags: `online_coaching` (the app side) and `coach_fee_status` (the paid-until line, C4a3, needs `online_coaching` too); both PostHog, both off by default.
+app side is behind the `online_coaching` feature flag (turned on in staging and prod on 2026-12-20 for the owner's testing). Flags: `online_coaching` (the app side) and `coach_fee_status` (the paid-until line, C4a3, needs `online_coaching` too); both PostHog, off by default in code, both on in PostHog since 2026-12-20.
 
 ## The app (C1c)
 Flag `online_coaching` (`Flags.onlineCoaching`). **Off**: an 8-letter code is
@@ -37,7 +38,10 @@ sent), no "My coaches", no coach card. **On**:
 1. **Join.** `/join/<8 letters>`, a scanned QR or a typed code (the boxes grow
    from 6 to 8 when more than 6 letters are typed) sends a request
    (`redeem_invite` answers `202`) and opens `/join/requested`. The app
-   never joins by itself: the person taps Join. Failures: coach has too many
+   never joins by itself: the person taps Join. For a coach link Join stays
+   off until "I'm 18 or older" is ticked (C1d, design Q12; the terms say 18+).
+   The tick resets when the code changes, is never stored or sent, and a
+   6-letter gym code never asks it. Failures: coach has too many
    open requests (`409 requests_full`), too many requests today
    (`429 too_many_requests`): each a sheet with one OK button.
 2. **Request sent.** "Your request is on its way" and an optional name for
@@ -189,7 +193,7 @@ No personal data, no codes, names or phones.
 - **Access**: `private.thread_role(membership)`: `client` (own trainee row; active, or ended less than 30 days ago = read-only) or `coach` (owner of the space, active clients only). Anything else, an unknown id, another coach, a captain, a coach on an anonymous session: `not_found`. Both sides see only messages since the client's `joined_at`. Writes need an active membership.
 - **Tables** (RLS, no grant, no policy): `coach_threads` (read markers, `muted_at`, `client_push_claimed_at`), `coach_messages` (1–2000 characters, plain text, no control or bidi characters; `client_id` idempotency key; a deleted message keeps no text), `content_reports` (developer only).
 - **RPCs** (`authenticated`, answers `{ok, error?}`): `send_coach_message(membership, client_id, body)` (`invalid`, `muted`, `rate_limited` = 60 an hour per sender per thread and 500 a day per space, `duplicate`), `coach_messages_page(membership, before_at, before_id, limit)` (keyset, newest first, `role`, `can_send`, `muted`, `other_read_at`, `more`), `mark_thread_read`, `delete_my_message` (sender, within 24 hours, leaves a stub; `too_late`), `set_thread_muted` (coach), `report_message(message, reason, note)` (client, on a coach message), `coach_threads_summary(gym)` (coach: unread, last message, muted per active client) and `my_thread_unread(membership)` (client).
-- **Pushes**: the client gets FCM `coach_message` (title `Coach <name>`, body "New message from your coach", data `{type: coach_message, gym_id}`; never the text), at most one per thread per 5 minutes, sent by `notify_members` (`coach_messages.ts`) and the `admin_push` sweep (`public.coach_message_claim` / `coach_message_result`, service role). The coach gets a `coach_message` alert (Web Push "New message from a client", no name; a tap opens `/g/<id>/members`), one per client per 5 minutes.
+- **Pushes**: the client gets FCM `coach_message` (title `Coach <name>`, body "New message from your coach", data `{type: coach_message, gym_id}`; never the text), at most one per thread per 5 minutes, sent by `notify_members` (`coach_messages.ts`): the coach web calls `notify_members` with `{coach_message_id}` right after a send, so the push leaves at once; the scheduled `admin_push` sweep only catches what was missed (`public.coach_message_claim` / `coach_message_result`, service role). The coach gets a `coach_message` alert (Web Push "New message from a client", no name; a tap opens `/g/<id>/members`), one per client per 5 minutes.
 - **The app** opens the messages on a `coach_message` tap (C3c; this is the one push kind that has no `id`).
 - **Real-time**: kind `messages` on `gym:<space>` (a client sends or deletes, the coach reads) and `person:<client>` (the coach sends or deletes). The dashboard (C3b) and the app (C3c) listen; an unknown kind is ignored.
 - **Retention**: `private.purge_coach_threads()` (daily 04:07): threads of clients who left more than 30 days ago, messages of an old stay, reports older than 90 days. Account deletion cascades (person, membership, thread, messages); reports keep their copy; `account_deletion_blockers` needs no change.

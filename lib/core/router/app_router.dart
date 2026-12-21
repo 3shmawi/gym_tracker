@@ -9,6 +9,7 @@ import 'package:gym_tracker/core/router/app_route_name.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/link_guard.dart';
 import 'package:gym_tracker/core/router/not_found_page.dart';
+import 'package:gym_tracker/core/router/popup_route_tracker.dart';
 import 'package:gym_tracker/core/router/route_access.dart';
 import 'package:gym_tracker/core/router/route_return.dart';
 import 'package:gym_tracker/core/router/router_refresh.dart';
@@ -156,6 +157,8 @@ final appRouter = GoRouter(
   observers: [
     // Screens that read again when the one above them closes.
     appRouteObserver,
+    // Sheets and dialogs: the floating pill steps aside for them.
+    popupRouteTracker,
     ...Monitoring.navigatorObservers,
     ...Analytics.navigatorObservers,
   ],

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,8 @@ import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/theme/app_theme.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/settings/data/repositories/shared_prefs_settings_repository.dart';
+import 'package:gym_tracker/features/settings/presentation/settings_controller.dart';
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_view.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
@@ -33,6 +37,9 @@ void main() {
             LocalWorkoutRepository(prefs),
           ),
           clockProvider.overrideWithValue(() => now),
+          settingsRepositoryProvider.overrideWithValue(
+            SharedPrefsSettingsRepository(prefs),
+          ),
         ],
         child: AppUi.testWrap(
           AppScreenScale(
@@ -182,6 +189,162 @@ void main() {
     expect(pill, findsOneWidget);
     await tester.pump(WorkoutPillHostState.tuckAfter);
     await tester.pumpAndSettle();
+  });
+
+  Future<void> startPlanAndOpenLibrary(WidgetTester tester) async {
+    await pumpApp(tester, withPill: true);
+    await tester.tap(find.byKey(const Key('use_template_button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    unawaited(appRouter.push<void>(AppRoutes.library));
+    await tester.pumpAndSettle();
+  }
+
+  BuildContext rootContext() => rootNavigatorKey.currentContext!;
+
+  testWidgets('the pill steps aside for sheets and dialogs, back when the '
+      'last one closes', (tester) async {
+    await startPlanAndOpenLibrary(tester);
+    final pill = find.byKey(const Key('workout_pill'));
+    expect(pill, findsOneWidget);
+
+    unawaited(
+      showModalBottomSheet<void>(
+        context: rootContext(),
+        builder: (_) => const SizedBox(height: 100, child: Text('sheet one')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    unawaited(
+      showDialog<void>(
+        context: rootContext(),
+        builder: (_) => const AlertDialog(title: Text('dialog two')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+
+    // One closed, one still open: still aside.
+    Navigator.of(rootContext()).pop();
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    Navigator.of(rootContext()).pop();
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+  });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('the pill is back on Settings opened from the home menu '
+        '(${platform.name})', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      await pumpApp(tester, withPill: true);
+      await tester.tap(find.byKey(const Key('use_template_button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('template_split_5')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('template_split_5')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home_menu_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home_settings_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('workout_pill')), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets('the pill steps aside while the keyboard is up', (tester) async {
+    await startPlanAndOpenLibrary(tester);
+    final pill = find.byKey(const Key('workout_pill'));
+    expect(pill, findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 800);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+  });
+
+  testWidgets('the pill hides scrolling down, returns scrolling up', (
+    tester,
+  ) async {
+    await startPlanAndOpenLibrary(tester);
+    final pill = find.byKey(const Key('workout_pill'));
+    // The top page's own list (the home page's stays under it).
+    // ignore: unnecessary_unawaited
+    unawaited(
+      Navigator.of(rootContext()).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: ListView(
+              children: [
+                for (var i = 0; i < 60; i++) ListTile(title: Text('row $i')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final list = find.byType(ListView).last;
+    expect(pill, findsOneWidget);
+    await tester.drag(list, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    await tester.drag(list, const Offset(0, 100));
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+  });
+
+  Future<void> pushPage(WidgetTester tester, Widget body) async {
+    // The push future completes when the page closes.
+    // ignore: unnecessary_unawaited
+    unawaited(
+      Navigator.of(rootContext())
+          .push(MaterialPageRoute<void>(builder: (_) => Scaffold(body: body))),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a horizontal scroll does not hide the pill', (tester) async {
+    await startPlanAndOpenLibrary(tester);
+    await pushPage(
+      tester,
+      ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (var i = 0; i < 40; i++) SizedBox(width: 120, child: Text('c$i')),
+        ],
+      ),
+    );
+    await tester.drag(find.byType(ListView).last, const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('workout_pill')), findsOneWidget);
+  });
+
+  testWidgets('with a screen reader on, scrolling never hides the pill', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await startPlanAndOpenLibrary(tester);
+    await pushPage(
+      tester,
+      ListView(
+        children: [
+          for (var i = 0; i < 60; i++) ListTile(title: Text('row $i')),
+        ],
+      ),
+    );
+    await tester.drag(find.byType(ListView).last, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('workout_pill')), findsOneWidget);
   });
 
   testWidgets('next time, the squat suggestion comes from this workout', (

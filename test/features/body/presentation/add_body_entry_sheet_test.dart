@@ -144,7 +144,46 @@ void main() {
       await type(tester, field(BodyMetric.weight), '0.12345678');
       expect(find.text(l10nEn.bodyErrTooLong), findsOneWidget);
       await type(tester, field(BodyMetric.weight), '500');
-      expect(find.text('Between 20.0 and 400.0'), findsOneWidget);
+      expect(
+        find.text('Between \u206620 kg\u2069 and \u2066400 kg\u2069'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the Arabic range message has a space after "و", no ".0"', (
+      tester,
+    ) async {
+      await tester.pumpApp(sheet(), locale: const Locale('ar'));
+      await type(tester, field(BodyMetric.weight), '500');
+      final message = find.byWidgetPredicate(
+        (w) =>
+            w is Text &&
+            (w.data ?? '').startsWith('بين ') &&
+            (w.data ?? '').contains(' و '),
+      );
+      expect(message, findsOneWidget);
+      final text = tester.widget<Text>(message).data!;
+      expect(text, isNot(contains('.0')));
+      expect(text, contains('\u206620'));
+      expect(text, contains('\u2066400'));
+    });
+
+    testWidgets('Save stays visible and tappable with the keyboard up', (
+      tester,
+    ) async {
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpApp(sheet());
+      await type(tester, field(BodyMetric.weight), '80');
+      final save = tester.getRect(find.byKey(const Key('body_save')));
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(
+        save.bottom,
+        lessThanOrEqualTo(screen.height - 300 / tester.view.devicePixelRatio),
+      );
+      await tester.tap(find.byKey(const Key('body_save')));
+      await tester.pumpAndSettle();
+      expect(saved, hasLength(1));
     });
 
     testWidgets('accepts Arabic-Indic digits and the Arabic decimal mark', (
@@ -479,6 +518,28 @@ void main() {
       expect(size.width, greaterThanOrEqualTo(48));
       expect(size.height, greaterThanOrEqualTo(48));
       expect(find.bySemanticsLabel(l10nEn.bodyPhotoRemove), findsWidgets);
+    });
+
+    testWidgets('the remove button sits on the thumbnail corner and removes', (
+      tester,
+    ) async {
+      await tester.pumpApp(sheet(picker: picker));
+      await addPhoto(tester);
+      final remove = find.byKey(const Key('body_photo_remove_1'));
+      final size = tester.getSize(remove);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+      // The pose chips are under the thumbnail, not beside it.
+      final block = tester.getRect(find.byKey(const Key('body_photo_new_0')));
+      final chip = tester.getRect(
+        find.byKey(const Key('body_photo_1_pose_front')),
+      );
+      expect(chip.top, greaterThan(tester.getRect(remove).center.dy));
+      expect(block.contains(chip.center), isTrue);
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('body_photo_new_0')), findsNothing);
     });
 
     testWidgets('three photos at most: the button goes, a line says why', (

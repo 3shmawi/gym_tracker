@@ -246,10 +246,19 @@ abstract final class AdaptiveIcons {
   static IconData person(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.person : Icons.person_outline;
 
-  /// A forward chevron; give the [Icon] `textDirection` so it mirrors in RTL.
-  static IconData forward(BuildContext context) => context.isCupertino
-      ? CupertinoIcons.chevron_forward
-      : Icons.chevron_right;
+  /// A forward chevron that points the reading way: right in English, left
+  /// in Arabic. `CupertinoIcons.chevron_forward` doesn't set
+  /// `matchTextDirection`, so on iOS it pointed right in Arabic too (owner
+  /// report 2026-12-20, the Body card on Progress); this copy does.
+  static IconData forward(BuildContext context) =>
+      context.isCupertino ? _cupertinoForward : Icons.chevron_right;
+
+  static const _cupertinoForward = IconData(
+    0xf3d1, // CupertinoIcons.chevron_forward
+    fontFamily: CupertinoIcons.iconFont,
+    fontPackage: CupertinoIcons.iconFontPackage,
+    matchTextDirection: true,
+  );
 
   /// A rise (the weight went up).
   static IconData trendUp(BuildContext context) =>

@@ -88,6 +88,13 @@ Widget view(
   void Function({required bool fromCard})? onOpenMove,
   VoidCallback? onOpenNotes,
   VoidCallback? onOpenHelp,
+  ValueChanged<String>? onOpenExercise,
+  void Function({
+    required String exerciseId,
+    required String dayId,
+    required String name,
+  })?
+  onNoteExercise,
   Map<String, String> latestNotes = const {},
   bool inProgress = false,
   DateTime? restEndsAt,
@@ -109,8 +116,44 @@ Widget view(
   onOpenMove: onOpenMove,
   onOpenNotes: onOpenNotes,
   onOpenHelp: onOpenHelp,
+  onOpenExercise: onOpenExercise,
+  onNoteExercise: onNoteExercise,
   latestNotes: latestNotes,
 );
+
+/// Day 1 finished this morning (bench, pulldown and a hostile name), day 2
+/// waiting.
+NextWorkout doneToday({LocalizedName? benchName}) {
+  const plan = PlanTemplates.fiveDaySplit;
+  final day1 = plan.days.first;
+  final edited = WorkoutPlan(
+    days: [
+      WorkoutDay(
+        id: day1.id,
+        name: day1.name,
+        exercises: [
+          if (benchName != null)
+            day1.exercises.first.copyWith(name: benchName)
+          else
+            day1.exercises.first,
+          ...day1.exercises.skip(1),
+        ],
+      ),
+      ...plan.days.skip(1),
+    ],
+  );
+  return const GetNextWorkout()(edited, [
+    WorkoutSession(
+      dayId: day1.id,
+      finishedAt: DateTime(2026, 11, 3, 9, 30),
+      sets: const [
+        LoggedSet(exerciseId: 'flat_db_press', weight: 22.5, reps: 12),
+        LoggedSet(exerciseId: 'flat_db_press', weight: 22.5, reps: 11),
+        LoggedSet(exerciseId: 'wide_lat_pulldown', weight: 50, reps: 12),
+      ],
+    ),
+  ], now: DateTime(2026, 11, 3, 18));
+}
 
 /// The waiting day has no exercises yet (a day just added in the editor).
 NextWorkout emptyDay() => const GetNextWorkout()(
@@ -701,7 +744,119 @@ void main() {
     });
   });
 
+  group('done today', () {
+    Future<void> showDoneToday(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('done_today')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('no session today: no card', (tester) async {
+      await tester.pumpApp(view(AsyncData(day1Waiting())));
+      expect(find.byKey(const Key('done_today')), findsNothing);
+    });
+
+    testWidgets('notes on: rows, hint, note icon, latest note, tap', (
+      tester,
+    ) async {
+      final taps = <(String, String, String)>[];
+      await tester.pumpApp(
+        view(
+          AsyncData(doneToday()),
+          onStart: () {},
+          latestNotes: const {'flat_db_press': 'Seat on 4'},
+          onNoteExercise: ({
+            required exerciseId,
+            required dayId,
+            required name,
+          }) => taps.add((exerciseId, dayId, name)),
+        ),
+      );
+      await showDoneToday(tester);
+      expect(find.text(l10nEn.todayDoneTitle), findsOneWidget);
+      expect(find.textContaining('Chest & Back · 9:30'), findsOneWidget);
+      expect(find.text(l10nEn.todayDoneNoteHint), findsOneWidget);
+      expect(
+        find.byKey(const Key('done_today_note_flat_db_press')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('done_today_wide_lat_pulldown')),
+        findsOneWidget,
+      );
+      final row = tester.getSize(
+        find.byKey(const Key('done_today_wide_lat_pulldown')),
+      );
+      expect(row.height, greaterThanOrEqualTo(48));
+      await tester.tap(find.byKey(const Key('done_today_flat_db_press')));
+      expect(taps, [('flat_db_press', 'day-1', 'Flat Dumbbell Press')]);
+    });
+
+    testWidgets('notes off: no hint, a tap opens the history', (tester) async {
+      final opened = <String>[];
+      await tester.pumpApp(
+        view(
+          AsyncData(doneToday()),
+          onStart: () {},
+          onOpenExercise: opened.add,
+        ),
+      );
+      await showDoneToday(tester);
+      expect(find.text(l10nEn.todayDoneNoteHint), findsNothing);
+      await tester.tap(find.byKey(const Key('done_today_flat_db_press')));
+      expect(opened, ['flat_db_press']);
+    });
+
+    testWidgets('a long Arabic name wraps, never cut', (tester) async {
+      const long = 'تمرين ضغط بالدمبل على الدكة المستوية بقبضة واسعة جدا جدا';
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            doneToday(
+              benchName: const LocalizedName(ar: long, en: long),
+            ),
+          ),
+          onNoteExercise: ({
+            required exerciseId,
+            required dayId,
+            required name,
+          }) {},
+        ),
+        locale: const Locale('ar'),
+      );
+      await showDoneToday(tester);
+      expect(find.text(long), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('hostile names show as plain text', (tester) async {
+      const evil = '<script>alert(1)</script>\u202E';
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            doneToday(
+              benchName: const LocalizedName(ar: evil, en: evil),
+            ),
+          ),
+        ),
+      );
+      await showDoneToday(tester);
+      expect(find.text(evil), findsWidgets);
+    });
+  });
+
   screensUiTests({
+    'next_workout_done_today': () => view(
+      AsyncData(doneToday()),
+      onStart: () {},
+      latestNotes: const {'flat_db_press': 'Seat on 4, grip a bit wider.'},
+      onNoteExercise: ({required exerciseId, required dayId, required name}) {},
+    ),
+    'next_workout_done_today_notes_off': () =>
+        view(AsyncData(doneToday()), onStart: () {}),
     'next_workout_with_notes_button': () => view(
       AsyncData(day2()),
       onStart: () {},
