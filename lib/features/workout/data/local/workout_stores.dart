@@ -15,6 +15,9 @@ abstract interface class WorkoutKv {
   Future<void> set(String key, String value);
 
   Future<void> remove(String key);
+
+  /// Removes every key [test] accepts.
+  Future<void> removeWhere(bool Function(String key) test);
 }
 
 /// Finished workouts, oldest first. Each store decides how they are kept.
@@ -41,6 +44,13 @@ class PrefsWorkoutKv implements WorkoutKv {
 
   @override
   Future<void> remove(String key) => _prefs.remove(key);
+
+  @override
+  Future<void> removeWhere(bool Function(String key) test) async {
+    for (final key in _prefs.getKeys().where(test).toList()) {
+      await _prefs.remove(key);
+    }
+  }
 }
 
 /// [SessionStore] on SharedPreferences: one JSON list, cut to the last

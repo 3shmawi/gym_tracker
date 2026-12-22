@@ -8,7 +8,9 @@ import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_draft.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
+import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../helpers/gym_fakes.dart';
@@ -150,5 +152,24 @@ void main() {
     );
     expect(await r.savePlan(_named('A')), isA<Failed<void>>());
     expect(server.gates, isEmpty);
+  });
+
+  test('a workout in progress in the gym is not the solo one', () async {
+    final gym = GymWorkoutRepository(
+      inner: local.forWorkspace('m1'),
+      remote: server,
+      store: store,
+      outbox: MemoryOutbox(),
+      membership: member(),
+    );
+    Future<String?> day(WorkoutRepository r) async =>
+        ((await r.loadDraft()) as Success<WorkoutDraft?>).value?.dayId;
+    final at = DateTime.utc(2026, 11, 5);
+
+    await gym.saveDraft(WorkoutDraft(dayId: 'day-1', startedAt: at));
+    expect(await day(local), isNull);
+    await local.saveDraft(WorkoutDraft(dayId: 'day-2', startedAt: at));
+    expect(await day(gym), 'day-1');
+    expect(await day(local), 'day-2');
   });
 }

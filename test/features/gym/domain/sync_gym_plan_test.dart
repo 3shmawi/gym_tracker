@@ -300,4 +300,30 @@ void main() {
     final o = outcome(await sync()('m1'));
     expect(o.replaced, isFalse);
   });
+
+  test("only this membership's workout in progress holds the plan", () async {
+    store.data['m1'] = const StoredGymPlan(
+      plan: PlanTemplates.fiveDaySplit,
+      version: 1,
+    );
+    server.plan = gymPlan(version: 2, plan: renamedDay1());
+    final draft = WorkoutDraft(dayId: 'day-1', startedAt: now);
+    await workouts.saveDraft(draft);
+    await workouts.forWorkspace('other').saveDraft(draft);
+    final own = workouts.forWorkspace('m1');
+
+    final o = outcome(
+      await SyncGymPlan(server, store, own, now: () => now)('m1'),
+    );
+    expect(o.deferred, isFalse);
+    expect(o.replaced, isTrue);
+
+    await own.saveDraft(draft);
+    server.plan = gymPlan(version: 3);
+    final held = outcome(
+      await SyncGymPlan(server, store, own, now: () => now)('m1'),
+    );
+    expect(held.deferred, isTrue);
+    expect(store.data['m1']!.version, 2);
+  });
 }

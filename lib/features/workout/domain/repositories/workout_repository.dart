@@ -47,3 +47,19 @@ abstract interface class WorkoutRepository {
   /// phone"). The plan stays.
   Future<Result<void>> clearHistory();
 }
+
+/// A repository whose workout in progress and chosen next day are kept per
+/// workspace: solo, and each gym or coaching membership.
+abstract interface class PerWorkspaceWorkouts implements WorkoutRepository {
+  /// The same data with [membershipId]'s own workout in progress and chosen
+  /// day; plan, history and level are shared.
+  WorkoutRepository forWorkspace(String membershipId);
+}
+
+extension WorkspaceScope on WorkoutRepository {
+  /// This repository as [membershipId] sees it ([PerWorkspaceWorkouts]).
+  WorkoutRepository inWorkspace(String membershipId) => switch (this) {
+    final PerWorkspaceWorkouts w => w.forWorkspace(membershipId),
+    _ => this,
+  };
+}

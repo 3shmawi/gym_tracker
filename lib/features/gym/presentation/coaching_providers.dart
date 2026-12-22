@@ -11,6 +11,7 @@ import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/coaching_usecases.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
+import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 
 /// Whether online coaching shows (`Flags.onlineCoaching`): coach links, "My
 /// coaches" and the coach card. Starts from the answer kept on the phone (no
@@ -187,6 +188,7 @@ class CoachCardController extends AsyncNotifier<CoachingInfo> {
     final result = await LeaveCoach(
       ref.read(gymRepositoryProvider),
       ref.read(gymLocalRepositoryProvider),
+      workouts: ref.read(localWorkoutRepositoryProvider),
     )(id);
     if (!ref.mounted) {
       return null;

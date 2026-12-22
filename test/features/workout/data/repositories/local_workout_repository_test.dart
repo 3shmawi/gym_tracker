@@ -8,8 +8,10 @@ import 'package:gym_tracker/features/workout/data/local/workout_database.dart';
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/level.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_draft.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
+import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -384,6 +386,144 @@ void suite(
         final r = await repo();
         ok(await r.saveChosenDay(const ChosenDay('x', byEdit: true)));
         expect(ok(await r.loadChosenDay()), const ChosenDay('x', byEdit: true));
+      });
+    });
+
+    group('per workspace', () {
+      final gymDraft = WorkoutDraft(
+        dayId: 'day-1',
+        startedAt: DateTime.utc(2026, 11, 5, 9),
+      );
+      final coachDraft = WorkoutDraft(
+        dayId: 'day-2',
+        startedAt: DateTime.utc(2026, 11, 5, 10),
+      );
+      String legacy([Map<String, Object?> extra = const {}]) =>
+          jsonEncode({...gymDraft.toJson(), ...extra});
+      Future<String?> day(WorkoutRepository r) async =>
+          ok(await r.loadDraft())?.dayId;
+
+      test('solo and two memberships keep separate drafts and days', () async {
+        final solo = await repo();
+        final gym = solo.forWorkspace('m-gym');
+        final coach = solo.forWorkspace('m-coach');
+        ok(await gym.saveDraft(gymDraft));
+        ok(await gym.saveChosenDay(const ChosenDay('day-3')));
+        expect(await day(solo), isNull);
+        expect(await day(coach), isNull);
+        expect(ok(await solo.loadChosenDay()), isNull);
+        expect(ok(await coach.loadChosenDay()), isNull);
+
+        ok(await coach.saveDraft(coachDraft));
+        ok(await solo.saveChosenDay(const ChosenDay('day-4')));
+        expect(await day(gym), 'day-1');
+        expect(await day(coach), 'day-2');
+        expect(await day(solo), isNull);
+        expect(ok(await gym.loadChosenDay()), const ChosenDay('day-3'));
+
+        ok(await coach.saveDraft(null));
+        expect(await day(gym), 'day-1');
+      });
+
+      test("saving a workout removes only that space's chosen day", () async {
+        final solo = await repo();
+        final a = solo.forWorkspace('a');
+        final b = solo.forWorkspace('b');
+        ok(await solo.saveChosenDay(const ChosenDay('s')));
+        ok(await a.saveChosenDay(const ChosenDay('a')));
+        ok(await b.saveChosenDay(const ChosenDay('b')));
+        ok(
+          await a.saveSession(
+            WorkoutSession(
+              dayId: 'a',
+              finishedAt: DateTime.utc(2026, 11, 5),
+              sets: const [],
+              membershipId: 'a',
+            ),
+          ),
+        );
+        expect(ok(await a.loadChosenDay()), isNull);
+        expect(ok(await b.loadChosenDay()), const ChosenDay('b'));
+        expect(ok(await solo.loadChosenDay()), const ChosenDay('s'));
+        expect(ok(await solo.loadHistory()), hasLength(1), reason: 'shared');
+      });
+
+      test('a draft from before the change shows solo', () async {
+        final solo = await repo({LocalWorkoutRepository.draftKey: legacy()});
+        expect(await day(solo), 'day-1');
+      });
+
+      test('a space with no draft takes the old one over', () async {
+        final solo = await repo({LocalWorkoutRepository.draftKey: legacy()});
+        final gym = solo.forWorkspace('m-gym');
+        expect(await day(gym), 'day-1');
+        expect(await day(solo), isNull, reason: 'moved');
+        expect(await day(solo.forWorkspace('m-coach')), isNull);
+        expect(await day(gym), 'day-1');
+      });
+
+      test('a space with its own draft leaves the old one alone', () async {
+        final solo = await repo({LocalWorkoutRepository.draftKey: legacy()});
+        final gym = solo.forWorkspace('m-gym');
+        ok(await gym.saveDraft(coachDraft));
+        expect(await day(gym), 'day-2');
+        expect(await day(solo), 'day-1');
+      });
+
+      test('a tagged draft is not taken over; solo ignores a tag of '
+          'a membership', () async {
+        final solo = await repo();
+        ok(await solo.saveDraft(gymDraft));
+        expect(await day(solo.forWorkspace('m-gym')), isNull);
+        expect(await day(solo), 'day-1');
+        final other = await repo({
+          LocalWorkoutRepository.draftKey: legacy({'ws': 'm-gym'}),
+        });
+        expect(await day(other), isNull);
+        expect(await day(other.forWorkspace('m-coach')), isNull);
+      });
+
+      test('an unreadable old draft is not taken over', () async {
+        final solo = await repo({LocalWorkoutRepository.draftKey: '{oops'});
+        expect(await day(solo.forWorkspace('m-gym')), isNull);
+        expect(await solo.loadDraft(), isA<Failed<WorkoutDraft?>>());
+      });
+
+      for (final (name, id) in [
+        ('a path', '../x'),
+        ('65 characters', 'a' * 65),
+        ('empty', ''),
+        ('a newline', 'm1\n'),
+      ]) {
+        test('a hostile membership id ($name) builds no key', () async {
+          expect(LocalKeys.draftFor(id), isNull);
+          expect(LocalKeys.chosenDayFor(id), isNull);
+          final solo = await repo({LocalWorkoutRepository.draftKey: legacy()});
+          final bad = solo.forWorkspace(id);
+          expect(await day(bad), isNull);
+          expect(await bad.saveDraft(coachDraft), isA<Failed<void>>());
+          expect(
+            await bad.saveChosenDay(const ChosenDay('x')),
+            isA<Failed<void>>(),
+          );
+          ok(await bad.saveDraft(null));
+          expect(ok(await bad.loadChosenDay()), isNull);
+          expect(await day(solo), 'day-1', reason: 'untouched');
+        });
+      }
+
+      test("erasing the history removes every space's keys", () async {
+        final solo = await repo();
+        final spaces = [solo, solo.forWorkspace('a'), solo.forWorkspace('b')];
+        for (final r in spaces) {
+          ok(await r.saveDraft(gymDraft));
+          ok(await r.saveChosenDay(const ChosenDay('day-2')));
+        }
+        ok(await spaces[1].clearHistory());
+        for (final r in spaces) {
+          expect(await day(r), isNull);
+          expect(ok(await r.loadChosenDay()), isNull);
+        }
       });
     });
   });
