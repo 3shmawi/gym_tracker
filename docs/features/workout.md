@@ -158,9 +158,20 @@ workspace (`WorkoutRepository.workspaceMembershipId`, passed to
 - **Prefers this workspace:** last sets and weight suggestions use the
   active workspace's latest session with the exercise, and fall back to any
   workspace when it has none.
+- **Per workspace too:** the workout in progress and the chosen next day.
+  Solo keeps `workout.draft` / `workout.next_day`; a membership uses
+  `workout.draft@<membership id>` / `workout.next_day@<membership id>` (an id
+  that is not `^[A-Za-z0-9_-]{1,64}$` builds no key). A workout started in the
+  gym is not "in progress" in the coaching space and is there again on the
+  way back. The rest alarm follows the active workspace's workout.
+- **Legacy draft:** stored drafts carry `ws` (`solo` or the membership id). A
+  `workout.draft` without it was saved before this change: solo shows it, and
+  a membership with no draft of its own takes it over, so a workout running
+  during the app update is not lost.
+- **Cleanup:** erasing the local history removes every workspace's keys;
+  leaving a coach removes that space's draft and chosen day.
 - **Stays personal (all workspaces):** notes, level, progress charts and
-  history. The chosen day and the workout in progress are stored once per
-  phone (the draft has no workspace field).
+  history.
 
 ## Rep ranges (sets to failure)
 Spec: [designs/rep_ranges.md](../designs/rep_ranges.md) (approved 2026-11-23;
@@ -466,8 +477,9 @@ copy or the queue).
   `gym.plan.<membership id>`; the solo plan is left alone and comes back when
   the member goes solo). `GymWorkoutRepository` (a `WorkoutRepository`
   decorator, put in `workoutRepositoryProvider` by `gymProviderOverrides`)
-  keeps history, the chosen day, the draft and the level where they were:
-  they belong to the person, in any workspace.
+  keeps history and the level where they were: they belong to the person, in
+  any workspace. The chosen day and the draft are the membership's own (see
+  "Per workspace").
 - **When it syncs** (`GymSync`, started by `GymSyncHost` in `AppShell`): app
   start, the active gym changes, the app comes back to the front, the network
   returns, and after a workout ends. Offline: the copy is the plan, nothing

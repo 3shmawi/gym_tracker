@@ -7,6 +7,7 @@ import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_repository.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
+import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 
 /// Saves the name a person gives their coach. A name the app would not send
 /// (empty, too long, control characters) is a `ValidationFailure` without
@@ -87,16 +88,23 @@ class SetCoachSharing {
 
 /// Leaves a coach: the server ends the membership, then the phone does what
 /// it does for any ended membership: the cached copy says ended and the
-/// workspace goes back to solo. The person's workouts stay on the phone.
+/// workspace goes back to solo. The person's finished workouts stay on the
+/// phone; with [workouts] the space's workout in progress and chosen day go.
 class LeaveCoach {
-  const new(this._gyms, this._local);
+  const new(this._gyms, this._local, {this.workouts});
 
   final GymRepository _gyms;
   final GymLocalRepository _local;
+  final WorkoutRepository? workouts;
 
   Future<Result<GymSnapshot>> call(String membershipId, {DateTime? now}) async {
     final result = await _gyms.leave(membershipId);
     if (result case Failed(:final failure)) return Failed(failure);
+    if (workouts case final PerWorkspaceWorkouts local) {
+      final space = local.forWorkspace(membershipId);
+      await space.saveDraft(null);
+      await space.saveChosenDay(null);
+    }
     final cached = await _local.loadMemberships();
     final memberships = switch (cached) {
       Success(:final value) => [

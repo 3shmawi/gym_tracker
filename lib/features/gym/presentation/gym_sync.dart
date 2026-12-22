@@ -33,6 +33,7 @@ import 'package:gym_tracker/features/gym/presentation/gym_logos.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/message_providers.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
+import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_controller.dart';
@@ -149,7 +150,8 @@ WorkoutRepository _scopedWorkoutRepository(Ref ref) {
   final membership = ref.watch(activeMembershipProvider);
   if (membership == null) return inner;
   return GymWorkoutRepository(
-    inner: inner,
+    // The gym's own workout in progress and chosen day.
+    inner: inner.inWorkspace(membership.id),
     remote: ref.watch(gymPlanRepositoryProvider),
     store: ref.watch(gymPlanStoreProvider),
     outbox: ref.watch(sessionOutboxProvider),
@@ -294,7 +296,7 @@ class GymSync {
     final sync = SyncGymPlan(
       _ref.read(gymPlanRepositoryProvider),
       _ref.read(gymPlanStoreProvider),
-      _ref.read(localWorkoutRepositoryProvider),
+      _ref.read(localWorkoutRepositoryProvider).inWorkspace(membership.id),
     );
     // In the same line as the member's edits: a sync never races a save.
     final result = await PlanSaveQueue.exclusive(
@@ -327,7 +329,7 @@ class GymSync {
       final result = await SyncGymPlan(
         _ref.read(gymPlanRepositoryProvider),
         _ref.read(gymPlanStoreProvider),
-        _ref.read(localWorkoutRepositoryProvider),
+        _ref.read(localWorkoutRepositoryProvider).inWorkspace(membership.id),
       ).applyPending(membership.id);
       if (_ref.mounted && result is Success<PlanSyncOutcome>) {
         // The toast was already owed when the change was set aside.
@@ -486,6 +488,7 @@ class _GymSyncHostState extends ConsumerState<GymSyncHost>
         // Another gym (or solo): the screens read another plan.
         if (previous?.id != next?.id) {
           ref
+            ..invalidate(activeWorkoutControllerProvider)
             ..invalidate(nextWorkoutControllerProvider)
             ..invalidate(planEditorControllerProvider)
             ..invalidate(progressOverviewProvider);

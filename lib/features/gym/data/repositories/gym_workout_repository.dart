@@ -19,8 +19,9 @@ import 'package:gym_tracker/features/workout/domain/repositories/workout_reposit
 /// on the phone, refreshed by `SyncGymPlan`), saving it goes to the server
 /// (offline: kept on the phone and sent by the next sync),
 /// and every finished workout is also queued for upload. History, the chosen
-/// day, the workout in progress and the level stay in [inner]: they are the
-/// person's, in any workspace.
+/// day, the workout in progress and the level stay in [inner]. History and
+/// level are the person's, in any workspace; [inner] is this membership's
+/// view (`PerWorkspaceWorkouts`), so the other two are its own.
 class GymWorkoutRepository implements WorkoutRepository {
   const new({
     required this.inner,

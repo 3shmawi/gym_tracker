@@ -9,6 +9,10 @@ import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/coaching_usecases.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
+import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
+import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_draft.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helpers/gym_fakes.dart';
 
@@ -161,6 +165,39 @@ void main() {
         isTrue,
       );
       expect(local.workspace, const SoloWorkspace());
+    });
+
+    test("the space's workout in progress and picked day go", () async {
+      SharedPreferences.setMockInitialValues({});
+      final workouts = LocalWorkoutRepository(
+        await SharedPreferences.getInstance(),
+      );
+      final draft = WorkoutDraft(
+        dayId: 'day-1',
+        startedAt: DateTime.utc(2026, 12, 18),
+      );
+      for (final id in ['cm1', 'm1']) {
+        await workouts.forWorkspace(id).saveDraft(draft);
+        await workouts.forWorkspace(id).saveChosenDay(const ChosenDay('day-2'));
+      }
+      await LeaveCoach(
+        FakeGymRepository(),
+        InMemoryGymLocalRepository(memberships: [coachMember()]),
+        workouts: workouts,
+      )('cm1');
+
+      Future<Object?> read(String id) async => [
+        ((await workouts.forWorkspace(id).loadDraft())
+                as Success<WorkoutDraft?>)
+            .value
+            ?.dayId,
+        ((await workouts.forWorkspace(id).loadChosenDay())
+                as Success<ChosenDay?>)
+            .value
+            ?.dayId,
+      ];
+      expect(await read('cm1'), [null, null]);
+      expect(await read('m1'), ['day-1', 'day-2']);
     });
 
     test('leaving a coach while training in another space keeps it', () async {

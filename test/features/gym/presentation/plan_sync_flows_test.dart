@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
@@ -15,6 +16,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_draft.dart'
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/edit_plan.dart';
+import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -128,6 +130,37 @@ void main() {
     });
   });
 
+  testWidgets("switching spaces drops the other's workout in progress", (
+    tester,
+  ) async {
+    await local
+        .forWorkspace('m1')
+        .saveDraft(
+          WorkoutDraft(
+            dayId: 'day-1',
+            startedAt: DateTime.utc(2026, 11, 5, 16),
+          ),
+        );
+    server.plan = gymPlan(updatedBy: 'm1');
+    final c = app(member());
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const GymSyncHost(
+          onlineChanges: Stream.empty(),
+          child: SizedBox.shrink(),
+        ),
+      ),
+    );
+    c.listen(activeWorkoutControllerProvider, (_, _) {});
+    await tester.pumpAndSettle();
+    expect(c.read(activeWorkoutControllerProvider).value, isNotNull);
+
+    c.read(_membership.notifier).set(null);
+    await tester.pumpAndSettle();
+    expect(c.read(activeWorkoutControllerProvider).value, isNull);
+  });
+
   group('the captain wins', () {
     test('a new version replaces the plan and says so once', () async {
       server.plan = gymPlan(updatedBy: 'm1');
@@ -152,9 +185,14 @@ void main() {
       server.plan = gymPlan(updatedBy: 'm1');
       final c = app(member());
       await c.read(gymSyncProvider).syncPlan();
-      await local.saveDraft(
-        WorkoutDraft(dayId: 'day-1', startedAt: DateTime.utc(2026, 11, 5, 16)),
-      );
+      await local
+          .forWorkspace('m1')
+          .saveDraft(
+            WorkoutDraft(
+              dayId: 'day-1',
+              startedAt: DateTime.utc(2026, 11, 5, 16),
+            ),
+          );
       server.plan = gymPlan(
         version: 2,
         updatedBy: 'captain-m',
@@ -164,7 +202,7 @@ void main() {
       expect(store.data['m1']!.plan.days.first.name.en, isNot('Renamed'));
       expect(store.data['m1']!.pending!.version, 2);
 
-      await local.saveDraft(null);
+      await local.forWorkspace('m1').saveDraft(null);
       await c.read(gymSyncProvider).afterWorkout();
       expect(store.data['m1']!.plan.days.first.name.en, 'Renamed');
       expect(c.read(planUpdatedToastProvider), 1);

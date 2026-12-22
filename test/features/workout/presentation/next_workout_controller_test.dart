@@ -10,6 +10,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_draft.dart'
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
+import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -392,6 +393,40 @@ void main() {
       expect(next!.dayIndex, 1);
       expect(next.trainedToday, isTrue);
     });
+
+    test(
+      'a workout in progress and a picked day stay in their space',
+      () async {
+        final local = repo as LocalWorkoutRepository;
+        ok(await local.savePlan(PlanTemplates.fiveDaySplit));
+        WorkoutRepository space(String id) =>
+            ScopedWorkoutRepository(local.forWorkspace(id), id);
+
+        final gym = container(space('m-gym'));
+        await gym.read(nextWorkoutControllerProvider.future);
+        final controller = gym.read(nextWorkoutControllerProvider.notifier);
+        await controller.chooseDay(2);
+        expect(await controller.startWorkout(), isTrue);
+
+        final coach = container(space('m-coach'));
+        final coachNext = await coach.read(
+          nextWorkoutControllerProvider.future,
+        );
+        expect(coachNext!.dayIndex, 0);
+        expect(
+          await coach.read(activeWorkoutControllerProvider.future),
+          isNull,
+        );
+
+        final back = container(space('m-gym'));
+        expect(
+          (await back.read(nextWorkoutControllerProvider.future))!.dayIndex,
+          2,
+        );
+        final active = await back.read(activeWorkoutControllerProvider.future);
+        expect(active!.dayIndex, 2);
+      },
+    );
   });
 }
 

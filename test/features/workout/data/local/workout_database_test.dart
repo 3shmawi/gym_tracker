@@ -83,6 +83,21 @@ void main() {
       },
     );
 
+    test(
+      "a membership's draft and day written on preferences arrive",
+      () async {
+        final values = <String, Object>{
+          '${LocalKeys.draft}@m1': '{"raw":"draft"}',
+          '${LocalKeys.chosenDay}@m1': '{"raw":"day"}',
+        };
+        final db = await open(await prefsWith(values), path: path);
+        for (final entry in values.entries) {
+          expect(db.kv.get(entry.key), entry.value, reason: entry.key);
+        }
+        await db.close();
+      },
+    );
+
     for (final count in [1, 200]) {
       test(
         '$count workouts, the plan, the draft and the level arrive; the old keys stay',

@@ -304,7 +304,8 @@ CREATE TABLE quarantine(
     final first = kv.get(migratedMarker) == null;
     // Which old keys have a value that is not what was moved last time.
     final changed = <String, String>{};
-    for (final key in _oldKeys) {
+    final keys = [..._oldKeys, ...prefs.getKeys().where(LocalKeys.isScoped)];
+    for (final key in keys) {
       final value = prefs.get(key);
       if (value == null) continue;
       final print = _fingerprint(value);
@@ -351,6 +352,7 @@ CREATE TABLE quarantine(
       LocalKeys.draft,
       LocalKeys.chosenDay,
       LocalKeys.level,
+      ...keys.where(LocalKeys.isScoped),
     ]) {
       final value = prefs.get(key);
       if (changed.containsKey(key) && value is String) pending[key] = value;
@@ -435,6 +437,25 @@ abstract final class LocalKeys {
   static const chosenDay = 'workout.next_day';
   static const legacyChosenDay = 'workout.chosen_day';
   static const level = 'workout.level';
+
+  static final _membershipId = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+
+  /// The workout in progress of a workspace: solo (null) keeps [draft], a
+  /// membership has its own key. Null for an id that must not build a key.
+  static String? draftFor(String? membershipId) => _scoped(draft, membershipId);
+
+  /// The chosen next day of a workspace, like [draftFor].
+  static String? chosenDayFor(String? membershipId) =>
+      _scoped(chosenDay, membershipId);
+
+  /// A membership's own draft or chosen-day key.
+  static bool isScoped(String key) =>
+      key.startsWith('$draft@') || key.startsWith('$chosenDay@');
+
+  static String? _scoped(String key, String? membershipId) {
+    if (membershipId == null) return key;
+    return _membershipId.hasMatch(membershipId) ? '$key@$membershipId' : null;
+  }
 }
 
 /// [WorkoutKv] on the `kv` table, read from memory.
@@ -471,6 +492,13 @@ class SqliteWorkoutKv implements WorkoutKv {
   Future<void> remove(String key) async {
     await _db.delete('kv', where: 'key = ?', whereArgs: [key]);
     _cache = {..._cache}..remove(key);
+  }
+
+  @override
+  Future<void> removeWhere(bool Function(String key) test) async {
+    for (final key in _cache.keys.where(test).toList()) {
+      await remove(key);
+    }
   }
 }
 
