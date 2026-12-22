@@ -2,6 +2,7 @@
 // workout_plan.dart) and the server checks it (private.plan_problem, migrations
 // 0007 + 0016 + 0024 + 0066). The dashboard must only ever send a body the app accepts.
 
+import { westernDigits } from '../coaching/money';
 import { plainTextProblem } from '../core/plainText';
 
 /** `seconds`: a hold such as a plank (migration 0025); set by the member in the app. */
@@ -131,6 +132,17 @@ export function targetWeightOk(value: number, unit: Unit): boolean {
   if (unit === 'plate') return Number.isInteger(value);
   // At most 2 decimals. Not `value * 100`: 0.07 * 100 is 7.000000000000001.
   return unit === 'kg' && Number(value.toFixed(2)) === value;
+}
+
+/** A typed note as it is stored: only line endings and the edges change. */
+export const cleanCoachNote = (raw: string): string => raw.replace(/\r\n?/g, '\n').trim();
+
+/** A typed target weight, or null. No thousands separator: "1,000" must never read as 1. */
+export function parseTargetWeight(text: string, unit: Unit): number | null {
+  const plain = westernDigits(text.trim());
+  if (!/^\d{1,4}([.,\u066B]\d{1,2})?$/.test(plain)) return null;
+  const value = Number(plain.replace(/[,\u066B]/, '.'));
+  return targetWeightOk(value, unit) ? value : null;
 }
 
 /** The plan without the coach's notes and target weights: they belong to one client. */

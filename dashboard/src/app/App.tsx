@@ -423,7 +423,7 @@ export function App({ services }: { readonly services: AppServices }) {
                   <MemberPage gym={gym} memberId={route.memberId} tab={route.tab} week={route.week} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} captainInvites={services.captainInvites} coaching={services.coaching} messages={services.messages} fees={services.fees} body={services.body} />
                 )}
                 {route.name === 'member_plan' && (
-                  <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} sections={services.gymSections} cloudName={services.cloudName} online={online} />
+                  <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} sections={services.gymSections} progress={services.progress} cloudName={services.cloudName} online={online} />
                 )}
                 {route.name === 'add_members' && route.role === 'captain' && <AddCaptainPage gym={gym} members={services.members} captainInvites={services.captainInvites} />}
                 {route.name === 'add_members' && route.role === 'trainee' && (

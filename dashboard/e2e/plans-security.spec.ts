@@ -72,6 +72,29 @@ test.describe('hostile names', () => {
     expect(mock.rpcs).toEqual([]);
   });
 
+  test("a hostile coach note stays text, typed or stored; bad text can't be saved", async ({ page }) => {
+    const dialogs: string[] = [];
+    page.on('dialog', (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    const hostile = samplePlan() as { days: { exercises: Record<string, unknown>[] }[] };
+    Object.assign(hostile.days[0]?.exercises[0] ?? {}, { coach_note: PAYLOAD });
+    const mock = await open(page, { path: planPath(M.ahmed), plans: { [M.ahmed]: at(2, hostile) } });
+    const note = page.getByLabel(en('coach.noteFor', { name: 'Flat Dumbbell Press' }));
+    await expect(note).toHaveValue(PAYLOAD);
+    await expect(page.locator('main img:not([src^="/assets/"])')).toHaveCount(0);
+    await expect(page.locator('main [onerror]')).toHaveCount(0);
+    await note.fill(`hi${RLO}there`);
+    await expect(page.getByText(en('coach.noteError'))).toBeVisible();
+    await expect(page.getByRole('button', { name: en('plan.save') })).toBeDisabled();
+    await note.fill("'; DROP TABLE plans; --");
+    await page.getByRole('button', { name: en('plan.save') }).click();
+    await expect(page.getByText(en('plan.saved', { name: 'Ahmed Hassan' }))).toBeVisible();
+    expect(JSON.stringify(mock.rpcs.at(-1)?.body.p_body)).toContain("'; DROP TABLE plans; --");
+    expect(dialogs).toEqual([]);
+  });
+
   test('numbers outside the limits are clamped before they are saved', async ({ page }) => {
     const mock = await open(page, { path: planPath(M.ahmed), plans: { [M.ahmed]: at(1) } });
     for (const [key, value] of [['plan.setsFor', '999'], ['plan.repsFor', '-5']] as const) {

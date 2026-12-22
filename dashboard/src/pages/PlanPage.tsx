@@ -13,12 +13,14 @@ import { can, canFor } from '../gyms/permissions';
 import type { Member, MembersRepository } from '../members/members';
 import { diffPlans } from '../plans/diff';
 import * as edit from '../plans/edit';
-import { LIMITS, newPlanId, planIds, planProblem, type Plan, type PlanName } from '../plans/model';
+import { cleanCoachNote, coachNoteOk, LIMITS, newPlanId, parseTargetWeight, planIds, planProblem, type Plan, type PlanName } from '../plans/model';
 import type { PlansRepository, StoredPlan } from '../plans/plans';
+import type { ExercisePoint, ProgressRepository } from '../progress/progress';
 import { resetToTemplate, targetDiffs, templateChanges, type ExerciseDiff } from '../plans/templateDiff';
 import type { Template, TemplateLink, TemplatesRepository } from '../plans/templates';
 import { ApplyToAllDialog, ReplaceDialog, TemplateBanner } from '../ui/TemplateParts';
 import { changeLine, editErrorKey, nameIn, planFailureKey } from '../plans/text';
+import { coachKey, coachProblems, type CoachField, type CoachRaw } from '../ui/CoachFields';
 import { CopyPlanDialog } from '../ui/CopyPlanDialog';
 import { Icon } from '../ui/icons';
 import { formatDate } from '../ui/memberText';
@@ -36,6 +38,8 @@ interface Props {
   readonly media: MediaRepository;
   /** The gym's own sections and exercises, for the exercise picker. */
   readonly sections: GymSectionsRepository;
+  /** The client's last lifted weights, shown beside a target weight. */
+  readonly progress: ProgressRepository;
   readonly cloudName: string | null;
   readonly online: boolean;
   /** A quick action (from the members list or the member page) whose dialog opens first. */
@@ -55,6 +59,8 @@ type Modal =
   | { readonly kind: 'save_template' }
   | { readonly kind: 'replace' }
   | { readonly kind: 'apply_all' };
+
+const NO_SETS: ReadonlyMap<string, ExercisePoint> = new Map();
 
 type Note = { readonly tone: 'ok' | 'err'; readonly text: string } | null;
 
@@ -96,6 +102,15 @@ export function PlanPage(props: Props) {
   const { t } = useI18n();
   const list = useMembersList(members, gym.id);
   const stored = useStoredPlan(props.plans, memberId);
+  // Loaded once per member; while it loads, or if it fails, the editor works without it.
+  const [lastSets, setLastSets] = useState<{ readonly id: string; readonly sets: ReadonlyMap<string, ExercisePoint> } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void props.progress.lastTopSets(memberId).then((r) => { if (alive && r.ok) setLastSets({ id: memberId, sets: r.value }); });
+    return () => {
+      alive = false;
+    };
+  }, [props.progress, memberId]);
   const [justSaved, setJustSaved] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   // Set by the editor while it holds unsaved edits, an open dialog or a running save: the
@@ -154,6 +169,7 @@ export function PlanPage(props: Props) {
       member={member}
       everyone={list.data.members}
       stored={stored.data.stored}
+      lastSets={lastSets?.id === memberId ? lastSets.sets : NO_SETS}
       back={back}
       onBusy={(busy) => { editorBusy.current = busy; }}
       justSaved={justSaved}
@@ -176,6 +192,7 @@ interface EditorProps extends Props {
   readonly member: Member;
   readonly everyone: readonly Member[];
   readonly stored: StoredPlan;
+  readonly lastSets: ReadonlyMap<string, ExercisePoint>;
   readonly back: ComponentChildren;
   /** True while the editor must not be replaced by a background refresh. */
   readonly onBusy: (busy: boolean) => void;
@@ -188,7 +205,7 @@ interface EditorProps extends Props {
   readonly onStored: (stored: StoredPlan, saved: boolean) => void;
 }
 
-function PlanEditor({ open, gym, member, everyone, stored, plans, templates, media, sections, cloudName, online, back, onBusy, justSaved, flash, onReload, onStored }: EditorProps) {
+function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, templates, media, sections, cloudName, online, back, onBusy, justSaved, flash, onReload, onStored }: EditorProps) {
   const { t, lang } = useI18n();
   const [draft, setDraft] = useState<Plan | null>(stored.plan);
   const [dayId, setDayId] = useState<string | null>(stored.plan?.days[0]?.id ?? null);
@@ -226,7 +243,15 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
   const editable = canFor(gym, 'members_plans', member.role) && member.status !== 'ended' && !stored.unreadable;
   // Saving a plan as a template writes the gym's templates: that needs the templates permission too.
   const canSaveTemplate = editable && can(gym, 'templates_exercises');
-  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(stored.plan);
+  // The coach's fields as they are being typed (CoachFields.tsx). Text that is not valid yet
+  // stays here, keeps Save off and is never dropped or sent.
+  const [coachRaw, setCoachRaw] = useState<ReadonlyMap<string, CoachRaw>>(new Map());
+  const [unitDropped, setUnitDropped] = useState<ReadonlySet<string>>(new Set());
+  const invalidDay = draft?.days.find((d) => d.exercises.some((e) => {
+    const problems = coachProblems(coachRaw.get(coachKey(d.id, e.id)), e.unit);
+    return problems.weight || problems.note;
+  }));
+  const dirty = draft !== null && (invalidDay !== undefined || JSON.stringify(draft) !== JSON.stringify(stored.plan));
   useLeaveWarning(dirty, t('plan.leave'));
   const holding = dirty || modal !== null || saving || tplBusy || conflict !== null;
   useEffect(() => {
@@ -251,8 +276,73 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
     return false;
   };
 
+  /** Sets one field's raw text, or forgets it (undefined). */
+  const setRaw = (key: string, field: CoachField, value: string | undefined) => {
+    setCoachRaw((all) => {
+      const next = new Map(all);
+      const merged: Record<CoachField, string | undefined> = { weight: all.get(key)?.weight, note: all.get(key)?.note, [field]: value };
+      const entry: CoachRaw = { ...(merged.weight === undefined ? {} : { weight: merged.weight }), ...(merged.note === undefined ? {} : { note: merged.note }) };
+      if (entry.weight === undefined && entry.note === undefined) next.delete(key);
+      else next.set(key, entry);
+      return next;
+    });
+  };
+  const setNotice = (key: string, on: boolean) => {
+    setUnitDropped((all) => {
+      if (all.has(key) === on) return all;
+      const next = new Set(all);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
+  const exerciseIn = (plan: Plan, dayOfId: string, exId: string) => plan.days.find((d) => d.id === dayOfId)?.exercises.find((e) => e.id === exId);
+
+  /** A change of targets: when it changes the unit, the typed weight goes and a removed target is said. */
+  const applyTargets = (dayOfId: string, exId: string, result: edit.EditResult) => {
+    if (draft && result.ok) {
+      const before = exerciseIn(draft, dayOfId, exId);
+      const after = exerciseIn(result.plan, dayOfId, exId);
+      if (before && after && before.unit !== after.unit) {
+        const key = coachKey(dayOfId, exId);
+        setRaw(key, 'weight', undefined);
+        if (before.targetWeight !== undefined && after.targetWeight === undefined) setNotice(key, true);
+      }
+    }
+    apply(result);
+  };
+
+  const onCoachInput = (dayOfId: string, exId: string, field: CoachField, raw: string) => {
+    const ex = draft ? exerciseIn(draft, dayOfId, exId) : undefined;
+    if (!draft || !ex) return;
+    const key = coachKey(dayOfId, exId);
+    setRaw(key, field, raw);
+    if (field === 'weight') {
+      setNotice(key, false);
+      const weight = raw.trim() === '' ? null : parseTargetWeight(raw, ex.unit);
+      if (weight !== null || raw.trim() === '') apply(edit.setCoachFields(draft, dayOfId, exId, { weight }));
+    } else {
+      const text = cleanCoachNote(raw);
+      if (text === '' || coachNoteOk(text)) apply(edit.setCoachFields(draft, dayOfId, exId, { note: text === '' ? null : text }));
+    }
+  };
+
+  const onCoachBlur = (dayOfId: string, exId: string, field: CoachField) => {
+    const ex = draft ? exerciseIn(draft, dayOfId, exId) : undefined;
+    const key = coachKey(dayOfId, exId);
+    if (ex && !coachProblems(coachRaw.get(key), ex.unit)[field]) setRaw(key, field, undefined);
+  };
+
+  const undo = () => {
+    setDraft(stored.plan);
+    setDayId(stored.plan?.days[0]?.id ?? null);
+    setNote(null);
+    setCoachRaw(new Map());
+    setUnitDropped(new Set());
+  };
+
   const save = async () => {
-    if (!draft) return;
+    if (!draft || invalidDay) return;
     const problem = planProblem(draft);
     if (problem) {
       setNote({ tone: 'err', text: problem === 'too large' ? t('plan.tooLarge') : t('plan.invalid', { why: problem }) });
@@ -325,7 +415,14 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
       case 'delete_ex': {
         const e = dayOf(modal.dayId)?.exercises.find((x) => x.id === modal.exId);
         return e ? (
-          <ConfirmDialog title={t('name.deleteExTitle', { name: nameIn(lang, e.name) })} body={t('name.deleteExBody')} action={t('name.delete')} onClose={close} onConfirm={() => { apply(edit.deleteExercise(cur, modal.dayId, e.id)); close(); }} />
+          <ConfirmDialog title={t('name.deleteExTitle', { name: nameIn(lang, e.name) })} body={t('name.deleteExBody')} action={t('name.delete')} onClose={close} onConfirm={() => {
+            const key = coachKey(modal.dayId, e.id);
+            setRaw(key, 'weight', undefined);
+            setRaw(key, 'note', undefined);
+            setNotice(key, false);
+            apply(edit.deleteExercise(cur, modal.dayId, e.id));
+            close();
+          }} />
         ) : null;
       }
       case 'pick': {
@@ -344,7 +441,7 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
       case 'save_template': {
         const base = { ar: member.name, en: member.name };
         return (
-          <NameDialog title={t('tpl.saveAsTitle', { name: member.name })} initial={base} onClose={close} onSave={(name) => {
+          <NameDialog title={t('tpl.saveAsTitle', { name: member.name })} hint={t('coach.notCopied')} initial={base} onClose={close} onSave={(name) => {
             close();
             if (!stored.plan) return;
             setTplBusy(true);
@@ -360,7 +457,7 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
       }
       case 'replace':
         return (
-          <ReplaceDialog memberName={member.name} templates={tplList} online={online} busy={tplBusy} onClose={close} onPick={(tpl) => {
+          <ReplaceDialog memberName={member.name} hasPlan={stored.plan !== null || stored.unreadable} templates={tplList} online={online} busy={tplBusy} onClose={close} onPick={(tpl) => {
             setTplBusy(true);
             void templates.apply(member.id, tpl.id, stored.version).then((r) => {
               setTplBusy(false);
@@ -534,12 +631,13 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
             } else apply(edit.moveDay(draft, day.id, action === 'earlier' ? -1 : 1));
           }}
           onAdd={() => { setModal({ kind: 'pick', dayId: day.id }); }}
-          onTargets={(exId, targets) => apply(edit.setTargets(draft, day.id, exId, targets))}
+          onTargets={(exId, targets) => { applyTargets(day.id, exId, edit.setTargets(draft, day.id, exId, targets)); }}
           onSuperset={(exId, on) => apply(edit.setSuperset(draft, day.id, exId, on))}
           differs={dayDiffs}
+          coach={{ editable, disabled: saving, raw: coachRaw, unitDropped, last: lastSets, onInput: onCoachInput, onBlur: onCoachBlur }}
           onReset={(exId) => {
             const d = dayDiffs.get(exId);
-            if (d) apply(resetToTemplate(draft, d));
+            if (d) applyTargets(d.dayId, exId, resetToTemplate(draft, d));
           }}
           onExercise={(exId, action) => {
             if (action === 'rename') setModal({ kind: 'rename_ex', dayId: day.id, exId });
@@ -552,12 +650,13 @@ function PlanEditor({ open, gym, member, everyone, stored, plans, templates, med
       {editable ? (
         <div class="save-bar">
           <div class="acts-row">
-            <button type="button" class="btn pri" disabled={!dirty || saving || !online} aria-describedby={!online ? 'plan-offline' : undefined} onClick={() => void save()}>
+            <button type="button" class="btn pri" disabled={!dirty || invalidDay !== undefined || saving || !online} aria-describedby={[invalidDay ? 'plan-coach-fix' : '', !online ? 'plan-offline' : ''].join(' ').trim() || undefined} onClick={() => void save()}>
               {saving ? t('plan.saving') : t('plan.save')}
             </button>
-            {dirty ? <button type="button" class="btn ghost" disabled={saving} onClick={() => { setDraft(stored.plan); setDayId(stored.plan?.days[0]?.id ?? null); setNote(null); }}>{t('plan.undo')}</button> : null}
+            {dirty ? <button type="button" class="btn ghost" disabled={saving} onClick={undo}>{t('plan.undo')}</button> : null}
             {dirty ? <span class="live" role="status">{t('plan.unsaved')}</span> : null}
           </div>
+          {invalidDay ? <p class="errt" id="plan-coach-fix" role="status"><Icon name="alert" />{t('coach.fixToSave', { day: nameIn(lang, invalidDay.name) })}</p> : null}
           {!online ? <p class="cap" id="plan-offline">{t('plan.offlineHint')}</p> : null}
         </div>
       ) : null}

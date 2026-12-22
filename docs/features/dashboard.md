@@ -549,6 +549,7 @@ board, so it follows those two boards and the app's plan editor
 | Screen | Code |
 |---|---|
 | Plan: day tabs (with exercise counts), the day's name in both languages, move/rename/delete the day, add a day; a table of exercises (gym cover, else the app's drawing, else a dumbbell tile, both names, "Written by you" for `ex-…` ids) with sets, reps, rest, weight step, "Logged by" and "With next" edited in place; move/rename/delete per row; **Save plan** and **Undo changes** in a bar that stays at the bottom | `src/pages/PlanPage.tsx`, `src/ui/PlanDayView.tsx` |
+| Under each exercise, the coach's **Target weight** (kg or plate; hidden for reps and seconds) and **Note for this client** (up to 200 characters), or one button, "Add a note or target weight". Bad text keeps Save off and is kept while you switch days. Beside a target, the client's last lifted weight ("Last: 100 kg × 5 · 12 Dec", newest 500 results) and **Reached** (kg only). Plain text for someone who can't edit | `src/ui/CoachFields.tsx`, `lastTopSets` in `src/progress/progress.ts` |
 | Add an exercise: **From the library** (D2's list of 43, search in both languages; one already in the day says so) or **Write your own** (Arabic and English, one is enough) | `src/ui/PlanDialogs.tsx` |
 | Conflict: "Someone saved this plan while you were editing", what they changed and what you changed (by id: added, deleted, renamed, moved, targets), **Load the newest plan** | `PlanPage.tsx`, `src/plans/diff.ts` |
 | Copy to other members: active and waiting members this person may write for, "Has a plan · will be replaced" / "No plan yet", a warning with the count, one save per member, results per member, **Try again for N** | `src/ui/CopyPlanDialog.tsx` |
@@ -576,10 +577,13 @@ and `EditPlan` (`edit_plan.dart`), and `planProblem()` returns
   `{days:[{id,name,exercises:[{id,name,sets,reps,rest,step,superset,unit?,coach_note?,target_weight?,top?}]}]}`.
 - **Coach note and target weight** (migration 0066,
   [`../designs/coach_exercise_notes.md`](../designs/coach_exercise_notes.md)):
-  **read and kept**; the editor for them comes later. A malformed value is
-  ignored. A new unit drops the target weight and keeps the note; **Copy to
-  other members** leaves both out, and the server removes both from templates.
-  The change lists name the field, never the note's text.
+  edited here, part of the draft (Save, Undo, leave warning, conflict screen).
+  A target takes `.`, `,` or `٫` and Arabic digits, with no thousands
+  separator ("1,000" is an error). A malformed stored value is ignored. A new
+  unit drops the target weight (and says so) and keeps the note; **Copy to
+  other members** leaves both out, the server removes both from templates, and
+  the copy, replace and save-as-template dialogs say so. The change lists name
+  the field, never the note's text.
 - **Size:** the server checks `octet_length(body::text)` ≤ 64 KB, and Postgres
   prints jsonb with a space after every `:` and `,`; `bodyBytes()` counts the
   same way. A full 14 × 30 plan with long Arabic names is over the limit; the
@@ -628,7 +632,7 @@ Offered: members this person may write for (`canManage`: owners anyone,
 captains trainees), not ended, not the source.
 
 ### Events
-**None** (no analytics in the dashboard). Plans, names and drafts are kept in
+**None** (no analytics in the dashboard). Plans, names, notes and drafts are kept in
 memory only: nothing in `localStorage`, the URL or a log.
 
 ### Open points
@@ -644,7 +648,10 @@ memory only: nothing in `localStorage`, the URL or a log.
   languages, the repository: columns, crafted ids, version pre-check,
   `plan_changed`, refusals, copy), `test/plan-ui.test.tsx` (save, conflict,
   first plan, copy, error), `test/router.test.ts` (the plan route),
-  `test/library.test.ts` (the library copy with targets).
+  `test/library.test.ts` (the library copy with targets). Coach fields:
+  `test/plans.test.ts` (weight parsing), `test/progress.test.ts`
+  (`lastTopSets`), `test/plan-ui.test.tsx` (fields, errors, unit change, view
+  only, last lifted, dialogs).
 - `e2e/plans.spec.ts` (main flow: member page → plan → edit targets, add from
   the library and by hand, reorder, superset, rename the day → save; the
   conflict path; copy to two members with a failure and retry; a first plan;
@@ -652,8 +659,10 @@ memory only: nothing in `localStorage`, the URL or a log.
   (axe on 7 screens in English light and Arabic dark, RTL, keyboard, dialogs),
   `e2e/plans-security.spec.ts` (crafted ids in the URL, hostile and 41+
   character names, control characters, injection-like text, hostile stored
-  plans, clamped numbers, every request goes to the site, the project or the
-  picture path, nothing stored).
+  plans, a hostile coach note, clamped numbers, every request goes to the
+  site, the project or the picture path, nothing stored). Coach fields: write,
+  save, reload, copy (`plans.spec.ts`); axe with them open in both languages
+  and themes, no sideways scroll at 320px (`plans-a11y.spec.ts`).
 
 ### Demo & post (D3)
 - **Hook:** "Change a trainee's plan from your laptop, and copy it to the whole group."

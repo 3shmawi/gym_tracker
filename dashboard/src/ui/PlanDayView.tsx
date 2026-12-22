@@ -1,9 +1,11 @@
 import { isGymExerciseId, isLibraryId } from '../exercises/catalog';
+import { Fragment } from 'preact';
 import { numberLocale, useI18n } from '../i18n';
 import type { Targets } from '../plans/edit';
 import type { ExerciseDiff } from '../plans/templateDiff';
 import { LIMITS, type PlanDay, type PlanExercise, type Unit } from '../plans/model';
 import { nameIn } from '../plans/text';
+import { CoachFields, coachKey, hasCoachRow, type CoachProps } from './CoachFields';
 import { Icon } from './icons';
 import { ExerciseThumb } from './Picture';
 
@@ -29,6 +31,8 @@ interface Props {
   /** D4: exercises of this day that differ from the template, by exercise id. */
   readonly differs?: ReadonlyMap<string, ExerciseDiff>;
   readonly onReset?: (exerciseId: string) => void;
+  /** The coach's note and target weight under each exercise; absent = not shown. */
+  readonly coach?: CoachProps;
 }
 
 // Seconds is not offered: a captain could otherwise give it to a member on an
@@ -62,7 +66,7 @@ function NumberCell({ value, min, max, step, label, disabled, onCommit }: { read
   );
 }
 
-export function PlanDayView({ day, index, dayCount, editable, covers, cloudName, onDay, onAdd, onTargets, onSuperset, onExercise, differs, onReset }: Props) {
+export function PlanDayView({ day, index, dayCount, editable, covers, cloudName, onDay, onAdd, onTargets, onSuperset, onExercise, differs, onReset, coach }: Props) {
   const { t, lang } = useI18n();
   const dayName = nameIn(lang, day.name);
   const other = lang === 'ar' ? day.name.en : day.name.ar;
@@ -75,8 +79,11 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
     const last = i === day.exercises.length - 1;
     const diff = differs?.get(e.id);
     const steps = LIMITS.weightSteps.includes(e.step) ? LIMITS.weightSteps : [...LIMITS.weightSteps, e.step].sort((a, b) => a - b);
+    const coachRow = coach !== undefined && hasCoachRow(coach, e);
+    const marks = [e.superset ? 'paired' : '', diff ? 'differs' : ''];
     return (
-      <tr key={e.id} class={[e.superset ? 'paired' : '', diff ? 'differs' : ''].join(' ').trim() || undefined}>
+      <Fragment key={coachKey(day.id, e.id)}>
+      <tr class={[...marks, coachRow ? 'has-coach' : ''].join(' ').trim() || undefined}>
         <td>
           <div class="who">
             <ExerciseThumb cloudName={cloudName} cover={covers.get(e.id)?.[0]} exerciseId={e.id} />
@@ -150,6 +157,14 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
           ) : null}
         </td>
       </tr>
+      {coachRow ? (
+        <tr class={['coach-row', ...marks].join(' ').trim()}>
+          <td colSpan={8}>
+            <CoachFields dayId={day.id} exercise={e} name={name} coach={coach} />
+          </td>
+        </tr>
+      ) : null}
+      </Fragment>
     );
   };
 

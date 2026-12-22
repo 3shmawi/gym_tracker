@@ -85,6 +85,7 @@ export const LEFT_OPEN_SECONDS = 4 * 3600;
 /** "Hasn't trained for a week": the members list's attention chip and the warning badges. */
 export const IDLE_DAYS = 7;
 const MAX_POINTS = 2000;
+const MAX_LAST_POINTS = 500;
 const LEVELS: readonly Level[] = ['beginner', 'intermediate', 'pro'];
 const PLAN_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -328,6 +329,24 @@ export class ProgressRepository {
         recent: parsed,
         points: rows(unwrap(points), toPoint),
       };
+    });
+  }
+
+  /** The newest point of each exercise, from the newest 500 results (the plan editor's "Last" line). */
+  async lastTopSets(membershipId: string): Promise<Result<ReadonlyMap<string, ExercisePoint>>> {
+    if (!isGymId(membershipId)) return failed({ kind: 'not_found' });
+    return guard(async () => {
+      const list = unwrap(
+        await this.supabase
+          .from('member_exercise_progress')
+          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record')
+          .eq('membership_id', membershipId)
+          .order('finished_at', { ascending: false })
+          .limit(MAX_LAST_POINTS),
+      );
+      const out = new Map<string, ExercisePoint>();
+      for (const p of rows(list, toPoint)) if (!out.has(p.exerciseId)) out.set(p.exerciseId, p);
+      return out;
     });
   }
 

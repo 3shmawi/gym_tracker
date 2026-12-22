@@ -528,6 +528,13 @@ export interface FakeTemplate {
 }
 
 /** A small plan in the app's JSON (two days, a superset, a plate exercise). */
+/** Like the plan_templates trigger (migration 0066): one client's note never reaches a template. */
+function stripCoachFields(body: unknown): unknown {
+  const days = (body as { days?: { exercises?: Record<string, unknown>[] }[] } | null)?.days;
+  if (!Array.isArray(days)) return body;
+  return { days: days.map((d) => ({ ...d, exercises: (d.exercises ?? []).map((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'coach_note' && k !== 'target_weight'))) })) };
+}
+
 export function samplePlan(): { days: unknown[] } {
   const ex = (id: string, en: string, ar: string, over: Record<string, unknown> = {}) => ({ id, name: { ar, en }, sets: 3, reps: 12, rest: 90, step: 2.5, superset: false, ...over });
   return {
@@ -2064,7 +2071,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         if (!isManager(String(record.gym_id))) return error(route, 403, '42501', 'new row violates row-level security policy');
         if (Object.keys(record).some((k) => !['gym_id', 'name', 'body'].includes(k))) return error(route, 403, '42501', 'permission denied for table plan_templates');
         if (mock.templates.filter((t) => t.gym_id === record.gym_id).length >= 50) return error(route, 400, '23514', 'too_many_templates_in_gym');
-        const row: FakeTemplate = { id: uid(++idCounter), gym_id: String(record.gym_id), name: record.name as FakeTemplate['name'], body: record.body, version: 1, updated_at: new Date().toISOString() };
+        const row: FakeTemplate = { id: uid(++idCounter), gym_id: String(record.gym_id), name: record.name as FakeTemplate['name'], body: stripCoachFields(record.body), version: 1, updated_at: new Date().toISOString() };
         mock.templates.push(row);
         return json(route, 201, { id: row.id, name: row.name, body: row.body, version: row.version, updated_at: row.updated_at });
       }
@@ -2073,7 +2080,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         if (!row) return json(route, 200, []);
         if (record.name) row.name = record.name as FakeTemplate['name'];
         if (record.body) {
-          row.body = record.body;
+          row.body = stripCoachFields(record.body);
           row.version++;
         }
         return json(route, 200, [{ id: row.id, version: row.version }]);
@@ -2382,8 +2389,14 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
               .sort((a, b) => new Date(String(b.finished_at)).getTime() - new Date(String(a.finished_at)).getTime())
               .slice(0, limit);
           }
-          case '/rest/v1/member_exercise_progress':
-            return p.points ?? [];
+          case '/rest/v1/member_exercise_progress': {
+            const points = p.points ?? [];
+            // The plan editor asks for the newest first, with a limit.
+            if (url.searchParams.get('order') !== 'finished_at.desc') return points;
+            return [...points]
+              .sort((a, b) => new Date(String(b.finished_at)).getTime() - new Date(String(a.finished_at)).getTime())
+              .slice(0, Number(url.searchParams.get('limit') ?? '1000'));
+          }
           default:
             return [];
         }

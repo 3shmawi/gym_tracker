@@ -13,7 +13,7 @@ const EASTERN = /[\u0660-\u0669]/g;
 const PERSIAN = /[\u06F0-\u06F9]/g;
 
 /** Arabic-Indic (٠-٩) and Persian digits become 0-9. */
-function westernDigits(raw: string): string {
+export function westernDigits(raw: string): string {
   return raw.replace(EASTERN, (c) => String(c.charCodeAt(0) - 0x0660)).replace(PERSIAN, (c) => String(c.charCodeAt(0) - 0x06f0));
 }
 

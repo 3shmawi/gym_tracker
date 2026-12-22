@@ -68,6 +68,7 @@ export function CopyPlanDialog({ sourceName, plan, candidates, plans, online, on
     <Dialog titleId="copy-title" onClose={working ? () => undefined : onClose}>
       <h2 class="h2 plain" id="copy-title">{t('copy.title', { name: sourceName })}</h2>
       <p class="cap">{t('copy.body')}</p>
+      <p class="cap">{t('coach.notCopied')}</p>
       {candidates.length === 0 ? (
         <p class="sub">{t('copy.noOne')}</p>
       ) : versions === 'loading' ? (
@@ -111,7 +112,7 @@ export function CopyPlanDialog({ sourceName, plan, candidates, plans, online, on
         {!working && ran ? <b>{t('copy.done', { ok: okCount, total: results.size })}</b> : null}
       </div>
       {!ran && withPlan > 0 ? (
-        <p class="warn-text" role="status">{withPlan === 1 ? t('copy.replaceOne') : t('copy.replaceMany', { count: withPlan })}</p>
+        <p class="warn-text" role="status">{withPlan === 1 ? t('copy.replaceOne') : t('copy.replaceMany', { count: withPlan })} {t('coach.willBeRemoved')}</p>
       ) : null}
       {!online ? <p class="cap">{t('plan.offlineHint')}</p> : null}
       <div class="acts">
