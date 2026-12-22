@@ -189,6 +189,8 @@ type Source = 'library' | 'shelf';
 function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSaved, onPictureDeleted, onDirty }: PicturesProps) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<readonly string[]>(saved);
+  // Counts "Upload your own picture" pressed in the library: each one moves focus to the upload tile.
+  const [uploadFocus, setUploadFocus] = useState(0);
   const [titles, setTitles] = useState<ReadonlyMap<string, CatalogPicture>>(new Map());
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note>(null);
@@ -355,6 +357,7 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
           media={media}
           online={online}
           listFull={full}
+          focusRequest={uploadFocus}
           onUploaded={(publicId) => { change(addPicture(draft, publicId)); }}
           onShelfChanged={() => { setShelfKey((k) => k + 1); }}
         />
@@ -401,6 +404,7 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
                 onToggle={(id) => { change(togglePicture(draft, id)); }}
                 onAddAll={(ids) => { change(addAll(draft, ids)); }}
                 onTitles={addTitles}
+                onUpload={cloudName ? () => { setLibraryOpen(false); setUploadFocus((n) => n + 1); } : undefined}
                 onClose={() => { setLibraryOpen(false); }}
               />
             ) : null}

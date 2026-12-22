@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildCatalog, editDistance, equipmentKinds, filterCatalog, muscleGroups, normalizeText, tokenize, type CatalogExercise, type CatalogRowLike } from '../src/exercises/pictureSearch';
+import { APP_DRAWINGS } from '../src/exercises/appDrawings';
+import { LIBRARY } from '../src/exercises/library';
+import { buildCatalog, editDistance, EQUIPMENT_KINDS, equipmentKinds, filterCatalog, MUSCLE_GROUPS, muscleGroups, normalizeText, searchCatalog, tokenize, type CatalogExercise, type CatalogRowLike } from '../src/exercises/pictureSearch';
 import type { CatalogPicture } from '../src/exercises/types';
 
 const key = (n: number) => `ek-${String(n).padStart(4, '0')}`;
@@ -113,8 +116,8 @@ describe('filterCatalog', () => {
   it('"leg press" finds Leg Press, not Barbell Squat', () => {
     expect(find('leg press')).toEqual(['Leg Press']);
   });
-  it('"squat press" finds both (any word, none has both)', () => {
-    expect(find('squat press')).toEqual(expect.arrayContaining(['Barbell Squat', 'Leg Press']));
+  it('"squat press": none has both, so the rarer word ("squat") decides', () => {
+    expect(find('squat press')[0]).toBe('Barbell Squat');
   });
   it('forgives typos and plurals: "dumbel", "dumbells"', () => {
     expect(find('dumbel')).toEqual(['Dumbbell Bench Press', 'Incline Dumbbell Press']);
@@ -138,11 +141,9 @@ describe('filterCatalog', () => {
     expect(find('شيست')).toEqual([]);
     expect(find('zzzzzz')).toEqual([]);
   });
-  it('"Flat Dumbbell Press": no exercise has all words, so any word; dumbbell presses before Leg Press', () => {
+  it('"Flat Dumbbell Press" finds the flat one, not every press', () => {
     const list = find('Flat Dumbbell Press');
-    expect(list.slice(0, 2).sort()).toEqual(['Dumbbell Bench Press', 'Incline Dumbbell Press']);
-    expect(list.indexOf('Leg Press')).toBeGreaterThan(1);
-    expect(list).toContain('Leg Press');
+    expect(list).toEqual(['Dumbbell Bench Press']);
   });
   it('synonyms across languages: "chest" finds the Arabic-keyword ones and "legs" the leg ones', () => {
     expect(find('pecs')).toEqual(expect.arrayContaining(['Dumbbell Bench Press', 'Cable Fly']));
@@ -166,5 +167,90 @@ describe('filterCatalog', () => {
     expect(() => filterCatalog(CATALOG, 'x'.repeat(10_000), null, null)).not.toThrow();
     // No words at all: the list as it is (the filters alone decide).
     expect(find('💪🔥')).toHaveLength(CATALOG.length);
+  });
+});
+
+describe('filterCatalog on the real library (migration 0014)', () => {
+  const sql = readFileSync('../supabase/migrations/0014_exercise_images_seed.sql', 'utf8');
+  const list = (text = '') => [...text.matchAll(/'((?:[^']|'')*)'/g)].map((m) => (m[1] ?? '').replace(/''/g, "'"));
+  const ROW = /^ {2}\('(exercises\/[^']+)', '([^']+)', '(tension|relaxation)', '((?:[^']|'')*)', array\[(.*?)\]::text\[\], array\[(.*?)\]::text\[\], array\[.*?\]::text\[\], array\[(.*?)\]::text\[\]/gm;
+  const real = buildCatalog(
+    [...sql.matchAll(ROW)].map((m) => ({
+      picture: { publicId: m[1] ?? '', exerciseKey: m[2] ?? '', frame: m[3] === 'tension' ? 'tension' : 'relaxation', title: (m[4] ?? '').replace(/''/g, "'") },
+      keywords: list(m[5]),
+      muscleGroups: list(m[6]),
+      equipment: list(m[7]),
+    })),
+  );
+
+  it('reads the whole seed', () => {
+    expect(real.length).toBeGreaterThan(250);
+  });
+
+  it('"Pec Deck" finds chest flys, not the neck press ("deck" is no typo of "neck")', () => {
+    const chest = titles(filterCatalog(real, 'Pec Deck', 'chest', null));
+    expect(chest).not.toContain('Barbell Neck Press');
+    expect(chest).toContain('Dumbbell Flys');
+    expect(chest.length).toBeGreaterThan(5);
+    for (const title of titles(filterCatalog(real, 'Pec Deck', 'chest', 'dumbbell'))) expect(chest).toContain(title);
+  });
+
+  it('knows the drawing the app uses for its own exercises (same as assets/exercises/manifest.json)', () => {
+    const manifest = JSON.parse(readFileSync('../assets/exercises/manifest.json', 'utf8')) as { images: { exercise: string; sourceFile: string; substitute?: boolean }[] };
+    const expected = manifest.images.flatMap((i) => {
+      const n = /^src\/exercises\/(\d{4})\//.exec(i.sourceFile)?.[1];
+      return n ? [[i.exercise, { key: `ek-${n}`, same: i.substitute !== true }]] : [];
+    });
+    expect(APP_DRAWINGS).toEqual(Object.fromEntries(expected));
+  });
+
+  it('the full name of an app exercise, English or Arabic, puts that drawing first', () => {
+    for (const e of LIBRARY) {
+      const drawing = APP_DRAWINGS[e.id];
+      if (!drawing) continue;
+      for (const name of [e.en, e.ar]) expect(filterCatalog(real, name, null, null)[0]?.exerciseKey, name).toBe(drawing.key);
+    }
+  });
+
+  it.each([
+    ['dumbbell lunges', 'Lunges: Dumbbell'],
+    ['لانج دمبل', 'Lunges: Dumbbell'],
+    ['طعن بالدمبل', 'Lunges: Dumbbell'],
+    ['pullup', 'Pull Ups'],
+    ['pull-up', 'Pull Ups'],
+    ['عقله', 'Pull Ups'],
+    ['pushups', 'Push Up: Body Weight'],
+    ['ترابيس دمبل', 'Shoulder Shrugs: Dumbbell'],
+    ['بلانك', 'Side Plank'],
+    ['سكوات بار', 'Barbell Squat'],
+    ['barbel sqaut', 'Barbell Squat'],
+    ['flat barbell press', 'Bench Press: Barbell'],
+    ['بنش بار مستوي', 'Bench Press: Barbell'],
+    ['شاكوش دمبل باي تمرين', 'Biceps Curl: Dumbbell (Hammer)'],
+    ['rope push down', 'Triceps Pushdown: Cable (Rope)'],
+    ['رفرفة جانبي دمبل', 'Lateral Dumbbell Raises'],
+    ['leg extention', 'Leg Extensions'],
+    ['romanian deadlift', 'Romanian Dead Lift'],
+  ])('"%s" puts %s first', (text, title) => {
+    expect(titles(filterCatalog(real, text, null, null))[0]).toBe(title);
+  });
+
+  it('says when there is no such picture and these are only the closest, and what the filters hide', () => {
+    expect(searchCatalog(real, 'Leg Press', null, null).closest).toBe(false);
+    expect(searchCatalog(real, 'zzzzqq leg press', null, null).closest).toBe(true);
+    expect(searchCatalog(real, 'Plank', null, null).results.length).toBeGreaterThan(0);
+    expect(searchCatalog(real, 'Leg Press', 'chest', null)).toEqual({ results: [], closest: false, unfiltered: searchCatalog(real, 'Leg Press', null, null).results.length });
+    expect(searchCatalog(real, 'zzzzqq', null, null)).toEqual({ results: [], closest: false, unfiltered: 0 });
+  });
+
+  it('one more filter only takes away, for the name of every app exercise', () => {
+    for (const { en } of LIBRARY) {
+      const all = filterCatalog(real, en, null, null);
+      for (const muscle of MUSCLE_GROUPS) {
+        const some = filterCatalog(real, en, muscle, null);
+        expect(some, `${en} / ${muscle}`).toEqual(all.filter((e) => e.muscles.includes(muscle)));
+        for (const kind of EQUIPMENT_KINDS) expect(filterCatalog(real, en, muscle, kind), `${en} / ${muscle} / ${kind}`).toEqual(some.filter((e) => e.equipment.includes(kind)));
+      }
+    }
   });
 });

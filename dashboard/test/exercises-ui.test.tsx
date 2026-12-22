@@ -342,11 +342,12 @@ describe('ExercisePage: pictures', () => {
     expect(host.textContent).toContain(en('pic.emptyTitle'));
     expect(m('.pic-empty .pic-app img').getAttribute('src')).toMatch(/assets\/exercises\/flat_db_press\.webp$/);
     await openLibrary();
-    // The search starts with the exercise's English name; no exercise has all the words, so any-word matches show.
+    // The search starts with the exercise's English name: a plain bench press is the flat one.
     expect(m<HTMLInputElement>('#piclib-search').value).toBe('Flat Dumbbell Press');
-    expect(cards()).toEqual(['Dumbbell Bench Press', 'Incline Dumbbell Press', 'Leg Press']);
+    expect(cards()).toEqual(['Dumbbell Bench Press']);
     expect(f.catalog).toHaveBeenCalledTimes(1);
     await click(byLabel(en('pic.addBothLabel', { name: 'Dumbbell Bench Press' })));
+    await type(m<HTMLInputElement>('#piclib-search'), 'incline press');
     await click(byLabel(en('pic.frame', { frame: en('pic.end'), name: 'Incline Dumbbell Press' })));
     expect(host.textContent).toContain(en('piclib.chosen', { count: 3, max: 6 }));
     await click(byLabel(en('piclib.done')));
@@ -448,7 +449,28 @@ describe('ExercisePage: pictures', () => {
     await click(chip(en('piclib.e.machine')));
     expect(cards()).toEqual(['Leg Press']);
     await click(chip(en('piclib.m.chest')));
-    expect(host.textContent).toContain(en('piclib.none', { query: '' }));
+    expect(host.textContent).toContain(en('piclib.noneFilters'));
+  });
+
+  it('the library: an empty search offers the results without filters, all pictures, or an upload', async () => {
+    const f = fakeRepo();
+    await mount(<ExercisePage gym={gym} exerciseId="leg_press" media={f.repo} sections={noSections.repo} cloudName="azm-media" online />);
+    await openLibrary();
+    await click(chip(en('piclib.m.chest')));
+    expect(cards()).toHaveLength(0);
+    expect(host.textContent).toContain(en('piclib.none', { query: 'Leg Press' }));
+    expect(host.textContent).toContain(en('piclib.noneFiltered', { count: 1 }));
+    await click(byLabel(en('piclib.clearFilters')));
+    expect(cards()).toEqual(['Leg Press']);
+    await type(m<HTMLInputElement>('#piclib-search'), 'zzzz');
+    expect(host.textContent).toContain(en('piclib.noneHint'));
+    expect(host.textContent).not.toContain(en('piclib.clearFilters'));
+    await click(all('.piclib-empty button').find((b) => b.textContent === en('up.title')) as HTMLButtonElement);
+    await act(() => new Promise((r) => { setTimeout(r, 5); }));
+    expect(all('.piclib')).toHaveLength(0);
+    expect(document.activeElement?.closest('.piclib')).toBeNull();
+    expect(document.activeElement?.tagName).toBe('BUTTON');
+    expect(document.activeElement?.className).toContain('up');
   });
 
   it('the library: View large and Back return focus; Done and Escape close and focus goes back to the button', async () => {
@@ -457,6 +479,7 @@ describe('ExercisePage: pictures', () => {
     const openBtn = byLabel(en('piclib.open'));
     openBtn.focus();
     await openLibrary();
+    await type(m<HTMLInputElement>('#piclib-search'), 'leg press');
     await click(byLabel(en('piclib.viewLargeLabel', { name: 'Leg Press' })));
     expect(all('.piclib-large .pic')).toHaveLength(2);
     expect(m('.piclib-body h3').textContent).toBe('Leg Press');

@@ -2,6 +2,8 @@
 // loaded once (media.catalog()): forgiving on typos, partial words, Arabic
 // spelling variants and Arabic <-> English synonyms. Pure: no Preact, no I/O.
 // Nothing typed here is ever sent to the database.
+import { APP_DRAWINGS } from './appDrawings';
+import { LIBRARY } from './library';
 import type { CatalogPicture } from './types';
 
 export type MuscleGroup = 'chest' | 'back' | 'shoulders' | 'legs' | 'arms' | 'core';
@@ -20,6 +22,8 @@ export interface CatalogExercise {
   readonly equipment: readonly EquipmentKind[];
   /** Normalized, stemmed words of the title and keywords, deduped. */
   readonly tokens: readonly string[];
+  /** The words of the title only (they count more than keywords). */
+  readonly titleTokens: readonly string[];
 }
 
 export interface CatalogRowLike {
@@ -65,15 +69,103 @@ export function tokenize(text: unknown): string[] {
   return words(text.slice(0, QUERY_MAX_CHARS), QUERY_MAX_WORDS);
 }
 
-/** Light English stemming: a plural `s` goes (dumbbells -> dumbbell); `ss` stays. */
+/** Light English stemming: plurals go (dumbbells -> dumbbell, crunches -> crunch, flies -> fly); `ss` stays. */
 export function stem(word: string): string {
-  return /^[a-z0-9]+$/.test(word) && word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+  if (!/^[a-z0-9]+$/.test(word) || word.length <= 3 || !word.endsWith('s') || word.endsWith('ss')) return word;
+  if (word === 'calves') return 'calf';
+  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`;
+  return /(?:ch|sh|x|ss)es$/.test(word) ? word.slice(0, -2) : word.slice(0, -1);
 }
 
-// ---- synonyms ----
+// ---- what gym people call things ----
+
+const norm = (w: string): string => stem(normalizeText(w));
+
+/**
+ * Names of more than one word, or one word that means several, as the words
+ * the library's titles use. Applied to typed text and to titles alike; longer
+ * names first. Written normalized on both sides by `norm`.
+ */
+const PHRASES: readonly (readonly [string, string])[] = (
+  [
+    ['push up', 'pushup'],
+    ['pull up', 'pullup'],
+    ['chin up', 'pullup chinup'],
+    ['chinup', 'pullup chinup'],
+    ['pull down', 'pulldown'],
+    ['push down', 'pushdown'],
+    ['cross over', 'crossover'],
+    ['kick back', 'kickback'],
+    ['step up', 'stepup'],
+    ['sit up', 'crunch'],
+    ['dead lift', 'deadlift'],
+    ['body weight', 'bodyweight'],
+    ['t bar', 'tbar'],
+    ['lat pull down', 'pulldown'],
+    ['lat pulldown', 'pulldown'],
+    ['reverse pec deck', 'rear raise'],
+    ['pec deck', 'chest fly'],
+    ['butterfly', 'chest fly'],
+    ['face pull', 'rear cable raise'],
+    ['military press', 'military shoulder press'],
+    ['وزن الجسم', 'bodyweight'],
+    ['من فوق', 'high'],
+    ['سحب عالي', 'pulldown'],
+    ['ظرافة', 'pulldown'],
+    ['سحب أرضي', 'seated cable row'],
+    ['طرمبة', 'tbar row'],
+    ['فراشة خلفي', 'rear raise'],
+    ['فراشة', 'chest fly'],
+    ['تجميع', 'crossover'],
+    ['رفرفة', 'raise'],
+    ['جهاز خلفية', 'leg curl machine'],
+    ['خلفية', 'leg curl'],
+    ['جهاز أمامية', 'leg extension machine'],
+    ['أمامية', 'leg extension'],
+    ['straight bar', ''],
+    ['مسطرة', ''],
+    ['على الوش', 'rear cable raise'],
+    ['عقلة', 'pullup'],
+    ['رست', 'wrist'],
+  ] as const
+)
+  .map(([from, to]) => [from.split(' ').map(norm).join(' '), to.split(' ').map(norm).join(' ')] as const)
+  .sort((a, b) => b[0].split(' ').length - a[0].split(' ').length);
+
+/** Words that say nothing about the exercise. */
+const STOP = new Set(['with', 'on', 'the', 'to', 'using', 'and', 'or', 'a', 'an', 'of', 'for', 'in', 's', 'from', 'exercise', 'من', 'على', 'علي', 'في', 'و', 'تمرين', 'حر'].map(normalizeText));
+
+/** "بالدمبل", "الصدر" -> the word itself, when that is a word we know. */
+function withoutArticle(word: string): string {
+  if (SYNONYMS.has(word)) return word;
+  const bare = /^(?:وال|بال|ال|لل|ب)(.{2,})$/u.exec(word)?.[1];
+  return bare !== undefined && SYNONYMS.has(bare) ? bare : word;
+}
+
+/** Normalized words -> stemmed words with the names above written the library's way, without filler words, deduped. */
+function meaning(list: readonly string[]): string[] {
+  const src = list.map((w) => withoutArticle(stem(w === 'ups' ? 'up' : w)));
+  const out: string[] = [];
+  for (let i = 0; i < src.length; ) {
+    const hit = PHRASES.find(([from]) => {
+      const f = from.split(' ');
+      return f.every((w, k) => src[i + k] === w);
+    });
+    if (hit) {
+      out.push(...hit[1].split(' '));
+      i += hit[0].split(' ').length;
+    } else {
+      out.push(src[i] ?? '');
+      i += 1;
+    }
+  }
+  const unique = [...new Set(out)].filter(Boolean);
+  const useful = unique.filter((w) => !STOP.has(w));
+  return useful.length > 0 ? useful : unique;
+}
 
 const SYNONYM_GROUPS: readonly (readonly string[])[] = [
-  ['chest', 'pec', 'pectoral', 'pectorali', 'صدر'],
+  ['chest', 'pec', 'pectoral', 'pectoralis', 'صدر'],
   ['back', 'lat', 'ضهر', 'ظهر'],
   ['shoulder', 'delt', 'deltoid', 'كتف', 'اكتاف'],
   ['leg', 'quad', 'quadricep', 'hamstring', 'glute', 'رجل', 'ارجل', 'فخد', 'فخذ'],
@@ -85,29 +177,53 @@ const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ['barbell', 'بار'],
   ['cable', 'كابل', 'سلك'],
   ['machine', 'جهاز', 'ماكينه'],
-  ['bodyweight', 'body', 'وزن'],
+  ['bodyweight', 'وزن'],
   ['press', 'دفع', 'ضغط'],
+  ['pushup', 'ضغط'],
   ['squat', 'سكوات', 'اسكوات'],
-  ['curl', 'كيرل'],
+  ['curl', 'كيرل', 'تكوير'],
   ['row', 'سحب', 'تجديف'],
-  ['fly', 'flye', 'فراشه', 'تفتيح'],
+  ['pulldown', 'سحب'],
+  ['fly', 'flye', 'تفتيح'],
+  ['raise', 'رفع'],
   ['incline', 'عالي', 'مائل'],
   ['decline', 'واطي'],
+  ['flat', 'مستوي'],
   ['bench', 'بنش'],
   ['deadlift', 'ديدلفت'],
-  ['lunge', 'لانج'],
+  ['lunge', 'لانج', 'طعن'],
   ['calf', 'سمانه'],
-  ['forearm', 'ساعد'],
-  ['trap', 'trapeziu', 'ترابيس'],
+  ['forearm', 'wrist', 'ساعد'],
+  ['shrug', 'trap', 'trapezius', 'ترابيس', 'ترباس'],
+  ['kickback', 'رفس'],
+  ['hammer', 'شاكوش', 'همر'],
+  ['rope', 'حبل'],
+  ['smith', 'سميث'],
+  ['preacher', 'حصان', 'الحصان'],
+  ['plank', 'بلانك'],
+  ['crunch', 'كرنش'],
+  ['dip', 'متوازي'],
+  ['pullover', 'بلوفر'],
+  ['front', 'امامي'],
+  ['rear', 'reverse', 'خلفي', 'عكسي'],
+  ['lateral', 'side', 'جانبي'],
+  ['seated', 'قاعد', 'جالس'],
+  ['standing', 'واقف'],
+  ['lying', 'نايم'],
+  ['close', 'narrow', 'ضيق'],
+  ['wide', 'واسع'],
+  ['bent', 'منحني'],
+  ['alternating', 'تبادل'],
+  ['two', 'زوجي'],
+  ['overhead', 'فوق'],
 ];
 
-const norm = (w: string): string => stem(normalizeText(w));
-
-/** word -> the equivalent words (normalized and stemmed), itself included. */
+/** word -> the equivalent words (normalized and stemmed), itself included. A word may be in more than one group. */
 const SYNONYMS: ReadonlyMap<string, readonly string[]> = (() => {
-  const groups = SYNONYM_GROUPS.map((g) => [...new Set(g.map(norm))]);
   const map = new Map<string, readonly string[]>();
-  for (const group of groups) for (const w of group) map.set(w, group);
+  for (const group of SYNONYM_GROUPS.map((g) => [...new Set(g.map(norm))])) {
+    for (const w of group) map.set(w, [...new Set([...(map.get(w) ?? []), ...group])]);
+  }
   return map;
 })();
 
@@ -142,62 +258,138 @@ export function editDistance(a: string, b: string, max = Number.POSITIVE_INFINIT
 
 // ---- scoring ----
 
-const EXACT = 3;
-const PREFIX = 2;
-const FUZZY = 1;
-const TITLE_BONUS = 5;
+// How sure a match of one word is, 0-1. The title says what the picture shows;
+// keywords also name helper muscles and the bench, so they count less.
+const TITLE = 1;
+const TITLE_SYNONYM = 0.9;
+const TITLE_PREFIX = 0.7;
+const KEYWORD = 0.55;
+const KEYWORD_PREFIX = 0.4;
+const HELPER_MUSCLE = 0.3;
+const TYPO_FACTOR = 0.8;
+/** How near the best result another one must score to be listed. */
+const NEAR = 0.6;
 
 function fuzzyLimit(length: number): number {
   if (length < 4) return 0;
   return length <= 6 ? 1 : 2;
 }
 
-/** A typo of the token, or of its start (a typo in a half-typed word: "dumbel" for "dumbbell"). */
+/**
+ * A typo of the token, or of its start (a typo in a half-typed word: "dumbel" for "dumbbell").
+ * In a short word the first letter must be right: "deck" is not a typo of "neck".
+ */
 function isTypoOf(word: string, token: string, limit: number): boolean {
+  if (word.length < 6 && word[0] !== token[0]) return false;
   if (Math.abs(token.length - word.length) <= 2 && editDistance(word, token, limit) <= limit) return true;
   return token.length > word.length + 1 && editDistance(word, token.slice(0, word.length + 1), limit) <= limit;
 }
 
-/** How well one query word (stemmed) matches the tokens of an exercise: 0 = not at all. */
-function wordScore(word: string, tokens: readonly string[]): number {
-  let best = 0;
-  const alike = SYNONYMS.get(word);
-  if (alike) {
-    for (const s of alike) if (s !== word && tokens.includes(s)) return EXACT;
-  }
-  const limit = fuzzyLimit(word.length);
-  for (const token of tokens) {
-    if (token === word) return EXACT;
-    if (word.length >= 2 && token.startsWith(word)) best = Math.max(best, PREFIX);
-    else if (best < FUZZY && limit > 0 && isTypoOf(word, token, limit)) best = FUZZY;
-  }
-  return best;
+const muscleOf = (word: string): MuscleGroup | undefined => {
+  const alike = SYNONYMS.get(word) ?? [word];
+  return MUSCLE_GROUPS.find((m) => alike.includes(stem(m)));
+};
+
+/** How sure one word of the text matches an exercise: 0 = not at all. */
+function wordMatch(word: string, e: CatalogExercise): number {
+  if (e.titleTokens.includes(word)) return TITLE;
+  const alike = SYNONYMS.get(word) ?? [];
+  if (alike.some((s) => e.titleTokens.includes(s))) return TITLE_SYNONYM;
+  const muscle = muscleOf(word);
+  if (muscle && e.muscles.includes(muscle)) return TITLE_SYNONYM;
+  if (e.tokens.includes(word) || alike.some((s) => e.tokens.includes(s))) return muscle ? HELPER_MUSCLE : KEYWORD;
+  if (word.length < 2) return 0;
+  if (e.titleTokens.some((t) => t.startsWith(word))) return TITLE_PREFIX;
+  return e.tokens.some((t) => t.startsWith(word)) ? KEYWORD_PREFIX : 0;
 }
 
-/** The exercises for a typed text and the chosen filters, best first. */
-export function filterCatalog(catalog: readonly CatalogExercise[], query: string, muscle: MuscleGroup | null, equipment: EquipmentKind | null): CatalogExercise[] {
-  const pool = catalog.filter((e) => (muscle === null || e.muscles.includes(muscle)) && (equipment === null || e.equipment.includes(equipment)));
-  const queryWords = [...new Set(tokenize(query).map(stem))];
-  if (queryWords.length === 0) return [...pool].sort((a, b) => a.title.localeCompare(b.title, 'en'));
-  const whole = queryWords.join(' ');
-  const scored = pool.map((exercise) => {
-    let matched = 0;
-    let score = 0;
-    for (const w of queryWords) {
-      const s = wordScore(w, exercise.tokens);
-      if (s > 0) {
-        matched += 1;
-        score += s;
-      }
+/** The known words a word nothing matches may be a typo of, nearest first. */
+function corrections(word: string, vocabulary: ReadonlySet<string>): string[] {
+  const limit = fuzzyLimit(word.length);
+  if (limit === 0) return [];
+  const near = [...vocabulary].filter((t) => isTypoOf(word, t, limit)).map((t) => ({ t, d: Math.min(editDistance(word, t), editDistance(word, t.slice(0, word.length + 1)) + 0.5) }));
+  const best = Math.min(...near.map((n) => n.d));
+  return near.filter((n) => n.d === best).map((n) => n.t);
+}
+
+/** Every name of an app exercise -> the library drawing the app itself uses for it. */
+const APP_NAMES: ReadonlyMap<string, { readonly key: string; readonly same: boolean }> = (() => {
+  const map = new Map<string, { key: string; same: boolean }>();
+  for (const e of LIBRARY) {
+    const drawing = APP_DRAWINGS[e.id];
+    if (drawing) for (const name of [e.en, e.ar]) map.set(words(name, QUERY_MAX_WORDS).join(' '), drawing);
+  }
+  return map;
+})();
+
+export interface SearchResult {
+  /** Best first. */
+  readonly results: readonly CatalogExercise[];
+  /** No picture has every word: these are only the closest ones. */
+  readonly closest: boolean;
+  /** How many the same text finds without the filters. */
+  readonly unfiltered: number;
+}
+
+/**
+ * The exercises for a typed text and the chosen filters, best first.
+ * - A rare word ("lunge") says more than a common one ("dumbbell"), and the
+ *   title more than the keywords.
+ * - A word is treated as a typo only when it matches nothing as it is written.
+ * - The text is matched against the whole catalog and the filters then only
+ *   take away, so one more filter never shows something new.
+ * - The name of an app exercise puts the drawing the app uses first.
+ */
+export function searchCatalog(catalog: readonly CatalogExercise[], query: string, muscle: MuscleGroup | null, equipment: EquipmentKind | null): SearchResult {
+  const passes = (e: CatalogExercise) => (muscle === null || e.muscles.includes(muscle)) && (equipment === null || e.equipment.includes(equipment));
+  const byTitle = (a: CatalogExercise, b: CatalogExercise) => a.title.localeCompare(b.title, 'en');
+  const typed = tokenize(query);
+  if (typed.length === 0) return { results: catalog.filter(passes).sort(byTitle), closest: false, unfiltered: catalog.length };
+
+  let vocabulary: Set<string> | null = null;
+  let known = true;
+  const total = catalog.map(() => 0);
+  const everyWord = catalog.map(() => true);
+  for (const word of meaning(typed)) {
+    let match = catalog.map((e) => wordMatch(word, e));
+    if (match.every((m) => m === 0)) {
+      vocabulary ??= new Set([...catalog.flatMap((e) => e.tokens), ...SYNONYMS.keys()]);
+      const fixed = corrections(word, vocabulary);
+      match = catalog.map((e) => Math.max(0, ...fixed.map((w) => wordMatch(w, e))) * TYPO_FACTOR);
     }
-    if (matched > 0 && normalizeText(exercise.title).includes(whole)) score += TITLE_BONUS;
-    return { exercise, matched, score };
+    const found = match.filter((m) => m > 0).length;
+    // A word the library does not know can't choose between pictures.
+    if (found === 0) {
+      known = false;
+      continue;
+    }
+    const weight = Math.log(1 + catalog.length / found);
+    match.forEach((m, i) => {
+      total[i] = (total[i] ?? 0) + m * weight;
+      if (m === 0) everyWord[i] = false;
+    });
+  }
+
+  const pinned = APP_NAMES.get(typed.join(' '));
+  const asked = new Set(meaning(typed).flatMap((w) => [w, ...(SYNONYMS.get(w) ?? [])]));
+  const scored = catalog.map((exercise, i) => {
+    // Between equals, the title with the fewest words nobody asked for ("Barbell Squat" before "Front Squat to Bench").
+    const plain = exercise.titleTokens.filter((t) => asked.has(t)).length / Math.max(1, exercise.titleTokens.length);
+    return { exercise, every: everyWord[i] ?? false, pin: exercise.exerciseKey === pinned?.key, score: (total[i] ?? 0) * (1 + 0.2 * plain) };
   });
-  const all = scored.some((s) => s.matched === queryWords.length);
-  return scored
-    .filter((s) => (all ? s.matched === queryWords.length : s.matched >= 1))
-    .sort((a, b) => b.matched - a.matched || b.score - a.score || a.exercise.title.localeCompare(b.exercise.title, 'en'))
+  const best = Math.max(0, ...scored.map((s) => s.score));
+  // When the best one has every word, only those with every word are listed.
+  const whole = best > 0 && scored.some((s) => s.every && s.score === best);
+  const found = scored
+    .filter((s) => s.pin || (s.score > 0 && s.score >= best * NEAR && (s.every || !whole)))
+    .sort((a, b) => Number(b.pin) - Number(a.pin) || b.score - a.score || byTitle(a.exercise, b.exercise))
     .map((s) => s.exercise);
+  const pinnedSame = pinned?.same === true && scored.some((s) => s.pin);
+  return { results: found.filter(passes), closest: found.length > 0 && !(known && whole) && !pinnedSame, unfiltered: found.length };
+}
+
+export function filterCatalog(catalog: readonly CatalogExercise[], query: string, muscle: MuscleGroup | null, equipment: EquipmentKind | null): readonly CatalogExercise[] {
+  return searchCatalog(catalog, query, muscle, equipment).results;
 }
 
 // ---- the catalog ----
@@ -247,7 +439,11 @@ export function buildCatalog(rows: readonly CatalogRowLike[]): CatalogExercise[]
     if (!first) continue;
     const text = [first.title, ...list.flatMap((r) => r.keywords)];
     const tokens = new Set<string>();
-    for (const part of text) for (const w of words(part, Number.MAX_SAFE_INTEGER)) tokens.add(stem(w));
+    for (const part of text) for (const w of meaning(words(part, Number.MAX_SAFE_INTEGER))) tokens.add(w);
+    const titleTokens = meaning(words(first.title, Number.MAX_SAFE_INTEGER));
+    // The library never says "flat": a bench press that is not incline or decline is.
+    if (titleTokens.includes('bench') && titleTokens.includes('press') && !titleTokens.includes('incline') && !titleTokens.includes('decline')) titleTokens.push('flat');
+    for (const w of titleTokens) tokens.add(w);
     out.push({
       exerciseKey,
       title: first.title,
@@ -255,6 +451,7 @@ export function buildCatalog(rows: readonly CatalogRowLike[]): CatalogExercise[]
       muscles: muscleGroups(list.flatMap((r) => r.muscleGroups)),
       equipment: equipmentKinds(list.flatMap((r) => r.equipment)),
       tokens: [...tokens],
+      titleTokens,
     });
   }
   return out;

@@ -261,17 +261,35 @@ test.describe('exercise media states', () => {
     await expect(rows(page)).toHaveCount(43);
   });
 
-  test('library: nothing has every word, so exercises with any of them are listed, best match first', async ({ page }) => {
+  test('library: nothing has every word, so the closest are listed and it says so', async ({ page }) => {
     await open(page, { path: exercisePath('flat_db_press') });
     await openPictureLibrary(page);
     await searchLibrary(page, 'squat press');
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Barbell Squat' }) })).toBeVisible();
-    await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Leg Press' }) })).toBeVisible();
+    await expect(page.getByText(en('piclib.closest', { query: 'squat press' }))).toBeVisible();
     // A search with every word does not widen: "leg press" finds the leg press only.
     await searchLibrary(page, 'leg press');
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Leg Press' }) })).toBeVisible();
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Barbell Squat' }) })).toHaveCount(0);
     await expect(page.getByRole('button', { name: en('pic.addBothLabel', { name: 'Incline Dumbbell Press' }) })).toHaveCount(0);
+  });
+
+  test('library: nothing found is not a dead end: remove the filters, browse all, or upload', async ({ page }) => {
+    await open(page, { path: exercisePath('leg_press') });
+    await openPictureLibrary(page);
+    const cards = page.locator('.piclib .res-title');
+    await page.getByRole('button', { name: en('piclib.m.chest') }).click();
+    await expect(page.getByText(en('piclib.none', { query: 'Leg Press' }))).toBeVisible();
+    await page.getByRole('button', { name: en('piclib.clearFilters') }).click();
+    await expect(cards).toHaveText(['Leg Press']);
+    await searchLibrary(page, 'zzzzqqqq');
+    await page.getByRole('button', { name: en('piclib.clear') }).click();
+    await expect(cards).toHaveCount(4);
+    await expect(page.getByLabel(en('piclib.searchLabel'))).toBeFocused();
+    await searchLibrary(page, 'zzzzqqqq');
+    await page.locator('.piclib').getByRole('button', { name: en('up.title') }).click();
+    await expect(page.locator('.piclib')).toHaveCount(0);
+    await expect(page.locator('.up-tile')).toBeFocused();
   });
 
   test('library: a typo finds the exercise, and a muscle chip narrows the list', async ({ page }) => {

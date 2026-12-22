@@ -6,7 +6,7 @@ import { Icon } from '../ui/icons';
 import { Picture } from '../ui/Picture';
 import { ErrorView, LoadingView } from '../ui/states';
 import type { MediaRepository } from './media';
-import { EQUIPMENT_KINDS, filterCatalog, MUSCLE_GROUPS, type CatalogExercise, type EquipmentKind, type MuscleGroup } from './pictureSearch';
+import { EQUIPMENT_KINDS, searchCatalog, MUSCLE_GROUPS, type CatalogExercise, type EquipmentKind, type MuscleGroup } from './pictureSearch';
 import { MAX_PICTURES } from './pictures';
 import type { CatalogPicture } from './types';
 
@@ -28,6 +28,8 @@ interface Props {
   readonly onAddAll: (publicIds: readonly string[]) => void;
   /** The titles of the library's pictures, once loaded (the page names the chosen ones with them). */
   readonly onTitles?: (pictures: readonly CatalogPicture[]) => void;
+  /** Closes the library and goes to "Upload your own picture"; left out when uploads are not there. */
+  readonly onUpload?: (() => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -126,7 +128,7 @@ function LibraryCard({ exercise, cloudName, draft, large, onToggle, onAddAll, on
 }
 
 /** The full-screen picture library: filters, live forgiving search, big preview. Picking edits the page's draft list. */
-export function PictureLibraryDialog({ media, cloudName, online, initialQuery, draft, onToggle, onAddAll, onTitles, onClose }: Props) {
+export function PictureLibraryDialog({ media, cloudName, online, initialQuery, draft, onToggle, onAddAll, onTitles, onUpload, onClose }: Props) {
   const { t } = useI18n();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [query, setQuery] = useState(initialQuery);
@@ -157,7 +159,7 @@ export function PictureLibraryDialog({ media, cloudName, online, initialQuery, d
   }, [media, attempt]);
 
   const catalog = load.state === 'ready' ? load.catalog : null;
-  const results = useMemo(() => (catalog ? filterCatalog(catalog, query, muscle, equipment) : []), [catalog, query, muscle, equipment]);
+  const { results, closest, unfiltered } = useMemo(() => searchCatalog(catalog ?? [], query, muscle, equipment), [catalog, query, muscle, equipment]);
   useEffect(() => { setShown(PAGE); }, [query, muscle, equipment]);
 
   // Back from the large view: focus returns to that card's "View large" button.
@@ -189,6 +191,19 @@ export function PictureLibraryDialog({ media, cloudName, online, initialQuery, d
     </div>
   );
 
+  // Ways on when the search does not have it: everything, or their own picture.
+  const waysOn = (
+    <div class="acts-row">
+      <button type="button" class="btn sm" onClick={() => { clear(); document.querySelector<HTMLElement>('#piclib-search')?.focus(); }}>{t('piclib.clear')}</button>
+      {onUpload ? (
+        <button type="button" class="btn sm" onClick={onUpload}>
+          <Icon name="image" />
+          {t('up.title')}
+        </button>
+      ) : null}
+    </div>
+  );
+
   const body = () => {
     if (load.state === 'loading') return <LoadingView />;
     if (load.state === 'failed') {
@@ -217,14 +232,20 @@ export function PictureLibraryDialog({ media, cloudName, online, initialQuery, d
       <div class="stack-sm">
         <p class="sr-only" role="status">{t('piclib.count', { count: results.length })}</p>
         {results.length === 0 ? (
-          <div class="stack-sm">
-            <p class="cap">{t('piclib.none', { query: query.trim() })}</p>
-            <div>
-              <button type="button" class="btn sm" onClick={clear}>{t('piclib.clear')}</button>
-            </div>
+          <div class="drop pic-empty piclib-empty">
+            <b>{query.trim() === '' ? t('piclib.noneFilters') : t('piclib.none', { query: query.trim() })}</b>
+            {unfiltered > 0 ? (
+              <>
+                <span class="cap">{t('piclib.noneFiltered', { count: unfiltered })}</span>
+                <button type="button" class="btn pri sm" onClick={() => { setMuscle(null); setEquipment(null); }}>{t('piclib.clearFilters')}</button>
+              </>
+            ) : null}
+            <span class="cap">{t(onUpload ? 'piclib.noneHint' : 'piclib.noneHintNoUpload')}</span>
+            {waysOn}
           </div>
         ) : (
           <>
+            {closest ? <p class="cap">{t('piclib.closest', { query: query.trim() })}</p> : null}
             <ul class="res-grid">
               {results.slice(0, shown).map((e) => (
                 <LibraryCard key={e.exerciseKey} exercise={e} cloudName={cloudName} draft={draft} large={false} onToggle={onToggle} onAddAll={onAddAll} onView={() => { open(e.exerciseKey); }} />
@@ -233,6 +254,12 @@ export function PictureLibraryDialog({ media, cloudName, online, initialQuery, d
             {results.length > shown ? (
               <div>
                 <button type="button" class="btn" onClick={() => { setShown((n) => n + PAGE); }}>{t('piclib.more', { count: results.length - shown })}</button>
+              </div>
+            ) : null}
+            {query.trim() !== '' || muscle !== null || equipment !== null ? (
+              <div class="stack-xs piclib-more">
+                <span class="cap">{t('piclib.notIt')}</span>
+                {waysOn}
               </div>
             ) : null}
           </>

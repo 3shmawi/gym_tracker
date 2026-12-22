@@ -61,7 +61,7 @@ const screens: Screen[] = [
     options: { path: one('flat_db_press') },
     ready: async (page, lang) => {
       await openPictureLibrary(page, lang);
-      await page.getByRole('group', { name: msg(lang, 'piclib.muscleLabel') }).getByRole('button', { name: msg(lang, 'piclib.m.legs') }).click();
+      await page.getByRole('group', { name: msg(lang, 'piclib.muscleLabel') }).getByRole('button', { name: msg(lang, 'piclib.m.chest') }).click();
       await expect(page.locator('.piclib .res-card').first()).toBeVisible();
     },
   },
