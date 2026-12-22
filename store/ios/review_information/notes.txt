@@ -1,33 +1,36 @@
 1. SCREEN RECORDING
 https://www.youtube.com/watch?v=EXF7FFCqyTw
-Recorded on a physical iPhone 13 running iOS 27. It starts at app launch and shows: training on your own (pick a ready plan, start a workout, log sets, rest timer, finish and see the summary), the exercise library and a how-to video, a Move game, joining the demo gym with the code below, My account, and deleting the account.
+iPhone 13, iOS 27: training on your own (ready plan, workout, log sets, rest timer, finish), the exercise library and a how-to video, a Move game, joining the demo gym, My account, deleting the account.
 
 2. PURPOSE AND AUDIENCE
-Azm is a workout logger for people who train in a gym, beginners to advanced, in Arabic and English. Most people forget what they lifted last time or keep it in paper notes. Azm opens on the next workout of their plan with last time's sets and a suggested weight for today, and logging a set takes one tap. Gyms can invite their members, so a coach ("captain") can set a member's plan and see their progress.
+Azm is a workout logger for people who train in a gym. It opens on the next workout of their plan with last time's sets and a suggested weight for today; logging a set takes one tap. Gyms invite their members, so a coach ("captain") can set a member's plan and see their progress. Online coaches invite clients with a link, then read weekly check-ins and message them.
 
 3. HOW TO USE IT
 No account is needed for the main features.
-- Train on your own: first screen → "Train on my own" → "Pick a ready plan" → pick any plan → "Start workout" → tap "Log" for each set → "Finish workout".
-- Exercise library and how-to videos: open any exercise in the workout or the plan.
-- Move games: the Move card on the Today screen. The front camera counts push-ups. Pose detection runs on the phone (Google ML Kit); nothing is recorded or uploaded. A manual counter works without the camera.
-- Join a gym (creates an account with no email or password): first screen → "Join your gym" → "I have a code. Type it here" → type the demo code below (or scan the QR). This joins "Azm Demo Gym" as a member. Demo data is reset every night.
-- Account deletion: Settings → "My account" → "Delete account" → "Delete my account for good". The account, its memberships and its server data are deleted. Web page: https://azmm.pages.dev/delete-account.html
-- Backup (optional): Settings → "Back up my training" signs in with a 6-digit code sent to any email address you own; no password. Delete it the same way, from "My account".
-- Review account (optional sign-in): Settings → "Back up my training" → email <REVIEW_EMAIL> → code <REVIEW_CODE>. The code works many times; no inbox is needed.
-There is no user-generated content shared between users: no feed, chat or public profiles. Only a gym's owner and coaches see the workouts of that gym's members. There are no purchases, subscriptions or ads.
+- Train on your own: first screen → "Train on my own" → "Pick a ready plan" → any plan → "Start workout" → "Log" each set → "Finish workout".
+- Exercise library and videos: open any exercise.
+- Move games: the Move card on Today. The front camera counts push-ups on the phone (Google ML Kit); nothing is recorded or uploaded. A manual counter works without the camera.
+- Join a gym (account with no email or password): first screen → "Join your gym" → "I have a code. Type it here" → the demo gym code below. Demo data is reset every night.
+- Online coaching (18+): the same steps with the demo coach code below, tick "I'm 18 or older", Join. My account → the coach → "Weekly check-in" and "Messages".
+- Help: the help icon on Today, or Settings → "Help". The search runs on the phone. "Ask the AI guide" is optional: signed in, after the person taps Allow, the question, the screen name and the language go through our server to Google Gemini; we don't keep the text. Not offered in the EEA, Switzerland or the UK.
+- Delete the account: Settings → "My account" → "Delete account" → "Delete my account for good". Web page: https://azmm.pages.dev/delete-account.html
+- Review account (optional sign-in): Settings → "Back up my training" → email <REVIEW_EMAIL> → code <REVIEW_CODE>. The code works many times.
+User content: only messages and weekly check-ins between a client and their own coach; no feed or public profiles. Long-press a coach's message → "Report message" (reviewed within 24 hours, see the terms). The coach can pause a client's messages; the client can "Leave coach" in My account. Links are not clickable; sending is rate limited. No purchases, subscriptions or ads.
 
 4. EXTERNAL SERVICES
-- Supabase: database, anonymous and email sign-in, server functions (accounts, gyms, backup)
-- Cloudflare: Turnstile bot protection when joining a gym or signing in; Pages hosts the website and the join links
-- Cloudinary: serves exercise pictures
-- YouTube: how-to videos, played in YouTube's embedded player
-- Google ML Kit: on-device pose detection for Move games (no data leaves the phone)
+- Supabase: database, sign-in, server functions
+- Cloudflare: Turnstile bot protection; Pages hosts the website and join links
+- Cloudinary: exercise pictures
+- YouTube: how-to videos in YouTube's embedded player
+- Google ML Kit: on-device pose detection (no data leaves the phone)
+- Google Gemini API: AI answers in Help, only after the person allows it
+- Firebase Cloud Messaging: push notifications (gym news, coach messages)
 - Sentry: crash reports
-- PostHog: usage analytics without personal data, and feature flags
-No payment processor, no AI. Coaches bill outside the app; it shows only a date they record.
+- PostHog: usage analytics without personal data, feature flags
+No payment processor. Coaches bill outside the app; it shows only a date they record.
 
 5. REGIONS
-The app works the same in every region. The only difference is language: Arabic (right to left) or English, from the phone's language or Settings.
+The same in every region except the AI guide (above). Language: Arabic (right to left) or English.
 
 6. REGULATED CONTENT
-Not applicable. Azm is not a medical device and gives no medical advice. Exercise drawings come from Everkinetic and wger (CC BY-SA, credited in the app). Videos are public YouTube videos played in YouTube's own player under the YouTube API Terms.
+Not applicable. Azm is not a medical device and gives no medical advice. Exercise drawings: Everkinetic and wger (CC BY-SA, credited in the app). Videos: YouTube under the YouTube API Terms.
