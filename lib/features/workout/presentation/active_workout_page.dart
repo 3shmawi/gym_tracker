@@ -85,7 +85,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage>
     final workout = ref.watch(activeWorkoutControllerProvider).value;
     void home() =>
         context.canPop() ? context.pop() : context.go(AppRoutes.home);
-    return ActiveWorkoutView(
+    final view = ActiveWorkoutView(
       state: ref.watch(activeWorkoutControllerProvider),
       covers: ref.watch(exerciseCoversProvider),
       latestNotes: {
@@ -140,6 +140,16 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage>
                 );
               },
       ),
+    );
+    if (context.canPop()) return view;
+    // Opened with nothing behind it (a rest-alarm tap): Android back does
+    // what the close button does instead of closing the app.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) home();
+      },
+      child: view,
     );
   }
 }
