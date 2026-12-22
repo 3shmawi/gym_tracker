@@ -409,6 +409,32 @@ by clients. `apply_plan_template` is `security definer`, pinned, `execute` for
 Templates hold no personal data beyond the plan content and membership ids.
 `supabase/tests/plan_templates_rls.test.sql`.
 
+### Coach note and target weight (migration 0066)
+Design: [`designs/coach_exercise_notes.md`](designs/coach_exercise_notes.md).
+Two optional keys on an exercise in `plans.body`: `coach_note` (plain text, may
+hold health details) and `target_weight`.
+- **Who writes them:** only a manager of that client (`save_plan`,
+  `can_for('members_plans')`). `private.plan_problem` checks both: 1–200
+  characters, trimmed, no control characters but a new line, no direction
+  controls; the weight in the exercise's unit.
+- **Who reads them:** whoever can read the plan (`private.can_read_plan`): the
+  client while active, the coach or gym owner, and staff who may view that
+  client. No new table, grant or policy.
+- **A client's save:** the server drops what was sent and puts the stored
+  values back, matched by day and exercise id (`keep_coach_fields`), so a
+  client can't write them and an older app doesn't lose them. The target goes
+  when the unit changes.
+- **Endings:** a membership that becomes `ended` loses both
+  (`plans_end_coach_fields`), and a manager's save after that is stored
+  without them.
+- **Templates** never keep them (`plan_templates_guard`).
+- **Copies to other clients** are stripped by the **dashboard only**
+  (`PlansRepository.replace`): the server can't tell a copy from an edit.
+- `import_solo_data` and the personal backup write only the caller's own
+  `personal_plans` row.
+- The note never goes to logs, errors, push or the activity log.
+- pgTAP: `supabase/tests/coach_exercise_notes.test.sql`.
+
 ### Gym settings and logo upload (dashboard D5)
 The dashboard writes `gyms` (`name`, `logo_path`, `history_after_end`) and
 `gym-logos/<gym_id>/logo.png|jpg` through the existing grants and policies

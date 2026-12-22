@@ -1,6 +1,6 @@
 import { diffPlans, type Change, type TargetField } from './diff';
 import { setSuperset, setTargets, type EditResult } from './edit';
-import type { Plan, PlanExercise } from './model';
+import { withoutCoachFields, type Plan, type PlanExercise } from './model';
 
 // How a member's plan differs from the template it was made from (board
 // "Dashboard 6"), matched by day and exercise id, and the two edits built on
@@ -39,7 +39,8 @@ export function targetDiffs(plan: Plan, template: Plan): Map<string, ExerciseDif
 
 /** Every difference (structure and targets), as the summary line counts them. */
 export function templateChanges(plan: Plan, template: Plan): Change[] {
-  return diffPlans(template, plan);
+  // A template never has the coach's fields, so they are not a difference.
+  return diffPlans(withoutCoachFields(template), withoutCoachFields(plan));
 }
 
 /** Sets one exercise's targets to `source`'s (Reset uses the template's). */

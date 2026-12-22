@@ -37,6 +37,7 @@ export function editErrorKey(error: EditError): MessageKey {
     case 'invalid_name':
       return 'name.empty';
     case 'not_found':
+    case 'invalid_coach_field':
       return 'plan.errInvalid';
   }
 }
@@ -51,6 +52,8 @@ const FIELD_KEY: Record<TargetField, MessageKey> = {
   step: 'diff.f.step',
   unit: 'diff.f.unit',
   superset: 'diff.f.superset',
+  coachNote: 'diff.f.coachNote',
+  targetWeight: 'diff.f.targetWeight',
 };
 
 /** One readable line per change, in the page's language. */

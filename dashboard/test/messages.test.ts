@@ -192,6 +192,8 @@ describe('messageProblem', () => {
     expect(messageProblem('x'.repeat(MESSAGE_MAX + 1))).toBe('too_long');
     expect(messageProblem('😀'.repeat(MESSAGE_MAX))).toBeNull();
     expect(messageProblem('a\u0007b')).toBe('bad_chars');
+    expect(messageProblem('a\u2028b')).toBe('bad_chars');
+    expect(messageProblem('a\u2029b')).toBe('bad_chars');
     expect(messageProblem('line one\nline two')).toBeNull();
     expect(messageProblem('مرحبا 👋')).toBeNull();
   });
