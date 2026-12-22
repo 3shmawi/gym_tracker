@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { useAutoRefresh } from '../desk-owner/useAutoRefresh';
+import { MESSAGE_SIGNAL_DEBOUNCE_MS, useAutoRefresh } from '../desk-owner/useAutoRefresh';
 import type { MessagesRepository, ThreadSummary } from './messages';
 
 /**
@@ -23,6 +23,6 @@ export function useThreadSummary(repo: MessagesRepository | undefined, gymId: st
       token.current++;
     };
   }, [load]);
-  useAutoRefresh(load, { gymId, kinds: ['messages'] });
+  useAutoRefresh(load, { gymId, kinds: ['messages'], signalDebounceMs: MESSAGE_SIGNAL_DEBOUNCE_MS });
   return summary;
 }

@@ -229,7 +229,29 @@ class ThreadController extends AsyncNotifier<ThreadData> {
     }
   }
 
-  Future<void> _fromNetwork() async {
+  Future<void>? _loading;
+  var _loadAgain = false;
+
+  /// One read of the newest page at a time: whatever is asked while one is in
+  /// flight makes exactly one more after it, so an older answer never lands
+  /// on top of a newer one and nothing asked for is lost.
+  Future<void> _fromNetwork() {
+    final running = _loading;
+    if (running != null) {
+      _loadAgain = true;
+      return running;
+    }
+    return _loading = _loadUntilCurrent().whenComplete(() => _loading = null);
+  }
+
+  Future<void> _loadUntilCurrent() async {
+    do {
+      _loadAgain = false;
+      await _loadNewest();
+    } while (_loadAgain && ref.mounted);
+  }
+
+  Future<void> _loadNewest() async {
     if (!ref.mounted) return;
     final result = await _load(membershipId);
     if (!ref.mounted) return;

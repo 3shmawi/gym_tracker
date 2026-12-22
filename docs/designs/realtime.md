@@ -47,9 +47,15 @@ reaches the desk within 20 s.
    news, plan, workouts list).
 
 ## Costs and limits
-- Free Supabase plan limits (connections, messages a month): to be checked in the current Supabase docs before building. One connection per
-  open app/web tab; messages are tiny. Fine for a few gyms; we watch the numbers in the
-  Supabase dashboard.
+- Free Supabase plan limits, checked 2026-12-22 in the Supabase docs source on GitHub
+  (`apps/docs/content/guides/realtime/limits.mdx` and the billing partials): 200 concurrent
+  connections, 2 million Realtime messages a month, 100 messages a second, 100 channel joins a
+  second, 256 KB broadcast payload. Over the Free quota: an email and a grace period (Fair Use).
+- One connection per open app/web tab; messages are tiny. Fine for a few gyms; the ceiling to watch
+  is the 200 concurrent connections, in the Supabase dashboard.
+- Waiting before a refresh: 1 s, except `messages` at 100 ms (app and web), which still folds a
+  burst. A signal that arrives while that read is running makes exactly one more read after it
+  (web: every kind). This adds no Realtime messages: the same signals, only earlier reloads.
 - Battery: the phone app closes the socket in the background and reopens it on resume.
 
 ## Server (0052)
