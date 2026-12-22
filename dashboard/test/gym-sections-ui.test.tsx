@@ -342,7 +342,7 @@ describe('ExercisesPage with the gym\'s own sections', () => {
     const data = sampleData();
     data.exercises.push(gymEx('gx_hostile01', SEC.glutes, '<img src=x onerror=alert(1)>'));
     await mountList(fakeSections(data));
-    expect(host.querySelector('.ex-row img')).toBeNull();
+    expect(host.querySelector('.ex-row img:not([src*="/assets/exercises/"])')).toBeNull();
     expect(host.textContent).toContain('<img src=x onerror=alert(1)>');
   });
 });

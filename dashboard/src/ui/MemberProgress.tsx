@@ -286,7 +286,7 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, refres
             </table>
           </div>
           <div class="ex-pick">
-            <ExerciseThumb cloudName={cloudName} cover={covers.get(chosen)?.[0]} />
+            <ExerciseThumb cloudName={cloudName} cover={covers.get(chosen)?.[0]} exerciseId={chosen} />
             <div class="field">
               <label for="ex-pick">{t('prog.exPick')}</label>
               <select id="ex-pick" class="in" value={chosen} onChange={(e) => { setExercise(e.currentTarget.value); }}>

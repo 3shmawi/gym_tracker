@@ -181,10 +181,24 @@ describe('ExercisesPage', () => {
     expect(all('.ex-row')).toHaveLength(43);
   });
 
+  it("shows the app's own drawing when the gym chose no picture, and a dumbbell tile for an exercise with none", async () => {
+    const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([{ id: 'ex-lq3k9a', en: 'Sled Push', ar: '', muscle: null, libraryVideo: false, custom: true }]))) });
+    await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
+    const row = (name: string) => all('.ex-row').find((r) => r.textContent.includes(name));
+    const img = row('Flat Dumbbell Press')?.querySelector<HTMLImageElement>('.thumb img');
+    expect(img?.getAttribute('src')).toMatch(/assets\/exercises\/flat_db_press_thumb\.webp$/);
+    expect(img?.getAttribute('alt')).toBe('');
+    expect(all('.ex-row .thumb img')).toHaveLength(43);
+    expect(row('Sled Push')?.querySelector('.thumb.pic-none')).not.toBeNull();
+    // A file that fails to load falls back to the tile.
+    await act(() => { img?.dispatchEvent(new Event('error')); });
+    expect(row('Flat Dumbbell Press')?.querySelector('.thumb.pic-none')).not.toBeNull();
+  });
+
   it('shows covers from the picture CDN only when a cloud name is set', async () => {
     const f = fakeRepo(gymMedia([['abs', [pid(1)]]]));
     await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName="azm-media" />);
-    const imgs = all('img');
+    const imgs = all('img').filter((i) => i.getAttribute('src')?.startsWith('https:'));
     expect(imgs).toHaveLength(1);
     expect(imgs[0]?.getAttribute('src')).toBe('https://res.cloudinary.com/azm-media/image/upload/c_limit,w_160,f_webp,q_auto/exercises/ek-0001-tension.png');
     expect(imgs[0]?.getAttribute('referrerpolicy')).toBe('no-referrer');
@@ -326,6 +340,7 @@ describe('ExercisePage: pictures', () => {
     const f = fakeRepo();
     await mount(<ExercisePage gym={gym} exerciseId="flat_db_press" media={f.repo} sections={noSections.repo} cloudName={null} online />);
     expect(host.textContent).toContain(en('pic.emptyTitle'));
+    expect(m('.pic-empty .pic-app img').getAttribute('src')).toMatch(/assets\/exercises\/flat_db_press\.webp$/);
     await openLibrary();
     // The search starts with the exercise's English name; no exercise has all the words, so any-word matches show.
     expect(m<HTMLInputElement>('#piclib-search').value).toBe('Flat Dumbbell Press');
@@ -497,7 +512,7 @@ describe('ExercisePage: video', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(host.textContent).toContain(en('vid.bad'));
     expect(byLabel(en('vid.save')).disabled).toBe(true);
-    expect(host.querySelector('img')).toBeNull();
+    expect(host.querySelector('img:not([src*="/assets/exercises/"])')).toBeNull();
     expect(f.saveVideo).not.toHaveBeenCalled();
   });
 

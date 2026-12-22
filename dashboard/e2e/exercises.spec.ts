@@ -24,6 +24,11 @@ test.describe('exercises list', () => {
     await expect(rows(page).filter({ hasText: 'Flat Dumbbell Press' })).toContainText(en('ex.picsOne'));
     await expect(rows(page).filter({ hasText: 'Leg Press' }).first()).toContainText(en('ex.videoYours'));
 
+    // No gym picture: the app's own drawing really loads from the built files (CSP included).
+    const drawing = rows(page).filter({ hasText: 'Leg Press' }).first().locator('.thumb img');
+    await drawing.scrollIntoViewIfNeeded();
+    await expect.poll(() => drawing.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(160);
+
     const search = page.getByRole('searchbox', { name: en('ex.search') });
     await search.fill('دمبل');
     await expect(rows(page).first()).toBeVisible();

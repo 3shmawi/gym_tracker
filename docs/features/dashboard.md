@@ -443,6 +443,15 @@ CSP's `img-src` gains `https://res.cloudinary.com/<cloud>/image/upload/` only
 with `referrerpolicy="no-referrer"`; a picture that fails shows the plain tile.
 Credit line: "Pictures: Everkinetic · CC BY-SA 4.0".
 
+**The app's own drawings.** Where the gym chose no picture, the exercises
+list, the exercise page, the plan and the weight progress show the drawing
+members see in the app. The build takes the files straight from the repo's
+`assets/exercises/` (`src/exercises/appPictures.ts`), so there is no second
+copy, no CDN and no CSP change (`'self'`). An exercise with no drawing (the
+gym's own, or written in a plan) keeps the dumbbell tile. Tests:
+`test/library.test.ts` (a drawing for every library exercise, both sizes),
+`test/exercises-ui.test.tsx`, `e2e/exercises.spec.ts`.
+
 ### States
 Loading (skeleton), error with **Try again**, empty (no pictures yet, nothing
 found, no exercise in this filter), offline (the global bar; what was loaded
@@ -539,7 +548,7 @@ board, so it follows those two boards and the app's plan editor
 
 | Screen | Code |
 |---|---|
-| Plan: day tabs (with exercise counts), the day's name in both languages, move/rename/delete the day, add a day; a table of exercises (gym cover or a dumbbell tile, both names, "Written by you" for `ex-…` ids) with sets, reps, rest, weight step, "Logged by" and "With next" edited in place; move/rename/delete per row; **Save plan** and **Undo changes** in a bar that stays at the bottom | `src/pages/PlanPage.tsx`, `src/ui/PlanDayView.tsx` |
+| Plan: day tabs (with exercise counts), the day's name in both languages, move/rename/delete the day, add a day; a table of exercises (gym cover, else the app's drawing, else a dumbbell tile, both names, "Written by you" for `ex-…` ids) with sets, reps, rest, weight step, "Logged by" and "With next" edited in place; move/rename/delete per row; **Save plan** and **Undo changes** in a bar that stays at the bottom | `src/pages/PlanPage.tsx`, `src/ui/PlanDayView.tsx` |
 | Add an exercise: **From the library** (D2's list of 43, search in both languages; one already in the day says so) or **Write your own** (Arabic and English, one is enough) | `src/ui/PlanDialogs.tsx` |
 | Conflict: "Someone saved this plan while you were editing", what they changed and what you changed (by id: added, deleted, renamed, moved, targets), **Load the newest plan** | `PlanPage.tsx`, `src/plans/diff.ts` |
 | Copy to other members: active and waiting members this person may write for, "Has a plan · will be replaced" / "No plan yet", a warning with the count, one save per member, results per member, **Try again for N** | `src/ui/CopyPlanDialog.tsx` |
@@ -1256,8 +1265,9 @@ https://developers.cloudflare.com/pages/configuration/headers/).
    as CAPTCHA protection is on in Supabase (see C).
 7. **Save and Deploy.** Node comes from `dashboard/.node-version` (22); the
    build image v3 default is Node 22.23.4.
-8. **Settings > Build > Build watch paths > Include** `dashboard/*`, so only
-   dashboard commits rebuild it. Optional: in the website project (`azmm`),
+8. **Settings > Build > Build watch paths > Include** `dashboard/*` and
+   `assets/exercises/*` (the app's drawings are built into the dashboard), so
+   only commits that change it rebuild it. Optional: in the website project (`azmm`),
    include `website/*` so dashboard commits don't rebuild the site.
 
 Things to know:

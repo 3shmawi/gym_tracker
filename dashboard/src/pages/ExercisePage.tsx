@@ -5,6 +5,7 @@ import { asListed, isCustomId, isGymExerciseId, libraryExercise } from '../exerc
 import { gymExerciseLike, type GymSectionsRepository } from '../exercises/gymSections';
 import { useGymSections } from '../exercises/useGymSections';
 import { cleanStepText, STEP_MAX_LENGTH, STEPS_MAX, stepsProblem, type MediaRepository } from '../exercises/media';
+import { appPictureUrl } from '../exercises/appPictures';
 import { addAll, addPicture, MAX_PICTURES, movePicture, removePicture, sameList, SHELF_ID, togglePicture } from '../exercises/pictures';
 import type { CatalogPicture, ExerciseLike, ExerciseStep, VideoRef } from '../exercises/types';
 import { PictureLibraryDialog } from '../exercises/PictureLibraryDialog';
@@ -15,7 +16,7 @@ import { formatSeconds, parseYouTubeLink, watchUrl } from '../exercises/youtube'
 import type { ManagedGym } from '../gyms/gyms';
 import { useI18n, type MessageKey } from '../i18n';
 import { Icon } from '../ui/icons';
-import { Picture } from '../ui/Picture';
+import { AppPicture, Picture } from '../ui/Picture';
 import { ConfirmDialog } from '../ui/PlanDialogs';
 import { ExerciseSectionCard } from '../ui/ExerciseSectionCard';
 import { ErrorView, LoadingView, NotFoundView } from '../ui/states';
@@ -299,6 +300,7 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
 
       {draft.length === 0 ? (
         <div class="drop pic-empty">
+          {appPictureUrl(exercise.id, 'large') !== null ? <AppPicture exerciseId={exercise.id} size="large" class="pic-app" /> : null}
           <b>{t('pic.emptyTitle')}</b>
           <span class="cap">{t('pic.emptyBody', { max: MAX_PICTURES })}</span>
         </div>
@@ -402,7 +404,7 @@ function PicturesPanel({ gymId, exercise, saved, media, cloudName, online, onSav
                 onClose={() => { setLibraryOpen(false); }}
               />
             ) : null}
-            {cloudName ? <p class="cap">{t('ex.credit')}</p> : null}
+            <p class="cap">{t('ex.credit')}</p>
           </div>
         ) : (
           <div class="stack-sm" role="tabpanel" id="pic-panel-shelf" aria-labelledby="pic-tab-shelf">

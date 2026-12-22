@@ -8,6 +8,8 @@ placeholder (hatched tile with a dumbbell), at the same size.
 - Library rows: a 52 px picture. Exercise screen: the large picture (210 high).
 - **No background.** The drawings are transparent masks; the app tints them
   with the theme's text colour, so one file works in dark and light.
+- The captain dashboard builds in the same files and shows them where the gym
+  chose no picture (docs/features/dashboard.md → "Pictures and the CDN").
 - Screen readers: the large picture says "Illustration of {name}"; the small
   one in a row is skipped (the name is beside it).
 - Settings → About → **Open-source licenses** opens the licenses page; the
