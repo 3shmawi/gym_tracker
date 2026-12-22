@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -89,12 +90,16 @@ class FakeServer:
         return 404, b"{}"
 
 
-def run_cli(argv, env=ENV, server=None, now=NOW):
+def no_clipboard(_text):
+    return False
+
+
+def run_cli(argv, env=ENV, server=None, now=NOW, clipboard=no_clipboard):
     out = io.StringIO()
     code = 0
     server = server or FakeServer()
     try:
-        code = mi.run(argv, env, transport=server, now=now, out=out)
+        code = mi.run(argv, env, transport=server, now=now, out=out, clipboard=clipboard)
     except mi.UsageError as error:
         code = 2
         out.write(f"error: {error}")
@@ -522,6 +527,175 @@ class DemoCard(unittest.TestCase):
             mi.render_pdf = real
         self.assertEqual(len([r for r in server.requests if r[0] == "PATCH"]), 1)
         self.assertFalse(self.out.exists())
+
+
+COACH_ID = "c0000000-0000-4000-8000-00000000000b"
+
+
+class ReviewServer(FakeServer):
+    """A demo gym and a demo coach space."""
+
+    def __init__(self, gym=None, coach=None, fail_rpc=None):
+        super().__init__()
+        self.spaces = {
+            GYM_ID: {"name": "Azm Demo Gym", "kind": "gym", "is_demo": True, **(gym or {})},
+            COACH_ID: {"name": "Azm Demo Coach", "kind": "coach", "is_demo": True, **(coach or {})},
+        }
+        self.fail_rpc = fail_rpc  # 1 or 2: which rotation the server refuses
+
+    def __call__(self, method, url, headers, body):
+        if "/rest/v1/gyms" in url:
+            self.requests.append((method, url, dict(headers), body))
+            gym_id = re.search(r"id=eq\.([0-9a-f-]{36})", url).group(1)
+            return 200, json.dumps([self.spaces[gym_id]]).encode()
+        if "/rpc/admin_create_demo_invite" in url and len(self.rotations()) + 1 == self.fail_rpc:
+            self.requests.append((method, url, dict(headers), body))
+            return 500, b"{}"
+        return super().__call__(method, url, headers, body)
+
+    def rotations(self):
+        return [json.loads(r[3])["p_gym_id"] for r in self.requests
+                if r[1].endswith("/rpc/admin_create_demo_invite")]
+
+
+class ReviewNotes(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.out = Path(self.tmp.name) / "notes.txt"
+        self.copied = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def copy(self, text):
+        self.copied.append(text)
+        return True
+
+    def run_notes(self, *extra, server=None, **kwargs):
+        argv = ["--review-notes", "--gym", GYM_ID, "--coach", COACH_ID, "--out", str(self.out), *extra]
+        kwargs.setdefault("clipboard", self.copy)
+        return run_cli(argv, server=server or ReviewServer(), **kwargs)
+
+    def test_rotates_both_writes_the_lines_and_prints_no_code(self):
+        server = ReviewServer()
+        code, text, _ = self.run_notes(server=server)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(server.rotations(), [GYM_ID, COACH_ID])
+        lines = f"DEMO GYM CODE: {server.codes[0]}\nDEMO COACH CODE: {server.codes[1]}\n"
+        self.assertEqual(self.out.read_bytes(), lines.encode())
+        self.assertEqual(stat.S_IMODE(self.out.stat().st_mode), 0o600)
+        self.assertEqual(self.copied, [lines])
+        for secret in server.codes + [FAKE_KEY]:
+            self.assertNotIn(secret, text)
+        for expected in ("Azm Demo Gym", "Azm Demo Coach", str(self.out.resolve()), "copied to the clipboard",
+                         "(<CODE> / <COACH_CODE>). Then delete the file."):
+            self.assertIn(expected, text)
+
+    def test_the_default_file(self):
+        o = mi.parse_options(["--review-notes", "--gym", GYM_ID, "--coach", COACH_ID], NOW)
+        self.assertEqual(o.out, Path.home() / "azm-invites" / "review-notes-20261102-1200.txt")
+
+    def test_a_gym_row_without_a_kind_is_a_gym(self):
+        code, text, _ = self.run_notes(server=ReviewServer(gym={"kind": None}))
+        self.assertEqual(code, 0, text)
+
+    def test_the_wrong_space_changes_no_code(self):
+        for flag, server in [
+            ("--gym", ReviewServer(gym={"is_demo": False})),
+            ("--gym", ReviewServer(gym={"kind": "coach"})),
+            ("--coach", ReviewServer(coach={"is_demo": False})),
+            ("--coach", ReviewServer(coach={"kind": "gym"})),
+            ("--coach", ReviewServer(coach={"kind": None})),
+        ]:
+            with self.subTest(flag=flag, spaces=server.spaces):
+                code, text, _ = self.run_notes(server=server)
+                self.assertEqual(code, 2)
+                self.assertIn(flag, text)
+                self.assertEqual(server.rotations(), [])
+                self.assertFalse(self.out.exists())
+
+    def test_bad_command_lines_touch_nothing(self):
+        out = ["--out", str(self.out)]
+        both = ["--review-notes", "--gym", GYM_ID, "--coach", COACH_ID, *out]
+        cases = [
+            ["--review-notes", "--gym", GYM_ID, *out],
+            ["--review-notes", "--coach", COACH_ID, *out],
+            ["--review-notes", "--gym", GYM_ID, "--coach", GYM_ID.upper(), *out],
+            ["--review-notes", "--gym", GYM_ID, "--coach", "'; drop--", *out],
+            ["--gym", GYM_ID, "--coach", COACH_ID, "--count", "1"],
+            ["--demo", "--gym", GYM_ID, "--coach", COACH_ID],
+        ]
+        for extra in (["--demo"], ["--count", "1"], ["--names", "x.txt"], ["--edit-targets"], ["--edit-plan"],
+                      ["--build-own-plan"], ["--logo", "x.png"], ["--dry-run"], ["--gym-name", "x"]):
+            cases.append(both + extra)
+        for argv in cases:
+            with self.subTest(argv=argv):
+                code, _text, server = run_cli(argv, server=ReviewServer(), clipboard=self.copy)
+                self.assertEqual(code, 2)
+                self.assertEqual(server.requests, [])
+        self.assertEqual(self.copied, [])
+
+    def test_the_file_is_a_text_file_outside_the_repository(self):
+        for path in (mi.REPO_ROOT / "notes.txt", Path(self.tmp.name) / "notes.pdf"):
+            with self.subTest(path=path):
+                server = ReviewServer()
+                code, _text, _ = run_cli(["--review-notes", "--gym", GYM_ID, "--coach", COACH_ID,
+                                          "--out", str(path)], server=server, clipboard=self.copy)
+                self.assertEqual(code, 2)
+                self.assertEqual(server.requests, [])
+
+    def test_a_failed_first_rotation_changes_nothing_else(self):
+        server = ReviewServer(fail_rpc=1)
+        code, text, _ = self.run_notes(server=server)
+        self.assertEqual(code, 1)
+        self.assertEqual(server.rotations(), [GYM_ID])
+        self.assertNotIn("was rotated", text)
+        self.assertFalse(self.out.exists())
+
+    def test_a_failed_second_rotation_says_so_and_writes_nothing(self):
+        server = ReviewServer(fail_rpc=2)
+        code, text, _ = self.run_notes(server=server)
+        self.assertEqual(code, 1)
+        self.assertIn("gym code was rotated but the demo coach code was not; run this again", text)
+        self.assertNotIn(server.codes[0], text)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(self.copied, [])
+        self.assertFalse(any(r[0] == "PATCH" for r in server.requests))
+
+    def test_a_clipboard_failure_is_only_a_note(self):
+        def broken(text):
+            raise OSError(text)
+
+        server = ReviewServer()
+        code, text, _ = self.run_notes(server=server, clipboard=broken)
+        self.assertEqual(code, 0, text)
+        self.assertIn("note: could not copy", text)
+        self.assertTrue(self.out.exists())
+        for secret in server.codes:
+            self.assertNotIn(secret, text)
+
+    def test_refuses_in_ci(self):
+        for var in ("GITHUB_ACTIONS", "CI"):
+            with self.subTest(var=var):
+                server = ReviewServer()
+                code, _text, _ = self.run_notes(server=server, env={**ENV, var: "true"})
+                self.assertEqual(code, 2)
+                self.assertEqual(server.requests, [])
+
+
+class Clipboard(unittest.TestCase):
+    def test_the_text_goes_through_stdin_only(self):
+        with mock.patch.object(mi.shutil, "which", lambda name: "/bin/" + name if name == "xclip" else None), \
+                mock.patch.object(mi.subprocess, "run") as run:
+            self.assertTrue(mi.copy_to_clipboard("ABC234"))
+        args, kwargs = run.call_args
+        self.assertEqual(args[0], ["/bin/xclip", "-selection", "clipboard"])
+        self.assertEqual(kwargs["input"], b"ABC234")
+        self.assertNotIn("shell", kwargs)
+
+    def test_no_tool_is_not_an_error(self):
+        with mock.patch.object(mi.shutil, "which", lambda _name: None):
+            self.assertFalse(mi.copy_to_clipboard("ABC234"))
 
 
 class SourceRules(unittest.TestCase):
