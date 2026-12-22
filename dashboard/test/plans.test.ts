@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { diffPlans } from '../src/plans/diff';
 import * as edit from '../src/plans/edit';
-import { bodyBytes, cleanPlanName, LIMITS, nameFrom, nameProblem, newPlanId, parsePlan, planIds, planProblem, toBody, type Plan, type PlanExercise } from '../src/plans/model';
+import { bodyBytes, cleanPlanName, coachNoteOk, LIMITS, nameFrom, nameProblem, newPlanId, parsePlan, planIds, planProblem, targetWeightOk, toBody, withoutCoachFields, type Plan, type PlanExercise } from '../src/plans/model';
 import { PlansRepository, toStoredPlan } from '../src/plans/plans';
 import { changeLine, planFailureKey } from '../src/plans/text';
 import { makeI18n } from '../src/i18n';
@@ -232,6 +232,102 @@ describe('what changed (conflict view)', () => {
     const changes = diffPlans(plan(), ok(edit.setTargets(plan(), 'day-1', 'abs', { reps: 20, sets: 4 })));
     expect(changeLine(makeI18n('en'), (changes[0] ?? { kind: 'days_reordered' }))).toBe('Chest: Ex abs: sets, reps');
     expect(changeLine(makeI18n('ar'), (changes[0] ?? { kind: 'days_reordered' }))).toBe('صدر: ت abs: المجموعات، العدّات');
+  });
+});
+
+// ---------------------------------------------------------- coach fields ----
+
+const NBSP = String.fromCharCode(0x00a0);
+const BOM = String.fromCharCode(0xfeff);
+const LS = String.fromCharCode(0x2028);
+const coached = (over: Partial<PlanExercise> = {}): Plan => ({
+  days: [{ id: 'day-1', name: { ar: 'صدر', en: 'Chest' }, exercises: [ex('flat_db_press', { coachNote: 'Knees out\npause 1 s', targetWeight: 72.55, ...over })] }],
+});
+const first = (p: Plan) => day0(p).exercises[0];
+
+describe('coach note and target weight (migration 0066)', () => {
+  it('round-trips the body; written only when set', () => {
+    const p = coached({ top: 14 });
+    const body = toBody(p);
+    expect(JSON.stringify(body)).toContain('"superset":false,"coach_note":"Knees out\\npause 1 s","target_weight":72.55,"top":14}');
+    expect(parsePlan(body)).toStrictEqual(p);
+    expect(JSON.stringify(parsePlan(body))).toBe(JSON.stringify(p));
+    expect(JSON.stringify(toBody(plan()))).not.toMatch(/coach_note|target_weight/);
+  });
+
+  it('a malformed value is dropped, never the whole plan', () => {
+    const read = (key: string, value: unknown) => {
+      const body = toBody(coached()) as any;
+      body.days[0].exercises[0][key] = value;
+      const parsed = parsePlan(body);
+      if (!parsed) throw new Error('unreadable');
+      return first(parsed);
+    };
+    for (const v of [null, 5, ['a'], '', '  ', 'x'.repeat(201)]) expect(read('coach_note', v), JSON.stringify(v)).not.toHaveProperty('coachNote');
+    for (const v of [null, '100', 0, -1, 1000.5, 1.005, {}]) expect(read('target_weight', v), JSON.stringify(v)).not.toHaveProperty('targetWeight');
+  });
+
+  it('the note: 1 to 200 characters, trimmed, plain text', () => {
+    expect(coachNoteOk('ش'.repeat(200))).toBe(true);
+    expect(coachNoteOk('💪'.repeat(200))).toBe(true);
+    expect(coachNoteOk('ش'.repeat(201))).toBe(false);
+    expect(coachNoteOk('💪'.repeat(201))).toBe(false);
+    for (const bad of ['', ' a', 'a ', `${NBSP}a`, `a${NBSP}`, `a${BOM}`, 'a\n', `a${LS}b`, `a${RLO}b`, 'a\tb', 'a\rb']) expect(coachNoteOk(bad), JSON.stringify(bad)).toBe(false);
+    const html = '<script>alert(1)</script>';
+    expect(first(parsePlan(toBody(coached({ coachNote: html }))) ?? plan())?.coachNote).toBe(html);
+    expect(planProblem(coached({ coachNote: ' x' }))).toBe('bad coach note');
+  });
+
+  it('the target weight follows the unit', () => {
+    for (const v of [0.01, 0.07, 72.55, 100, 1000]) expect(targetWeightOk(v, 'kg'), String(v)).toBe(true);
+    for (const v of [0, -1, 1.005, 1000.01, Number.NaN, Number.POSITIVE_INFINITY]) expect(targetWeightOk(v, 'kg'), String(v)).toBe(false);
+    expect(targetWeightOk(1, 'plate')).toBe(true);
+    expect(targetWeightOk(1000, 'plate')).toBe(true);
+    for (const v of [0, 7.5, 1001]) expect(targetWeightOk(v, 'plate'), String(v)).toBe(false);
+    expect(targetWeightOk(5, 'reps')).toBe(false);
+    expect(targetWeightOk(5, 'seconds')).toBe(false);
+    expect(planProblem(coached({ unit: 'reps' }))).toBe('target weight out of range');
+  });
+
+  it('a change of targets keeps the key order, so an undone edit is no change', () => {
+    const p = coached({ top: 14 });
+    const back = ok(edit.setTargets(ok(edit.setTargets(p, 'day-1', 'flat_db_press', { sets: 4 })), 'day-1', 'flat_db_press', { sets: 3 }));
+    expect(JSON.stringify(back)).toBe(JSON.stringify(p));
+  });
+
+  it('a new unit drops the target weight and keeps the note; the same unit keeps both', () => {
+    const changed = first(ok(edit.setTargets(coached(), 'day-1', 'flat_db_press', { unit: 'plate' })));
+    expect(changed).not.toHaveProperty('targetWeight');
+    expect(changed?.coachNote).toBe('Knees out\npause 1 s');
+    expect(first(ok(edit.setTargets(coached(), 'day-1', 'flat_db_press', { unit: 'kg' })))?.targetWeight).toBe(72.55);
+  });
+
+  it('setCoachFields sets, keeps and clears; refuses what the server would', () => {
+    const set = (p: Plan, v: edit.CoachValues) => edit.setCoachFields(p, 'day-1', 'flat_db_press', v);
+    const bare = withoutCoachFields(coached({ top: 14 }));
+    const full = ok(set(bare, { weight: 72.55, note: 'Knees out\npause 1 s' }));
+    expect(JSON.stringify(full)).toBe(JSON.stringify(coached({ top: 14 })));
+    expect(first(ok(set(full, { weight: 80 })))).toMatchObject({ coachNote: 'Knees out\npause 1 s', targetWeight: 80 });
+    expect(JSON.stringify(ok(set(full, { note: null, weight: null })))).toBe(JSON.stringify(bare));
+    for (const bad of [{ note: '' }, { note: ' x' }, { note: 'x'.repeat(201) }, { weight: 0 }, { weight: 1.005 }]) {
+      expect(set(full, bad)).toEqual({ ok: false, error: 'invalid_coach_field' });
+    }
+    expect(edit.setCoachFields(full, 'day-1', 'nope', { note: 'x' })).toEqual({ ok: false, error: 'not_found' });
+  });
+
+  it('the change list names the field and never shows the note', () => {
+    const before = withoutCoachFields(coached());
+    const [change] = diffPlans(before, coached({ coachNote: 'secret words' }));
+    if (!change) throw new Error('no change');
+    expect(changeLine(makeI18n('en'), change)).toBe('Chest: Ex flat_db_press: coach note, target weight');
+    expect(changeLine(makeI18n('ar'), change)).toBe('صدر: ت flat_db_press: ملاحظة الكوتش، الوزن المستهدف');
+  });
+
+  it('a copy to another client leaves both out', async () => {
+    const { client, calls } = fake((call) => (call.rpc ? { data: { version: 3 }, error: null } : { data: { version: 2 }, error: null }));
+    expect(await new PlansRepository(client).replace(M, coached())).toMatchObject({ ok: true });
+    expect(calls.find((c) => c.rpc)?.args).toMatchObject({ p_body: toBody(withoutCoachFields(coached())) });
+    expect(JSON.stringify(calls.find((c) => c.rpc)?.args)).not.toMatch(/coach_note|target_weight/);
   });
 });
 

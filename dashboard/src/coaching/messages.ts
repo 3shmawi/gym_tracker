@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CodedError } from '../core/failure';
+import { BIDI, plainTextProblem, type PlainTextProblem } from '../core/plainText';
 import { failed, guard, unwrap, type Result } from '../core/result';
 import { asRecord, rows, uuid, when } from './coaching';
 
@@ -12,11 +13,6 @@ import { asRecord, rows, uuid, when } from './coaching';
 export const MESSAGE_MAX = 2000;
 /** One page of the thread. */
 export const PAGE_SIZE = 50;
-
-// Bidi controls reorder text on screen; the server refuses them, and a row that has them anyway loses them here.
-const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/;
 
 export interface Message {
   readonly id: string;
@@ -60,15 +56,11 @@ export interface Sent {
   readonly duplicate: boolean;
 }
 
-export type MessageProblem = 'empty' | 'too_long' | 'bad_chars';
+export type MessageProblem = PlainTextProblem;
 
 /** The text rule of the server, ahead of the call: trimmed 1..2000 characters, no control characters but a new line, no bidi controls. */
 export function messageProblem(raw: string): MessageProblem | null {
-  const value = raw.trim();
-  if (value === '') return 'empty';
-  if (Array.from(value).length > MESSAGE_MAX) return 'too_long';
-  if (CONTROL.test(value) || new RegExp(BIDI.source).test(value)) return 'bad_chars';
-  return null;
+  return plainTextProblem(raw.trim(), MESSAGE_MAX);
 }
 
 export function toMessage(raw: unknown): Message | null {
@@ -81,6 +73,7 @@ export function toMessage(raw: unknown): Message | null {
   let body: string | null = null;
   if (!deleted) {
     if (typeof row.body !== 'string') return null;
+    // The server refuses bidi controls; a row that has them anyway loses them here.
     const clean = row.body.replace(BIDI, '');
     if (Array.from(clean).length > MESSAGE_MAX || clean.trim() === '') return null;
     body = clean;

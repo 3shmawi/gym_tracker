@@ -569,6 +569,8 @@ const base = {
   'diff.f.step': 'weight step',
   'diff.f.unit': 'logged by',
   'diff.f.superset': 'superset',
+  'diff.f.coachNote': 'coach note',
+  'diff.f.targetWeight': 'target weight',
 
   'name.titleAddDay': 'Add a day',
   'name.titleRenameDay': 'Rename the day',

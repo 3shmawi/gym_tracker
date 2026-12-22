@@ -258,6 +258,14 @@ the key, staging included. If the staging app (`ENV_STAGING_JSON`) uses a
 separate Supabase project, apply the migration there by hand too. First
 used for rep ranges (0024, `top`; `docs/designs/rep_ranges.md`).
 
+**Coach note and target weight** (0066, `coach_note` and `target_weight`;
+[`designs/coach_exercise_notes.md`](designs/coach_exercise_notes.md)) ship in
+three PRs, in this order:
+1. **Server and the dashboard's "read and keep"**: nothing can write the fields
+   yet, and no dashboard refuses them.
+2. **App.**
+3. **The web editor**, after the app is in the stores.
+
 ### Gym accounts (migrations 0005–0011, Edge Functions `redeem_invite` and `delete-account`)
 Facts checked 2026-11-02 against the Supabase docs on GitHub
 (`supabase/supabase` → `apps/docs/content/guides/functions/` and

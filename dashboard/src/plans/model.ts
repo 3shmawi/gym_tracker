@@ -1,6 +1,8 @@
 // A member's plan, as the app stores it (lib/features/workout/domain/entities/
 // workout_plan.dart) and the server checks it (private.plan_problem, migrations
-// 0007 + 0016 + 0024). The dashboard must only ever send a body the app accepts.
+// 0007 + 0016 + 0024 + 0066). The dashboard must only ever send a body the app accepts.
+
+import { plainTextProblem } from '../core/plainText';
 
 /** `seconds`: a hold such as a plank (migration 0025); set by the member in the app. */
 export type Unit = 'kg' | 'plate' | 'reps' | 'seconds';
@@ -22,6 +24,10 @@ export interface PlanExercise {
   /** Done together with the next exercise (the last one of a day never is). */
   readonly superset: boolean;
   readonly unit: Unit;
+  /** The coach's note for this client (docs/designs/coach_exercise_notes.md). */
+  readonly coachNote?: string;
+  /** The coach's target weight, in `unit` (kg or plate only). */
+  readonly targetWeight?: number;
   /**
    * Top of a rep range (`reps` is then its bottom); absent = a fixed target.
    * Set by the member in the app (docs/designs/rep_ranges.md); the dashboard
@@ -55,6 +61,8 @@ export const LIMITS = {
   restStep: 15,
   weightSteps: [0.5, 1, 1.25, 2, 2.5, 5] as readonly number[],
   maxWeightStep: 50,
+  maxCoachNote: 200,
+  maxTargetWeight: 1000,
   newSets: 3,
   newReps: 12,
   newRest: 90,
@@ -111,6 +119,30 @@ export function isValidName(name: PlanName): boolean {
   );
 }
 
+// --------------------------------------------------------- coach fields ----
+
+// The same rules as private.plan_problem. `\s` includes U+00A0 and U+FEFF.
+export function coachNoteOk(text: string): boolean {
+  return plainTextProblem(text, LIMITS.maxCoachNote) === null && !/^\s|\s$/.test(text);
+}
+
+export function targetWeightOk(value: number, unit: Unit): boolean {
+  if (!Number.isFinite(value) || value <= 0 || value > LIMITS.maxTargetWeight) return false;
+  if (unit === 'plate') return Number.isInteger(value);
+  // At most 2 decimals. Not `value * 100`: 0.07 * 100 is 7.000000000000001.
+  return unit === 'kg' && Number(value.toFixed(2)) === value;
+}
+
+/** The plan without the coach's notes and target weights: they belong to one client. */
+export function withoutCoachFields(plan: Plan): Plan {
+  return {
+    days: plan.days.map((d) => ({
+      ...d,
+      exercises: d.exercises.map((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'coachNote' && k !== 'targetWeight')) as unknown as PlanExercise),
+    })),
+  };
+}
+
 // ------------------------------------------------------------ JSON body ----
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -139,16 +171,19 @@ export function parsePlan(body: unknown): Plan | null {
     const exercises: PlanExercise[] = [];
     for (const e of d.exercises as unknown[]) {
       if (!isObject(e)) return null;
-      const keys = Object.keys(e).filter((k) => k !== 'unit' && k !== 'top');
+      const keys = Object.keys(e).filter((k) => k !== 'unit' && k !== 'top' && k !== 'coach_note' && k !== 'target_weight');
       if (!sameKeys(Object.fromEntries(keys.map((k) => [k, 1])), ['id', 'name', 'reps', 'rest', 'sets', 'step', 'superset'])) return null;
       const exName = readName(e.name);
       if (!exName || typeof e.id !== 'string' || !isInt(e.sets) || !isInt(e.reps) || !isInt(e.rest)) return null;
       if (typeof e.step !== 'number' || !Number.isFinite(e.step) || typeof e.superset !== 'boolean') return null;
       if ('unit' in e && e.unit !== 'kg' && e.unit !== 'plate' && e.unit !== 'reps' && e.unit !== 'seconds') return null;
       const unit: Unit = e.unit === 'plate' || e.unit === 'reps' || e.unit === 'seconds' ? e.unit : 'kg';
+      // A malformed hint is dropped: it must never make a plan unreadable.
+      const coachNote = typeof e.coach_note === 'string' && coachNoteOk(e.coach_note) ? { coachNote: e.coach_note } : {};
+      const targetWeight = typeof e.target_weight === 'number' && targetWeightOk(e.target_weight, unit) ? { targetWeight: e.target_weight } : {};
       if ('top' in e && !isInt(e.top)) return null;
       const top = isInt(e.top) ? { top: e.top } : {};
-      exercises.push({ id: e.id, name: exName, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, superset: e.superset, unit, ...top });
+      exercises.push({ id: e.id, name: exName, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, superset: e.superset, unit, ...coachNote, ...targetWeight, ...top });
     }
     days.push({ id: d.id, name, exercises });
   }
@@ -156,7 +191,7 @@ export function parsePlan(body: unknown): Plan | null {
   return planProblem(plan) === null ? plan : null;
 }
 
-/** The JSON body exactly as the app writes it (`unit` only when not kg, `top` only for a range). */
+/** The JSON body exactly as the app writes it (`unit` only when not kg, the optional keys only when set). */
 export function toBody(plan: Plan): { days: unknown[] } {
   return {
     days: plan.days.map((d) => ({
@@ -171,6 +206,8 @@ export function toBody(plan: Plan): { days: unknown[] } {
         step: e.step,
         superset: e.superset,
         ...(e.unit === 'kg' ? {} : { unit: e.unit }),
+        ...(e.coachNote === undefined ? {} : { coach_note: e.coachNote }),
+        ...(e.targetWeight === undefined ? {} : { target_weight: e.targetWeight }),
         ...(e.top === undefined ? {} : { top: e.top }),
       })),
     })),
@@ -209,6 +246,8 @@ export function planProblem(plan: Plan): string | null {
     for (const e of day.exercises) {
       if (!PLAN_ID.test(e.id) || exIds.has(e.id)) return 'bad exercise id';
       exIds.add(e.id);
+      if (e.coachNote !== undefined && !coachNoteOk(e.coachNote)) return 'bad coach note';
+      if (e.targetWeight !== undefined && !targetWeightOk(e.targetWeight, e.unit)) return 'target weight out of range';
       if (!isValidName(e.name)) return 'bad exercise name';
       if (!isInt(e.sets) || e.sets < LIMITS.minSets || e.sets > LIMITS.maxSets) return 'sets out of range';
       if (!isInt(e.reps) || e.reps < LIMITS.minReps || e.reps > LIMITS.maxReps) return 'reps out of range';

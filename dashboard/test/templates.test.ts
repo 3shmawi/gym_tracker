@@ -142,6 +142,17 @@ describe('differences from the template', () => {
     expect(reset.days[0]?.exercises[2]?.reps).toBe(15);
   });
 
+  it('the coach\'s fields are no difference from the template, and Reset keeps the note', () => {
+    const noted: Plan = { days: [{ id: 'day-1', name: { ar: 'صدر', en: 'Chest' }, exercises: [ex('flat_db_press', { coachNote: 'Knees out', targetWeight: 100 }), ex('incline_machine_press'), ex('pec_deck')] }] };
+    expect(templateChanges(noted, template)).toEqual([]);
+    expect(targetDiffs(noted, template).size).toBe(0);
+    const changed = ok(copyTargets(noted, 'day-1', 'flat_db_press', ex('flat_db_press', { sets: 5, coachNote: 'another client' })));
+    const d = targetDiffs(changed, template).get(exerciseKey('day-1', 'flat_db_press'));
+    if (!d) throw new Error('no diff');
+    expect(d.fields).toEqual(['sets']);
+    expect(ok(resetToTemplate(changed, d)).days[0]?.exercises[0]).toEqual(noted.days[0]?.exercises[0]);
+  });
+
   it('copying a change to a plan without that exercise is refused (skipped)', () => {
     const other: Plan = { days: [{ id: 'day-1', name: { ar: 'a', en: 'a' }, exercises: [ex('abs')] }] };
     expect(copyTargets(other, 'day-1', 'pec_deck', ex('pec_deck', { reps: 15 })).ok).toBe(false);

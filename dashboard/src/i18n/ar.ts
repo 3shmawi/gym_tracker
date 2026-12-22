@@ -569,6 +569,8 @@ const base = {
   'diff.f.step': 'زيادة الوزن',
   'diff.f.unit': 'بيتسجّل بـ',
   'diff.f.superset': 'السوبر سِت',
+  'diff.f.coachNote': 'ملاحظة الكوتش',
+  'diff.f.targetWeight': 'الوزن المستهدف',
 
   'name.titleAddDay': 'ضيف يوم',
   'name.titleRenameDay': 'غيّر اسم اليوم',

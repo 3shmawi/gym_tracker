@@ -573,7 +573,13 @@ and `EditPlan` (`edit_plan.dart`), and `planProblem()` returns
   above it raises it too, and Reset to a template copies or removes it
   (spec `docs/designs/rep_ranges.md`); day and exercise ids
   `^[A-Za-z0-9_-]{1,64}$`, unique in their list; the body exactly
-  `{days:[{id,name,exercises:[{id,name,sets,reps,rest,step,superset,unit?,top?}]}]}`.
+  `{days:[{id,name,exercises:[{id,name,sets,reps,rest,step,superset,unit?,coach_note?,target_weight?,top?}]}]}`.
+- **Coach note and target weight** (migration 0066,
+  [`../designs/coach_exercise_notes.md`](../designs/coach_exercise_notes.md)):
+  **read and kept**; the editor for them comes later. A malformed value is
+  ignored. A new unit drops the target weight and keeps the note; **Copy to
+  other members** leaves both out, and the server removes both from templates.
+  The change lists name the field, never the note's text.
 - **Size:** the server checks `octet_length(body::text)` ≤ 64 KB, and Postgres
   prints jsonb with a space after every `:` and `,`; `bodyBytes()` counts the
   same way. A full 14 × 30 plan with long Arabic names is over the limit; the

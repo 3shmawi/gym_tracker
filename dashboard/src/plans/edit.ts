@@ -1,4 +1,4 @@
-import { isValidName, LIMITS, type Plan, type PlanDay, type PlanExercise, type PlanName, type Unit } from './model';
+import { coachNoteOk, isValidName, LIMITS, targetWeightOk, type Plan, type PlanDay, type PlanExercise, type PlanName, type Unit } from './model';
 
 // Every change the plan editor makes, as pure functions (the app's EditPlan,
 // lib/features/workout/domain/usecases/edit_plan.dart): plan in, new plan out,
@@ -6,7 +6,7 @@ import { isValidName, LIMITS, type Plan, type PlanDay, type PlanExercise, type P
 // are clamped to LIMITS; the last exercise of a day never stays "superset with
 // next" (there is no next). Ids never change, so history stays matched.
 
-export type EditError = 'last_day' | 'not_found' | 'invalid_name' | 'too_many' | 'duplicate';
+export type EditError = 'last_day' | 'not_found' | 'invalid_name' | 'too_many' | 'duplicate' | 'invalid_coach_field';
 export type EditResult = { readonly ok: true; readonly plan: Plan } | { readonly ok: false; readonly error: EditError };
 
 const done = (plan: Plan): EditResult => ({ ok: true, plan });
@@ -149,13 +149,16 @@ export interface Targets {
 
 /**
  * Changes the targets given; numbers are clamped, a weight step outside (0, 50] is refused.
- * A rep range stays valid: its top is never below the reps.
+ * A rep range stays valid: its top is never below the reps. A new unit drops
+ * the coach's target weight; the note stays.
  */
 export function setTargets(plan: Plan, dayId: string, exerciseId: string, t: Targets): EditResult {
   if (t.step !== undefined && (!Number.isFinite(t.step) || t.step <= 0 || t.step > LIMITS.maxWeightStep)) return refuse('not_found');
   for (const v of [t.sets, t.reps, t.rest, t.top]) if (v !== undefined && v !== null && !Number.isFinite(v)) return refuse('not_found');
   return updateExercise(plan, dayId, exerciseId, (e) => {
-    const { top: oldTop, ...rest } = e;
+    // Taken out and put back so the keys keep one order (the page compares drafts as JSON).
+    const { top: oldTop, coachNote, targetWeight, ...rest } = e;
+    const unit = t.unit ?? e.unit;
     const reps = t.reps === undefined ? e.reps : clamp(t.reps, LIMITS.minReps, LIMITS.maxReps);
     const wanted = t.top === undefined ? oldTop : t.top;
     const top = wanted === null || wanted === undefined ? {} : { top: clamp(Math.max(wanted, reps), LIMITS.minReps, LIMITS.maxReps) };
@@ -165,8 +168,33 @@ export function setTargets(plan: Plan, dayId: string, exerciseId: string, t: Tar
       reps,
       rest: t.rest === undefined ? e.rest : clamp(t.rest, LIMITS.minRest, LIMITS.maxRest),
       step: t.step ?? e.step,
-      unit: t.unit ?? e.unit,
+      unit,
+      ...(coachNote === undefined ? {} : { coachNote }),
+      ...(targetWeight === undefined || unit !== e.unit ? {} : { targetWeight }),
       ...top,
+    };
+  });
+}
+
+/** undefined keeps the stored value, null clears it. */
+export interface CoachValues {
+  readonly note?: string | null;
+  readonly weight?: number | null;
+}
+
+/** The coach's note and target weight; a value the server would refuse is refused here. */
+export function setCoachFields(plan: Plan, dayId: string, exerciseId: string, values: CoachValues): EditResult {
+  return updateExercise(plan, dayId, exerciseId, (e) => {
+    const { coachNote, targetWeight, top, ...rest } = e;
+    const note = values.note === undefined ? coachNote : values.note;
+    const weight = values.weight === undefined ? targetWeight : values.weight;
+    if (typeof values.note === 'string' && !coachNoteOk(values.note)) return 'invalid_coach_field';
+    if (typeof values.weight === 'number' && !targetWeightOk(values.weight, e.unit)) return 'invalid_coach_field';
+    return {
+      ...rest,
+      ...(note === undefined || note === null ? {} : { coachNote: note }),
+      ...(weight === undefined || weight === null ? {} : { targetWeight: weight }),
+      ...(top === undefined ? {} : { top }),
     };
   });
 }

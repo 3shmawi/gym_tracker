@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { CodedError } from '../core/failure';
 import { failed, guard, unwrap, type Result } from '../core/result';
 import { isGymId } from '../gyms/gyms';
-import { parsePlan, planProblem, toBody, type Plan } from './model';
+import { parsePlan, planProblem, toBody, withoutCoachFields, type Plan } from './model';
 
 // A member's plan (migration 0007, 0016). Read: table `plans`
 // ("read plans of my membership or my gym": private.can_read_plan, which for a
@@ -93,11 +93,15 @@ export class PlansRepository {
     });
   }
 
-  /** Replaces a member's plan with this one, whatever they have now (copy, §20). */
+  /**
+   * Replaces a member's plan with this one, whatever they have now (copy, §20).
+   * Only copies use it, so the coach's notes and target weights are left out:
+   * they belong to the client they were written for.
+   */
   async replace(membershipId: string, plan: Plan): Promise<Result<Saved>> {
     const current = await this.version(membershipId);
     if (!current.ok) return current;
-    return this.save(membershipId, current.value, plan);
+    return this.save(membershipId, current.value, withoutCoachFields(plan));
   }
 
   /**
