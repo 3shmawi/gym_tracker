@@ -626,7 +626,7 @@ describe('ExercisePage: the Section card', () => {
     it('saves pictures for it like for any exercise', async () => {
       const media = fakeMedia();
       const frame = (f: 'tension' | 'relaxation') => ({ publicId: `exercises/ek-0055-${f}`, exerciseKey: 'ek-0055', frame: f, title: 'Dumbbell Bench Press' });
-      (media.catalog as ReturnType<typeof vi.fn>).mockResolvedValue(ok([{ exerciseKey: 'ek-0055', title: 'Dumbbell Bench Press', frames: [frame('tension'), frame('relaxation')], muscles: ['chest'], equipment: ['dumbbell'], tokens: ['dumbbell', 'bench', 'press'] }]));
+      (media.catalog as ReturnType<typeof vi.fn>).mockResolvedValue(ok([{ exerciseKey: 'ek-0055', title: 'Dumbbell Bench Press', frames: [frame('tension'), frame('relaxation')], muscles: ['chest'], equipment: ['dumbbell'], tokens: ['dumbbell', 'bench', 'press'], titleTokens: ['dumbbell', 'bench', 'press'] }]));
       await page('gx_rowing01', fakeSections(sampleData()), { media });
       await click(button(en('piclib.open')));
       await flush();
