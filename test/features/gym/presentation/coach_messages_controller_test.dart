@@ -395,6 +395,39 @@ void main() {
       expect(data(c).messages.single.id, 'a');
       expect(c.read(provider).hasError, isFalse);
     });
+
+    test('asked while one is in flight: one more after it, and the later '
+        'answer stays', () async {
+      final gated = _GatedRepo();
+      repo = gated;
+      final c = make()..listen(provider, (_, _) {});
+      final opening = c.read(provider.future);
+      await settle();
+      gated.gates.single.complete(Success(threadPage([message('a')])));
+      await opening;
+      await settle();
+      final controller = c.read(provider.notifier);
+
+      final first = controller.refresh();
+      final second = controller.refresh();
+      final third = controller.refresh();
+      await settle();
+      expect(gated.gates, hasLength(2), reason: 'no parallel read');
+
+      gated.gates[1].complete(
+        Success(threadPage([message('b'), message('a')])),
+      );
+      await settle();
+      expect(gated.gates, hasLength(3), reason: 'one more, not two');
+
+      gated.gates[2].complete(
+        Success(threadPage([message('c'), message('b'), message('a')])),
+      );
+      await Future.wait([first, second, third]);
+      await settle();
+      expect(gated.gates, hasLength(3));
+      expect(data(c).messages.map((m) => m.id), ['c', 'b', 'a']);
+    });
   });
 
   group('the unread count', () {
@@ -416,6 +449,21 @@ void main() {
 Future<void> settle() async {
   for (var i = 0; i < 5; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
+/// Every read waits for the test to answer it.
+class _GatedRepo extends FakeCoachMessagesRepository {
+  final gates = <Completer<Result<ThreadPage>>>[];
+
+  @override
+  Future<Result<ThreadPage>> page(
+    String membershipId, {
+    MessageCursor? before,
+  }) {
+    final gate = Completer<Result<ThreadPage>>();
+    gates.add(gate);
+    return gate.future;
   }
 }
 

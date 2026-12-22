@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { useAutoRefresh } from '../desk-owner/useAutoRefresh';
+import { MESSAGE_SIGNAL_DEBOUNCE_MS, useAutoRefresh } from '../desk-owner/useAutoRefresh';
 import { useOnline } from '../core/online';
 import type { ManagedGym } from '../gyms/gyms';
 import { useI18n } from '../i18n';
@@ -97,7 +97,7 @@ export function MessagesTab({ gym, membershipId, clientName, messages }: { reado
     };
   }, [load]);
 
-  useAutoRefresh(() => load(true), { gymId: gym.id, kinds: ['messages'] });
+  useAutoRefresh(() => load(true), { gymId: gym.id, kinds: ['messages'], signalDebounceMs: MESSAGE_SIGNAL_DEBOUNCE_MS });
 
   const loadEarlier = async () => {
     const oldest = held.current[0];

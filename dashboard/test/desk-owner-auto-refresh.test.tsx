@@ -179,7 +179,7 @@ describe('useAutoRefresh with real-time signals', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('a signal while a reload is running does not start a second one', async () => {
+  it('signals while a reload is running make exactly one more after it', async () => {
     let release: () => void = () => undefined;
     const reload = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
     await mountSignals(reload);
@@ -188,11 +188,76 @@ describe('useAutoRefresh with real-time signals', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     await signal('desk');
     await advance(1_000);
+    await signal('alerts');
+    await advance(1_000);
     expect(reload).toHaveBeenCalledTimes(1);
+    const finish = () =>
+      act(async () => {
+        release();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    await finish();
+    expect(reload).toHaveBeenCalledTimes(2);
+    await finish();
+    await advance(5_000);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('a queued reload waits for the tab to be visible again', async () => {
+    let release: () => void = () => undefined;
+    const reload = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
+    await mountSignals(reload);
+    await signal('desk');
+    await advance(1_000);
+    await signal('desk');
+    await advance(1_000);
+    await setVisibility('hidden');
     await act(async () => {
       release();
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(0);
     });
+    expect(reload).toHaveBeenCalledTimes(1);
+    await setVisibility('visible');
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('a queued reload is dropped on unmount', async () => {
+    let release: () => void = () => undefined;
+    const reload = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
+    await mountSignals(reload);
+    await signal('desk');
+    await advance(1_000);
+    await signal('desk');
+    await advance(1_000);
+    await act(() => {
+      render(null, host);
+    });
+    await act(async () => {
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('honours its own signal debounce', async () => {
+    function Quick({ reload }: { reload: () => void }) {
+      useAutoRefresh(reload, { gymId: 'gym-1', kinds: ['messages'], signalDebounceMs: 100 });
+      return null;
+    }
+    const reload = vi.fn();
+    await act(() => {
+      render(
+        <SignalsContext.Provider value={subscribe}>
+          <Quick reload={reload} />
+        </SignalsContext.Provider>,
+        host,
+      );
+    });
+    await signal('messages');
+    await advance(99);
+    expect(reload).not.toHaveBeenCalled();
+    await advance(1);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('unsubscribes and drops a pending signal on unmount', async () => {

@@ -7,12 +7,17 @@ export const AUTO_REFRESH_MS = 30_000;
 /** How long several signals in a row are folded into one reload. */
 export const SIGNAL_DEBOUNCE_MS = 1_000;
 
+/** The same for `messages`, which should show at once: short, but it still folds a burst. */
+export const MESSAGE_SIGNAL_DEBOUNCE_MS = 100;
+
 export interface AutoRefreshOptions {
   /** The timer period; default [AUTO_REFRESH_MS]. */
   readonly everyMs?: number;
   /** With [kinds]: also reload when the server signals one of these kinds for this gym. */
   readonly gymId?: string;
   readonly kinds?: readonly string[];
+  /** How long signals in a row are folded; default [SIGNAL_DEBOUNCE_MS]. */
+  readonly signalDebounceMs?: number;
 }
 
 /**
@@ -24,14 +29,16 @@ export interface AutoRefreshOptions {
  * spinner and ignores a failure.
  *
  * With [AutoRefreshOptions.gymId] and `kinds`, a real-time signal of one of those kinds also
- * reloads, after a 1 s debounce and under the same guards; while the tab is hidden or offline it
- * only marks the page stale and the reload happens when it comes back. Without a signals
- * provider (or when Realtime is refused) only the timer runs.
+ * reloads, after a debounce ([AutoRefreshOptions.signalDebounceMs], 1 s) and under the same
+ * guards; while the tab is hidden or offline it only marks the page stale and the reload happens
+ * when it comes back. A signal that lands while a reload is running is not lost: one more reload
+ * follows it, however many signals landed. Without a signals provider (or when Realtime is refused) only the timer runs.
  */
 export function useAutoRefresh(reload: () => void | Promise<void>, options: number | AutoRefreshOptions = {}): void {
   const opts: AutoRefreshOptions = typeof options === 'number' ? { everyMs: options } : options;
   const everyMs = opts.everyMs ?? AUTO_REFRESH_MS;
   const gymId = opts.gymId;
+  const signalDebounceMs = opts.signalDebounceMs ?? SIGNAL_DEBOUNCE_MS;
   const kindsKey = (opts.kinds ?? []).join(',');
   const subscribe = useContext(SignalsContext);
   const reloadRef = useRef(reload);
@@ -40,6 +47,8 @@ export function useAutoRefresh(reload: () => void | Promise<void>, options: numb
   useEffect(() => {
     let last = Date.now();
     let running = false;
+    let pending = false;
+    let disposed = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     let stale = false;
     let debounce: ReturnType<typeof setTimeout> | undefined;
@@ -47,7 +56,10 @@ export function useAutoRefresh(reload: () => void | Promise<void>, options: numb
     const active = (): boolean => document.visibilityState === 'visible' && navigator.onLine;
 
     const fire = (): void => {
-      if (running) return;
+      if (running) {
+        pending = true;
+        return;
+      }
       last = Date.now();
       let result: void | Promise<void>;
       try {
@@ -61,6 +73,10 @@ export function useAutoRefresh(reload: () => void | Promise<void>, options: numb
         .catch(() => undefined)
         .finally(() => {
           running = false;
+          if (!pending || disposed) return;
+          pending = false;
+          if (active()) fire();
+          else stale = true;
         });
     };
 
@@ -71,7 +87,7 @@ export function useAutoRefresh(reload: () => void | Promise<void>, options: numb
     const start = (): void => {
       if (timer !== undefined || !active()) return;
       timer = setInterval(() => {
-        if (active()) fire();
+        if (active() && !running) fire();
       }, everyMs);
     };
     const resume = (): void => {
@@ -106,10 +122,11 @@ export function useAutoRefresh(reload: () => void | Promise<void>, options: numb
               debounce = undefined;
               if (active()) fire();
               else stale = true;
-            }, SIGNAL_DEBOUNCE_MS);
+            }, signalDebounceMs);
           })
         : undefined;
     return () => {
+      disposed = true;
       unsubscribe?.();
       clearTimeout(debounce);
       stop();
@@ -117,5 +134,5 @@ export function useAutoRefresh(reload: () => void | Promise<void>, options: numb
       globalThis.removeEventListener('online', resume);
       globalThis.removeEventListener('offline', stop);
     };
-  }, [everyMs, gymId, kindsKey, subscribe]);
+  }, [everyMs, gymId, kindsKey, signalDebounceMs, subscribe]);
 }

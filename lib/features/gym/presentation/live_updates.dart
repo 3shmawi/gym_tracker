@@ -31,10 +31,19 @@ final liveRefreshDebounceProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 1),
 );
 
+/// The same for messages, which should show at once: short, but it still
+/// folds a burst into one refresh.
+final liveMessagesDebounceProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 100),
+);
+
 final liveRefreshProvider = Provider<LiveRefresh>((ref) {
   final refresh = LiveRefresh(
     ref,
     debounce: ref.watch(liveRefreshDebounceProvider),
+    debounceByKind: {
+      GymSignal.messages: ref.watch(liveMessagesDebounceProvider),
+    },
   );
   ref.onDispose(refresh.dispose);
   return refresh;
@@ -45,10 +54,13 @@ final liveRefreshProvider = Provider<LiveRefresh>((ref) {
 /// failure keeps it. A screen that is not open is not built for it: the
 /// next time it opens it loads anyway.
 class LiveRefresh {
-  new(this._ref, {required this.debounce});
+  new(this._ref, {required this.debounce, this.debounceByKind = const {}});
 
   final Ref _ref;
   final Duration debounce;
+
+  /// The kinds that do not wait [debounce].
+  final Map<GymSignal, Duration> debounceByKind;
   final _timers = <GymSignal, Timer>{};
 
   void dispose() {
@@ -58,10 +70,11 @@ class LiveRefresh {
     _timers.clear();
   }
 
-  /// A signal arrived: refresh once [debounce] after the last of its kind.
+  /// A signal arrived: refresh once, [debounce] (or the kind's own in
+  /// [debounceByKind]) after the last of its kind.
   void onSignal(GymSignal signal) {
     _timers[signal]?.cancel();
-    _timers[signal] = Timer(debounce, () {
+    _timers[signal] = Timer(debounceByKind[signal] ?? debounce, () {
       _timers.remove(signal);
       _run(signal);
     });

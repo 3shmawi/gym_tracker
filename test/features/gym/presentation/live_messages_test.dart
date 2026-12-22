@@ -10,9 +10,21 @@ import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/live_updates.dart';
 import 'package:gym_tracker/features/gym/presentation/message_providers.dart';
+import 'package:gym_tracker/features/gym_card/domain/entities/gym_card.dart';
+import 'package:gym_tracker/features/gym_card/presentation/card_controller.dart';
 
 import '../../../helpers/gym_fakes.dart';
 import '../../../helpers/message_fakes.dart';
+
+class _CountingCard extends GymCardController {
+  static int refreshes = 0;
+
+  @override
+  Future<CardLoad> build() async => const CardLoad.notLinked();
+
+  @override
+  Future<void> refresh() async => refreshes++;
+}
 
 void main() {
   late FakeCoachMessagesRepository repo;
@@ -39,6 +51,9 @@ void main() {
           FakeGymRepository(memberships: Success(all)),
         ),
         liveRefreshDebounceProvider.overrideWithValue(
+          const Duration(milliseconds: 40),
+        ),
+        liveMessagesDebounceProvider.overrideWithValue(
           const Duration(milliseconds: 40),
         ),
       ],
@@ -97,6 +112,63 @@ void main() {
     c.read(liveRefreshProvider).onSignal(GymSignal.messages);
     await settle();
     expect(repo.log, isEmpty);
+  });
+
+  testWidgets('a burst of five messages signals reads once, 100 ms after the '
+      'last', (tester) async {
+    final all = [member(gymId: 'g1'), coachMember()];
+    // The real debounces: nothing about time is overridden.
+    final c = ProviderContainer(
+      overrides: <Override>[
+        coachMessagesRepositoryProvider.overrideWithValue(repo),
+        coachMessageStoreProvider.overrideWithValue(
+          InMemoryCoachMessageStore(),
+        ),
+        checkinOnlineProvider.overrideWith((ref) => Stream.value(true)),
+        accountRepositoryProvider.overrideWithValue(
+          FakeAccountRepository(emailSession),
+        ),
+        gymLocalRepositoryProvider.overrideWithValue(
+          InMemoryGymLocalRepository(
+            workspace: const GymWorkspace('cm1'),
+            memberships: all,
+          ),
+        ),
+        gymRepositoryProvider.overrideWithValue(
+          FakeGymRepository(memberships: Success(all)),
+        ),
+        gymCardControllerProvider.overrideWith(_CountingCard.new),
+      ],
+    );
+    addTearDown(c.dispose);
+    _CountingCard.refreshes = 0;
+    await c.read(gymControllerProvider.future);
+    c
+      ..listen(threadControllerProvider('cm1'), (_, _) {})
+      ..listen(gymCardControllerProvider, (_, _) {});
+    await c.read(threadControllerProvider('cm1').future);
+    await tester.pump(const Duration(seconds: 2));
+    int pages() => repo.log.where((e) => e == 'page').length;
+    final before = pages();
+
+    final live = c.read(liveRefreshProvider)..onSignal(GymSignal.card);
+    for (var i = 0; i < 5; i++) {
+      live.onSignal(GymSignal.messages);
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    // 80 ms after the last one.
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(pages(), before);
+    await tester.pump(const Duration(milliseconds: 25));
+    await tester.pump();
+    expect(pages(), before + 1);
+
+    // Any other kind still waits one second.
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(_CountingCard.refreshes, 0);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(_CountingCard.refreshes, 1);
+    expect(pages(), before + 1);
   });
 
   test('coming back to the app reads the open thread again', () async {
