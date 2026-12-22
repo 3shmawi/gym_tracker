@@ -7,6 +7,8 @@ Run LOCALLY, by the gym's owner (you), on your own computer:
                                 [--logo logo.png] [--out cards.pdf]
                                 [--edit-targets] [--edit-plan] [--build-own-plan]
     scripts/make_invites/run.sh --demo --gym <demo-gym-uuid>      # App Review code card
+    scripts/make_invites/run.sh --review-notes --gym <demo-gym-uuid> --coach <demo-coach-uuid>
+                                [--out review-notes.txt]          # rotate both demo codes
     scripts/make_invites/run.sh --dry-run --count 6 --gym-name "Sample Gym"
 
 What it does (docs/decisions/gym_accounts.md §5):
@@ -18,16 +20,21 @@ What it does (docs/decisions/gym_accounts.md §5):
      at most 20 % of the QR's side), and the same 6-character code in text for
      manual entry.
 
+With --review-notes (docs/release.md → "Demo gym for App Review") it draws no
+card: it rotates the demo gym's and the demo coach space's reusable codes and
+writes the two lines for the stores' review notes to a text file (and the
+clipboard, when there is a clipboard tool).
+
 Secrets (docs/security.md → "CI and secrets", scripts/mask_secrets.sh rules):
   * SUPABASE_URL and SUPABASE_SECRET_KEY come from the ENVIRONMENT only. There
     is no flag for them, so they never reach a shell history or a process list.
   * It refuses to run in CI (GITHUB_ACTIONS / CI): the secret key must never be
-    in a workflow, and the cards hold live codes. The PDF is never written
-    inside this repository.
+    in a workflow, and the cards hold live codes. The PDF (and the review notes
+    file) is never written inside this repository.
   * It never prints a code or the key. Error text is cut to a safe, short
     form and the key is redacted from it. No tracing, no verbose mode.
-  * The codes exist only in the PDF (and on the cards): the server cannot
-    show them again. Lost a card? Revoke it and issue a new one.
+  * The codes exist only in the PDF (and on the cards), or in the review notes
+    file and the clipboard: the server cannot show them again. Lost a card? Revoke it and issue a new one.
 """
 
 from __future__ import annotations
@@ -39,6 +46,8 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import unicodedata
 import urllib.error
@@ -144,6 +153,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--build-own-plan", action="store_true", help="trainees may build their own plan")
     parser.add_argument("--demo", action="store_true",
                         help="make (or rotate) the reusable demo code of a demo gym: one card for App Review")
+    parser.add_argument("--review-notes", action="store_true",
+                        help="rotate the demo gym and demo coach codes and write the store review notes lines "
+                        "(needs --gym and --coach; only --out besides)")
+    parser.add_argument("--coach", help="demo coach space id (uuid), with --review-notes")
     parser.add_argument("--dry-run", action="store_true", help="draw sample cards, touch no server")
     parser.add_argument("--gym-name", help="gym name on the cards (dry run only)")
     return parser
@@ -160,10 +173,42 @@ class Options:
     dry_run: bool
     gym_name: Optional[str]
     demo: bool = False
+    review_notes: bool = False
+    coach_id: Optional[str] = None
+
+
+def _review_notes_options(args: argparse.Namespace, now: dt.datetime) -> Options:
+    if args.demo or args.dry_run or any(
+        value is not None for value in (args.count, args.names, args.logo, args.gym_name)
+    ) or any((args.edit_targets, args.edit_plan, args.build_own_plan)):
+        raise UsageError("--review-notes takes only --gym, --coach and --out")
+    gym_id = (args.gym or "").strip().lower()
+    coach_id = (args.coach or "").strip().lower()
+    if not UUID_RE.fullmatch(gym_id) or not UUID_RE.fullmatch(coach_id):
+        raise UsageError("--review-notes needs --gym <demo gym uuid> and --coach <demo coach uuid>")
+    if gym_id == coach_id:
+        raise UsageError("--gym and --coach must be different")
+    out = args.out or Path.home() / "azm-invites" / f"review-notes-{now.strftime('%Y%m%d-%H%M')}.txt"
+    return Options(
+        gym_id=gym_id,
+        count=1,
+        names=None,
+        logo_path=None,
+        out=out.expanduser(),
+        permissions=(False, False, False),
+        dry_run=False,
+        gym_name=None,
+        review_notes=True,
+        coach_id=coach_id,
+    )
 
 
 def parse_options(argv: list[str], now: dt.datetime) -> Options:
     args = build_parser().parse_args(argv)
+    if args.review_notes:
+        return _review_notes_options(args, now)
+    if args.coach is not None:
+        raise UsageError("--coach is only for --review-notes")
     names = read_names(args.names) if args.names else None
     if args.dry_run:
         if args.gym and not UUID_RE.fullmatch(args.gym):
@@ -209,13 +254,13 @@ def parse_options(argv: list[str], now: dt.datetime) -> Options:
 # --------------------------------------------------------------------------
 # Output file
 # --------------------------------------------------------------------------
-def check_output_path(path: Path) -> Path:
-    """The cards hold live codes: never inside the repository, never overwrite."""
+def check_output_path(path: Path, suffix: str = ".pdf") -> Path:
+    """The file holds live codes: never inside the repository, never overwrite."""
     resolved = path.expanduser().resolve()
     if resolved == REPO_ROOT or REPO_ROOT in resolved.parents:
-        raise UsageError("the PDF holds live codes: choose a path outside the repository")
-    if resolved.suffix.lower() != ".pdf":
-        raise UsageError("the output file must end in .pdf")
+        raise UsageError("the file holds live codes: choose a path outside the repository")
+    if resolved.suffix.lower() != suffix:
+        raise UsageError(f"the output file must end in {suffix}")
     if resolved.exists():
         raise UsageError("the output file already exists; choose another name")
     return resolved
@@ -227,6 +272,30 @@ def write_private_file(path: Path, data: bytes) -> None:
     fd = os.open(path, flags, 0o600)
     with os.fdopen(fd, "wb") as handle:
         handle.write(data)
+
+
+CLIPBOARD_COMMANDS = (("pbcopy",), ("wl-copy",), ("xclip", "-selection", "clipboard"))
+
+
+def copy_to_clipboard(text: str) -> bool:
+    """Pipes [text] to the first clipboard tool that works; the text goes through
+    stdin only, never argv or a shell. False when there is no tool; raises when
+    every tool found failed."""
+    failure: Optional[Exception] = None
+    for name, *args in CLIPBOARD_COMMANDS:
+        program = shutil.which(name)
+        if program is None:
+            continue
+        try:
+            # No pipes back: wl-copy and xclip stay running to serve the clipboard.
+            subprocess.run([program, *args], input=text.encode(), check=True, timeout=10,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except (OSError, subprocess.SubprocessError) as error:
+            failure = error
+    if failure is not None:
+        raise failure
+    return False
 
 
 # --------------------------------------------------------------------------
@@ -493,8 +562,8 @@ class Api:
             raise ApiError(f"Supabase answered {status}" + (f": {detail}" if detail else ""))
         return data
 
-    def gym(self, gym_id: str) -> dict:
-        rows = self.call("GET", f"/rest/v1/gyms?id=eq.{gym_id}&deleted_at=is.null&select=name,logo_path")
+    def gym(self, gym_id: str, columns: str = "name,logo_path") -> dict:
+        rows = self.call("GET", f"/rest/v1/gyms?id=eq.{gym_id}&deleted_at=is.null&select={columns}")
         if not isinstance(rows, list) or len(rows) != 1:
             raise UsageError("no such gym")
         return rows[0]
@@ -539,17 +608,71 @@ class Api:
 
 
 # --------------------------------------------------------------------------
+# Review notes: rotate both demo codes
+# --------------------------------------------------------------------------
+def _demo_space_name(api: Api, gym_id: str, flag: str, kind: str, what: str) -> str:
+    """The name of the demo space behind [flag], or UsageError if it is not one."""
+    try:
+        row = api.gym(gym_id, "name,kind,is_demo")
+    except UsageError:
+        raise UsageError(f"{flag}: no such gym")
+    if row.get("is_demo") is not True or (row.get("kind") or "gym") != kind:
+        raise UsageError(f"{flag} is not a {what} (is_demo, kind '{kind}'); no code was changed")
+    return clean_name(row["name"])
+
+
+def write_review_notes(api: Api, opts: Options, out_path: Path,
+                       clipboard: Callable[[str], bool], out) -> int:
+    gym_name = _demo_space_name(api, opts.gym_id, "--gym", "gym", "demo gym")
+    coach_name = _demo_space_name(api, opts.coach_id, "--coach", "coach", "demo coach space")
+    # The folder is made before any code is rotated: a code is never shown twice.
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except OSError:
+        raise UsageError("cannot create the output folder")
+
+    gym_code = api.create_demo_invite(opts.gym_id)["code"]
+    try:
+        coach_code = api.create_demo_invite(opts.coach_id)["code"]
+    except BaseException:
+        print("the demo gym code was rotated but the demo coach code was not; run this again", file=out)
+        raise
+    text = f"DEMO GYM CODE: {gym_code}\nDEMO COACH CODE: {coach_code}\n"
+    try:
+        write_private_file(out_path, text.encode())
+    except BaseException:
+        print("both demo codes were rotated but not saved; run this again", file=out)
+        raise
+
+    print(f"rotated the demo codes of “{gym_name}” and “{coach_name}” (the previous ones are revoked)",
+          file=out)
+    print(f"file: {out_path}", file=out)
+    try:
+        if clipboard(text):
+            print("copied to the clipboard", file=out)
+    except Exception:  # the file has the lines; never print the error's text
+        print("note: could not copy to the clipboard, use the file", file=out)
+    print("Paste these lines at the end of App Store Connect → App Review notes and into Play Console → "
+          "App access (<CODE> / <COACH_CODE>). Then delete the file.", file=out)
+    return 0
+
+
+# --------------------------------------------------------------------------
 # Main
 # --------------------------------------------------------------------------
 def run(argv: list[str], env: dict[str, str], transport: Transport = urllib_transport,
-        now: Optional[dt.datetime] = None, out=sys.stdout) -> int:
+        now: Optional[dt.datetime] = None, out=sys.stdout,
+        clipboard: Callable[[str], bool] = copy_to_clipboard) -> int:
     now = now or dt.datetime.now(dt.timezone.utc)
     opts = parse_options(argv, now)
     # [env] is the whole environment (main passes os.environ), so a test can
     # exercise this without depending on where it runs.
     if env.get("GITHUB_ACTIONS") or env.get("CI"):
         raise UsageError("refusing to run in CI: run this on your own computer")
-    out_path = check_output_path(opts.out)
+    out_path = check_output_path(opts.out, ".txt" if opts.review_notes else ".pdf")
+    if opts.review_notes:
+        url, key = check_environment(env)
+        return write_review_notes(Api(url, key, transport), opts, out_path, clipboard, out)
 
     api: Optional[Api] = None
     gym_name = opts.gym_name or ""

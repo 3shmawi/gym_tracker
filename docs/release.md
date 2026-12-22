@@ -370,6 +370,28 @@ so **turn Turnstile on before the `gym_join` flag** (step 1 above).
 `website/` when this merges, so the texts are live before the flag: they describe
 a feature users cannot see yet, which is the safe order (never the reverse).
 
+#### App Review accounts (prod, set up 2026-12-22)
+Three aliases of the developer inbox (one Gmail inbox, three separate
+accounts). Never use the owner's personal or real coaching email for any of
+them, and never one email for two roles: the review code gives full use of
+the review account, and "New code" signs it out everywhere.
+
+| Email | Role | Used where |
+|---|---|---|
+| `mohager.dev+azmgym@gmail.com` | owner of **Azm Demo Gym** (`cca690c9-4a05-4b0b-a2d7-2732480637fd`, `is_demo`) | captain dashboard: Settings → Review sign-in → **New code** |
+| `mohager.dev+azmcoach@gmail.com` | coach of **Azm Demo Coach** (`ac6105dc-de21-4f5c-afb3-5fb804703610`, `kind = coach`, `is_demo`) | coach web: reads and answers the reviewer's messages and check-ins |
+| `mohager.dev+azmreview@gmail.com` | the review account: trainee of Azm Demo Gym, the `review_sign_in` row | the app only (Back up my training); never the dashboard |
+
+Per submission:
+1. `scripts/make_invites/run.sh --review-notes --gym cca690c9-4a05-4b0b-a2d7-2732480637fd --coach ac6105dc-de21-4f5c-afb3-5fb804703610`
+   (your computer, `SUPABASE_URL` + `SUPABASE_SECRET_KEY` in the environment).
+2. Dashboard as `mohager.dev+azmgym@gmail.com` → Review sign-in → New code.
+3. After **Store listing**: App Store Connect → App Review notes (the two
+   lines at the end, the email and code in place of `<REVIEW_EMAIL>` /
+   `<REVIEW_CODE>`) and Play Console → App content → App access. Delete the
+   file. The codes never go in the repo, a PR, a chat or a log; one that does
+   is rotated at once.
+
 #### Demo gym for App Review
 Apple (2.1) and Google need a way into the gym features without a real captain.
 The demo code is a **secret-like value that never goes in the repo, a chat or a
@@ -378,13 +400,21 @@ Console → App content → App access (checked 2026-11-02 against the decision
 doc §8; re-read both consoles' pages before submitting).
 1. Once: Table editor → `gyms` → insert a gym named `Azm Demo Gym` with
    `is_demo = true` (nothing else); copy its `id`.
-2. For each submission, on your computer:
-   `scripts/make_invites/run.sh --demo --gym <demo-gym-id>`. It rotates the
-   code (the previous one stops working) and writes one PDF card with the code
-   and a QR, outside the repo, mode 0600.
-3. Paste the code and attach the QR image in the review notes: "Open Azm →
-   Join your gym → type the code (or scan the QR). Solo mode needs no account."
-   Then delete the PDF.
+2. For each submission, on your computer, one command rotates this code and
+   the demo coach code (below):
+   `scripts/make_invites/run.sh --review-notes --gym <demo-gym-id> --coach <demo-coach-gym-id>`.
+   It checks that both are demo spaces of the right kind, stops the previous
+   codes working, and writes two lines (`DEMO GYM CODE: …`,
+   `DEMO COACH CODE: …`) to `~/azm-invites/review-notes-<date>.txt`, outside
+   the repo, mode 0600, and to the clipboard when there is a clipboard tool.
+   It prints no code. If it says only the gym code was rotated, run it again.
+   (A card with a QR, for this code alone:
+   `scripts/make_invites/run.sh --demo --gym <demo-gym-id>`.)
+3. Paste the file's two lines at the end of App Store Connect → App Review →
+   Notes and into Play Console → App content → App access, with: "Open Azm →
+   Join your gym → type the code. Solo mode needs no account." Then delete the
+   file and copy something else over the clipboard. The review sign-in code
+   (below) is not in the file: it still comes from the dashboard.
    The demo code is a *reusable* code (kind `demo`): it needs the same attempt
    throttling as every code and must never be pasted into a PR, an issue, a chat,
    a log or the repo; if it leaks, run the script again (it rotates).
@@ -415,12 +445,14 @@ flag must be on for the reviewer.
    coaches one space); copy `gym_id` from the answer. Accepting the invite on
    the coach web is only needed to reply to the reviewer.
 2. Table editor → `gyms` → that row → `is_demo = true`.
-3. For each submission: `scripts/make_invites/run.sh --demo --gym <gym_id>`.
-   The reviewer types the 6-letter code (no 18+ tick, no request to accept).
-4. Put it in App Store Connect → App Review → Notes and Play Console → App
-   content → App access as **Demo coach code**, then delete the PDF. The same
-   secrets rules as the demo gym code above: never in the repo, a PR, a chat or
-   a log; run the script again if it leaks.
+3. For each submission: the one `--review-notes` command above, with this
+   `gym_id` as `--coach`. The reviewer types the 6-letter code (no 18+ tick, no
+   request to accept).
+4. Paste the file's two lines in App Store Connect → App Review → Notes and
+   Play Console → App content → App access, then delete the file (the review
+   sign-in code still comes from the dashboard). The same secrets rules as the
+   demo gym code above: never in the repo, a PR, a chat or a log; run the
+   script again if it leaks.
 5. The nightly `wipe_demo_data()` removes its messages, reports, check-ins,
    pending requests and fee records; the membership stays. The weekly check-in
    is open every day in a demo space.
@@ -471,7 +503,8 @@ label changes. Before each submission:
      link, phone and iOS version in `notes.txt` (the iOS version must be the
      latest release), and also attach the file here. Never put the video
      in the repo.
-   - **Notes:** add `DEMO GYM CODE: <code>` (step 3 above) at the end.
+   - **Notes:** add the `DEMO GYM CODE:` and `DEMO COACH CODE:` lines (Demo
+     gym for App Review, step 3) at the end.
    A later Store listing run overwrites the Notes, so add the code again
    after it.
 3. No tester screen may show in the store build (Guideline 2.2). The pose
