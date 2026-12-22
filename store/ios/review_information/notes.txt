@@ -11,7 +11,7 @@ No account is needed for the main features.
 - Exercise library and videos: open any exercise.
 - Move games: the Move card on Today. The front camera counts push-ups on the phone (Google ML Kit); nothing is recorded or uploaded. A manual counter works without the camera.
 - Join a gym (account with no email or password): first screen → "Join your gym" → "I have a code. Type it here" → the demo gym code below. Demo data is reset every night.
-- Online coaching (18+): the same steps with the demo coach code below, tick "I'm 18 or older", Join. My account → the coach → "Weekly check-in" and "Messages".
+- Online coaching (18+): the same steps with the demo coach code below. My account → the coach → "Weekly check-in" and "Messages".
 - Help: the help icon on Today, or Settings → "Help". The search runs on the phone. "Ask the AI guide" is optional: signed in, after the person taps Allow, the question, the screen name and the language go through our server to Google Gemini; we don't keep the text. Not offered in the EEA, Switzerland or the UK.
 - Delete the account: Settings → "My account" → "Delete account" → "Delete my account for good". Web page: https://azmm.pages.dev/delete-account.html
 - Review account (optional sign-in): Settings → "Back up my training" → email <REVIEW_EMAIL> → code <REVIEW_CODE>. The code works many times.

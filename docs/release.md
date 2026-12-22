@@ -404,6 +404,27 @@ doc §8; re-read both consoles' pages before submitting).
    `desk-purge` (daily) jobs exist without a manual step; the deploy workflow
    needs no change.
 
+#### Demo coach space for App Review
+Gives the reviewer online coaching (Messages, Weekly check-in, the coach card)
+without a real coach accepting a request (migration 0065). The `online_coaching`
+flag must be on for the reviewer.
+1. Once: SQL editor, as the project owner:
+   `select public.admin_create_coach_space('<email>', 'Azm Demo Coach');`
+   There is no button for this, and a row added by hand in `gyms` is not a
+   coaching space. Use an email that is not your real coaching one (one email
+   coaches one space); copy `gym_id` from the answer. Accepting the invite on
+   the coach web is only needed to reply to the reviewer.
+2. Table editor → `gyms` → that row → `is_demo = true`.
+3. For each submission: `scripts/make_invites/run.sh --demo --gym <gym_id>`.
+   The reviewer types the 6-letter code (no 18+ tick, no request to accept).
+4. Put it in App Store Connect → App Review → Notes and Play Console → App
+   content → App access as **Demo coach code**, then delete the PDF. The same
+   secrets rules as the demo gym code above: never in the repo, a PR, a chat or
+   a log; run the script again if it leaks.
+5. The nightly `wipe_demo_data()` removes its messages, reports, check-ins,
+   pending requests and fee records; the membership stays. The weekly check-in
+   is open every day in a demo space.
+
 #### Review sign-in for App Review (migration 0034, `review_sign_in`)
 Play and Apple also test **Back up my training**, which signs in with an
 emailed code they cannot read. The review account has a reusable code instead
