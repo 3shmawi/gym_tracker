@@ -167,6 +167,13 @@ Behind the same flag. Builds on body progress photos (`docs/features/body_progre
 - **Past check-ins**: "Measurement shared · 2 photos", or "2 photos shared" when only photos remain. **Stop sharing** says "Your coach will no longer see this measurement and its photos." and calls `stop_sharing_checkin(id, 'all')` when there are photos. When an edit would drop an old measurement, the note adds "Sending again takes the photos out too."
 - **Tests**: `share_for_checkin_test.dart` (what uploads, what stays, failures), `checkin_entities_test.dart` (photo ids, payload, hostile ids), `checkin_usecases_test.dart`, `checkin_controller_test.dart` (photos group), `checkin_view_test.dart` (+ two `screensUiTests` states), `supabase_gym_repository_test.dart`, `coach_checkin_flow.dart` (integration).
 
+## Demo coach space (App Review, migration 0065)
+A coaching space with `gyms.is_demo` takes the reusable `demo` invite: the
+6-letter code makes an active trainee at once (no request, no coach needed).
+Its weekly check-in is open every day, and the nightly `wipe_demo_data()`
+clears its messages, reports, check-ins, pending requests and fee records.
+Owner steps: `docs/release.md` → "Demo coach space for App Review".
+
 ## Analytics events
 No personal data, no codes, names or phones.
 
