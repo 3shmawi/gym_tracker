@@ -131,6 +131,17 @@ void main() {
     expect(path(), AppRoutes.home);
   });
 
+  testWidgets('/workout (nothing behind it): Android back goes home', (
+    tester,
+  ) async {
+    await pumpRouter(tester);
+    await open(tester, AppRoutes.workout);
+    expect(path(), AppRoutes.workout);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(path(), AppRoutes.home);
+  });
+
   testWidgets('nested pages: /plan/<day> and /plan/<day>/<exercise>', (
     tester,
   ) async {
