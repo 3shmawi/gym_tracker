@@ -20,6 +20,7 @@ class ExercisePreviewRow extends StatelessWidget {
     this.onTap,
     this.cover,
     this.note,
+    this.isCoachSpace = true,
     super.key,
   });
 
@@ -31,6 +32,9 @@ class ExercisePreviewRow extends StatelessWidget {
 
   final int number;
   final ExercisePreview preview;
+
+  /// Names the badge on a coach's target: "Coach's" or "Captain's weight".
+  final bool isCoachSpace;
 
   /// Opens the exercise's history; null: not tappable.
   final VoidCallback? onTap;
@@ -140,19 +144,33 @@ class ExercisePreviewRow extends StatelessWidget {
                       color: palette.textPrimary,
                     ),
                   ),
-                AppBadge(
-                  label: switch (suggestion.trend) {
-                    Trend.up => l10n.trendUp,
-                    Trend.keep => l10n.trendKeep,
-                    Trend.down => l10n.trendDown,
-                    Trend.firstTime => l10n.trendFirstTime,
-                  },
-                  tone: switch (suggestion.trend) {
-                    Trend.up => AppTone.up,
-                    Trend.keep => AppTone.keep,
-                    Trend.down => AppTone.down,
-                    Trend.firstTime => AppTone.fresh,
-                  },
+                // "Captain's weight" is longer than a trend word: it wraps
+                // instead of squeezing the name off a small screen.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: suggestion.trend == Trend.coach
+                        ? AppDimens.scaled(128)
+                        : double.infinity,
+                  ),
+                  child: AppBadge(
+                    label: switch (suggestion.trend) {
+                      Trend.up => l10n.trendUp,
+                      Trend.keep => l10n.trendKeep,
+                      Trend.down => l10n.trendDown,
+                      Trend.firstTime => l10n.trendFirstTime,
+                      Trend.coach =>
+                        isCoachSpace
+                            ? l10n.trendCoachWeight
+                            : l10n.trendCaptainWeight,
+                    },
+                    tone: switch (suggestion.trend) {
+                      Trend.up => AppTone.up,
+                      Trend.keep => AppTone.keep,
+                      Trend.down => AppTone.down,
+                      Trend.firstTime => AppTone.fresh,
+                      Trend.coach => AppTone.neutral,
+                    },
+                  ),
                 ),
               ],
             ),

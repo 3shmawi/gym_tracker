@@ -39,11 +39,13 @@ class NextWorkoutPage extends ConsumerWidget {
     final next = ref.watch(nextWorkoutControllerProvider);
     final active = ref.watch(activeWorkoutControllerProvider).value;
     final moveOn = ref.watch(moveGamesEnabledProvider).value ?? false;
+    final membership = ref.watch(activeMembershipProvider);
     return BackupOfferHost(
       child: GuideSpotlightScope(
         extra: guideExtraOf(context),
         child: NextWorkoutView(
           state: next,
+          isCoachSpace: membership?.gym.isCoach ?? true,
           covers: ref.watch(exerciseCoversProvider),
           latestNotes: {
             for (final MapEntry(:key, :value)

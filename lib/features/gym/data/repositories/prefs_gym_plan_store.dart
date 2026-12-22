@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/gym/data/plan_save_queue.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_plan_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/session_outbox.dart';
@@ -14,7 +15,9 @@ class PrefsGymPlanStore implements GymPlanStore {
 
   final SharedPreferences _prefs;
 
-  static String key(String membershipId) => 'gym.plan.$membershipId';
+  static const _prefix = 'gym.plan.';
+
+  static String key(String membershipId) => '$_prefix$membershipId';
 
   static bool _safe(String id) => RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(id);
 
@@ -77,6 +80,21 @@ class PrefsGymPlanStore implements GymPlanStore {
   Future<Result<void>> clear(String membershipId) => guard(() async {
     await _prefs.remove(key(membershipId));
   }, retries: 0);
+
+  @override
+  Future<Result<void>> clearExcept(Set<String> membershipIds) =>
+      guard(() async {
+        final gone = [
+          for (final k in _prefs.getKeys())
+            if (k.startsWith(_prefix) &&
+                !membershipIds.contains(k.substring(_prefix.length)))
+              k.substring(_prefix.length),
+        ];
+        await Future.wait([
+          for (final id in gone)
+            PlanSaveQueue.exclusive(id, () => _prefs.remove(key(id))),
+        ]);
+      }, retries: 0);
 }
 
 /// The finished gym workouts waiting for the server, in shared preferences.

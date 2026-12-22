@@ -24,4 +24,9 @@ abstract interface class GymPlanStore {
   Future<Result<StoredGymPlan?>> load(String membershipId);
   Future<Result<void>> save(String membershipId, StoredGymPlan stored);
   Future<Result<void>> clear(String membershipId);
+
+  /// Removes the copy of every membership not in [membershipIds] (sign-out,
+  /// account deletion, a membership that ended). A sync running for one of
+  /// them finishes first, so it can't write the copy back.
+  Future<Result<void>> clearExcept(Set<String> membershipIds);
 }

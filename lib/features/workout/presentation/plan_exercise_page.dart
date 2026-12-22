@@ -25,6 +25,7 @@ class PlanExercisePage extends ConsumerWidget {
       state: ref.watch(planEditorControllerProvider),
       dayId: dayId,
       exerciseId: exerciseId,
+      isCoachSpace: ref.watch(activeMembershipProvider)?.gym.isCoach ?? true,
       onRetry: () => unawaited(controller.retry()),
       onRetrySave: () => unawaited(controller.retrySave()),
       onBackToPlan: () => context.backTo(AppRoutes.plan),

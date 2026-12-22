@@ -142,6 +142,13 @@ workspace the plan comes from the gym, the editor follows the membership's
 rights, and finished workouts are uploaded (PR D: see "In a gym" in
 `workout.md`). Opening an ended gym's readable history is not built.
 
+### Coach note and target weight
+A gym or coach plan can carry a captain's or coach's note and target weight
+per exercise ([workout.md](workout.md#coach-note-and-target-weight)). The
+phone's plan copies are cleared on sign-out, account deletion and, after a
+membership refresh, for memberships that ended. `workout_finished` carries
+`coach_notes` and `coach_targets` (counts, never the text or the weight).
+
 ## Solo data import (PR C)
 `ImportSoloData` (`domain/usecases/import_solo_data.dart`) → RPC
 `import_solo_data(p_sessions, p_plan)` (migration 0009).

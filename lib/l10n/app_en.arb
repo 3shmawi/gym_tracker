@@ -2546,5 +2546,76 @@
   "settingsGuideAi": "AI answers in Help",
   "@settingsGuideAi": {"description": "Settings switch: allow asking the AI guide in Help."},
   "settingsGuideAiDetail": "Questions go to Google Gemini. Don't type personal details.",
-  "@settingsGuideAiDetail": {"description": "Settings: the line under the AI answers switch."}
+  "@settingsGuideAiDetail": {"description": "Settings: the line under the AI answers switch."},
+  "trendCoachWeight": "Coach's weight",
+  "@trendCoachWeight": {
+    "description": "The badge on a weight the coach set."
+  },
+  "trendCaptainWeight": "Captain's weight",
+  "@trendCaptainWeight": {
+    "description": "The same badge in a gym."
+  },
+  "coachCardTitle": "From your coach",
+  "@coachCardTitle": {
+    "description": "Title of the coach's note and target on an exercise."
+  },
+  "captainCardTitle": "From your captain",
+  "@captainCardTitle": {
+    "description": "The same title in a gym."
+  },
+  "coachTarget": "Target: {weight}",
+  "@coachTarget": {
+    "description": "The coach's target weight; {weight} is weightKg or weightPlate.",
+    "placeholders": {
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "coachNoteLabel": "Note from your coach: {note}",
+  "@coachNoteLabel": {
+    "description": "Screen reader label of the coach's note.",
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "captainNoteLabel": "Note from your captain: {note}",
+  "@captainNoteLabel": {
+    "description": "Screen reader label of the captain's note.",
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "coachUnitChangeTitle": "Change the unit?",
+  "@coachUnitChangeTitle": {
+    "description": "Title of the question before a unit change that removes a target weight."
+  },
+  "coachUnitChangeBody": "This removes your coach's target weight.",
+  "@coachUnitChangeBody": {
+    "description": "Body of that question, coach space."
+  },
+  "captainUnitChangeBody": "This removes your captain's target weight.",
+  "@captainUnitChangeBody": {
+    "description": "Body of that question, gym."
+  },
+  "coachUnitChangeConfirm": "Change unit",
+  "@coachUnitChangeConfirm": {
+    "description": "Confirms the unit change."
+  },
+  "planTargetAndWeight": "{target} · {weight}",
+  "@planTargetAndWeight": {
+    "description": "A plan row's target followed by the coach's target weight.",
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "weight": {
+        "type": "String"
+      }
+    }
+  }
 }

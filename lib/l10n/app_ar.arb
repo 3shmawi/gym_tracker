@@ -1309,5 +1309,17 @@
   "guideConsentAllow": "أسمح",
   "guideConsentNotNow": "مش دلوقتي",
   "settingsGuideAi": "إجابات الذكاء الاصطناعي في المساعدة",
-  "settingsGuideAiDetail": "الأسئلة بتروح لـ Google Gemini. متكتبش بيانات شخصية."
+  "settingsGuideAiDetail": "الأسئلة بتروح لـ Google Gemini. متكتبش بيانات شخصية.",
+  "trendCoachWeight": "وزن الكوتش",
+  "trendCaptainWeight": "وزن الكابتن",
+  "coachCardTitle": "من الكوتش",
+  "captainCardTitle": "من الكابتن",
+  "coachTarget": "المستهدف: {weight}",
+  "coachNoteLabel": "ملاحظة من الكوتش: {note}",
+  "captainNoteLabel": "ملاحظة من الكابتن: {note}",
+  "coachUnitChangeTitle": "تغيّر الوحدة؟",
+  "coachUnitChangeBody": "ده هيشيل الوزن اللي الكوتش حدده.",
+  "captainUnitChangeBody": "ده هيشيل الوزن اللي الكابتن حدده.",
+  "coachUnitChangeConfirm": "غيّر الوحدة",
+  "planTargetAndWeight": "{target} · {weight}"
 }

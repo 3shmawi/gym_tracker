@@ -13,6 +13,7 @@ import 'package:gym_tracker/features/workout/domain/usecases/get_next_workout.da
 import 'package:gym_tracker/features/workout/domain/usecases/summarize_workout.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/workout_flow.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
+import 'package:gym_tracker/features/workout/presentation/workout_analytics.dart';
 import 'package:meta/meta.dart';
 
 /// Everything the active-workout screen shows.
@@ -239,13 +240,17 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     }
     await _repo.saveDraft(null);
     unawaited(
-      Analytics.capture('workout_finished', {
-        'day': current.dayIndex + 1,
-        'sets': current.draft.sets.length,
-        'planned_sets': current.plannedSets,
-        'minutes': current.summary.duration.inMinutes,
-        'records': current.summary.records.length,
-      }),
+      Analytics.capture(
+        'workout_finished',
+        WorkoutAnalytics.finished(
+          day: current.day,
+          dayNumber: current.dayIndex + 1,
+          sets: current.draft.sets.length,
+          plannedSets: current.plannedSets,
+          minutes: current.summary.duration.inMinutes,
+          records: current.summary.records.length,
+        ),
+      ),
     );
     state = const AsyncData(null);
     ref.invalidate(nextWorkoutControllerProvider);

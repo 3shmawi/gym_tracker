@@ -3,7 +3,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:meta/meta.dart';
 
-/// What last time says about the next set's weight.
+/// What the next set's weight comes from: last time, or the coach.
 enum Trend {
   /// Hit every target rep last time: add one weight step.
   up,
@@ -16,6 +16,9 @@ enum Trend {
 
   /// Never done: the member picks a weight.
   firstTime,
+
+  /// The coach set a target weight: it is the weight.
+  coach,
 }
 
 @immutable

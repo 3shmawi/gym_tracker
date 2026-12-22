@@ -2,6 +2,7 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/push/push_service.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
+import 'package:gym_tracker/features/gym/domain/repositories/gym_plan_repository.dart';
 import 'package:gym_tracker/features/notes/domain/repositories/notes_repository.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 
@@ -10,16 +11,22 @@ import 'package:gym_tracker/features/workout/domain/repositories/workout_reposit
 /// the gym's push notifications first (the server needs the session to drop
 /// its id; the phone unregisters even when that fails).
 class SignOut {
-  const new(this._account, this._local, {this.push});
+  const new(this._account, this._local, {this.push, this.plans});
 
   final AccountRepository _account;
   final GymLocalRepository _local;
   final PushService? push;
 
+  /// The phone's copies of the gym plans.
+  final GymPlanStore? plans;
+
   Future<Result<void>> call() async {
     await _stopPush(push, serverToo: true);
     final result = await _account.signOut();
-    if (result is Success<void>) await _local.clear();
+    if (result is Success<void>) {
+      await _local.clear();
+      await _clearPlans(plans);
+    }
     return result;
   }
 }
@@ -49,6 +56,7 @@ class DeleteAccount {
     this.notes,
     this.eraseBody,
     this.push,
+    this.plans,
   });
 
   final AccountRepository _account;
@@ -59,6 +67,7 @@ class DeleteAccount {
   /// Clears the body measurements, the pull cursor and the shares.
   final Future<void> Function()? eraseBody;
   final PushService? push;
+  final GymPlanStore? plans;
 
   Future<Result<void>> call({required bool eraseLocalWorkouts}) async {
     final result = await _account.deleteAccount();
@@ -66,6 +75,7 @@ class DeleteAccount {
     // The server rows went with the account (cascade): only the phone.
     await _stopPush(push, serverToo: false);
     await _local.clear();
+    await _clearPlans(plans);
     if (eraseLocalWorkouts) {
       await _workouts.clearHistory();
       await notes?.clear();
@@ -81,6 +91,16 @@ Future<void> _stopPush(PushService? push, {required bool serverToo}) async {
   if (push == null) return;
   try {
     await (serverToo ? push.disable() : push.stopLocal());
+  } on Object {
+    return;
+  }
+}
+
+/// Removes every plan copy (a coach's notes are in them). Never fails the
+/// caller.
+Future<void> _clearPlans(GymPlanStore? plans) async {
+  try {
+    await plans?.clearExcept(const {});
   } on Object {
     return;
   }

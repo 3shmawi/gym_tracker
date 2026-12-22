@@ -11,6 +11,7 @@ import 'package:gym_tracker/l10n/l10n.dart';
 
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
+import 'coach_samples.dart';
 import 'plan_samples.dart';
 
 class DayCalls {
@@ -233,7 +234,27 @@ void main() {
     });
   });
 
+  testWidgets("the row adds the coach's target weight", (tester) async {
+    await tester.pumpApp(
+      view(
+        AsyncData(PlanEditorState(plan: coachedPlan(note: coachNoteEn))),
+        dayId: 'day-1',
+      ),
+    );
+    expect(plain('3×12 · 100 kg · rest 90 s · step 2.5 kg'), findsWidgets);
+    // The note is on the exercise's screen, not in the list.
+    expect(find.text(coachNoteEn), findsNothing);
+  });
+
   screensUiTests({
+    'plan_day_coach_en': () => view(
+      AsyncData(PlanEditorState(plan: coachedPlan(note: coachNoteEn))),
+      dayId: 'day-1',
+    ),
+    'plan_day_coach_ar': () => view(
+      AsyncData(PlanEditorState(plan: coachedPlan(note: coachNoteAr))),
+      dayId: 'day-1',
+    ),
     'plan_day': () => view(const AsyncData(planState)),
     'plan_day_captain_only': () =>
         view(const AsyncData(captainOnlyState), dayId: 'day-1'),

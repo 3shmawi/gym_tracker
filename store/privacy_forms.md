@@ -45,6 +45,12 @@ Definitions used (read 2026-11-04):
 | Reps of a Move round | the member taps *Save to my training* | the phone; then like any workout (a gym's upload, backup if on) | like any workout | like any workout |
 | Rest notification content | rest timer | **never leaves the phone** | — | — |
 
+## Coach note and target weight (checked 2026-12-22)
+No new data type and no new answer: the app **receives** a captain's or coach's
+note and target weight as part of the gym or coach plan. A plan save or the
+personal backup can carry them back, under types already declared (Fitness
+info, Health info, Other user-generated content).
+
 ## Notes (added 2026-12-03)
 Notes are free text the member writes for themselves. They leave the phone
 only when the member turns backup on, go to Supabase (`personal_notes`), and

@@ -52,8 +52,12 @@ class NextWorkoutView extends StatelessWidget {
     this.covers = const {},
     this.latestNotes = const {},
     this.onRefresh,
+    this.isCoachSpace = true,
     super.key,
   });
+
+  /// The active workspace is a coach's space (not a gym).
+  final bool isCoachSpace;
 
   /// Pull down to ask the gym for the plan again (members of a gym). Null:
   /// no pull-to-refresh.
@@ -266,6 +270,7 @@ class NextWorkoutView extends StatelessWidget {
           covers: covers,
           latestNotes: latestNotes,
           onRefresh: onRefresh,
+          isCoachSpace: isCoachSpace,
         ),
         AsyncData() => EmptyView(
           icon: Icons.fitness_center,
@@ -321,8 +326,10 @@ class _Workout extends StatelessWidget {
     this.covers = const {},
     this.latestNotes = const {},
     this.onRefresh,
+    this.isCoachSpace = true,
   });
 
+  final bool isCoachSpace;
   final Future<void> Function()? onRefresh;
   final NextWorkout next;
 
@@ -546,6 +553,7 @@ class _Workout extends StatelessWidget {
                           ExercisePreviewRow(
                             number: i + 1,
                             preview: preview,
+                            isCoachSpace: isCoachSpace,
                             cover: covers[preview.exercise.id],
                             note: latestNotes[preview.exercise.id],
                             onTap: onOpenExercise == null
