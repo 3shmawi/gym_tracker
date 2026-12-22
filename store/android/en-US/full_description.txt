@@ -43,10 +43,20 @@ TRAIN WITH YOUR GYM
 • Your captain can set your plan and follow your progress from the Azm dashboard
 • The app takes your gym's colours and logo
 
+ONLINE COACHING
+• Join your online coach with their link (18 or older)
+• Send a weekly check-in: how the week went, sleep, energy and, if you want, a measurement and photos
+• Message your coach in the app, report any message, and leave whenever you want
+• Your coach sees only what you train in their space
+
+HELP WHEN YOU NEED IT
+• Type what you want to do: Azm opens the right screen and points at the button
+• Or ask the AI guide in your own words (optional, only after you allow it, not in every region)
+
 YOUR HISTORY IS SAFE
 • Your whole history stays on your phone, and works offline
 • Turn on backup to get everything back on a new phone
 
 Arabic and English, light and dark mode, and big-text friendly.
 
-Privacy first: we only collect what the app needs, and the camera never leaves your phone. Privacy policy: https://azmm.pages.dev/privacy
+Privacy first: we only collect what the app needs, and the Move games camera never leaves your phone. Privacy policy: https://azmm.pages.dev/privacy
