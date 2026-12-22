@@ -288,3 +288,34 @@ describe('Move games rounds', () => {
     expect(dart).toContain(`static const moveDayId = '${MOVE_DAY_ID}';`);
   });
 });
+
+describe('lastTopSets (the plan editor\'s "Last" line)', () => {
+  function client(data: unknown, error: unknown = null) {
+    const calls: unknown[][] = [];
+    const b: any = new Proxy({}, {
+      get: (_t, name: string) =>
+        name === 'then'
+          ? (resolve: (v: unknown) => void) => { resolve({ data, error }); }
+          : (...args: unknown[]) => (calls.push([name, ...args]), b),
+    });
+    return { client: { from: (table: string) => (calls.push(['from', table]), b) } as unknown as SupabaseClient, calls };
+  }
+  const row = (exercise: string, day: number, weight: unknown) => ({ session_id: S1, exercise_id: exercise, finished_at: `2026-11-${String(day).padStart(2, '0')}T10:00:00Z`, top_weight: weight, reps_at_top: 5, is_record: false });
+
+  it('keeps the newest point of each exercise, from the newest 500 rows; bad rows are dropped', async () => {
+    const { client: c, calls } = client([row('a', 9, 'heavy'), row('a', 8, 100), row('b', 7, 40), row('a', 1, 90), row('../x', 6, 1)]);
+    const r = await new ProgressRepository(c).lastTopSets(M);
+    expect(r.ok && [...r.value].map(([id, p]) => [id, p.topWeight])).toEqual([['a', 100], ['b', 40]]);
+    expect(calls).toContainEqual(['from', 'member_exercise_progress']);
+    expect(calls).toContainEqual(['eq', 'membership_id', M]);
+    expect(calls).toContainEqual(['order', 'finished_at', { ascending: false }]);
+    expect(calls).toContainEqual(['limit', 500]);
+  });
+
+  it('a failure is a failed result; a crafted id never reaches the server', async () => {
+    expect((await new ProgressRepository(client(null, { code: '42501', message: 'no' }).client).lastTopSets(M)).ok).toBe(false);
+    const crafted = client([]);
+    expect((await new ProgressRepository(crafted.client).lastTopSets("x' or 1=1")).ok).toBe(false);
+    expect(crafted.calls).toEqual([]);
+  });
+});

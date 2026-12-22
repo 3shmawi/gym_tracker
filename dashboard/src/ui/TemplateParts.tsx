@@ -50,8 +50,10 @@ export function TemplateBanner({ template, memberName, changes, newer, gone, can
   );
 }
 
-export function ReplaceDialog({ memberName, templates, online, busy, onPick, onClose }: {
+export function ReplaceDialog({ memberName, hasPlan, templates, online, busy, onPick, onClose }: {
   readonly memberName: string;
+  /** The member already has a plan: its coach notes and target weights go with it. */
+  readonly hasPlan: boolean;
   readonly templates: readonly Template[];
   readonly online: boolean;
   readonly busy: boolean;
@@ -85,7 +87,7 @@ export function ReplaceDialog({ memberName, templates, online, busy, onPick, onC
               );
             })}
           </fieldset>
-          <p class="warn-text">{t('copy.replaceOne')}</p>
+          <p class="warn-text">{t('copy.replaceOne')}{hasPlan ? ` ${t('coach.willBeRemoved')}` : ''}</p>
         </>
       )}
       {!online ? <p class="cap">{t('plan.offlineHint')}</p> : null}

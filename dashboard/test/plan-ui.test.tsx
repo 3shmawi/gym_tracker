@@ -8,10 +8,12 @@ import type { ManagedGym } from '../src/gyms/gyms';
 import { I18nContext, makeI18n, translate, type MessageKey } from '../src/i18n';
 import type { Member, MembersRepository } from '../src/members/members';
 import { PlanPage } from '../src/pages/PlanPage';
+import { PlanDayView } from '../src/ui/PlanDayView';
 import { ALL_PERMISSIONS } from '../src/gyms/permissions';
 import type { Plan } from '../src/plans/model';
 import type { PlansRepository, StoredPlan } from '../src/plans/plans';
 import type { TemplatesRepository } from '../src/plans/templates';
+import type { ProgressRepository } from '../src/progress/progress';
 import { fakeSections } from './fakeSections';
 
 const GYM = 'b0000000-0000-4000-8000-000000000001';
@@ -29,7 +31,8 @@ function setup(over: Partial<Record<keyof PlansRepository, unknown>> = {}) {
   const media = { load: vi.fn(() => Promise.resolve(failed({ kind: 'server' }))) } as unknown as MediaRepository;
   const templates = { list: vi.fn(() => Promise.resolve(ok([]))), link: vi.fn(() => Promise.resolve(ok({ templateId: null, templateVersion: null }))) } as unknown as TemplatesRepository;
   const sections = fakeSections().repo;
-  return { plans, members, media, templates, sections };
+  const progress = { lastTopSets: vi.fn(() => Promise.resolve(ok(new Map()))) } as unknown as ProgressRepository;
+  return { plans, members, media, templates, sections, progress };
 }
 
 let host: HTMLElement;
@@ -44,7 +47,7 @@ afterEach(async () => {
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
 async function mount(s: ReturnType<typeof setup>, memberId = id(1), signals: ((gym: string, on: (kind: string) => void) => () => void) | null = null) {
   await act(() => {
-    render(<SignalsContext.Provider value={signals}><I18nContext.Provider value={makeI18n('en')}><PlanPage gym={gym} memberId={memberId} members={s.members} plans={s.plans as unknown as PlansRepository} templates={s.templates} media={s.media} sections={s.sections} cloudName={null} online /></I18nContext.Provider></SignalsContext.Provider>, host);
+    render(<SignalsContext.Provider value={signals}><I18nContext.Provider value={makeI18n('en')}><PlanPage gym={gym} memberId={memberId} members={s.members} plans={s.plans as unknown as PlansRepository} templates={s.templates} media={s.media} sections={s.sections} progress={s.progress} cloudName={null} online /></I18nContext.Provider></SignalsContext.Provider>, host);
   });
   await flush();
 }
@@ -206,5 +209,190 @@ describe('PlanPage state', () => {
     await act(() => { button(en('pick.addName', { name: 'Leg Curl' })).click(); });
     await flush();
     expect(host.textContent).toContain('Leg Curl');
+  });
+});
+
+// ------------------------------------------------- the coach's note and target ----
+
+const bench = (over: Partial<Plan['days'][number]['exercises'][number]> = {}) => ({ id: 'abs', name: { ar: 'بطن', en: 'Abs' }, sets: 3, reps: 8, rest: 90, step: 5, superset: false, unit: 'kg' as const, ...over });
+const coachPlan = (over: Parameters<typeof bench>[0] = {}): Plan => ({ days: [{ id: 'day-1', name: { ar: 'صدر', en: 'Chest' }, exercises: [bench(over)] }, { id: 'day-2', name: { ar: 'رجل', en: 'Legs' }, exercises: [] }] });
+const point = (topWeight: number) => ({ sessionId: 's', exerciseId: 'abs', finishedAt: new Date('2026-12-12T10:00:00Z'), topWeight, repsAtTop: 5, isRecord: false });
+
+async function coachMount(p: Plan, over: { last?: number; lastFails?: boolean; save?: unknown } = {}) {
+  const s = setup({ get: vi.fn(() => Promise.resolve(ok(stored(p, 2)))), ...(over.save ? { save: over.save } : {}) });
+  s.progress = { lastTopSets: vi.fn(() => Promise.resolve(over.lastFails ? failed({ kind: 'server' }) : ok(new Map(over.last === undefined ? [] : [['abs', point(over.last)]])))) } as unknown as ProgressRepository;
+  await mount(s);
+  return s;
+}
+const addLabel = en('coach.addFor', { name: 'Abs' });
+const weightBox = () => host.querySelector<HTMLInputElement>(`input[aria-label="${en('coach.weightFor', { name: 'Abs' })}"]`);
+const noteBox = () => host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${en('coach.noteFor', { name: 'Abs' })}"]`);
+async function type(el: HTMLInputElement | HTMLTextAreaElement | null, value: string) {
+  if (!el) throw new Error('no field');
+  await act(() => {
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function click(label: string) {
+  await act(() => { button(label).click(); });
+  await flush();
+}
+async function choose(label: string, value: string) {
+  const select = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+  if (!select) throw new Error(label);
+  await act(() => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+const savedExercise = (s: ReturnType<typeof setup>) => (vi.mocked(s.plans.save as PlansRepository['save']).mock.calls[0]?.[2] as Plan).days[0]?.exercises[0];
+
+describe('PlanPage coach fields', () => {
+  it('one button opens both fields and focuses the first; what is typed is saved, cleaned', async () => {
+    const s = await coachMount(coachPlan());
+    expect(weightBox()).toBeNull();
+    await click(addLabel);
+    expect(document.activeElement).toBe(weightBox());
+    await type(weightBox(), ' ٢٢٫٥ ');
+    await type(noteBox(), '  Slow down\r\non the way  ');
+    expect(host.textContent).toContain('20/200');
+    await click(en('plan.save'));
+    expect(savedExercise(s)).toMatchObject({ targetWeight: 22.5, coachNote: 'Slow down\non the way' });
+  });
+
+  it('emptying both fields removes the values', async () => {
+    const s = await coachMount(coachPlan({ coachNote: 'x', targetWeight: 60 }));
+    expect(weightBox()?.value).toBe('60');
+    await type(weightBox(), '');
+    await type(noteBox(), '   ');
+    expect(noteBox()).not.toBeNull();
+    await click(en('plan.save'));
+    expect(savedExercise(s)).not.toHaveProperty('targetWeight');
+    expect(savedExercise(s)).not.toHaveProperty('coachNote');
+  });
+
+  it.each([
+    ['weight', '1,000', 'coach.weightErrorKg'],
+    ['weight', 'abc', 'coach.weightErrorKg'],
+    ['note', 'a'.repeat(201), 'coach.noteError'],
+    ['note', `left${String.fromCharCode(0x202e)}right`, 'coach.noteError'],
+    ['note', `a${String.fromCharCode(0)}b`, 'coach.noteError'],
+  ] as const)('a bad %s (%s) keeps Save off, survives a day switch, and Undo clears it', async (field, value, error) => {
+    const s = await coachMount(coachPlan({ targetWeight: 60 }));
+    await type(field === 'weight' ? weightBox() : noteBox(), value);
+    expect(host.textContent).toContain(en(error));
+    expect(host.textContent).toContain(en('coach.fixToSave', { day: 'Chest' }));
+    expect((field === 'weight' ? weightBox() : noteBox())?.getAttribute('aria-invalid')).toBe('true');
+    expect(button(en('plan.save')).disabled).toBe(true);
+    const tab = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('.day-tabs button')].find((b) => b.textContent.startsWith(name));
+    await act(() => { tab('Legs')?.click(); });
+    await act(() => { tab('Chest')?.click(); });
+    expect((field === 'weight' ? weightBox() : noteBox())?.value).toBe(value);
+    await click(en('plan.undo'));
+    expect(weightBox()?.value).toBe('60');
+    expect(host.textContent).not.toContain(en(error));
+    expect(s.plans.save).not.toHaveBeenCalled();
+  });
+
+  it('leaving a field keeps bad text and tidies good text', async () => {
+    await coachMount(coachPlan({ targetWeight: 60 }));
+    const leave = (el: Element | null) => act(() => { el?.dispatchEvent(new Event('blur')); });
+    await type(weightBox(), '70,5');
+    await leave(weightBox());
+    expect(weightBox()?.value).toBe('70.5');
+    await type(weightBox(), '70.');
+    await leave(weightBox());
+    expect(weightBox()?.value).toBe('70.');
+  });
+
+  it('a new unit removes the target, says so until it is typed again; reps hides the weight', async () => {
+    const s = await coachMount(coachPlan({ targetWeight: 60, coachNote: 'x' }));
+    await choose(en('plan.unitFor', { name: 'Abs' }), 'plate');
+    expect(weightBox()?.value).toBe('');
+    expect(host.textContent).toContain(en('coach.unitChanged'));
+    await type(weightBox(), '7.5');
+    expect(host.textContent).not.toContain(en('coach.unitChanged'));
+    expect(host.textContent).toContain(en('coach.weightErrorPlate'));
+    // The bad text goes with the unit it was typed for.
+    await choose(en('plan.unitFor', { name: 'Abs' }), 'reps');
+    expect(weightBox()).toBeNull();
+    expect(host.textContent).not.toContain(en('coach.weightErrorPlate'));
+    await click(en('plan.save'));
+    expect(savedExercise(s)).toMatchObject({ unit: 'reps', coachNote: 'x' });
+    expect(savedExercise(s)).not.toHaveProperty('targetWeight');
+  });
+
+  it('a day view without coach props (no client) shows nothing of them', async () => {
+    const day = coachPlan({ coachNote: 'x', targetWeight: 60 }).days[0];
+    if (!day) throw new Error('no day');
+    const nothing = () => undefined;
+    await act(() => {
+      render(<PlanDayView day={day} index={0} dayCount={1} editable covers={new Map()} cloudName={null} onDay={nothing} onAdd={nothing} onTargets={nothing} onSuperset={nothing} onExercise={nothing} />, host);
+    });
+    expect(host.querySelector('.coach-row')).toBeNull();
+    expect(host.textContent).not.toContain(en('coach.note'));
+  });
+
+  it('a note with markup is text', async () => {
+    await coachMount(coachPlan({ coachNote: '<img src=x onerror=alert(1)>' }));
+    expect(noteBox()?.value).toBe('<img src=x onerror=alert(1)>');
+    expect(host.querySelector('[onerror]')).toBeNull();
+  });
+
+  it('view only: plain text, no fields, no button, nothing when empty', async () => {
+    const ended = people[2]?.id ?? '';
+    const s = setup({ get: vi.fn(() => Promise.resolve(ok(stored(coachPlan({ coachNote: '<b>hi</b>\nthere', targetWeight: 7, unit: 'plate' }), 2)))) });
+    await mount(s, ended);
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(host.querySelector('.coach-value.note')?.textContent).toBe('<b>hi</b>\nthere');
+    expect(host.textContent).toContain(en('coach.plate', { w: 7 }));
+    expect(host.textContent).not.toContain(en('coach.add'));
+    expect(host.textContent).not.toContain(en('coach.noteHelp'));
+    await act(() => { render(null, host); });
+    await mount(setup(), ended);
+    expect(host.querySelector('.coach-row')).toBeNull();
+  });
+
+  it.each([
+    ['kg reached', 'kg', 100, true, true],
+    ['kg not reached', 'kg', 90, true, false],
+    ['plate is never "Reached"', 'plate', 120, true, false],
+  ] as const)('last lifted: %s', async (_name, unit, lifted, line, reached) => {
+    await coachMount(coachPlan({ unit, targetWeight: 100 }), { last: lifted });
+    const text = host.querySelector('.coach-last')?.textContent;
+    expect(text !== undefined).toBe(line);
+    expect(text).toContain(en(unit === 'kg' ? 'coach.kg' : 'coach.plate', { w: lifted }));
+    expect(text).toContain('× 5 · ');
+    expect(text?.includes(en('coach.reached'))).toBe(reached);
+  });
+
+  it('no line without a target, or when it cannot be loaded', async () => {
+    await coachMount(coachPlan({ coachNote: 'x' }), { last: 100 });
+    expect(host.querySelector('.coach-last')).toBeNull();
+    await act(() => { render(null, host); });
+    await coachMount(coachPlan({ targetWeight: 100 }), { lastFails: true });
+    expect(host.querySelector('.coach-last')).toBeNull();
+    expect(weightBox()?.value).toBe('100');
+  });
+
+  it('the copy dialog says notes are not copied, and what a plan there loses', async () => {
+    await coachMount(coachPlan());
+    await click(en('plan.copy'));
+    expect(host.textContent).toContain(en('coach.notCopied'));
+    expect(host.textContent).not.toContain(en('coach.willBeRemoved'));
+    await act(() => { host.querySelector<HTMLInputElement>(`input[aria-label="${en('copy.select', { name: 'Mona' })}"]`)?.click(); });
+    expect(host.textContent).toContain(en('coach.willBeRemoved'));
+  });
+
+  it('replace and save-as-template dialogs say it too', async () => {
+    const s = setup();
+    s.templates = { list: vi.fn(() => Promise.resolve(ok([{ id: 't1', name: { ar: 'ق', en: 'T' }, plan, version: 1, updatedAt: new Date() }]))), link: vi.fn(() => Promise.resolve(ok({ templateId: null, templateVersion: null }))) } as unknown as TemplatesRepository;
+    await mount(s);
+    await click(en('tpl.replace'));
+    expect(host.textContent).toContain(en('coach.willBeRemoved'));
+    await click(en('copy.cancel'));
+    await click(en('tpl.saveAs'));
+    expect(host.textContent).toContain(en('coach.notCopied'));
   });
 });

@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { M, expect, samplePlan, test, type FakePlan } from './fixtures/supabase';
 import { msg, type Lang, type Theme } from './fixtures/helpers';
 import { memberPath, open, type OpenOptions } from './fixtures/members';
+import { ahmedProgress } from './fixtures/progress';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 const planPath = (id: string) => `${memberPath(id)}/plan`;
@@ -83,13 +84,27 @@ const screens: Screen[] = [
   },
 ];
 
+screens.push({
+  name: 'plan editor with the coach fields open, one with an error',
+  options: { path: planPath(M.ahmed), plans, progress: { [M.ahmed]: ahmedProgress() } },
+  ready: async (page, lang) => {
+    const press = exName(lang, 'Flat Dumbbell Press', 'دفع دمبل مستوي');
+    await page.getByRole('button', { name: msg(lang, 'coach.addFor', { name: press }) }).click();
+    await page.getByLabel(msg(lang, 'coach.weightFor', { name: press })).fill('20');
+    await page.getByLabel(msg(lang, 'coach.noteFor', { name: press })).fill('x'.repeat(201));
+    await expect(page.getByText(msg(lang, 'coach.noteError'))).toBeVisible();
+    await expect(page.locator('.coach-last')).toBeVisible();
+  },
+});
+
 const looks: { lang: Lang; theme: Theme }[] = [
   { lang: 'en', theme: 'light' },
   { lang: 'ar', theme: 'dark' },
 ];
 
 for (const screen of screens) {
-  for (const { lang, theme } of looks) {
+  const coach = screen.name.includes('coach fields') ? [{ lang: 'en' as const, theme: 'dark' as const }, { lang: 'ar' as const, theme: 'light' as const }] : [];
+  for (const { lang, theme } of [...looks, ...coach]) {
     test(`axe: ${screen.name} (${lang} ${theme})`, async ({ page }) => {
       await open(page, { ...screen.options, lang, theme });
       await screen.ready(page, lang);
@@ -128,6 +143,14 @@ test('the editor works from the keyboard: change a target, add an exercise, save
   expect(body.days[0]?.exercises.some((e) => e.id === 'face_pull')).toBe(true);
 });
 
+test('the coach fields do not scroll the page sideways at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await open(page, { path: planPath(M.ahmed), plans, lang: 'ar' });
+  await page.getByRole('button', { name: msg('ar', 'coach.addFor', { name: 'بطن' }) }).click();
+  await expect(page.getByLabel(msg('ar', 'coach.weightFor', { name: 'بطن' }))).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test('dialogs trap Tab and close with Escape', async ({ page }) => {
   await open(page, { path: planPath(M.ahmed), plans });
   const rename = page.getByRole('button', { name: msg('en', 'plan.renameDay') });
@@ -141,4 +164,16 @@ test('dialogs trap Tab and close with Escape', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(rename).toBeFocused();
+});
+
+test('the plan table fits a laptop: names are not broken letter by letter, the note is not cut off', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page, { path: planPath(M.ahmed), plans });
+  await page.getByRole('button', { name: msg('en', 'coach.addFor', { name: 'Abs' }) }).click();
+  const box = page.locator('.plan-card-box');
+  expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  const heights = await box.locator('.who b').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height));
+  expect(Math.max(...heights)).toBeLessThan(70);
+  await page.setViewportSize({ width: 900, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(900);
 });

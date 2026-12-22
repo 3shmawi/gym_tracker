@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { M, expect, samplePlan, test, type FakePlan } from './fixtures/supabase';
 import { msg } from './fixtures/helpers';
 import { memberPath, open } from './fixtures/members';
+import { ahmedProgress } from './fixtures/progress';
 
 const en = (key: Parameters<typeof msg>[1], values?: Record<string, string | number>) => msg('en', key, values);
 export const planPath = (id: string) => `${memberPath(id)}/plan`;
@@ -179,4 +180,34 @@ test.describe('a member\'s plan', () => {
     await page.goto(memberPath(M.ahmed));
     await expect(page.getByRole('link', { name: en('member.openPlan') })).toBeVisible();
   });
+});
+
+test('the coach writes a target weight and a note: saved, still there after a reload, not copied', async ({ page }) => {
+  const mock = await open(page, { path: planPath(M.ahmed), plans: { [M.ahmed]: at(3) }, progress: { [M.ahmed]: ahmedProgress() } });
+  const name = 'Flat Dumbbell Press';
+  await page.getByRole('button', { name: en('coach.addFor', { name }) }).click();
+  const weight = page.getByLabel(en('coach.weightFor', { name }));
+  await expect(weight).toBeFocused();
+  await weight.pressSequentially('22,5');
+  await page.getByLabel(en('coach.noteFor', { name })).fill('Elbows in\nslow');
+  // The newest workout had 22.5 kg for 12 reps: reached.
+  await expect(page.locator('.coach-last')).toContainText('22.5 kg × 12');
+  await expect(page.locator('.coach-last')).toContainText(en('coach.reached'));
+  await page.getByRole('button', { name: en('plan.save') }).click();
+  await expect(page.getByText(en('plan.saved', { name: 'Ahmed Hassan' }))).toBeVisible();
+  const first = (lastSave(mock)?.p_body as { days: { exercises: Record<string, unknown>[] }[] }).days[0]?.exercises[0];
+  expect(first).toMatchObject({ target_weight: 22.5, coach_note: 'Elbows in\nslow' });
+
+  await page.reload();
+  await expect(weight).toHaveValue('22.5');
+  await expect(page.getByLabel(en('coach.noteFor', { name }))).toHaveValue('Elbows in\nslow');
+
+  await page.getByRole('button', { name: en('plan.copy') }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(en('coach.notCopied'))).toBeVisible();
+  await dialog.getByLabel(en('copy.select', { name: 'Mona Ali' })).check();
+  await dialog.getByRole('button', { name: en('copy.goOne') }).click();
+  await expect(dialog.getByText(en('copy.done', { ok: 1, total: 1 }))).toBeVisible();
+  expect(lastSave(mock)?.p_membership_id).toBe(M.mona);
+  expect(JSON.stringify(lastSave(mock)?.p_body)).not.toMatch(/coach_note|target_weight/);
 });

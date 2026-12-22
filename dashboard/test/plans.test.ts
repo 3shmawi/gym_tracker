@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { diffPlans } from '../src/plans/diff';
 import * as edit from '../src/plans/edit';
-import { bodyBytes, cleanPlanName, coachNoteOk, LIMITS, nameFrom, nameProblem, newPlanId, parsePlan, planIds, planProblem, targetWeightOk, toBody, withoutCoachFields, type Plan, type PlanExercise } from '../src/plans/model';
+import { bodyBytes, cleanPlanName, coachNoteOk, LIMITS, nameFrom, nameProblem, newPlanId, parsePlan, parseTargetWeight, planIds, planProblem, targetWeightOk, toBody, withoutCoachFields, type Plan, type PlanExercise } from '../src/plans/model';
 import { PlansRepository, toStoredPlan } from '../src/plans/plans';
 import { changeLine, planFailureKey } from '../src/plans/text';
 import { makeI18n } from '../src/i18n';
@@ -423,5 +423,38 @@ describe('PlansRepository', () => {
     const v = await repo.versions([M, 'not-a-uuid', M]);
     expect(v.ok && [...v.value.entries()]).toEqual([[M, 2]]);
     expect(calls.at(-1)?.filters).toContainEqual(['in', 'membership_id', [M]]);
+  });
+});
+
+describe('parseTargetWeight', () => {
+  it.each([
+    ['100', 'kg', 100],
+    [' 22.5 ', 'kg', 22.5],
+    ['22,5', 'kg', 22.5],
+    ['٢٢٫٥', 'kg', 22.5],
+    ['۷', 'plate', 7],
+    ['0.01', 'kg', 0.01],
+    ['1000', 'kg', 1000],
+  ] as const)('reads %s (%s)', (text, unit, value) => {
+    expect(parseTargetWeight(text, unit)).toBe(value);
+  });
+
+  it.each([
+    ['1,000', 'kg'],
+    ['1.000', 'kg'],
+    ['0', 'kg'],
+    ['1000.01', 'kg'],
+    ['22.555', 'kg'],
+    ['-5', 'kg'],
+    ['1e3', 'kg'],
+    ['12.', 'kg'],
+    ['.5', 'kg'],
+    ['abc', 'kg'],
+    ['', 'kg'],
+    ['7.5', 'plate'],
+    ['10', 'reps'],
+    ['10', 'seconds'],
+  ] as const)('refuses %s (%s)', (text, unit) => {
+    expect(parseTargetWeight(text, unit)).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ const problemKey = (raw: string): MessageKey | null => {
   return p === 'too_long' ? 'name.tooLong' : null;
 };
 
-export function NameDialog({ title, initial, onSave, onClose }: { readonly title: string; readonly initial: PlanName | null; readonly onSave: (name: PlanName) => void; readonly onClose: () => void }) {
+export function NameDialog({ title, hint, initial, onSave, onClose }: { readonly title: string; readonly hint?: string; readonly initial: PlanName | null; readonly onSave: (name: PlanName) => void; readonly onClose: () => void }) {
   const { t } = useI18n();
   const [ar, setAr] = useState(initial?.ar ?? '');
   const [en, setEn] = useState(initial?.en ?? '');
@@ -33,6 +33,7 @@ export function NameDialog({ title, initial, onSave, onClose }: { readonly title
   return (
     <Dialog titleId="name-title" onClose={onClose}>
       <h2 class="h2" id="name-title">{title}</h2>
+      {hint ? <p class="cap">{hint}</p> : null}
       <form
         class="stack-sm"
         onSubmit={(event) => {
