@@ -55,6 +55,7 @@ import 'flows/build_plan_flow.dart';
 import 'flows/coach_checkin_flow.dart';
 import 'flows/coach_join_flow.dart';
 import 'flows/coach_messages_flow.dart';
+import 'flows/coach_note_flow.dart';
 import 'flows/gym_card_flow.dart';
 import 'flows/gym_pictures_flow.dart';
 import 'flows/gym_requests_flow.dart';
@@ -986,6 +987,43 @@ void main() {
     tester,
   ) async {
     await coachMessagesFlow(tester, freshInstall: freshInstall);
+  });
+
+  testWidgets("online coaching: the coach's note and target weight", (
+    tester,
+  ) async {
+    FeatureFlags.overrides[Flags.gymJoin] = true;
+    FeatureFlags.overrides[Flags.onlineCoaching] = true;
+    addTearDown(FeatureFlags.overrides.clear);
+    await freshInstall(tester);
+    await app.main();
+    useFakeRestAlarm();
+    final account = FakeAccountRepository();
+    Dependencies.accountRepository = account;
+    Dependencies.gymRepository = FakeGymRepository()
+      ..membershipsResult = Success([coachMember()]);
+    Dependencies.gymPlanRepository = FakePlanServer()
+      ..plan = gymPlan(
+        membershipId: 'cm1',
+        updatedBy: 'coach',
+        plan: coachNotePlan(),
+      );
+    Dependencies.gymPlanStore = MemoryPlanStore();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('welcome_skip')));
+    await tester.pumpAndSettle();
+    account.emit(emailSession);
+    await tester.pumpAndSettle();
+    appRouter.go(AppRoutes.profile);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('profile_switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('workspace_cm1')));
+    await tester.pumpAndSettle();
+    appRouter.go(AppRoutes.home);
+    await tester.pumpAndSettle();
+    await coachNoteFlow(tester);
+    await beat(tester, 2000);
   });
 
   testWidgets('member requests: renew by transfer, then see it', (

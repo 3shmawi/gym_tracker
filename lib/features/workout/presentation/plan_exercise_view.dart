@@ -14,6 +14,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/edit_plan.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/coach_card.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/plan_widgets.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
@@ -34,10 +35,14 @@ class PlanExerciseView extends StatelessWidget {
     required this.onDelete,
     this.onOpenGuide,
     this.onSetRange,
+    this.isCoachSpace = true,
     super.key,
   });
 
   final AsyncValue<PlanEditorState> state;
+
+  /// "Your coach" (a coach's space) or "your captain" (a gym).
+  final bool isCoachSpace;
   final String dayId;
   final String exerciseId;
   final VoidCallback onRetry;
@@ -141,6 +146,18 @@ class _Editor extends StatelessWidget {
     if (ok) view.onDelete();
   }
 
+  /// A unit change drops the coach's target weight: ask first.
+  Future<void> _setUnit(BuildContext context, ExerciseUnit unit) async {
+    if (e.targetWeight != null &&
+        !await confirmCoachUnitChange(
+          context,
+          isCoachSpace: view.isCoachSpace,
+        )) {
+      return;
+    }
+    view.onSetTargets(unit: unit);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -234,6 +251,16 @@ class _Editor extends StatelessWidget {
               ),
             ),
           ),
+        if (e.coachNote != null || e.targetWeight != null) ...[
+          SizedBox(height: AppDimens.sm),
+          CoachCard(
+            key: const Key('coach_card'),
+            note: e.coachNote,
+            targetWeight: e.targetWeight,
+            unit: e.unit,
+            isCoachSpace: view.isCoachSpace,
+          ),
+        ],
         _Section(l10n.planTargets),
         AppCard(
           child: Column(
@@ -396,7 +423,9 @@ class _Editor extends StatelessWidget {
                   },
                   selected: unit == e.unit,
                   onTap: () {
-                    if (edit && unit != e.unit) view.onSetTargets(unit: unit);
+                    if (edit && unit != e.unit) {
+                      unawaited(_setUnit(context, unit));
+                    }
                   },
                 ),
             ],

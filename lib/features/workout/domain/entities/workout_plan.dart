@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/text/plain_text.dart';
 import 'package:meta/meta.dart';
 
 /// A name in both languages: exercises and days are known by either
@@ -69,19 +70,61 @@ class Exercise {
     this.supersetWithNext = false,
     this.unit = ExerciseUnit.kg,
     this.repsTop,
+    this.coachNote,
+    this.targetWeight,
   });
-  factory fromJson(Map<String, Object?> json) => Exercise(
-    id: json['id']! as String,
-    name: LocalizedName.fromJson(json['name']! as Map<String, Object?>),
-    targetSets: json['sets']! as int,
-    targetReps: json['reps']! as int,
-    restSeconds: json['rest']! as int,
-    weightStep: (json['step']! as num).toDouble(),
-    supersetWithNext: json['superset']! as bool,
-    unit: ExerciseUnit.parse(json['unit']),
-    // A wrong type throws, like a bad 'reps' (docs/designs/rep_ranges.md).
-    repsTop: json['top'] as int?,
-  );
+  factory fromJson(Map<String, Object?> json) {
+    final unit = ExerciseUnit.parse(json['unit']);
+    // A coach's hint that breaks its rules is left out, never thrown on:
+    // a hint must not make a plan unreadable.
+    final note = json['coach_note'];
+    final weight = json['target_weight'];
+    return Exercise(
+      coachNote: note is String && isValidCoachNote(note) ? note : null,
+      targetWeight: weight is num && isValidTargetWeight(weight, unit)
+          ? weight.toDouble()
+          : null,
+      id: json['id']! as String,
+      name: LocalizedName.fromJson(json['name']! as Map<String, Object?>),
+      targetSets: json['sets']! as int,
+      targetReps: json['reps']! as int,
+      restSeconds: json['rest']! as int,
+      weightStep: (json['step']! as num).toDouble(),
+      supersetWithNext: json['superset']! as bool,
+      unit: unit,
+      // A wrong type throws, like a bad 'reps' (docs/designs/rep_ranges.md).
+      repsTop: json['top'] as int?,
+    );
+  }
+
+  /// Longest [coachNote], in characters.
+  static const maxCoachNote = 200;
+
+  /// Heaviest [targetWeight], in the exercise's unit.
+  static const maxTargetWeight = 1000.0;
+
+  /// The server's rule for a coach's note: plain text of 1 to [maxCoachNote]
+  /// characters, neither starting nor ending with white space (`trim` also
+  /// takes U+00A0 and U+FEFF).
+  static bool isValidCoachNote(String note) =>
+      PlainText.isValidUpTo(note, maxCoachNote) && note.trim() == note;
+
+  /// The server's rule for a target weight: kg above 0 up to 1000 with at
+  /// most 2 decimals, a whole plate 1 to 1000, none for reps or seconds.
+  static bool isValidTargetWeight(num weight, ExerciseUnit unit) {
+    if (!weight.isFinite || weight <= 0 || weight > maxTargetWeight) {
+      return false;
+    }
+    switch (unit) {
+      case ExerciseUnit.kg:
+        final hundredths = weight * 100;
+        return (hundredths - hundredths.roundToDouble()).abs() < 1e-7;
+      case ExerciseUnit.plate:
+        return weight >= 1 && weight == weight.roundToDouble();
+      case ExerciseUnit.reps || ExerciseUnit.seconds:
+        return false;
+    }
+  }
 
   /// Stable id, used to find this exercise's history. Never reused for
   /// another exercise.
@@ -104,6 +147,15 @@ class Exercise {
   /// With a range, [targetReps] is its bottom and the weight follows double
   /// progression (`SuggestWeight`). Stored as `top` (migration 0024).
   final int? repsTop;
+
+  /// The coach's (or captain's) note on this exercise for this person.
+  /// Written only by staff, in the web dashboard
+  /// (docs/designs/coach_exercise_notes.md).
+  final String? coachNote;
+
+  /// The weight (kg) or plate the coach set for every set; it takes the
+  /// place of the app's suggestion. Null: none.
+  final double? targetWeight;
 
   bool get hasRange => repsTop != null;
 
@@ -133,6 +185,9 @@ class Exercise {
     supersetWithNext: supersetWithNext ?? this.supersetWithNext,
     unit: unit ?? this.unit,
     repsTop: repsTop,
+    coachNote: coachNote,
+    // A target is in the old unit: it goes when the unit really changes.
+    targetWeight: unit != null && unit != this.unit ? null : targetWeight,
   );
 
   /// The same exercise with the rep range [top]; null removes the range
@@ -147,6 +202,8 @@ class Exercise {
     supersetWithNext: supersetWithNext,
     unit: unit,
     repsTop: top,
+    coachNote: coachNote,
+    targetWeight: targetWeight,
   );
 
   Map<String, Object?> toJson() => {
@@ -161,6 +218,9 @@ class Exercise {
     if (unit != ExerciseUnit.kg) 'unit': unit.name,
     // Only for a range: other plans are what they were before 0024.
     'top': ?repsTop,
+    // Only when the coach set them (0066).
+    'coach_note': ?coachNote,
+    'target_weight': ?targetWeight,
   };
 
   @override
@@ -174,7 +234,9 @@ class Exercise {
       other.weightStep == weightStep &&
       other.supersetWithNext == supersetWithNext &&
       other.unit == unit &&
-      other.repsTop == repsTop;
+      other.repsTop == repsTop &&
+      other.coachNote == coachNote &&
+      other.targetWeight == targetWeight;
 
   @override
   int get hashCode => Object.hash(
@@ -187,6 +249,8 @@ class Exercise {
     supersetWithNext,
     unit,
     repsTop,
+    coachNote,
+    targetWeight,
   );
 }
 

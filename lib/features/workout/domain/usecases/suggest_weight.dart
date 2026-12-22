@@ -17,6 +17,9 @@ import 'package:gym_tracker/features/workout/domain/usecases/working_sets.dart';
 /// - the best working set at or above the bottom → → same weight;
 /// - every working set below the bottom → ↓.
 ///
+/// A coach's target ([Exercise.targetWeight]) comes before all of this:
+/// [Trend.coach], history or not.
+///
 /// Units ([Exercise.unit]): a plate exercise moves one plate; a reps-only
 /// one keeps weight 0 (the trend still says whether to push the reps).
 class SuggestWeight {
@@ -26,6 +29,9 @@ class SuggestWeight {
   static const keepMargin = 2;
 
   WeightSuggestion call(Exercise exercise, List<LoggedSet> lastSets) {
+    if (exercise.targetWeight case final target? when exercise.unit.hasWeight) {
+      return WeightSuggestion(weight: target, trend: Trend.coach);
+    }
     final atWorking = workingSets(lastSets);
     if (atWorking.isEmpty) {
       return const WeightSuggestion(trend: Trend.firstTime);

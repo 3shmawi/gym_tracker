@@ -15,6 +15,7 @@ import 'package:gym_tracker/features/workout/presentation/next_workout_view.dart
 import '../../../helpers/home_menu.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
+import 'coach_samples.dart';
 
 /// Day 1 after a Day-4 session with the brief's real numbers, finished on
 /// Monday and opened on Thursday: the workout waited.
@@ -51,6 +52,14 @@ NextWorkout day2() => const GetNextWorkout()(
       sets: const [],
     ),
   ],
+  now: DateTime(2026, 11, 3),
+  workspace: null,
+);
+
+/// Day 1 with the coach's target on the first two exercises.
+NextWorkout coachDay(String note) => const GetNextWorkout()(
+  coachedPlan(note: note),
+  const [],
   now: DateTime(2026, 11, 3),
   workspace: null,
 );
@@ -100,6 +109,7 @@ Widget view(
   void Function({required bool fromCard})? onOpenMove,
   VoidCallback? onOpenNotes,
   VoidCallback? onOpenHelp,
+  bool isCoachSpace = true,
   ValueChanged<String>? onOpenExercise,
   void Function({
     required String exerciseId,
@@ -113,6 +123,7 @@ Widget view(
   DateTime Function()? now,
 }) => NextWorkoutView(
   state: state,
+  isCoachSpace: isCoachSpace,
   onRetry: onRetry ?? () {},
   onUseTemplate: onUseTemplate ?? () {},
   onOpenSettings: () {},
@@ -922,7 +933,31 @@ void main() {
     });
   });
 
+  group("a coach's target on Today", () {
+    testWidgets('the weight and its badge, never the note', (tester) async {
+      await tester.pumpApp(view(AsyncData(coachDay(coachNoteEn))));
+      expect(find.text("Coach's weight"), findsWidgets);
+      expect(find.text('100 kg'), findsWidgets);
+      expect(find.text(coachNoteEn), findsNothing);
+    });
+
+    testWidgets('in a gym: the captain', (tester) async {
+      await tester.pumpApp(
+        view(AsyncData(coachDay(coachNoteEn)), isCoachSpace: false),
+        locale: const Locale('ar'),
+      );
+      expect(find.text('وزن الكابتن'), findsWidgets);
+    });
+  });
+
   screensUiTests({
+    'next_workout_coach_en': () =>
+        view(AsyncData(coachDay(coachNoteEn)), onStart: () {}),
+    'next_workout_coach_ar': () => view(
+      AsyncData(coachDay(coachNoteAr)),
+      onStart: () {},
+      isCoachSpace: false,
+    ),
     'next_workout_done_today': () => view(
       AsyncData(doneToday()),
       onStart: () {},

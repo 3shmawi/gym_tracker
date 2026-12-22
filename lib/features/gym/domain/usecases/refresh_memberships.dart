@@ -2,6 +2,7 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_local_repository.dart';
+import 'package:gym_tracker/features/gym/domain/repositories/gym_plan_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_repository.dart';
 
 /// The workspace the person is in and the memberships they can pick from.
@@ -48,10 +49,18 @@ class LoadGymSnapshot {
 /// when the active gym is gone or the membership ended (revoked, removed): a
 /// person is never left inside a gym they can no longer train in.
 class RefreshMemberships {
-  const new(this._gyms, this._local);
+  const new(this._gyms, this._local, {this.plans, this.signedIn});
 
   final GymRepository _gyms;
   final GymLocalRepository _local;
+
+  /// The phone's copies of the gym plans: those of a membership that is not
+  /// active any more (or no longer listed) are removed.
+  final GymPlanStore? plans;
+
+  /// Asked after the answer: a session that ended by itself makes the answer
+  /// empty, and then nothing is removed (an unsent edit survives).
+  final bool Function()? signedIn;
 
   Future<Result<GymSnapshot>> call() async {
     final remote = await _gyms.loadMemberships();
@@ -71,7 +80,21 @@ class RefreshMemberships {
         );
         await _local.saveMemberships(value);
         await _local.saveWorkspace(snapshot.workspace);
+        if (signedIn?.call() ?? true) {
+          await _clearPlans({
+            for (final m in value)
+              if (m.isActive) m.id,
+          });
+        }
         return Success(snapshot);
+    }
+  }
+
+  Future<void> _clearPlans(Set<String> active) async {
+    try {
+      await plans?.clearExcept(active);
+    } on Object {
+      return;
     }
   }
 }

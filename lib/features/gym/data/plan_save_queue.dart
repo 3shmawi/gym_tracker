@@ -23,13 +23,36 @@ class PlanSaveQueue {
   static final Map<String, Future<void>> _tails = {};
   static final Map<String, _Waiting> _waiting = {};
 
-  /// Runs [task] after everything queued for [membershipId] before it.
+  /// The turns the current zone is inside.
+  static const _held = #planSaveQueueHeld;
+
+  /// Runs [task] after everything queued for [membershipId] before it. From
+  /// inside a turn of the same membership it runs at once: waiting for its
+  /// own turn would never end.
   static Future<T> exclusive<T>(
     String membershipId,
     Future<T> Function() task,
   ) {
+    final held = Zone.current[_held] as List<_Turn>? ?? const [];
+    if (held.any((t) => t.running && t.membershipId == membershipId)) {
+      return task();
+    }
     final previous = _tails[membershipId] ?? Future<void>.value();
-    final run = previous.then((_) async => await task());
+    final turn = _Turn(membershipId);
+    final run = previous.then(
+      (_) => runZoned(
+        () async {
+          try {
+            return await task();
+          } finally {
+            turn.running = false;
+          }
+        },
+        zoneValues: {
+          _held: [...held, turn],
+        },
+      ),
+    );
     final tail = run.then<void>((_) {}, onError: (_) {});
     _tails[membershipId] = tail;
     unawaited(
@@ -75,6 +98,13 @@ class PlanSaveQueue {
     );
     return mine.completer.future;
   }
+}
+
+class _Turn {
+  new(this.membershipId);
+
+  final String membershipId;
+  bool running = true;
 }
 
 class _Waiting {

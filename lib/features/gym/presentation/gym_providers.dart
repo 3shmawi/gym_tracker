@@ -18,6 +18,7 @@ import 'package:gym_tracker/features/gym/domain/usecases/end_account.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/gym_after_sign_in.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/switch_workspace.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 
@@ -96,9 +97,12 @@ class GymController extends AsyncNotifier<GymSnapshot> {
       _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
 
   Future<AppFailure?> _refresh() async {
+    final account = ref.read(accountRepositoryProvider);
     final result = await RefreshMemberships(
       ref.read(gymRepositoryProvider),
       _local,
+      plans: ref.read(gymPlanStoreProvider),
+      signedIn: () => account.session.isSignedIn,
     )();
     if (!ref.mounted) return null;
     switch (result) {
@@ -157,6 +161,7 @@ class AccountActions {
       _ref.read(accountRepositoryProvider),
       _ref.read(gymLocalRepositoryProvider),
       push: _ref.read(pushServiceProvider),
+      plans: _ref.read(gymPlanStoreProvider),
     )();
     if (result is Success<void>) {
       // Downloaded copies of photos from the account go with the session.
@@ -184,6 +189,7 @@ class AccountActions {
         _ref.read(bodyPhotoFilesProvider),
       ).call,
       push: _ref.read(pushServiceProvider),
+      plans: _ref.read(gymPlanStoreProvider),
     )(eraseLocalWorkouts: eraseLocalWorkouts);
     if (result is Success<void>) {
       unawaited(Analytics.capture('account_deleted'));

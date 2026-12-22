@@ -433,6 +433,15 @@ hold health details) and `target_weight`.
 - `import_solo_data` and the personal backup write only the caller's own
   `personal_plans` row.
 - The note never goes to logs, errors, push or the activity log.
+- **On the phone:** the two values are part of the gym plan copy
+  (`gym.plan.<membership id>` in shared preferences), in plain text. The copies
+  are cleared on sign-out, account deletion and when a membership ends (at the
+  next membership refresh while signed in). A session that ends by itself keeps
+  them, so an unsent edit is not lost. A phone backup (iCloud / Android Auto
+  Backup) may include them.
+- **In the app:** hostile values (too long, control or direction characters,
+  out of range) read as none; analytics gets counts only
+  (`test/features/workout/domain/entities/coach_fields_test.dart`).
 - pgTAP: `supabase/tests/coach_exercise_notes.test.sql`.
 
 ### Gym settings and logo upload (dashboard D5)
@@ -885,7 +894,9 @@ Pages headers and Git integration. Feature doc:
   advisories on 2026-12-10; it is pulled in at build time by
   `@preact/preset-vite` → `vite-prerender-plugin` → `node-html-parser` →
   `css-select@5`, which still asks for `css-what@^6`, and both builds and
-  the prerender pass with 8.1.0), not ignored.
+  the prerender pass with 8.1.0; `domutils`, pulled in by the same chain, to
+  4.1.2 for five advisories on 2026-12-22, checked with both builds), not
+  ignored.
 - **Accepted advisories** (only when no fixed release exists). An advisory
   can be accepted for a short time in `dashboard/osv-scanner.toml`
   (`[[IgnoredVulns]]` with an `id`, a `reason` and an `ignoreUntil` date

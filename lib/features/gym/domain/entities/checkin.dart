@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:gym_tracker/core/text/plain_text.dart';
 import 'package:meta/meta.dart';
 
 /// Where the person stands with this week's check-in
@@ -274,22 +275,6 @@ class CheckinReceipt {
 abstract final class CheckinText {
   static const maxLength = 1000;
 
-  /// Control characters the server refuses (`[[:cntrl:]]` without `\n`): the
-  /// C0 range, DEL, the C1 range and the two Unicode line separators.
-  static bool _control(int c) =>
-      (c < 0x20 && c != 0x0a) ||
-      c == 0x7f ||
-      (c >= 0x80 && c <= 0x9f) ||
-      c == 0x2028 ||
-      c == 0x2029;
-
-  /// `U+200E`, `U+200F`, `U+202A..U+202E`, `U+2066..U+2069`.
-  static bool _bidi(int c) =>
-      c == 0x200e ||
-      c == 0x200f ||
-      (c >= 0x202a && c <= 0x202e) ||
-      (c >= 0x2066 && c <= 0x2069);
-
   /// [raw] as the app sends it: line breaks as `\n`, trimmed. Empty means
   /// "no notes". Whether it is allowed is [isValid].
   static String clean(String raw) =>
@@ -300,18 +285,15 @@ abstract final class CheckinText {
 
   /// The same rules with another upper limit (messages: 2000, a report's
   /// note: 500), the server's `private.plain_text_ok(text, max)`.
-  static bool isValidUpTo(String cleaned, int max) {
-    final length = cleaned.runes.length;
-    if (length < 1 || length > max) return false;
-    return !cleaned.runes.any((c) => _control(c) || _bidi(c));
-  }
+  static bool isValidUpTo(String cleaned, int max) =>
+      PlainText.isValidUpTo(cleaned, max);
 
   /// A text from the server, ready to show: control and bidi characters
   /// removed (the server refuses them, so this only guards against a changed
   /// server). Null when nothing is left.
   static String? display(String text) {
     final kept = String.fromCharCodes(
-      text.runes.where((c) => !_control(c) && !_bidi(c)),
+      text.runes.where((c) => !PlainText.isHidden(c)),
     ).trim();
     return kept.isEmpty ? null : kept;
   }

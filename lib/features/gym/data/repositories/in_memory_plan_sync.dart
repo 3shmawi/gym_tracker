@@ -1,5 +1,6 @@
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/gym/data/plan_save_queue.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/gym_plan_repository.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/session_outbox.dart';
@@ -47,6 +48,16 @@ class InMemoryGymPlanStore implements GymPlanStore {
   @override
   Future<Result<void>> clear(String membershipId) async {
     _data.remove(membershipId);
+    return const Success(null);
+  }
+
+  @override
+  Future<Result<void>> clearExcept(Set<String> membershipIds) async {
+    await Future.wait([
+      for (final id in [..._data.keys])
+        if (!membershipIds.contains(id))
+          PlanSaveQueue.exclusive(id, () async => _data.remove(id)),
+    ]);
     return const Success(null);
   }
 }

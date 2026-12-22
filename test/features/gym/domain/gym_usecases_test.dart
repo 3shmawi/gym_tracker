@@ -4,6 +4,7 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/data/repositories/in_memory_gym_local_repository.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
@@ -14,10 +15,12 @@ import 'package:gym_tracker/features/gym/domain/usecases/redeem_invite.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/switch_workspace.dart';
 import 'package:gym_tracker/features/notes/domain/repositories/notes_repository.dart';
+import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helpers/gym_fakes.dart';
+import '../../../helpers/plan_sync_fakes.dart';
 import '../../../helpers/push_fakes.dart';
 
 void main() {
@@ -103,6 +106,92 @@ void main() {
         testCode,
       );
       expect((result as Failed<RedeemOutcome>).failure, isA<NetworkFailure>());
+    });
+  });
+
+  group("the phone's plan copies", () {
+    late MemoryPlanStore plans;
+
+    setUp(() {
+      plans = MemoryPlanStore()
+        ..data.addAll({
+          for (final id in ['m1', 'm2', 'gone'])
+            id: const StoredGymPlan(
+              plan: PlanTemplates.fiveDaySplit,
+              version: 1,
+            ),
+        });
+    });
+
+    test("a refresh keeps only the active memberships' copies", () async {
+      final gyms = FakeGymRepository(
+        memberships: Success([
+          member(),
+          member(id: 'm2', status: MembershipStatus.ended),
+        ]),
+      );
+      await RefreshMemberships(
+        gyms,
+        InMemoryGymLocalRepository(),
+        plans: plans,
+      )();
+      expect(plans.data.keys, ['m1']);
+    });
+
+    test('a failed refresh clears nothing', () async {
+      await RefreshMemberships(
+        FakeGymRepository(memberships: offline),
+        InMemoryGymLocalRepository(),
+        plans: plans,
+      )();
+      expect(plans.data.keys, ['m1', 'm2', 'gone']);
+    });
+
+    test('an empty answer after the session ended clears nothing', () async {
+      await RefreshMemberships(
+        FakeGymRepository(memberships: const Success([])),
+        InMemoryGymLocalRepository(),
+        plans: plans,
+        signedIn: () => false,
+      )();
+      expect(plans.data, hasLength(3));
+    });
+
+    test('switching workspace clears nothing', () async {
+      final local = InMemoryGymLocalRepository(memberships: [member()]);
+      await SwitchWorkspace(local)(
+        const SoloWorkspace(),
+        GymSnapshot(memberships: [member()]),
+      );
+      expect(plans.data, hasLength(3));
+    });
+
+    test('sign out removes every copy; a failed one none', () async {
+      final account = FakeAccountRepository(anonymousSession)
+        ..signOutResult = offline;
+      final local = InMemoryGymLocalRepository();
+      await SignOut(account, local, plans: plans)();
+      expect(plans.data, hasLength(3));
+      account.signOutResult = const Success(null);
+      await SignOut(account, local, plans: plans)();
+      expect(plans.data, isEmpty);
+    });
+
+    test('a session ended from outside keeps them', () async {
+      await HandleSessionEnded(InMemoryGymLocalRepository())();
+      expect(plans.data, hasLength(3));
+    });
+
+    test('account deletion removes every copy', () async {
+      SharedPreferences.setMockInitialValues({});
+      final account = FakeAccountRepository(anonymousSession);
+      await DeleteAccount(
+        account,
+        InMemoryGymLocalRepository(),
+        LocalWorkoutRepository(await SharedPreferences.getInstance()),
+        plans: plans,
+      )(eraseLocalWorkouts: false);
+      expect(plans.data, isEmpty);
     });
   });
 

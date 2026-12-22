@@ -79,13 +79,86 @@ void main() {
     expect(o.toast, isFalse);
   });
 
-  test('an older or equal version never replaces a newer local plan', () async {
+  test('an older version never replaces a newer local plan', () async {
     store.data['m1'] = StoredGymPlan(plan: renamedDay1(), version: 5);
-    for (final v in [1, 4, 5]) {
+    for (final v in [1, 4]) {
       server.plan = gymPlan(version: v, updatedBy: 'captain');
       expect(outcome(await sync()('m1')).replaced, isFalse, reason: '$v');
     }
     expect(store.data['m1']!.plan.days.first.name.en, 'Renamed');
+  });
+
+  group('the same version', () {
+    /// The server's plan with the coach's fields the phone's copy (saved by
+    /// an older app) lacks.
+    final withNote = coachPlan(note: 'Knees out', target: 100);
+    final without = coachPlan();
+
+    test('with other content replaces the copy, with no toast', () async {
+      store.data['m1'] = StoredGymPlan(
+        plan: without,
+        version: 5,
+        seenVersion: 4,
+      );
+      server.plan = gymPlan(version: 5, updatedBy: 'captain', plan: withNote);
+      final o = outcome(await sync()('m1'));
+      expect(o.replaced, isTrue);
+      expect(o.toast, isFalse);
+      final stored = store.data['m1']!;
+      expect(stored.plan.days.first.exercises.first.coachNote, 'Knees out');
+      expect(stored.plan.days.first.exercises.first.targetWeight, 100);
+      expect(stored.version, 5);
+      expect(stored.seenVersion, 4);
+    });
+
+    test('with the same content changes nothing', () async {
+      final stored = StoredGymPlan(plan: withNote, version: 5);
+      store.data['m1'] = stored;
+      server.plan = gymPlan(version: 5, updatedBy: 'captain', plan: withNote);
+      expect(outcome(await sync()('m1')).replaced, isFalse);
+      expect(store.data['m1'], same(stored));
+    });
+
+    test('during a workout nothing changes and nothing waits', () async {
+      final stored = StoredGymPlan(plan: without, version: 5);
+      store.data['m1'] = stored;
+      await workouts.saveDraft(
+        WorkoutDraft(dayId: without.days.first.id, startedAt: now),
+      );
+      server.plan = gymPlan(version: 5, updatedBy: 'captain', plan: withNote);
+      final o = outcome(await sync()('m1'));
+      expect((o.replaced, o.deferred, o.toast), (false, false, false));
+      expect(store.data['m1'], same(stored));
+
+      // The next sync after the workout does it, still with no toast.
+      await workouts.saveDraft(null);
+      final after = outcome(await sync()('m1'));
+      expect((after.replaced, after.toast), (true, false));
+    });
+
+    test('offline keeps the copy, note and all', () async {
+      store.data['m1'] = StoredGymPlan(plan: withNote, version: 5);
+      server.failFetch = const NetworkFailure();
+      expect(outcome(await sync()('m1')).offline, isTrue);
+      expect(store.data['m1']!.plan, isNot(isNull));
+      expect(
+        store.data['m1']!.plan.days.first.exercises.first.coachNote,
+        'Knees out',
+      );
+    });
+
+    test('an unsent edit still goes first', () async {
+      server.plan = gymPlan(version: 5, updatedBy: 'm1', plan: without);
+      store.data['m1'] = StoredGymPlan(
+        plan: withNote,
+        version: 5,
+        unsynced: true,
+      );
+      final o = outcome(await sync()('m1'));
+      expect(o.uploaded, isTrue);
+      expect(server.saves, 1);
+      expect(store.data['m1']!.version, 6);
+    });
   });
 
   test(
@@ -327,3 +400,21 @@ void main() {
     expect(store.data['m1']!.version, 2);
   });
 }
+
+/// A one-exercise plan, with the coach's fields when given.
+WorkoutPlan coachPlan({String? note, double? target}) => WorkoutPlan(
+  days: [
+    WorkoutDay(
+      id: 'd1',
+      name: const LocalizedName(ar: 'رجل', en: 'Legs'),
+      exercises: [
+        Exercise(
+          id: 'squat',
+          name: const LocalizedName(ar: 'سكوات', en: 'Squat'),
+          coachNote: note,
+          targetWeight: target,
+        ),
+      ],
+    ),
+  ],
+);

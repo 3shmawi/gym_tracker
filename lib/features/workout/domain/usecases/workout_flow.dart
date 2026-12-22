@@ -22,10 +22,10 @@ class SetCursor {
   /// 1-based.
   final int setNumber;
 
-  /// Prefilled: today's last set of this exercise; else, for a rep range,
-  /// the suggested weight; else last time's second set (its first when
-  /// there was one), a weight to adjust from rather than the heaviest; else
-  /// 0 (first time: the member picks).
+  /// Prefilled: today's last set of this exercise; else, with a coach's
+  /// target or a rep range, the suggested weight; else last time's second
+  /// set (its first when there was one), a weight to adjust from rather than
+  /// the heaviest; else 0 (first time: the member picks).
   final double weight;
 
   /// Prefilled. Fixed target: today's last set, else the target. Rep range:
@@ -116,8 +116,8 @@ class WorkoutFlow {
   /// set comes first while it has sets left. Unknown or finished: ignored.
   ///
   /// [suggestions] (exercise id → the weight suggestion shown on Today,
-  /// from finished workouts only, so fixed during the workout) set a rep
-  /// range exercise's first weight.
+  /// from finished workouts only, so fixed during the workout) set the
+  /// first weight of an exercise with a rep range or a coach's target.
   SetCursor? next(
     WorkoutDay day,
     List<LoggedSet> logged,
@@ -149,7 +149,7 @@ class WorkoutFlow {
           if (s.exerciseId == exercise.id) s,
       ];
       final last = lastTime[exercise.id] ?? const <LoggedSet>[];
-      final suggested = exercise.hasRange
+      final suggested = exercise.hasRange || exercise.targetWeight != null
           ? suggestions[exercise.id]?.weight
           : null;
       final weight = today.isNotEmpty

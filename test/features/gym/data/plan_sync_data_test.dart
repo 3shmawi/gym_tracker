@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/gym/data/plan_save_queue.dart';
 import 'package:gym_tracker/features/gym/data/repositories/prefs_gym_plan_store.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_gym_plan_repository.dart';
 import 'package:gym_tracker/features/gym/data/repositories/supabase_session_uploader.dart';
@@ -250,6 +253,52 @@ void main() {
       );
       expect(back.pending!.plan.days.first.name.en, 'Renamed');
       await store.clear('m1');
+      expect((await store.load('m1') as Success<StoredGymPlan?>).value, isNull);
+    });
+
+    test('clearExcept removes the other copies and nothing else', () async {
+      final store = PrefsGymPlanStore(
+        await prefs({'gym.session_outbox': '[]', 'other': 'x'}),
+      );
+      const copy = StoredGymPlan(plan: PlanTemplates.fiveDaySplit, version: 1);
+      for (final id in ['m1', 'm2', 'm3']) {
+        await store.save(id, copy);
+      }
+      await store.clearExcept({'m2'});
+      final p = await SharedPreferences.getInstance();
+      expect(p.getKeys(), {'gym.plan.m2', 'gym.session_outbox', 'other'});
+      await store.clearExcept(const {});
+      expect(p.getKeys(), {'gym.session_outbox', 'other'});
+    });
+
+    test('clearExcept waits for a running sync of that membership', () async {
+      final store = PrefsGymPlanStore(await prefs());
+      const copy = StoredGymPlan(plan: PlanTemplates.fiveDaySplit, version: 1);
+      await store.save('m1', copy);
+      final hold = Completer<void>();
+      final sync = PlanSaveQueue.exclusive('m1', () async {
+        await hold.future;
+        await store.save('m1', copy.copyWith(version: 2));
+      });
+      var cleared = false;
+      final clear = store.clearExcept(const {}).then((_) => cleared = true);
+      await pumpEventQueue();
+      expect(cleared, isFalse);
+      hold.complete();
+      await Future.wait([sync, clear]);
+      expect((await store.load('m1') as Success<StoredGymPlan?>).value, isNull);
+    });
+
+    test('clearExcept from inside a queued turn does not deadlock', () async {
+      final store = PrefsGymPlanStore(await prefs());
+      await store.save(
+        'm1',
+        const StoredGymPlan(plan: PlanTemplates.fiveDaySplit, version: 1),
+      );
+      await PlanSaveQueue.exclusive(
+        'm1',
+        () => store.clearExcept(const {}),
+      ).timeout(const Duration(seconds: 1));
       expect((await store.load('m1') as Success<StoredGymPlan?>).value, isNull);
     });
 

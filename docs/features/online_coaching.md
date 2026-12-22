@@ -67,6 +67,13 @@ sharing state and phone, nothing else) and a trigger that forbids changing a
 membership's role inside a coach gym. See
 [`gym_accounts_backend.md`](gym_accounts_backend.md).
 
+## Coach note and target weight
+The coach can give each plan exercise a note and a target weight from the
+dashboard. The client sees them in the plan and during the workout, offline
+too, and the first set starts at the coach's weight; when the coaching ends
+they are removed. Details: [workout.md](workout.md#coach-note-and-target-weight).
+`workout_finished` carries `coach_notes` and `coach_targets` (counts only).
+
 ## How it works (server, C1a)
 The backend reference (tables, RPCs, errors, limits, tests) is in
 [`gym_accounts_backend.md`](gym_accounts_backend.md) → "Online coaching".

@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_exercise_view.dart';
 
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
+import 'coach_samples.dart';
 import 'plan_samples.dart';
 
 class ExerciseCalls {
@@ -27,12 +29,14 @@ Widget view(
   String dayId = 'day-2',
   String exerciseId = 'db_front_raise',
   ExerciseCalls? calls,
+  bool isCoachSpace = true,
 }) {
   final c = calls ?? ExerciseCalls();
   return PlanExerciseView(
     state: state,
     dayId: dayId,
     exerciseId: exerciseId,
+    isCoachSpace: isCoachSpace,
     onRetry: () => c.retries++,
     onRetrySave: () => c.saveRetries++,
     onBackToPlan: () => c.backs++,
@@ -57,6 +61,13 @@ Future<void> tapKey(WidgetTester tester, Key key) async {
   await tester.tap(find.byKey(key));
   await tester.pumpAndSettle();
 }
+
+/// The unit chips are at the bottom of a lazy list.
+Future<void> showUnits(WidgetTester tester) => tester.scrollUntilVisible(
+  find.byKey(const Key('plan_unit_plate')),
+  200,
+  scrollable: find.byType(Scrollable).first,
+);
 
 Finder inRow(String rowKey, String label) => find.descendant(
   of: find.byKey(Key(rowKey)),
@@ -392,7 +403,133 @@ void main() {
     });
   });
 
+  group("the coach's note and target", () {
+    Widget coachView(
+      WorkoutPlan plan, {
+      ExerciseCalls? calls,
+      bool isCoachSpace = true,
+    }) => view(
+      AsyncData(PlanEditorState(plan: plan)),
+      dayId: 'day-1',
+      exerciseId: 'flat_db_press',
+      calls: calls,
+      isCoachSpace: isCoachSpace,
+    );
+
+    testWidgets('both show, with the coach label, read-only', (tester) async {
+      await tester.pumpApp(coachView(coachedPlan(note: 'Knees out')));
+      expect(find.text('From your coach'), findsOneWidget);
+      expect(find.text('Target: 100 kg'), findsOneWidget);
+      expect(find.text('Knees out'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Note from your coach: Knees out'),
+        findsOneWidget,
+      );
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('in a gym it is the captain', (tester) async {
+      await tester.pumpApp(
+        coachView(coachedPlan(note: 'x'), isCoachSpace: false),
+      );
+      expect(find.text('From your captain'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Note from your captain: x'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('neither: no card', (tester) async {
+      await tester.pumpApp(coachView(PlanTemplates.fiveDaySplit));
+      expect(find.byKey(const Key('coach_card')), findsNothing);
+      expect(find.text('From your coach'), findsNothing);
+    });
+
+    testWidgets('only a note, plate target in Arabic, hostile text is text', (
+      tester,
+    ) async {
+      const hostile = "<script>alert(1)</script> '; DROP TABLE plans; --";
+      await tester.pumpApp(coachView(coachedPlan(note: hostile, target: null)));
+      expect(find.text(hostile), findsOneWidget);
+      expect(find.textContaining('Target:'), findsNothing);
+      final plan = WorkoutPlan(
+        days: [
+          WorkoutDay(
+            id: 'day-1',
+            name: const LocalizedName(ar: 'ي', en: 'D'),
+            exercises: [
+              coached(
+                const Exercise(
+                  id: 'flat_db_press',
+                  name: LocalizedName(ar: 'أ', en: 'A'),
+                  unit: ExerciseUnit.plate,
+                ),
+                note: 'Slow down',
+                target: 7,
+              ),
+            ],
+          ),
+        ],
+      );
+      await tester.pumpApp(coachView(plan), locale: const Locale('ar'));
+      expect(find.text('المستهدف: بلاطة 7'), findsOneWidget);
+      expect(find.text('من الكوتش'), findsOneWidget);
+      // An English note stays left to right on an Arabic screen.
+      expect(
+        tester.widget<Text>(find.text('Slow down')).textDirection,
+        TextDirection.ltr,
+      );
+    });
+
+    testWidgets('a unit change asks first; cancel changes nothing', (
+      tester,
+    ) async {
+      final calls = ExerciseCalls();
+      await tester.pumpApp(coachView(coachedPlan(note: 'n'), calls: calls));
+      await showUnits(tester);
+      await tapKey(tester, const Key('plan_unit_plate'));
+      expect(find.text('Change the unit?'), findsOneWidget);
+      expect(
+        find.text("This removes your coach's target weight."),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('coach_unit_cancel')));
+      await tester.pumpAndSettle();
+      expect(calls.targets, isEmpty);
+
+      await showUnits(tester);
+      await tapKey(tester, const Key('plan_unit_plate'));
+      await tester.tap(find.byKey(const Key('coach_unit_confirm')));
+      await tester.pumpAndSettle();
+      expect(calls.targets, [
+        {'unit': ExerciseUnit.plate},
+      ]);
+    });
+
+    testWidgets('a note with no target: no question', (tester) async {
+      final calls = ExerciseCalls();
+      await tester.pumpApp(
+        coachView(coachedPlan(note: 'n', target: null), calls: calls),
+      );
+      await showUnits(tester);
+      await tapKey(tester, const Key('plan_unit_plate'));
+      expect(find.text('Change the unit?'), findsNothing);
+      expect(calls.targets, hasLength(1));
+    });
+  });
+
   screensUiTests({
+    'plan_exercise_coach_en': () => view(
+      AsyncData(PlanEditorState(plan: coachedPlan(note: coachNoteEn))),
+      dayId: 'day-1',
+      exerciseId: 'flat_db_press',
+    ),
+    'plan_exercise_coach_ar': () => view(
+      AsyncData(PlanEditorState(plan: coachedPlan(note: coachNoteAr))),
+      dayId: 'day-1',
+      exerciseId: 'flat_db_press',
+      isCoachSpace: false,
+    ),
     'plan_exercise_range': () => view(
       AsyncData(rangeState),
       dayId: 'day-1',

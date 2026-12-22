@@ -24,6 +24,11 @@ abstract final class PlanLimits {
   static const weightSteps = [0.5, 1.0, 1.25, 2.0, 2.5, 5.0];
   static const maxWeightStep = 50.0;
 
+  /// A coach's note and target weight on an exercise (their rules:
+  /// [Exercise.isValidCoachNote], [Exercise.isValidTargetWeight]).
+  static const int maxCoachNote = Exercise.maxCoachNote;
+  static const double maxTargetWeight = Exercise.maxTargetWeight;
+
   /// Targets for a new exercise.
   static const newSets = 3;
   static const newReps = 12;
@@ -125,6 +130,13 @@ String? validatePlan(WorkoutPlan plan) {
           e.weightStep <= 0 ||
           e.weightStep > PlanLimits.maxWeightStep) {
         return 'weight step out of range';
+      }
+      if (e.coachNote case final note? when !Exercise.isValidCoachNote(note)) {
+        return 'bad coach note';
+      }
+      if (e.targetWeight case final target?
+          when !Exercise.isValidTargetWeight(target, e.unit)) {
+        return 'target weight out of range';
       }
     }
   }

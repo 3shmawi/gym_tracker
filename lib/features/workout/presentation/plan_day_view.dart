@@ -170,9 +170,17 @@ class PlanDayView extends StatelessWidget {
 /// The detail line of an exercise: "3×12 · rest 90 s · step 2.5 kg". The
 /// first of a superset pair has no rest of its own.
 String planExerciseDetail(AppLocalizations l10n, Exercise e) {
-  final target = WorkoutFormat.ltr(
+  var target = WorkoutFormat.ltr(
     WorkoutFormat.target(e.targetSets, e.targetReps, e.repsTop),
   );
+  if (e.targetWeight case final weight?) {
+    target = l10n.planTargetAndWeight(
+      target,
+      e.unit == ExerciseUnit.plate
+          ? l10n.weightPlate(WorkoutFormat.weight(weight))
+          : l10n.weightKg(WorkoutFormat.weight(weight)),
+    );
+  }
   if (e.unit != ExerciseUnit.kg) {
     final unit = switch (e.unit) {
       ExerciseUnit.plate => l10n.planUnitPlate,

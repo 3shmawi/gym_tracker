@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
@@ -10,6 +12,9 @@ import 'package:gym_tracker/features/workout/domain/usecases/edit_plan.dart';
 /// (docs/decisions/gym_accounts.md §11): **the server's plan wins**.
 ///
 /// - newer `version` → the local plan is replaced;
+/// - the same `version` with other content (a copy saved by an older app
+///   lacks the coach's fields) → replaced without a toast; during a workout
+///   nothing happens, the next sync does it;
 /// - the workout waiting stays the same ([KeepNextWorkout]: the chosen day is
 ///   pinned when the history alone would now point elsewhere);
 /// - a workout in progress is untouched: the new plan waits (`pending`) and
@@ -113,15 +118,24 @@ class SyncGymPlan {
     }
     // A dropped edit is on the screen even when the version didn't grow
     // (rights taken away): the server's plan replaces it all the same.
+    var sameVersion = false;
     if (stored != null && remote.version <= stored.version && !dropped) {
-      return const Success(PlanSyncOutcome());
+      sameVersion = remote.version == stored.version;
+      if (!sameVersion ||
+          jsonEncode(remote.plan.toJson()) ==
+              jsonEncode(stored.plan.toJson())) {
+        return const Success(PlanSyncOutcome());
+      }
     }
     final draft = switch (await _workouts.loadDraft()) {
       Success(:final value) => value,
       Failed() => null,
     };
+    // Nothing was updated by anyone: no toast, and nothing kept waiting.
+    if (sameVersion && draft != null) return const Success(PlanSyncOutcome());
     // A dropped edit always says why it went.
     final toast =
+        !sameVersion &&
         stored != null &&
         ((remote.changedByOther && remote.version > stored.seenVersion) ||
             dropped);

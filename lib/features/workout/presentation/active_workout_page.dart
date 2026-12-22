@@ -87,6 +87,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage>
         context.canPop() ? context.pop() : context.go(AppRoutes.home);
     final view = ActiveWorkoutView(
       state: ref.watch(activeWorkoutControllerProvider),
+      isCoachSpace: ref.watch(activeMembershipProvider)?.gym.isCoach ?? true,
       covers: ref.watch(exerciseCoversProvider),
       latestNotes: {
         for (final MapEntry(:key, :value)

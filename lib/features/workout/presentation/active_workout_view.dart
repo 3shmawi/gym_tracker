@@ -16,6 +16,7 @@ import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/coach_card.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/log_panel.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/rest_panel.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
@@ -70,6 +71,7 @@ class ActiveWorkoutView extends StatelessWidget {
     this.onDockHeight,
     this.covers = const {},
     this.latestNotes = const {},
+    this.isCoachSpace = true,
     super.key,
   });
 
@@ -83,6 +85,9 @@ class ActiveWorkoutView extends StatelessWidget {
   /// The dock's height (logging, rest or finish) whenever it changes, so
   /// the floating video stays above it (board 4.3).
   final ValueChanged<double>? onDockHeight;
+
+  /// The active workspace is a coach's space (not a gym).
+  final bool isCoachSpace;
 
   /// null value: no workout in progress.
   final AsyncValue<ActiveWorkout?> state;
@@ -124,6 +129,7 @@ class ActiveWorkoutView extends StatelessWidget {
           onDockHeight: onDockHeight,
           covers: covers,
           latestNotes: latestNotes,
+          isCoachSpace: isCoachSpace,
         ),
         AsyncData() => EmptyView(
           icon: Icons.fitness_center,
@@ -161,8 +167,10 @@ class _Workout extends StatefulWidget {
     this.onDockHeight,
     this.covers = const {},
     this.latestNotes = const {},
+    this.isCoachSpace = true,
   });
 
+  final bool isCoachSpace;
   final Map<String, String> latestNotes;
   final Map<String, ImageProvider> covers;
   final ValueChanged<double>? onDockHeight;
@@ -277,6 +285,7 @@ class _WorkoutState extends State<_Workout> {
                               ? null
                               : () => actions.onHowTo!(preview.exercise.id),
                           latestNote: widget.latestNotes[preview.exercise.id],
+                          isCoachSpace: widget.isCoachSpace,
                           onNotes: actions.onNotes == null
                               ? null
                               : () => actions.onNotes!(preview.exercise.id),
@@ -596,7 +605,10 @@ class _CurrentExercise extends StatelessWidget {
     this.onNotes,
     this.latestNote,
     this.cover,
+    this.isCoachSpace = true,
   });
+
+  final bool isCoachSpace;
 
   final int number;
   final ExercisePreview preview;
@@ -680,12 +692,17 @@ class _CurrentExercise extends StatelessWidget {
                         Trend.keep => l10n.trendKeep,
                         Trend.down => l10n.trendDown,
                         Trend.firstTime => l10n.trendFirstTime,
+                        Trend.coach =>
+                          isCoachSpace
+                              ? l10n.trendCoachWeight
+                              : l10n.trendCaptainWeight,
                       },
                       tone: switch (preview.suggestion.trend) {
                         Trend.up => AppTone.up,
                         Trend.keep => AppTone.keep,
                         Trend.down => AppTone.down,
                         Trend.firstTime => AppTone.fresh,
+                        Trend.coach => AppTone.neutral,
                       },
                     ),
                   ],
@@ -739,6 +756,16 @@ class _CurrentExercise extends StatelessWidget {
               style: AppTextStyles.caption.copyWith(
                 color: palette.textSecondary,
               ),
+            ),
+          // The coach's part comes before the member's own note.
+          if (exercise.coachNote != null || exercise.targetWeight != null)
+            CoachCard(
+              key: Key('coach_block_${exercise.id}'),
+              note: exercise.coachNote,
+              targetWeight: exercise.targetWeight,
+              unit: exercise.unit,
+              isCoachSpace: isCoachSpace,
+              nested: true,
             ),
           if (latestNote != null)
             NoteLine(key: Key('note_line_${exercise.id}'), text: latestNote!),

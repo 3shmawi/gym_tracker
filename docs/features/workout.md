@@ -210,6 +210,33 @@ migration 0025; the captain's dashboard shows and keeps it but doesn't
 offer it. Older apps read it as kg. The library's **Plank** uses it, and
 Move games' plank rounds save to it.
 
+## Coach note and target weight
+Design: [designs/coach_exercise_notes.md](../designs/coach_exercise_notes.md).
+In a gym or coach space the coach can set, per plan exercise, a note
+(`coach_note`, 1–200 characters) and a target weight (`target_weight`, in the
+exercise's unit). They are written from the dashboard only; the app reads them.
+- **Read** as `Exercise.coachNote` / `targetWeight`. A value the server's rules
+  would refuse (too long, control or direction characters, out of range) reads
+  as none. They are written back to JSON only when set, and the server keeps
+  its own values when a client saves (migration 0066).
+- **Shown** in a card ("From your coach" / "From your captain") on the plan's
+  exercise and under the current exercise during the workout (both exercises of
+  a superset); the plan day lists the weight next to the target, and Today
+  marks it "Coach's weight" / "Captain's weight". All of it is read from the
+  phone's plan copy, so it works offline.
+- **Prefill:** a target weight is the first set's weight, ahead of last time's
+  (`SuggestWeight`, `Trend.coach`), for fixed reps, ranges and plates. A weight
+  already logged today or set by hand still wins.
+- **Unit change:** changing the exercise's unit drops the target, after a
+  confirmation sheet.
+- **Sync:** the same plan `version` with different content (an ended membership
+  clears the two fields without a new version) replaces the phone's copy with
+  no toast, unless an offline edit is still waiting.
+- **Cleared** from the phone on sign-out, account deletion and when the
+  membership ends.
+- Flows: `integration_test/flows/coach_note_flow.dart` (also run without a
+  device by `test/features/workout/coach_note_e2e_test.dart`).
+
 ## Rules
 - **Days have stable ids** (`WorkoutDay.id`). Finished workouts, the workout
   in progress and the chosen day store the day's **id**, not its position,
@@ -690,7 +717,7 @@ plugin README.
 | `next_day_chosen` | Member picks the next day | `day` (1-based) |
 | `workout_left` | A workout in progress was left by picking another day | `sets` (logged sets dropped) |
 | `workout_started` | A new workout starts | `day` (1-based) |
-| `workout_finished` | Finish confirmed | `day`, `sets`, `planned_sets`, `minutes`, `records` |
+| `workout_finished` | Finish confirmed | `day`, `sets`, `planned_sets`, `minutes`, `records`, `coach_notes`, `coach_targets` (counts of the day's exercises with a note / a target; never the text or the weight) |
 | `workout_exercise_picked` | An exercise is picked out of the planned order | `position` (1-based), `exercises` |
 | `progress_opened` | Progress screen opened | none |
 | `exercise_history_opened` | An exercise's history opened | none (the id comes from a link) |
@@ -877,6 +904,14 @@ set → log it.
 **Caption (English):** Every exercise now has its picture, and how to do it is one tap away. The little workout button follows you everywhere: start, resume, or watch your rest from any screen.
 **Caption (Egyptian Arabic):** كل تمرين بقى ليه صورته، وطريقة الأداء على بعد دوسة. وزرار التمرين الصغير معاك في كل حتة: تبدأ أو تكمّل أو تشوف الراحة من أي صفحة.
 **Hashtags:** #flutter #buildinpublic #gym #fitness
+
+**Coach note and target weight:** Today already shows "Coach's weight" → open
+the plan → the day → the exercise: the coach's note → back → start: the note is
+under the exercise and set 1 is at the coach's weight → log → finish.
+**Hook:** Your coach's cue, right where you lift.
+**Caption (English):** Your coach writes the cue and the weight once. They are there on every set, even without internet.
+**Caption (Egyptian Arabic):** الكوتش بيكتب الملاحظة والوزن مرة واحدة، وتلاقيهم قدامك في كل مجموعة، حتى من غير نت.
+**Hashtags:** #flutter #buildinpublic #gym #coaching
 
 ## Home menu (UX pass)
 The home bar has one button, **Menu** (`home_menu_button`). It opens a sheet

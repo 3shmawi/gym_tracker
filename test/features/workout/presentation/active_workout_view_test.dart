@@ -15,6 +15,7 @@ import 'package:gym_tracker/features/workout/presentation/active_workout_view.da
 
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
+import 'coach_samples.dart';
 
 final _now = DateTime(2026, 11, 2, 18, 30);
 
@@ -33,8 +34,12 @@ final _history = [
 ];
 
 /// Builds the screen state like the controller does.
-ActiveWorkout workout(int day, List<LoggedSet> sets, {DateTime? restEndsAt}) {
-  const plan = PlanTemplates.fiveDaySplit;
+ActiveWorkout workout(
+  int day,
+  List<LoggedSet> sets, {
+  DateTime? restEndsAt,
+  WorkoutPlan plan = PlanTemplates.fiveDaySplit,
+}) {
   final next = const GetNextWorkout()(
     plan,
     _history,
@@ -54,9 +59,14 @@ ActiveWorkout workout(int day, List<LoggedSet> sets, {DateTime? restEndsAt}) {
     totalDays: next.totalDays,
     draft: draft,
     previews: next.exercises,
-    cursor: const WorkoutFlow().next(next.day, sets, {
-      for (final p in next.exercises) p.exercise.id: p.lastSets,
-    }),
+    cursor: const WorkoutFlow().next(
+      next.day,
+      sets,
+      {for (final p in next.exercises) p.exercise.id: p.lastSets},
+      suggestions: {
+        for (final p in next.exercises) p.exercise.id: p.suggestion,
+      },
+    ),
     summary: const SummarizeWorkout()(
       sets,
       _history,
@@ -102,6 +112,21 @@ ActiveWorkout allDone() {
   ]);
 }
 
+/// Set 1 of the pulldown, with a coach's note and target.
+ActiveWorkout coachLogging(String note) =>
+    workout(0, press3, plan: coachedPlan(note: note));
+
+/// The superset, both partners with the coach's note.
+ActiveWorkout coachSuperset(String note) => workout(1, [
+  for (final id in [
+    'db_shoulder_press',
+    'db_front_raise',
+    'reverse_pec_deck',
+    'db_shrug',
+  ])
+    for (var i = 0; i < 3; i++) s(id, 10, 12),
+], plan: coachedPlan(note: note));
+
 class Calls {
   final logs = <(double, int)>[];
   final picks = <int>[];
@@ -144,8 +169,10 @@ Widget view(
   Calls? calls,
   DateTime Function()? now,
   Map<String, String> latestNotes = const {},
+  bool isCoachSpace = true,
 }) => ActiveWorkoutView(
   state: state,
+  isCoachSpace: isCoachSpace,
   actions: (calls ?? Calls()).actions,
   now: now ?? () => _now,
   latestNotes: latestNotes,
@@ -415,7 +442,68 @@ void main() {
     });
   });
 
+  group("the coach's note and target", () {
+    testWidgets('prefills the weight and shows above my own note', (
+      tester,
+    ) async {
+      final calls = Calls();
+      await tester.pumpApp(
+        view(
+          AsyncData(coachLogging('Knees out')),
+          calls: calls,
+          latestNotes: const {'wide_lat_pulldown': 'Seat on 4'},
+        ),
+      );
+      expect(find.text("Coach's weight"), findsOneWidget);
+      expect(find.text('From your coach'), findsOneWidget);
+      expect(find.text('Target: 100 kg'), findsOneWidget);
+      final note = tester.getTopLeft(find.text('Knees out'));
+      final mine = tester.getTopLeft(
+        find.byKey(const Key('note_line_wide_lat_pulldown')),
+      );
+      expect(note.dy, lessThan(mine.dy));
+      await tester.tap(find.byKey(const Key('log_set_button')));
+      expect(calls.logs, [(100.0, 12)]);
+    });
+
+    testWidgets('superset: both show theirs, in a gym the captain', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(AsyncData(coachSuperset('Slow')), isCoachSpace: false),
+      );
+      for (final id in ['alternating_db_curl', 'cable_kickback']) {
+        expect(
+          find.byKey(Key('coach_block_$id'), skipOffstage: false),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.text('From your captain', skipOffstage: false),
+        findsNWidgets(2),
+      );
+      expect(
+        find.text("Captain's weight", skipOffstage: false),
+        findsNWidgets(2),
+      );
+    });
+
+    testWidgets('none: nothing of the coach on screen', (tester) async {
+      await tester.pumpApp(view(AsyncData(logging())));
+      expect(find.text('From your coach'), findsNothing);
+      expect(find.text("Coach's weight"), findsNothing);
+    });
+  });
+
   screensUiTests({
+    'active_workout_coach_en': () => view(
+      AsyncData(coachLogging(coachNoteEn)),
+      latestNotes: const {'wide_lat_pulldown': 'Seat on 4'},
+    ),
+    'active_workout_coach_ar': () =>
+        view(AsyncData(coachLogging(coachNoteAr)), isCoachSpace: false),
+    'active_workout_coach_superset': () =>
+        view(AsyncData(coachSuperset(coachNoteAr))),
     'active_workout_with_notes': () => view(
       AsyncData(logging()),
       calls: Calls()..notesOn = true,
