@@ -894,7 +894,9 @@ Pages headers and Git integration. Feature doc:
   advisories on 2026-12-10; it is pulled in at build time by
   `@preact/preset-vite` → `vite-prerender-plugin` → `node-html-parser` →
   `css-select@5`, which still asks for `css-what@^6`, and both builds and
-  the prerender pass with 8.1.0), not ignored.
+  the prerender pass with 8.1.0; `domutils`, pulled in by the same chain, to
+  4.1.2 for five advisories on 2026-12-22, checked with both builds), not
+  ignored.
 - **Accepted advisories** (only when no fixed release exists). An advisory
   can be accepted for a short time in `dashboard/osv-scanner.toml`
   (`[[IgnoredVulns]]` with an `id`, a `reason` and an `ignoreUntil` date
