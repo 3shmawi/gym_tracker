@@ -25,6 +25,8 @@ interface Props {
   readonly online: boolean;
   /** The edited list already holds the most pictures: the upload stays on the shelf only. */
   readonly listFull: boolean;
+  /** Goes up by one each time the page asks to bring the person here. */
+  readonly focusRequest?: number;
   /** A picture was stored: add it to the edited list. */
   readonly onUploaded: (publicId: string) => void;
   /** The shelf changed: reload it if it is shown. */
@@ -64,7 +66,7 @@ function PreviewCanvas({ blob, label }: { readonly blob: Blob; readonly label: s
 /** True when a paste target takes typed text (then a pasted image is left to it). */
 const isTextField = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type !== 'file' && el.type !== 'button'));
 
-export function UploadPanel({ gymId, media, online, listFull, onUploaded, onShelfChanged }: Props) {
+export function UploadPanel({ gymId, media, online, listFull, focusRequest = 0, onUploaded, onShelfChanged }: Props) {
   const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>('idle');
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -84,6 +86,13 @@ export function UploadPanel({ gymId, media, online, listFull, onUploaded, onShel
       tile.current?.focus();
     }
   }, [draft]);
+
+  // Asked for from the picture library: after its dialog gave focus back.
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    const id = setTimeout(() => { tile.current?.focus(); }, 0);
+    return () => { clearTimeout(id); };
+  }, [focusRequest]);
 
   const busy = phase === 'preparing' || phase === 'rotating' || phase === 'uploading';
   const canPick = online && !off && !busy && draft === null;

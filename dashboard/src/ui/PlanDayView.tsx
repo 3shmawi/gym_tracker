@@ -79,7 +79,7 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
       <tr key={e.id} class={[e.superset ? 'paired' : '', diff ? 'differs' : ''].join(' ').trim() || undefined}>
         <td>
           <div class="who">
-            <ExerciseThumb cloudName={cloudName} cover={covers.get(e.id)?.[0]} />
+            <ExerciseThumb cloudName={cloudName} cover={covers.get(e.id)?.[0]} exerciseId={e.id} />
             <span class="stack-xs">
               <b class="plain">{name}</b>
               <span class="cap plain" lang={lang === 'ar' ? 'en' : 'ar'}>{second}</span>

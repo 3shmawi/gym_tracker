@@ -47,7 +47,7 @@ test.describe('hostile names', () => {
     await dialog.getByLabel(en('name.ar')).fill("'; DROP TABLE plans; --");
     await dialog.getByRole('button', { name: en('pick.addOwn') }).click();
     await expect(page.getByRole('row').filter({ hasText: PAYLOAD })).toBeVisible();
-    await expect(page.locator('main img')).toHaveCount(0);
+    await expect(page.locator('main img:not([src^="/assets/"])')).toHaveCount(0);
     await expect(page.locator('main [onerror]')).toHaveCount(0);
 
     await page.getByRole('button', { name: en('plan.save') }).click();
@@ -65,7 +65,7 @@ test.describe('hostile names', () => {
     if (hostile.days[0]) hostile.days[0].name = { ar: PAYLOAD, en: PAYLOAD };
     const mock = await open(page, { path: planPath(M.ahmed), plans: { [M.ahmed]: at(2, hostile), [M.mona]: at(1, { days: [{ id: 'd', name: { ar: 'a', en: 'a' }, exercises: [], evil: true }] }) } });
     await expect(page.getByRole('heading', { level: 2, name: PAYLOAD })).toBeVisible();
-    await expect(page.locator('main img')).toHaveCount(0);
+    await expect(page.locator('main img:not([src^="/assets/"])')).toHaveCount(0);
     await page.goto(planPath(M.mona));
     await expect(page.getByRole('heading', { name: en('plan.unreadableTitle') })).toBeVisible();
     await expect(page.getByRole('button', { name: en('plan.save') })).toHaveCount(0);

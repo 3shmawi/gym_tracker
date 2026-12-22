@@ -91,7 +91,7 @@ export function ExercisesPage({ gym, media, sections, cloudName }: { readonly gy
     return (
       <li key={e.id}>
         <a class="panel ex-row" href={pathOf(route)} onClick={linkHandler(route)}>
-          <ExerciseThumb cloudName={cloudName} cover={pics[0]} />
+          <ExerciseThumb cloudName={cloudName} cover={pics[0]} exerciseId={e.id} />
           <span class="meta">
             <b>{names.primary}</b>
             <span class="cap">
@@ -249,7 +249,7 @@ export function ExercisesPage({ gym, media, sections, cloudName }: { readonly gy
         </div>
       )}
       <p class="cap">{t('ex.note')}</p>
-      {cloudName ? <p class="cap">{t('ex.credit')}</p> : null}
+      <p class="cap">{t('ex.credit')}</p>
       {creating && gymData ? (
         <NewExerciseDialog
           sections={gymData.sections}

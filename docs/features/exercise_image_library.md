@@ -66,15 +66,30 @@ to the button).
   - text is normalized (lower case, accents, Arabic diacritics and tatweel
     removed, أإآ → ا, ة → ه, ى → ي, Arabic-Indic digits → 0-9) and cut to 200
     characters / 8 words of at most 30;
-  - English plurals are stemmed (`dumbbells` → `dumbbell`);
-  - Arabic ↔ English synonyms (`صدر`/chest/pec, `دمبل`/dumbbell, `أرجل`/leg, …);
-  - each word scores 3 exact (or synonym), 2 prefix (`pres` → `press`), 1 typo
-    (edit distance 1 for 4–6 letters, 2 for 7+, also against the start of a
-    longer word: `dumbel` → `dumbbell`);
-  - **all words first**: if any exercise has every word, only those are listed
-    ("leg press" finds the leg press, not the squat); otherwise exercises with
-    any word, most words first. A title that contains the whole text gets a
-    bonus. No words typed: the filtered list by title.
+  - English plurals are stemmed (`dumbbells` → `dumbbell`, `crunches` →
+    `crunch`); filler words (with, on, من, على, تمرين) and the Arabic article
+    (`بالدمبل`) are dropped;
+  - names the library writes another way are rewritten (`PHRASES`): `pec deck`
+    / `فراشة` → chest fly, `عقلة` → pull-up, `push down` → `pushdown`, …, and
+    gym words are matched in both languages (`SYNONYM_GROUPS`: `صدر`/chest/pec,
+    `طعن`/lunge, `شاكوش`/hammer, …). A word missing there is added there;
+  - the title counts more than the keywords (which also name helper muscles),
+    and a rare word (`lunge`) more than a common one (`dumbbell`);
+  - a word is treated as a typo only when it matches nothing as written, and in
+    a short word the first letter must be right (`deck` is not `neck`);
+  - **the full name of an app exercise** (English or Arabic) puts the drawing
+    the app itself uses first (`appDrawings.ts`, checked against
+    `assets/exercises/manifest.json`);
+  - if the best result has every word, only those with every word are listed;
+    otherwise the closest ones, under "No picture is exactly …";
+  - the text is matched on the whole library and the filters then only take
+    away: one more filter never adds a result. No words typed: the filtered
+    list by title.
+- **Nothing found**: the screen says so and gives ways on: **Remove the
+  filters** (with how many results they hide), **Browse all pictures** (clears
+  the text and the filters) and **Upload your own picture** (closes the library
+  and moves to the upload tile; hidden when uploads are not set up). The last
+  two also end every filtered or searched list ("Not what you need?").
 - **Large view**: **View large** on a card shows the two frames side by side
   (start and end) with the same toggle buttons and **Add both**; **Back to
   results** returns focus to that card.
@@ -89,8 +104,7 @@ to the button).
   into any query (the old `keywords=cs/ov` requests are gone). Rows outside the
   rules are dropped and array items are limited to 60 short strings.
 - **States**: loading, error with retry, offline ("Searching pictures needs
-  internet": the open button is disabled), nothing found (with **Clear search
-  and filters**), list full (more pictures cannot be added).
+  internet": the open button is disabled), nothing found (above), list full (more pictures cannot be added).
 - No database change and no new analytics event. Tests:
   `dashboard/test/pictureSearch.test.ts`, `media.test.ts`,
   `exercises-ui.test.tsx`, and `dashboard/e2e/exercises*.spec.ts`.

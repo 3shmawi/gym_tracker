@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parsePath } from '../src/app/router';
 import { foldForSearch, isLibraryId, libraryExercise, matchesQuery } from '../src/exercises/catalog';
+import { appPictureUrl } from '../src/exercises/appPictures';
 import { LIBRARY } from '../src/exercises/library';
 import { EXERCISE_ID } from '../src/exercises/media';
 
@@ -47,6 +48,14 @@ describe('the library copy', () => {
         expect(Array.from(s.ar).length, e.id).toBeLessThanOrEqual(300);
       }
     }
+  });
+
+  it("has the app's drawing of every exercise, in both sizes, and none for other ids", () => {
+    for (const e of LIBRARY) {
+      expect(appPictureUrl(e.id, 'thumb'), e.id).toContain(`${e.id}_thumb.webp`);
+      expect(appPictureUrl(e.id, 'large'), e.id).toContain(`${e.id}.webp`);
+    }
+    for (const bad of ['', 'ex-abc', 'gx_abc123', '../abs', '__proto__', 'constructor']) expect(appPictureUrl(bad, 'thumb'), bad).toBeNull();
   });
 
   it('has unique ids the database accepts, and both names', () => {

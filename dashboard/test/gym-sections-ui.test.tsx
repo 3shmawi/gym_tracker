@@ -342,7 +342,7 @@ describe('ExercisesPage with the gym\'s own sections', () => {
     const data = sampleData();
     data.exercises.push(gymEx('gx_hostile01', SEC.glutes, '<img src=x onerror=alert(1)>'));
     await mountList(fakeSections(data));
-    expect(host.querySelector('.ex-row img')).toBeNull();
+    expect(host.querySelector('.ex-row img:not([src*="/assets/exercises/"])')).toBeNull();
     expect(host.textContent).toContain('<img src=x onerror=alert(1)>');
   });
 });
@@ -626,7 +626,7 @@ describe('ExercisePage: the Section card', () => {
     it('saves pictures for it like for any exercise', async () => {
       const media = fakeMedia();
       const frame = (f: 'tension' | 'relaxation') => ({ publicId: `exercises/ek-0055-${f}`, exerciseKey: 'ek-0055', frame: f, title: 'Dumbbell Bench Press' });
-      (media.catalog as ReturnType<typeof vi.fn>).mockResolvedValue(ok([{ exerciseKey: 'ek-0055', title: 'Dumbbell Bench Press', frames: [frame('tension'), frame('relaxation')], muscles: ['chest'], equipment: ['dumbbell'], tokens: ['dumbbell', 'bench', 'press'] }]));
+      (media.catalog as ReturnType<typeof vi.fn>).mockResolvedValue(ok([{ exerciseKey: 'ek-0055', title: 'Dumbbell Bench Press', frames: [frame('tension'), frame('relaxation')], muscles: ['chest'], equipment: ['dumbbell'], tokens: ['dumbbell', 'bench', 'press'], titleTokens: ['dumbbell', 'bench', 'press'] }]));
       await page('gx_rowing01', fakeSections(sampleData()), { media });
       await click(button(en('piclib.open')));
       await flush();
