@@ -74,6 +74,16 @@ describe('view rows (nulls included)', () => {
     expect(toPoint({ ...row, exercise_id: '<img>' })).toBeNull();
     expect(toPoint({ ...row, is_record: 'true' })?.isRecord).toBe(false);
   });
+
+  it('member_exercise_progress: the cardio columns; missing or bad values', () => {
+    const row = { session_id: S1, exercise_id: 'outdoor_run', finished_at: '2026-11-10T10:00:00Z', top_weight: 0, reps_at_top: 1, is_record: false };
+    // A row without the columns (an older fixture) is not cardio.
+    expect(toPoint(row)).toMatchObject({ isCardio: false, cardioSecs: null, cardioMeters: null });
+    expect(toPoint({ ...row, cardio_secs: 1780, cardio_meters: 5000, is_cardio: true })).toMatchObject({ isCardio: true, cardioSecs: 1780, cardioMeters: 5000 });
+    for (const bad of ['5', -1, 0, 1.5, 10_000_000, null]) {
+      expect(toPoint({ ...row, cardio_secs: bad, cardio_meters: bad, is_cardio: 'true' })).toMatchObject({ isCardio: false, cardioSecs: null, cardioMeters: null });
+    }
+  });
 });
 
 describe('chart data', () => {
@@ -149,7 +159,7 @@ describe('chart data', () => {
   });
 
   it('records of the last 30 days and days since the last workout (Cairo dates)', () => {
-    const p = (daysAgo: number, isRecord: boolean): ExercisePoint => ({ sessionId: 's', exerciseId: 'a', finishedAt: new Date(now.getTime() - daysAgo * 86_400_000), topWeight: 10, repsAtTop: 10, isRecord });
+    const p = (daysAgo: number, isRecord: boolean): ExercisePoint => ({ sessionId: 's', exerciseId: 'a', finishedAt: new Date(now.getTime() - daysAgo * 86_400_000), topWeight: 10, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false });
     expect(recentRecords([p(1, true), p(29, true), p(31, true), p(2, false)], now)).toBe(2);
     expect(daysSince(null, now)).toBeNull();
     expect(daysSince(now, now)).toBe(0);
@@ -158,7 +168,7 @@ describe('chart data', () => {
   });
 
   it('summarises each exercise: first, latest, best, change, last date, records', () => {
-    const p = (ex: string, day: number, weight: number, isRecord = false): ExercisePoint => ({ sessionId: `s${String(day)}${ex}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: weight, repsAtTop: 10, isRecord });
+    const p = (ex: string, day: number, weight: number, isRecord = false): ExercisePoint => ({ sessionId: `s${String(day)}${ex}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: weight, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false });
     const rows = exerciseSummary([p('a', 1, 20), p('a', 8, 25, true), p('a', 15, 22.5), p('b', 20, 40), p('c', 3, 0), p('c', 4, 5)]);
     expect(rows.map((r) => r.exerciseId)).toEqual(['b', 'a', 'c']);
     expect(rows[1]).toMatchObject({ first: 20, latest: 22.5, best: 25, change: 2.5, changePercent: 12.5, records: 1 });
@@ -197,7 +207,7 @@ describe('chart data', () => {
   });
 
   it('groups exercise points oldest first, most recent exercise first', () => {
-    const p = (ex: string, day: number, w: number) => ({ sessionId: `s${day}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: w, repsAtTop: 10, isRecord: false });
+    const p = (ex: string, day: number, w: number) => ({ sessionId: `s${day}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: w, repsAtTop: 10, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false });
     const map = byExercise([p('a', 3, 20), p('b', 5, 40), p('a', 1, 18)]);
     expect([...map.keys()]).toEqual(['b', 'a']);
     expect(map.get('a')?.map((x) => x.topWeight)).toEqual([18, 20]);
@@ -245,6 +255,20 @@ describe('ProgressRepository', () => {
     expect(saturday - from).toBeLessThanOrEqual(3 * 3600_000);
     expect(saturday - from).toBeGreaterThanOrEqual(0);
     expect(calls.find((c) => c.table === 'member_session_stats')?.columns).toContain('skipped_exercise_ids');
+  });
+
+  it('leaves cardio points out of the weight progress, not out of the workouts', async () => {
+    const point = (exercise: string, extra: Record<string, unknown>) => ({ session_id: S1, exercise_id: exercise, finished_at: '2026-11-10T10:00:00Z', top_weight: 0, reps_at_top: 1, is_record: false, ...extra });
+    const session = { session_id: S1, day_id: 'day-1', finished_at: '2026-11-10T10:00:00Z', duration_seconds: 1800, sets_done: 2, sets_logged: 2, planned_sets: 2, skipped_exercise_ids: [] };
+    const { client, calls } = fake((c) => {
+      if (c.table === 'member_session_stats') return [session];
+      if (c.table !== 'member_exercise_progress') return null;
+      return [point('outdoor_run', { cardio_secs: 1780, cardio_meters: 5000, is_cardio: true }), point('flat_db_press', { top_weight: 20, reps_at_top: 10, cardio_secs: null, cardio_meters: null, is_cardio: false })];
+    });
+    const r = await new ProgressRepository(client).load(M, new Date('2026-11-11T10:00:00Z'));
+    expect(r.ok && r.value.points.map((p) => p.exerciseId)).toEqual(['flat_db_press']);
+    expect(r.ok && r.value.workouts[0]?.setsDone).toBe(2);
+    expect(calls.find((c) => c.table === 'member_exercise_progress')?.columns).toContain('cardio_secs, cardio_meters, is_cardio');
   });
 
   it('weeks start at the joining week; the recent list is the first 10 of the same query', async () => {
@@ -301,6 +325,13 @@ describe('lastTopSets (the plan editor\'s "Last" line)', () => {
     return { client: { from: (table: string) => (calls.push(['from', table]), b) } as unknown as SupabaseClient, calls };
   }
   const row = (exercise: string, day: number, weight: unknown) => ({ session_id: S1, exercise_id: exercise, finished_at: `2026-11-${String(day).padStart(2, '0')}T10:00:00Z`, top_weight: weight, reps_at_top: 5, is_record: false });
+
+  it('leaves cardio out: it has no weight to show', async () => {
+    const { client: c, calls } = client([{ ...row('run', 9, 0), cardio_secs: 1780, cardio_meters: 5000, is_cardio: true }, row('a', 8, 100)]);
+    const r = await new ProgressRepository(c).lastTopSets(M);
+    expect(r.ok && [...r.value.keys()]).toEqual(['a']);
+    expect(String(calls.find(([name]) => name === 'select')?.[1])).toContain('cardio_secs, cardio_meters, is_cardio');
+  });
 
   it('keeps the newest point of each exercise, from the newest 500 rows; bad rows are dropped', async () => {
     const { client: c, calls } = client([row('a', 9, 'heavy'), row('a', 8, 100), row('b', 7, 40), row('a', 1, 90), row('../x', 6, 1)]);

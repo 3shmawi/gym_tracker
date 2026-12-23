@@ -245,7 +245,7 @@ describe('PlanPage state', () => {
 
 const bench = (over: Partial<Plan['days'][number]['exercises'][number]> = {}) => ({ id: 'abs', name: { ar: 'بطن', en: 'Abs' }, sets: 3, reps: 8, rest: 90, step: 5, superset: false, unit: 'kg' as const, ...over });
 const coachPlan = (over: Parameters<typeof bench>[0] = {}): Plan => ({ days: [{ id: 'day-1', name: { ar: 'صدر', en: 'Chest' }, exercises: [bench(over)] }, { id: 'day-2', name: { ar: 'رجل', en: 'Legs' }, exercises: [] }] });
-const point = (topWeight: number) => ({ sessionId: 's', exerciseId: 'abs', finishedAt: new Date('2026-12-12T10:00:00Z'), topWeight, repsAtTop: 5, isRecord: false });
+const point = (topWeight: number) => ({ sessionId: 's', exerciseId: 'abs', finishedAt: new Date('2026-12-12T10:00:00Z'), topWeight, repsAtTop: 5, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false });
 
 async function coachMount(p: Plan, over: { last?: number; lastFails?: boolean; save?: unknown } = {}) {
   const s = setup({ get: vi.fn(() => Promise.resolve(ok(stored(p, 2)))), ...(over.save ? { save: over.save } : {}) });

@@ -22,6 +22,8 @@ export function ahmedProgress(): FakeProgress {
       { session_id: 'c0000000-0000-4000-8000-000000000003', exercise_id: 'flat_db_press', finished_at: day(20), top_weight: 20, reps_at_top: 12, is_record: false },
       { session_id: 'c0000000-0000-4000-8000-000000000002', exercise_id: 'flat_db_press', finished_at: day(9), top_weight: 22.5, reps_at_top: 10, is_record: true },
       { session_id: 'c0000000-0000-4000-8000-000000000001', exercise_id: 'flat_db_press', finished_at: day(1), top_weight: 22.5, reps_at_top: 12, is_record: false },
+      // Cardio: the dashboard leaves it out of the weight table until it shows cardio.
+      { session_id: 'c0000000-0000-4000-8000-000000000001', exercise_id: 'outdoor_run', finished_at: day(1), top_weight: 0, reps_at_top: 1, is_record: false, cardio_secs: 1780, cardio_meters: 5000, is_cardio: true },
     ],
   };
 }

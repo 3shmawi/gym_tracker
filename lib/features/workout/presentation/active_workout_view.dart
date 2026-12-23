@@ -12,9 +12,11 @@ import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
 import 'package:gym_tracker/features/notes/presentation/widgets/note_widgets.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
+import 'package:gym_tracker/features/workout/domain/usecases/summarize_workout.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/cardio_panel.dart';
@@ -1194,6 +1196,10 @@ class _FinishSheet extends StatelessWidget {
       for (final e in workout.day.exercises) e.id: e.name.of(lang),
     };
     final units = {for (final e in workout.day.exercises) e.id: e.unit};
+    final inMeters = {
+      for (final e in workout.day.exercises)
+        if (e.inMeters) e.id,
+    };
     // Cardio takes the volume tile only when there is no weight volume.
     final cardioTile = summary.hasCardio && !summary.hasWeightVolume;
     final cardioTotal = [
@@ -1312,31 +1318,11 @@ class _FinishSheet extends StatelessWidget {
               ),
             ),
           for (final r in summary.records)
-            Row(
-              spacing: AppDimens.sm,
-              children: [
-                AppBadge(label: l10n.workoutRecord, tone: AppTone.up),
-                Expanded(
-                  child: Text(
-                    names[r.exerciseId] ?? r.exerciseId,
-                    style: AppTextStyles.body.copyWith(
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                ),
-                Text(
-                  WorkoutFormat.ltr(
-                    WorkoutFormat.set(
-                      r.weight,
-                      r.reps,
-                      units[r.exerciseId] ?? ExerciseUnit.kg,
-                    ),
-                  ),
-                  style: AppTextStyles.label.copyWith(
-                    color: palette.textPrimary,
-                  ),
-                ),
-              ],
+            _RecordLine(
+              record: r,
+              name: names[r.exerciseId] ?? r.exerciseId,
+              unit: units[r.exerciseId] ?? ExerciseUnit.kg,
+              inMeters: inMeters.contains(r.exerciseId),
             ),
           AppPrimaryButton(
             key: const Key('finish_confirm'),
@@ -1351,6 +1337,82 @@ class _FinishSheet extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "New record · Outdoor run · 5 km · 29:40". A cardio value is long, so it
+/// moves under the name when both don't fit; a screen reader hears which
+/// record it is.
+class _RecordLine extends StatelessWidget {
+  const new({
+    required this.record,
+    required this.name,
+    required this.unit,
+    required this.inMeters,
+  });
+
+  final PersonalRecord record;
+  final String name;
+  final ExerciseUnit unit;
+  final bool inMeters;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final kind = switch (record.kind) {
+      RecordKind.weight => null,
+      RecordKind.longestDistance => l10n.cardioRecordDistance,
+      RecordKind.fastestTime => l10n.cardioRecordFastest,
+      RecordKind.longestTime => l10n.cardioRecordLongest,
+    };
+    final nameText = Text(
+      name,
+      style: AppTextStyles.body.copyWith(color: palette.textPrimary),
+    );
+    final value = Text(
+      kind == null
+          ? WorkoutFormat.ltr(
+              WorkoutFormat.set(record.weight, record.reps, unit),
+            )
+          : CardioFormat.values(
+                  l10n,
+                  secs: record.secs,
+                  meters: record.meters,
+                  inMeters: inMeters,
+                ) ??
+                '',
+      semanticsLabel: kind == null
+          ? null
+          : [
+              kind,
+              CardioFormat.spoken(
+                l10n,
+                secs: record.secs,
+                meters: record.meters,
+                inMeters: inMeters,
+              ),
+            ].join(', '),
+      style: AppTextStyles.label.copyWith(color: palette.textPrimary),
+    );
+    return Row(
+      spacing: AppDimens.sm,
+      children: [
+        AppBadge(label: l10n.workoutRecord, tone: AppTone.up),
+        if (kind == null) ...[
+          Expanded(child: nameText),
+          value,
+        ] else
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: AppDimens.sm,
+              runSpacing: AppDimens.xs,
+              children: [nameText, value],
+            ),
+          ),
+      ],
     );
   }
 }

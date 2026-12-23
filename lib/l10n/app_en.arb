@@ -2679,5 +2679,22 @@
   "cardioRoundDone": "Round {n}, {value}, logged. Tap to edit",
   "@cardioRoundDone": {"placeholders": {"n": {"type": "int"}, "value": {"type": "String"}}},
   "cardioEditRound": "Edit round {n}",
-  "@cardioEditRound": {"placeholders": {"n": {"type": "int"}}}
+  "@cardioEditRound": {"placeholders": {"n": {"type": "int"}}},
+  "cardioBest": "Best round: {value}",
+  "@cardioBest": {"placeholders": {"value": {"type": "String"}}},
+  "cardioPace": "{time} /km",
+  "@cardioPace": {"placeholders": {"time": {"type": "String"}}},
+  "cardioSpokenPace": "{time} per kilometre",
+  "@cardioSpokenPace": {"placeholders": {"time": {"type": "String"}}},
+  "cardioFaster": "{time} faster",
+  "@cardioFaster": {"placeholders": {"time": {"type": "String"}}},
+  "cardioSlower": "{time} slower",
+  "@cardioSlower": {"placeholders": {"time": {"type": "String"}}},
+  "cardioSpokenMore": "{value} more",
+  "@cardioSpokenMore": {"placeholders": {"value": {"type": "String"}}},
+  "cardioSpokenLess": "{value} less",
+  "@cardioSpokenLess": {"placeholders": {"value": {"type": "String"}}},
+  "cardioRecordDistance": "Longest distance",
+  "cardioRecordFastest": "Fastest time",
+  "cardioRecordLongest": "Longest time"
 }

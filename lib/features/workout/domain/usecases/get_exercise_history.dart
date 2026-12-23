@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
@@ -82,6 +83,7 @@ class GetExerciseHistory {
     final sessions = [...history]
       ..sort((a, b) => a.finishedAt.compareTo(b.finishedAt));
     final entries = <HistoryEntry>[];
+    LoggedSet? previousRound;
     for (final s in sessions) {
       final sets = [
         for (final set in s.setsFor(exerciseId))
@@ -90,6 +92,7 @@ class GetExerciseHistory {
       if (sets.isEmpty) continue;
       final previous = entries.isEmpty ? null : entries.last;
       final entry = HistoryEntry(date: s.finishedAt, sets: sets);
+      final round = cardio ? Cardio.bestRound(sets) : null;
       entries.add(
         HistoryEntry(
           date: entry.date,
@@ -97,8 +100,13 @@ class GetExerciseHistory {
           change: previous == null || cardio
               ? null
               : entry.topWeight - previous.topWeight,
+          bestRound: round,
+          cardioChange: round == null || previousRound == null
+              ? null
+              : Cardio.change(previousRound, round),
         ),
       );
+      previousRound = round ?? previousRound;
     }
     return entries;
   }
@@ -125,10 +133,19 @@ class GetExerciseHistory {
         }
       }
     }
+    if (cardio) {
+      best = Cardio.bestRound([for (final e in oldestFirst) ...e.sets]);
+    }
+    // Cardio compares rounds, so a workout with only bare sets is passed over.
+    final withRound = [
+      for (final e in oldestFirst)
+        if (e.bestRound != null) e,
+    ];
+    final compared = withRound.isEmpty ? oldestFirst : withRound;
     return ExerciseProgress(
       exercise: exercise,
-      first: oldestFirst.firstOrNull,
-      latest: oldestFirst.lastOrNull,
+      first: compared.firstOrNull,
+      latest: compared.lastOrNull,
       best: best,
       workouts: oldestFirst.length,
       dayNumbers: dayNumbers,

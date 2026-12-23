@@ -50,6 +50,30 @@ void main() {
       expect(find.text('Not done yet'), findsWidgets);
     });
 
+    testWidgets('cardio: the latest best round and its change', (tester) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            const GetExerciseHistory().overview(cardioPlan, runSessions),
+          ),
+        ),
+      );
+      Finder words(String text) => find.byWidgetPredicate(
+        (w) =>
+            w is Text &&
+            w.data?.replaceAll(RegExp('[\u2066-\u2069]'), '') == text,
+      );
+      expect(words('5 km · 29:40 · 3 workouts'), findsOneWidget);
+      expect(words('1:20 faster'), findsOneWidget);
+      final handle = tester.ensureSemantics();
+      final node = tester.getSemantics(
+        find.byKey(const Key('progress_outdoor_run')),
+      );
+      expect(node.label, contains('29 minutes 40 seconds, 5 kilometres'));
+      expect(node.label, contains('1 minute 20 seconds faster'));
+      handle.dispose();
+    });
+
     testWidgets('tapping an exercise opens its history', (tester) async {
       String? opened;
       await tester.pumpApp(
@@ -167,7 +191,10 @@ void main() {
   screensUiTests({
     'progress_cardio': () => view(
       AsyncData(
-        const GetExerciseHistory().overview(cardioPlan, cardioSessions),
+        const GetExerciseHistory().overview(cardioPlan, [
+          ...runSessions,
+          ...cardioSessions,
+        ]),
       ),
     ),
     'progress_help_dot': () => withGuideOn(

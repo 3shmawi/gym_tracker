@@ -1365,5 +1365,15 @@
   "cardioRoundNow": "جولة {n}، دلوقتي",
   "cardioRoundLater": "جولة {n}، لسه",
   "cardioRoundDone": "جولة {n}، {value}، متسجلة. اضغط للتعديل",
-  "cardioEditRound": "تعديل الجولة {n}"
+  "cardioEditRound": "تعديل الجولة {n}",
+  "cardioBest": "أحسن جولة: {value}",
+  "cardioPace": "{time} /كم",
+  "cardioSpokenPace": "{time} لكل كيلومتر",
+  "cardioFaster": "أسرع بـ {time}",
+  "cardioSlower": "أبطأ بـ {time}",
+  "cardioSpokenMore": "أكتر بـ {value}",
+  "cardioSpokenLess": "أقل بـ {value}",
+  "cardioRecordDistance": "أطول مسافة",
+  "cardioRecordFastest": "أسرع وقت",
+  "cardioRecordLongest": "أطول وقت"
 }

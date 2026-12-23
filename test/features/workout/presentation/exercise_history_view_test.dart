@@ -63,9 +63,14 @@ Finder plain(String text) => find.byWidgetPredicate(
   (w) => w is Text && w.data?.replaceAll(RegExp('[\u2066\u2069]'), '') == text,
 );
 
+/// Without the isolates and the no-break marks of the cardio formats.
+String? _plainCardio(String? text) => text
+    ?.replaceAll(RegExp('[\u2060\u2066-\u2069]'), '')
+    .replaceAll('\u00a0', ' ');
+
 void main() {
   group('ExerciseHistoryView', () {
-    testWidgets('cardio: results and "Done", no kg and no change', (
+    testWidgets('cardio: each round with its pace, "Done", no kg', (
       tester,
     ) async {
       await tester.pumpApp(
@@ -80,15 +85,97 @@ void main() {
         ),
       );
       Finder words(String text) => find.byWidgetPredicate(
-        (w) =>
-            w is Text &&
-            w.data?.replaceAll(RegExp('[\u2066-\u2069]'), '') == text,
+        (w) => w is Text && _plainCardio(w.data) == text,
       );
-      expect(words('5 km · 29:40, 10 km · 1:05:30'), findsOneWidget);
+      expect(
+        words('5 km · 29:40 · 5:56 /km\n10 km · 1:05:30 · 6:33 /km'),
+        findsOneWidget,
+      );
       expect(words('Done'), findsOneWidget);
       expect(find.textContaining('kg'), findsNothing);
       expect(find.textContaining('↑'), findsNothing);
       expect(find.textContaining('0×1'), findsNothing);
+    });
+
+    ExerciseHistory runs([List<WorkoutSession>? sessions]) =>
+        const GetExerciseHistory()(
+          cardioPlan,
+          sessions ?? runSessions,
+          'outdoor_run',
+        )!;
+    Finder words(String text) => find.byWidgetPredicate(
+      (w) => w is Text && _plainCardio(w.data) == text,
+    );
+
+    testWidgets('cardio: pace, change badges and the summary', (tester) async {
+      await tester.pumpApp(view(AsyncData(runs())));
+      expect(words('5 km · 29:40 · 5:56 /km'), findsOneWidget);
+      expect(words('0:30 faster'), findsOneWidget);
+      expect(words('0:50 faster'), findsOneWidget);
+      expect(words('Since Tue, Oct 13'), findsOneWidget);
+      expect(words('5 km · 31:00 → 5 km · 29:40'), findsOneWidget);
+      expect(words('1:20 faster'), findsOneWidget);
+      expect(words('Best round: 5 km · 29:40 · 3 workouts'), findsOneWidget);
+      final handle = tester.ensureSemantics();
+      expect(
+        find.bySemanticsLabel(
+          RegExp('5 minutes 56 seconds per kilometre[^]*30 seconds faster'),
+        ),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
+    testWidgets('cardio in Arabic: pace and "faster"', (tester) async {
+      await tester.pumpApp(view(AsyncData(runs())), locale: const Locale('ar'));
+      expect(words('5 كم · 29:40 · 5:56 /كم'), findsOneWidget);
+      expect(words('أسرع بـ 0:30'), findsOneWidget);
+    });
+
+    testWidgets('cardio: distance and time changes, with their tones', (
+      tester,
+    ) async {
+      WorkoutSession on(int day, LoggedSet set) => WorkoutSession(
+        dayId: 'cardio-day',
+        finishedAt: DateTime(2026, 10, day),
+        sets: [set],
+      );
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            runs([
+              on(1, cardioSet('outdoor_run', meters: 5000)),
+              on(2, cardioSet('outdoor_run', meters: 6000)),
+              on(3, cardioSet('outdoor_run', meters: 5500)),
+            ]),
+          ),
+        ),
+      );
+      expect(words('↑ +1 km'), findsOneWidget);
+      expect(words('↓ −0.5 km'), findsOneWidget);
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            runs([
+              on(1, cardioSet('outdoor_run', secs: 600)),
+              on(2, cardioSet('outdoor_run', secs: 900)),
+              on(3, cardioSet('outdoor_run', secs: 900)),
+            ]),
+          ),
+        ),
+      );
+      expect(words('↑ +5:00'), findsNWidgets(2)); // summary + Oct 2
+      expect(words('Same'), findsOneWidget);
+    });
+
+    testWidgets('cardio with only bare sets: "Done", no summary', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(AsyncData(runs(cardioSessions.take(1).toList()))),
+      );
+      expect(words('Done'), findsOneWidget);
+      expect(find.byKey(const Key('progress_summary')), findsNothing);
     });
 
     testWidgets('summary: since the first time, first → latest, best', (
@@ -259,7 +346,15 @@ void main() {
   screensUiTests({
     'exercise_history_cardio': () => view(
       AsyncData(
-        const GetExerciseHistory()(cardioPlan, cardioSessions, 'outdoor_run'),
+        // Three runs, then a workout with only a bare set.
+        const GetExerciseHistory()(cardioPlan, [
+          ...runSessions,
+          WorkoutSession(
+            dayId: 'cardio-day',
+            finishedAt: DateTime(2026, 11, 3, 19),
+            sets: cardioSessions.first.sets,
+          ),
+        ], 'outdoor_run'),
       ),
     ),
     'exercise_history': () =>

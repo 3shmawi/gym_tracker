@@ -58,6 +58,11 @@ export interface ExercisePoint {
   readonly topWeight: number;
   readonly repsAtTop: number;
   readonly isRecord: boolean;
+  /** The workout's best cardio round; null for strength and bad values. */
+  readonly cardioSecs: number | null;
+  readonly cardioMeters: number | null;
+  /** The member has logged a time or distance on this exercise. */
+  readonly isCardio: boolean;
 }
 
 export interface Progress {
@@ -104,6 +109,11 @@ const decimal = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{1,6}(\.\d{1,3})?$/.test(v) ? Number(v) : NaN;
   return Number.isFinite(n) && n >= 0 && n <= 10_000 ? n : null;
 };
+// A whole number from 1 to `max`, else null (the server's cardio limits).
+const within = (v: unknown, max: number): number | null => {
+  const n = int(v);
+  return n !== null && n >= 1 && n <= max ? n : null;
+};
 const level = (v: unknown): Level | null => (typeof v === 'string' && (LEVELS as readonly string[]).includes(v) ? (v as Level) : null);
 
 export function toSummary(r: Record<string, unknown> | null): Summary | null {
@@ -143,7 +153,7 @@ export function toPoint(r: Record<string, unknown>): ExercisePoint | null {
   const weight = decimal(r.top_weight);
   const reps = nonNeg(r.reps_at_top);
   if (typeof r.session_id !== 'string' || typeof r.exercise_id !== 'string' || !PLAN_ID.test(r.exercise_id) || !finishedAt || weight === null || reps === null) return null;
-  return { sessionId: r.session_id, exerciseId: r.exercise_id, finishedAt, topWeight: weight, repsAtTop: reps, isRecord: r.is_record === true };
+  return { sessionId: r.session_id, exerciseId: r.exercise_id, finishedAt, topWeight: weight, repsAtTop: reps, isRecord: r.is_record === true, cardioSecs: within(r.cardio_secs, 36_000), cardioMeters: within(r.cardio_meters, 300_000), isCardio: r.is_cardio === true };
 }
 
 const rows = <T>(list: unknown, map: (r: Record<string, unknown>) => T | null): T[] =>
@@ -314,7 +324,7 @@ export class ProgressRepository {
           .limit(MAX_WORKOUTS),
         this.supabase
           .from('member_exercise_progress')
-          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record')
+          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio')
           .eq('membership_id', membershipId)
           .order('finished_at')
           .limit(MAX_POINTS),
@@ -327,7 +337,8 @@ export class ProgressRepository {
         weeks: weeksFrom(parsed, now, firstShownWeek(now, joinedAt, summ?.firstWorkoutAt ?? null, earliest)),
         workouts: parsed.slice(0, WORKOUTS_SHOWN),
         recent: parsed,
-        points: rows(unwrap(points), toPoint),
+        // Cardio has no weight: left out of the kg table, chart and record counts until the web shows it (PR 4).
+        points: rows(unwrap(points), toPoint).filter((x) => !x.isCardio),
       };
     });
   }
@@ -339,13 +350,14 @@ export class ProgressRepository {
       const list = unwrap(
         await this.supabase
           .from('member_exercise_progress')
-          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record')
+          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio')
           .eq('membership_id', membershipId)
           .order('finished_at', { ascending: false })
           .limit(MAX_LAST_POINTS),
       );
       const out = new Map<string, ExercisePoint>();
-      for (const p of rows(list, toPoint)) if (!out.has(p.exerciseId)) out.set(p.exerciseId, p);
+      // Cardio has no weight to show as "Last" until PR 4.
+      for (const p of rows(list, toPoint)) if (!p.isCardio && !out.has(p.exerciseId)) out.set(p.exerciseId, p);
       return out;
     });
   }
