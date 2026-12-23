@@ -19,6 +19,9 @@ enum Trend {
 
   /// The coach set a target weight: it is the weight.
   coach,
+
+  /// Cardio: nothing to suggest.
+  none,
 }
 
 @immutable

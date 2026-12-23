@@ -76,7 +76,7 @@ class GetNextWorkout {
       exercises: [
         for (final exercise in day.exercises)
           () {
-            final lastSets = _lastSetsFor(exercise.id, mine, sorted);
+            final lastSets = _lastSetsFor(exercise, mine, sorted);
             return ExercisePreview(
               exercise: exercise,
               lastSets: lastSets,
@@ -129,14 +129,20 @@ class GetNextWorkout {
   /// The most recent session that has this exercise (it may be another
   /// day of the plan with the same exercise, e.g. day 1 and day 4). Looks in
   /// this workspace's sessions first, then in all of them.
+  ///
+  /// A cardio exercise counts only the cardio sets (a bare set of an old app
+  /// isn't "last time"), any other unit only the others.
   List<LoggedSet> _lastSetsFor(
-    String id,
+    Exercise exercise,
     List<WorkoutSession> mine,
     List<WorkoutSession> all,
   ) {
     for (final from in [mine, all]) {
       for (final session in from.reversed) {
-        final sets = session.setsFor(id);
+        final sets = [
+          for (final s in session.setsFor(exercise.id))
+            if (s.isCardio == exercise.isCardio) s,
+        ];
         if (sets.isNotEmpty) return sets;
       }
     }

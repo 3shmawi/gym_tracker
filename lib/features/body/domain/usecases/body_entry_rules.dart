@@ -1,3 +1,4 @@
+import 'package:gym_tracker/core/text/latin_digits.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 
@@ -33,7 +34,7 @@ abstract final class BodyEntryRules {
   /// digits; `.`, `,` or `٫` as the decimal mark. No sign, exponent, NaN or
   /// Infinity, at most [maxDigits] digits.
   static BodyNumber parse(String raw) {
-    final text = _latin(raw.trim());
+    final text = latinNumber(raw.trim());
     if (text.isEmpty) return (value: null, problem: BodyEntryProblem.empty);
     if (!_plain.hasMatch(text)) {
       return (value: null, problem: BodyEntryProblem.notANumber);
@@ -101,21 +102,5 @@ abstract final class BodyEntryRules {
       return BodyEntryProblem.dateInFuture;
     }
     return checkNote(note);
-  }
-
-  static String _latin(String text) {
-    final out = StringBuffer();
-    for (final c in text.runes) {
-      if (c >= 0x0660 && c <= 0x0669) {
-        out.writeCharCode(0x30 + c - 0x0660);
-      } else if (c >= 0x06F0 && c <= 0x06F9) {
-        out.writeCharCode(0x30 + c - 0x06F0);
-      } else if (c == 0x2C || c == 0x066B) {
-        out.write('.');
-      } else {
-        out.writeCharCode(c);
-      }
-    }
-    return out.toString();
   }
 }

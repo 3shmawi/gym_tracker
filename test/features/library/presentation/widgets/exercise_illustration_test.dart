@@ -12,14 +12,24 @@ void main() {
     for (final large in [true, false]) {
       testWidgets('every library exercise has its picture '
           '(${large ? 'large' : 'small'})', (tester) async {
+        // Cardio has no drawings yet: the placeholder, on both sizes.
         for (final e in ExerciseCatalog.all) {
+          final drawn = !e.defaults.isCardio;
+          expect(ExerciseImages.has(e.id), drawn, reason: e.id);
           await tester.pumpApp(
             Scaffold(
               body: ExerciseIllustration(exercise: e, large: large),
             ),
           );
-          expect(find.byType(Image), findsOneWidget, reason: e.id);
-          expect(find.byIcon(Icons.fitness_center), findsNothing);
+          expect(
+            find.byType(Image),
+            drawn ? findsOneWidget : findsNothing,
+            reason: e.id,
+          );
+          expect(
+            find.byIcon(Icons.fitness_center),
+            drawn ? findsNothing : findsOneWidget,
+          );
         }
       });
     }

@@ -77,6 +77,20 @@ Security test: `test/security/backup_test.dart`.
 Not in this step (spec §3, moved to PR 5): a gym workout refused because the
 membership ended is not yet sent again as a solo row.
 
+## Cardio
+Workout rows carry a cardio set's `secs` (1-36000) and `meters` (1-300000),
+with weight 0 and 1 rep; a restore skips a row outside that. The ids that stop
+duplicates don't include them.
+
+**The phone after the update** (once, `BackupSettings.cardioPlanChecked`,
+cleared when backup is turned off): an app that didn't know cardio saved the
+plan without the targets. Before the first plan upload, and not while a
+workout is in progress or two plans wait for a choice, the account's plan is
+read; when its version is the one this phone has, the exercises that are
+cardio there and not here get their unit and targets back
+(`restoreCardioTargets`). This is the only time a backup changes the phone.
+See [the design](../designs/cardio_logging.md).
+
 ## Sign in and the Settings card (PR 3b)
 Behind the `training_backup` flag (PostHog, **off**): the route `/backup`, the
 Settings card and the sign-in. With the flag off `/backup` opens home. Someone

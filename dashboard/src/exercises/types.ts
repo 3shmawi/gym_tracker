@@ -2,7 +2,7 @@
 // Tables: exercise_images (0013, public read), gym_exercise_images (0015),
 // gym_exercise_videos (0017), gym_exercise_steps (0029). docs/features/dashboard.md → "D2 Exercise media".
 
-export type Muscle = 'chest' | 'back' | 'shoulders' | 'arms' | 'legs' | 'core';
+export type Muscle = 'chest' | 'back' | 'shoulders' | 'arms' | 'legs' | 'core' | 'cardio';
 
 /** One exercise of the app's library (src/exercises/library.ts). */
 export interface LibraryExercise {
@@ -20,6 +20,12 @@ export interface LibraryExercise {
   readonly rest: number;
   /** Weight step, kg. */
   readonly step: number;
+  /** The app's default unit for it. */
+  readonly unit: 'kg' | 'plate' | 'reps' | 'seconds' | 'cardio';
+  /** Cardio targets: seconds, metres, and whether the distance is typed in metres. */
+  readonly secs?: number;
+  readonly meters?: number;
+  readonly inMeters?: boolean;
   /** The app's built-in how-to steps (2-3), shown when the gym wrote none. */
   readonly steps: readonly ExerciseStep[];
 }

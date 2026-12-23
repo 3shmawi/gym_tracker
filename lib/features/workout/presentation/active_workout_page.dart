@@ -99,6 +99,13 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage>
       actions: ActiveWorkoutActions(
         onLog: (w, r) => unawaited(controller.logSet(weight: w, reps: r)),
         onPick: (i) => unawaited(controller.pick(i)),
+        onLogCardio: (secs, meters) =>
+            unawaited(controller.logCardio(secs: secs, meters: meters)),
+        onEditCardio: (i, secs, meters) =>
+            unawaited(controller.editCardio(i, secs: secs, meters: meters)),
+        onTimerStart: () => unawaited(controller.startTimer()),
+        onTimerStop: () => unawaited(controller.stopTimer()),
+        onTimerReset: () => unawaited(controller.resetTimer()),
         onEditSet: (i, w, r) =>
             unawaited(controller.editSet(i, weight: w, reps: r)),
         onDeleteSet: (i) => unawaited(controller.deleteSet(i)),

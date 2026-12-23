@@ -11,11 +11,22 @@ class LoggedSet {
     required this.exerciseId,
     required this.weight,
     required this.reps,
+    this.secs,
+    this.meters,
   });
+
+  /// One round of cardio: weight 0 and 1 rep, neutral for every reader
+  /// (docs/designs/cardio_logging.md).
+  const new cardio({required this.exerciseId, this.secs, this.meters})
+    : weight = 0,
+      reps = 1;
+
   factory fromJson(Map<String, Object?> json) => LoggedSet(
     exerciseId: json['exercise']! as String,
     weight: (json['weight']! as num).toDouble(),
     reps: json['reps']! as int,
+    secs: json['secs'] as int?,
+    meters: json['meters'] as int?,
   );
 
   final String exerciseId;
@@ -24,10 +35,21 @@ class LoggedSet {
   final double weight;
   final int reps;
 
+  /// Cardio only: the time of the round, seconds.
+  final int? secs;
+
+  /// Cardio only: the distance of the round, metres.
+  final int? meters;
+
+  /// A set with a time or a distance, whatever the plan says.
+  bool get isCardio => secs != null || meters != null;
+
   Map<String, Object?> toJson() => {
     'exercise': exerciseId,
     'weight': weight,
     'reps': reps,
+    'secs': ?secs,
+    'meters': ?meters,
   };
 
   @override
@@ -35,10 +57,12 @@ class LoggedSet {
       other is LoggedSet &&
       other.exerciseId == exerciseId &&
       other.weight == weight &&
-      other.reps == reps;
+      other.reps == reps &&
+      other.secs == secs &&
+      other.meters == meters;
 
   @override
-  int get hashCode => Object.hash(exerciseId, weight, reps);
+  int get hashCode => Object.hash(exerciseId, weight, reps, secs, meters);
 }
 
 /// A finished workout: which plan day, when, and every set.
@@ -90,12 +114,17 @@ class WorkoutSession {
 
   /// A workout has no id of its own: this is `sha256(day_id|finished_at|sets)`
   /// (hex, 64 characters; `finished_at` UTC ISO-8601, `sets` the JSON of the
-  /// list), so the same workout always has the same id. It is the server's
+  /// list with only `exercise`, `weight` and `reps`: an old app drops the
+  /// cardio keys and must compute the same id), so the same workout always
+  /// has the same id. It is the server's
   /// `client_id` and the key of the phone's database: saving, uploading or
   /// restoring a workout twice is a no-op (decision doc §17).
   String get clientId {
     final finished = finishedAt.toUtc().toIso8601String();
-    final json = jsonEncode([for (final s in sets) s.toJson()]);
+    final json = jsonEncode([
+      for (final s in sets)
+        {'exercise': s.exerciseId, 'weight': s.weight, 'reps': s.reps},
+    ]);
     return sha256.convert(utf8.encode('$dayId|$finished|$json')).toString();
   }
 

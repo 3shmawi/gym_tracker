@@ -30,10 +30,12 @@ Widget view({
   Map<String, ImageProvider> covers = const {},
   List<PickerSection> groups = const [],
   List<PickerExercise> matches = const [],
+  bool cardio = false,
   Calls? calls,
 }) {
   final c = calls ?? Calls();
   return LibraryView(
+    cardio: cardio,
     exercises: const SearchExercises()(
       ExerciseCatalog.all,
       query: query,
@@ -153,7 +155,13 @@ void main() {
       expect(find.text('Ropes'), findsOneWidget);
       expect(find.text('Cardio'), findsOneWidget);
       expect(find.text('Easy jog'), findsOneWidget);
-      expect(find.text('Jump rope'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('gym_row_gx_rope001')),
+          matching: find.text('Jump rope'),
+        ),
+        findsOneWidget,
+      );
       // Above the library's own list.
       expect(
         tester.getTopLeft(find.text('Warm-up')).dy,
@@ -321,6 +329,7 @@ void main() {
 
   screensUiTests({
     'library': view,
+    'library_cardio': () => view(cardio: true, muscle: MuscleGroup.cardio),
     'library_chest': () => view(muscle: MuscleGroup.chest),
     'library_added': () =>
         view(muscle: MuscleGroup.chest, added: {'flat_db_press', 'pec_deck'}),

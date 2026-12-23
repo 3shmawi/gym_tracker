@@ -33,6 +33,35 @@ Map<String, Object?> row({
 
 void main() {
   group('RestoreRows.session', () {
+    Map<String, Object?> cardio(Map<String, Object?> values) => row(
+      sets: [
+        {'exercise': 'treadmill', 'weight': 0, 'reps': 1, ...values},
+      ],
+    );
+
+    test('a cardio round keeps its time and distance', () {
+      final set = RestoreRows.session(
+        cardio({'secs': 600, 'meters': 1500}),
+        _now,
+      )!.sets.single;
+      expect((set.secs, set.meters), (600, 1500));
+    });
+
+    test('a cardio value outside the rules skips the workout', () {
+      for (final bad in <Map<String, Object?>>[
+        {'secs': 0},
+        {'secs': 36001},
+        {'secs': 1.5},
+        {'secs': '600'},
+        {'meters': -1},
+        {'meters': 300001},
+        {'secs': 60, 'weight': 20},
+        {'meters': 60, 'reps': 12},
+      ]) {
+        expect(RestoreRows.session(cardio(bad), _now), isNull, reason: '$bad');
+      }
+    });
+
     test('a good row becomes the workout, with its gym tag and times', () {
       final s = RestoreRows.session(
         row(membership: 'e0000000-0000-4000-8000-000000000003'),

@@ -357,6 +357,17 @@ void main() {
         autofocus: false,
       ),
     ),
+    'plan_name_sheet_kind': () => SheetHost(
+      background: view(const AsyncData(planState)),
+      open: (context) => askNewExercise(
+        context,
+        title: context.l10n.planAddExercise,
+        confirmLabel: context.l10n.planAdd,
+        askKind: true,
+        autofocus: false,
+        onName: (_, {required cardio}) {},
+      ),
+    ),
     'plan_delete_sheet': () => SheetHost(
       background: view(const AsyncData(planState)),
       open: (context) => showPlanDeleteSheet(

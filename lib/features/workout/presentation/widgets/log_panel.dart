@@ -170,7 +170,10 @@ class _LogPanelState extends State<LogPanel> {
           label: switch (widget.unit) {
             ExerciseUnit.reps => l10n.workoutLogReps(_reps),
             ExerciseUnit.seconds => l10n.workoutLogSeconds(_reps),
-            ExerciseUnit.kg || ExerciseUnit.plate => l10n.workoutLog(
+            // Cardio has its own dock (`CardioPanel`).
+            ExerciseUnit.kg ||
+            ExerciseUnit.plate ||
+            ExerciseUnit.cardio => l10n.workoutLog(
               WorkoutFormat.weightTimesReps(_weight, _reps, widget.unit),
             ),
           },

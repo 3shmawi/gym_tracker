@@ -8,7 +8,10 @@ enum MuscleGroup {
   shoulders,
   arms,
   legs,
-  core;
+  core,
+
+  /// Time and distance (docs/designs/cardio_logging.md); last.
+  cardio;
 
   static MuscleGroup? fromName(String? name) =>
       values.where((m) => m.name == name).firstOrNull;

@@ -5,6 +5,7 @@ import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
@@ -158,12 +159,16 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
       : _apply((plan, _) => _edit.moveDay(plan, from, to), 'plan_day_moved');
 
   /// Returns the new exercise's id, or null when refused.
-  Future<String?> addExercise(String dayId, LocalizedName name) async {
+  Future<String?> addExercise(
+    String dayId,
+    LocalizedName name, {
+    bool cardio = false,
+  }) async {
     final id = _newId('ex');
     final error = await _apply(
-      (plan, _) => _edit.addExercise(plan, dayId, name, id: id),
+      (plan, _) => _edit.addExercise(plan, dayId, name, id: id, cardio: cardio),
       'plan_exercise_added',
-      properties: const {'source': 'custom'},
+      properties: {'source': 'custom', 'kind': cardio ? 'cardio' : 'strength'},
     );
     return error == null ? id : null;
   }
@@ -242,6 +247,17 @@ class PlanEditorController extends AsyncNotifier<PlanEditorState> {
           ? 'unit'
           : 'weight_step',
     },
+    targetsOnly: true,
+  );
+
+  Future<PlanEditError?> setCardioTarget(
+    String dayId,
+    String exerciseId,
+    CardioTarget target,
+  ) => _apply(
+    (plan, _) => _edit.setCardioTarget(plan, dayId, exerciseId, target),
+    'plan_targets_changed',
+    properties: {'field': 'cardio'},
     targetsOnly: true,
   );
 

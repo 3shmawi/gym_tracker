@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 
 /// What a plan may hold. The editor's steppers use the same limits, and
@@ -34,6 +35,13 @@ abstract final class PlanLimits {
   static const newReps = 12;
   static const newRest = 90;
   static const newWeightStep = 2.5;
+
+  /// A new cardio exercise: one round of 20 minutes, 60 s rest. Turning its
+  /// distance on starts at 5 km, or 2000 m when it is written in metres.
+  static const newCardioSecs = 1200;
+  static const newCardioRest = 60;
+  static const newCardioMeters = 5000;
+  static const newRowMeters = 2000;
 }
 
 /// Why a typed name can't be saved.
@@ -137,6 +145,19 @@ String? validatePlan(WorkoutPlan plan) {
       if (e.targetWeight case final target?
           when !Exercise.isValidTargetWeight(target, e.unit)) {
         return 'target weight out of range';
+      }
+      if (e.isCardio) {
+        if (e.repsTop != null ||
+            e.targetReps != 1 ||
+            !CardioTarget(
+              secs: e.targetSecs,
+              meters: e.targetMeters,
+              inMeters: e.inMeters,
+            ).isValid) {
+          return 'bad cardio target';
+        }
+      } else if (e.targetSecs != null || e.targetMeters != null || e.inMeters) {
+        return 'bad cardio target';
       }
     }
   }

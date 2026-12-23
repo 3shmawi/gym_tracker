@@ -1,5 +1,6 @@
 import 'package:gym_tracker/features/notes/domain/entities/note.dart';
 import 'package:gym_tracker/features/notes/domain/usecases/note_rules.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
@@ -60,11 +61,27 @@ abstract final class RestoreRows {
           return null;
         }
         if (reps is! int || reps < 0 || reps > 1000) return null;
+        // A cardio round: whole numbers within the limits, weight 0, 1 rep.
+        final secs = raw['secs'];
+        final meters = raw['meters'];
+        if (secs != null &&
+            (secs is! int || secs < 1 || secs > CardioLimits.maxSecs)) {
+          return null;
+        }
+        if (meters != null &&
+            (meters is! int || meters < 1 || meters > CardioLimits.maxMeters)) {
+          return null;
+        }
+        if ((secs != null || meters != null) && (weight != 0 || reps != 1)) {
+          return null;
+        }
         sets.add(
           LoggedSet(
             exerciseId: exercise,
             weight: weight.toDouble(),
             reps: reps,
+            secs: secs as int?,
+            meters: meters as int?,
           ),
         );
       }

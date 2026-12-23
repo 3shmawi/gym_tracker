@@ -4,12 +4,18 @@ import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/domain/repositories/backup_repositories.dart';
 import 'package:gym_tracker/features/backup/domain/usecases/fingerprints.dart';
 import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_draft.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
+import 'package:gym_tracker/features/workout/domain/usecases/restore_cardio_targets.dart';
 
 /// One backup run: the waiting workouts, then the plan, then the level and
-/// chosen day. Nothing on the phone is ever changed or deleted, a failure
-/// stops the run and the next trigger (app start, back online, a workout
-/// ends, the back-off) carries on where it stopped.
+/// chosen day. A failure stops the run and the next trigger (app start, back
+/// online, a workout ends, the back-off) carries on where it stopped. Nothing
+/// on the phone is deleted, and only one thing is ever changed: once, before
+/// the first upload of the plan after the update that knows cardio, the
+/// account's cardio targets are given back to the phone's plan
+/// (docs/designs/cardio_logging.md, "The phone after the update").
 ///
 /// Rules (docs/designs/never_lose_history.md §3):
 /// * workouts are immutable and keyed by content: two phones simply add up;
@@ -30,7 +36,11 @@ class RunBackup {
     this.chunk = 50,
     this.notesChunk = 100,
     this.now = DateTime.now,
+    this.onPlanChanged,
   });
+
+  /// The phone's plan was rewritten: screens that show it read it again.
+  final void Function()? onPlanChanged;
 
   final BackupRemote remote;
   final BackupQueue queue;
@@ -76,7 +86,9 @@ class RunBackup {
       }
     }
 
-    // 2. The plan.
+    // 2. The plan, with its cardio targets restored first (once).
+    final stopped = await _restoreCardio();
+    if (stopped != null) return stopped;
     final plan = await workouts.loadPlan();
     if (plan case Success(:final value) when value != null) {
       final print = planFingerprint(value);
@@ -160,6 +172,41 @@ class RunBackup {
       lastSyncedAt: settings.lastSyncedAt,
       planConflict: settings.planConflict,
     );
+  }
+
+  /// The one-time repair. Waits while a workout is in progress or the person
+  /// still has to choose between two plans; returns the status to stop with
+  /// when the account could not be read.
+  Future<BackupStatus?> _restoreCardio() async {
+    if (settings.cardioPlanChecked ||
+        settings.planConflict ||
+        settings.planVersion <= 0) {
+      return null;
+    }
+    final draft = await workouts.loadDraft();
+    if (draft is! Success<WorkoutDraft?> || draft.value != null) return null;
+    final phone = await workouts.loadPlan();
+    if (phone is! Success<WorkoutPlan?>) return null;
+    final plan = phone.value;
+    if (plan == null) return null;
+    switch (await remote.fetchPlan()) {
+      case Failed(:final failure):
+        return await _stopped(failure);
+      case Success(value: null):
+        await settings.setCardioPlanChecked(value: true);
+      case Success(value: final account?):
+        // Another version: the plan step (or the person) decides first.
+        if (account.version != settings.planVersion) return null;
+        final restored = restoreCardioTargets(plan, account.plan);
+        if (!identical(restored, plan)) {
+          final saved = await workouts.savePlan(restored);
+          // Tried again on the next run.
+          if (saved is Failed<void>) return null;
+          onPlanChanged?.call();
+        }
+        await settings.setCardioPlanChecked(value: true);
+    }
+    return null;
   }
 
   Future<BackupStatus> _stopped(AppFailure failure) async {

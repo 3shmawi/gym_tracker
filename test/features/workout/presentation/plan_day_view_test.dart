@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/workout/presentation/plan_editor_controller
 import 'package:gym_tracker/features/workout/presentation/widgets/plan_widgets.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
+import '../../../helpers/cardio_samples.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
 import 'coach_samples.dart';
@@ -17,6 +18,7 @@ import 'plan_samples.dart';
 class DayCalls {
   final opened = <String>[];
   final added = <LocalizedName>[];
+  final addedCardio = <bool>[];
   final renamedDay = <LocalizedName>[];
   final renamed = <(String, LocalizedName)>[];
   final deleted = <String>[];
@@ -42,7 +44,10 @@ Widget view(
     onBackToPlan: () => c.backs++,
     onOpenExercise: c.opened.add,
     onRenameDay: c.renamedDay.add,
-    onAddExercise: c.added.add,
+    onAddExercise: (name, {required cardio}) {
+      c.added.add(name);
+      c.addedCardio.add(cardio);
+    },
     onRenameExercise: (id, name) => c.renamed.add((id, name)),
     onDeleteExercise: c.deleted.add,
     onMoveExercise: (from, to) => c.moved.add((from, to)),
@@ -247,6 +252,10 @@ void main() {
   });
 
   screensUiTests({
+    'plan_day_cardio': () => view(
+      const AsyncData(PlanEditorState(plan: cardioPlan)),
+      dayId: 'cardio-day',
+    ),
     'plan_day_coach_en': () => view(
       AsyncData(PlanEditorState(plan: coachedPlan(note: coachNoteEn))),
       dayId: 'day-1',

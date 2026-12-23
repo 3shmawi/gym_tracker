@@ -20,6 +20,7 @@ import 'package:gym_tracker/features/library/presentation/library_providers.dart
 import 'package:gym_tracker/features/library/presentation/library_view.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/library_feedback.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_flag.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/plan_widgets.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
@@ -99,17 +100,18 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   void _writeOwn(String query, String dayId) {
     unawaited(Analytics.capture('library_custom_chosen'));
     unawaited(
-      askName(
+      askNewExercise(
         context,
         title: context.l10n.planAddExercise,
         confirmLabel: context.l10n.planAdd,
+        askKind: ref.read(cardioEnabledProvider),
         initial: query.trim().isEmpty
             ? null
             : LocalizedName(ar: query, en: query),
-        onName: (name) async {
+        onName: (name, {required cardio}) async {
           final id = await ref
               .read(planEditorControllerProvider.notifier)
-              .addExercise(dayId, name);
+              .addExercise(dayId, name, cardio: cardio);
           if (id != null && mounted && context.canPop()) context.pop();
         },
       ),
@@ -166,9 +168,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         : GymCatalog.empty;
     // What the gym hid is gone from the whole picker.
     final hidden = catalog.hiddenIds;
+    // Without the `cardio` flag nothing offers to add cardio.
+    final cardio = ref.watch(cardioEnabledProvider);
     final all = [
       for (final e in ref.watch(exerciseLibraryProvider).all)
-        if (!hidden.contains(e.id)) e,
+        if (!hidden.contains(e.id) && (cardio || !e.defaults.isCardio)) e,
     ];
     final media = ref.watch(activeGymMediaProvider).value;
     final toImage = ref.watch(gymPictureImageProvider);
@@ -185,6 +189,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final searching = _query.trim().isNotEmpty;
     final filtered = searching || _muscle != null || _equipment != null;
     return LibraryView(
+      cardio: cardio,
       gymCovers: covers,
       // No filter: the gym's sections. A word typed: the gym's own
       // exercises that match (they have no muscle or equipment to filter).

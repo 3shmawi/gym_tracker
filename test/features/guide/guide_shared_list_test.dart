@@ -30,6 +30,6 @@ void main() {
       (json['exercises'] as List).cast<String>(),
       ExerciseCatalog.all.map((e) => e.id).toList(),
     );
-    expect(ExerciseCatalog.all.length, 43);
+    expect(ExerciseCatalog.all.length, 51);
   });
 }

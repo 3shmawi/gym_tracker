@@ -577,7 +577,8 @@ and `EditPlan` (`edit_plan.dart`), and `planProblem()` returns
   `{days:[{id,name,exercises:[{id,name,sets,reps,rest,step,superset,unit?,coach_note?,target_weight?,top?,secs?,meters?,dist?}]}]}`.
 - **Cardio** (migration 0067,
   [`../designs/cardio_logging.md`](../designs/cardio_logging.md)): **read and
-  kept, not added or edited here yet** (the app part isn't built either). A
+  kept, not added or edited here yet** (the library's 8 cardio exercises are
+  left out of the picker and the Exercises page until PR 4). A
   cardio row shows its target ("20 min", "29:40", "5 km in under 30 min",
   "2000 m") in the reps cell, with no weight step or "Logged by"; sets, rest,
   order and the coach's note still edit, and there is no target weight.

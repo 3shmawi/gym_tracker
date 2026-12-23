@@ -6,6 +6,11 @@ import type { ExerciseLike, LibraryExercise } from './types';
 
 const BY_ID = new Map(LIBRARY.map((e) => [e.id, e]));
 
+// Cardio is not offered here yet (docs/designs/cardio_logging.md, PR 4): the
+// plan picker and the Exercises page list this. The ids stay known, so a
+// plan's treadmill is not "written by you".
+export const OFFERED_LIBRARY = LIBRARY.filter((e) => e.muscle !== 'cardio');
+
 /** True only for an id of the library (the router refuses anything else). */
 export function isLibraryId(value: string): boolean {
   return BY_ID.has(value);

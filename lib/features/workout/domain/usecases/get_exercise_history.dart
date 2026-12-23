@@ -24,7 +24,7 @@ class GetExerciseHistory {
       extra,
     ).where((e) => e.id == exerciseId);
     if (exercise.isEmpty) return null;
-    final oldestFirst = _entries(history, exerciseId);
+    final oldestFirst = _entries(history, exercise.first);
     return ExerciseHistory(
       progress: _progress(exercise.first, oldestFirst),
       entries: oldestFirst.reversed.toList(),
@@ -46,7 +46,7 @@ class GetExerciseHistory {
     for (final e in _exercises(plan, history, extra))
       _progress(
         e,
-        _entries(history, e.id),
+        _entries(history, e),
         dayNumbers: [
           for (final (i, day) in plan.days.indexed)
             if (day.exercises.any((x) => x.id == e.id)) i + 1,
@@ -75,8 +75,10 @@ class GetExerciseHistory {
   /// Oldest first, with the change from the entry before.
   static List<HistoryEntry> _entries(
     List<WorkoutSession> history,
-    String exerciseId,
+    Exercise exercise,
   ) {
+    final exerciseId = exercise.id;
+    final cardio = _isCardio(exercise, history);
     final sessions = [...history]
       ..sort((a, b) => a.finishedAt.compareTo(b.finishedAt));
     final entries = <HistoryEntry>[];
@@ -92,7 +94,7 @@ class GetExerciseHistory {
         HistoryEntry(
           date: entry.date,
           sets: sets,
-          change: previous == null
+          change: previous == null || cardio
               ? null
               : entry.topWeight - previous.topWeight,
         ),
@@ -101,13 +103,20 @@ class GetExerciseHistory {
     return entries;
   }
 
+  static bool _isCardio(Exercise exercise, List<WorkoutSession> history) =>
+      exercise.isCardio ||
+      history.any((s) => s.setsFor(exercise.id).any((set) => set.isCardio));
+
   static ExerciseProgress _progress(
     Exercise exercise,
     List<HistoryEntry> oldestFirst, {
     List<int> dayNumbers = const [],
   }) {
+    final cardio =
+        exercise.isCardio ||
+        oldestFirst.any((e) => e.sets.any((s) => s.isCardio));
     LoggedSet? best;
-    for (final e in oldestFirst) {
+    for (final e in cardio ? const <HistoryEntry>[] : oldestFirst) {
       for (final s in e.sets) {
         if (best == null ||
             s.weight > best.weight ||
@@ -123,6 +132,7 @@ class GetExerciseHistory {
       best: best,
       workouts: oldestFirst.length,
       dayNumbers: dayNumbers,
+      isCardio: cardio,
     );
   }
 }

@@ -220,6 +220,9 @@ class PlanSubtitle extends StatelessWidget {
   );
 }
 
+/// A name from the sheet, and whether a new exercise is cardio.
+typedef PlanName = ({LocalizedName name, bool cardio});
+
 /// Asks for a name in both languages (board 5.5). Returns null when
 /// cancelled. Either language alone is enough; names are cleaned and
 /// checked by [PlanNames].
@@ -229,13 +232,31 @@ Future<LocalizedName?> showPlanNameSheet(
   required String confirmLabel,
   LocalizedName? initial,
   bool autofocus = true,
-}) => showAppSheet<LocalizedName>(
+}) async => (await _showNameSheet(
+  context,
+  title: title,
+  confirmLabel: confirmLabel,
+  initial: initial,
+  autofocus: autofocus,
+))?.name;
+
+/// [askKind] adds the "Weights / Cardio" choice for a new own exercise (the
+/// `cardio` flag).
+Future<PlanName?> _showNameSheet(
+  BuildContext context, {
+  required String title,
+  required String confirmLabel,
+  LocalizedName? initial,
+  bool autofocus = true,
+  bool askKind = false,
+}) => showAppSheet<PlanName>(
   context: context,
   builder: (sheet) => _NameSheet(
     title: title,
     confirmLabel: confirmLabel,
     initial: initial,
     autofocus: autofocus,
+    askKind: askKind,
   ),
 );
 
@@ -244,9 +265,11 @@ class _NameSheet extends StatefulWidget {
     required this.title,
     required this.confirmLabel,
     required this.autofocus,
+    required this.askKind,
     this.initial,
   });
 
+  final bool askKind;
   final String title;
   final String confirmLabel;
   final LocalizedName? initial;
@@ -261,6 +284,7 @@ class _NameSheet extends StatefulWidget {
 class _NameSheetState extends State<_NameSheet> {
   late final _ar = TextEditingController(text: widget.initial?.ar ?? '');
   late final _en = TextEditingController(text: widget.initial?.en ?? '');
+  bool _cardio = false;
 
   @override
   void dispose() {
@@ -281,7 +305,9 @@ class _NameSheetState extends State<_NameSheet> {
 
   void _submit() {
     final name = _name;
-    if (name != null) Navigator.of(context).pop(name);
+    if (name != null) {
+      Navigator.of(context).pop((name: name, cardio: _cardio));
+    }
   }
 
   @override
@@ -334,6 +360,32 @@ class _NameSheetState extends State<_NameSheet> {
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _submit(),
             ),
+            if (widget.askKind) ...[
+              Wrap(
+                spacing: AppDimens.sm,
+                runSpacing: AppDimens.sm,
+                children: [
+                  AppChoiceChip(
+                    key: const Key('name_kind_strength'),
+                    label: l10n.kindStrength,
+                    selected: !_cardio,
+                    onTap: () => setState(() => _cardio = false),
+                  ),
+                  AppChoiceChip(
+                    key: const Key('name_kind_cardio'),
+                    label: l10n.kindCardio,
+                    selected: _cardio,
+                    onTap: () => setState(() => _cardio = true),
+                  ),
+                ],
+              ),
+              Text(
+                l10n.kindHint,
+                style: AppTextStyles.caption.copyWith(
+                  color: palette.textSecondary,
+                ),
+              ),
+            ],
             if (empty)
               Text(
                 l10n.planNameEmpty,
@@ -599,6 +651,28 @@ Future<void> askName(
     initial: initial,
   );
   if (name != null) onName(name);
+}
+
+/// [askName] for a new own exercise: with [askKind] the member also says
+/// whether it is cardio.
+Future<void> askNewExercise(
+  BuildContext context, {
+  required String title,
+  required String confirmLabel,
+  required bool askKind,
+  required void Function(LocalizedName name, {required bool cardio}) onName,
+  LocalizedName? initial,
+  bool autofocus = true,
+}) async {
+  final result = await _showNameSheet(
+    context,
+    title: title,
+    confirmLabel: confirmLabel,
+    initial: initial,
+    askKind: askKind,
+    autofocus: autofocus,
+  );
+  if (result != null) onName(result.name, cardio: result.cardio);
 }
 
 /// Why the plan can't be changed (or only partly): the gym's captain

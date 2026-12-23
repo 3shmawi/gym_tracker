@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { matchesQuery } from '../exercises/catalog';
-import { LIBRARY } from '../exercises/library';
+import { matchesQuery, OFFERED_LIBRARY } from '../exercises/catalog';
 import type { GymSectionsData } from '../exercises/gymSections';
 import { arrangeForGym } from '../exercises/sections';
 import { useI18n, type MessageKey } from '../i18n';
@@ -92,7 +91,7 @@ export interface PickItem {
   readonly gym: boolean;
 }
 
-const LIBRARY_ITEMS: readonly PickItem[] = LIBRARY.map((e) => ({ id: e.id, en: e.en, ar: e.ar, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, unit: 'kg', gym: false }));
+const LIBRARY_ITEMS: readonly PickItem[] = OFFERED_LIBRARY.map((e) => ({ id: e.id, en: e.en, ar: e.ar, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, unit: 'kg', gym: false }));
 
 /**
  * `gymSections` is the gym's own sections and exercises (null when they could

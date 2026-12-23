@@ -12,6 +12,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_session.dar
 import 'package:gym_tracker/features/workout/domain/usecases/get_next_workout.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_view.dart';
 
+import '../../../helpers/cardio_samples.dart';
 import '../../../helpers/home_menu.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
@@ -951,6 +952,17 @@ void main() {
   });
 
   screensUiTests({
+    'next_workout_cardio': () => view(
+      AsyncData(
+        const GetNextWorkout()(
+          cardioPlan,
+          cardioSessions,
+          now: DateTime(2026, 10, 27, 21),
+          workspace: null,
+        ),
+      ),
+      onStart: () {},
+    ),
     'next_workout_coach_en': () =>
         view(AsyncData(coachDay(coachNoteEn)), onStart: () {}),
     'next_workout_coach_ar': () => view(

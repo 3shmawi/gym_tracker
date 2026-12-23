@@ -35,6 +35,7 @@ class LibraryView extends StatelessWidget {
     this.gymCovers = const {},
     this.gymGroups = const [],
     this.gymMatches = const [],
+    this.cardio = false,
     super.key,
   });
 
@@ -70,6 +71,9 @@ class LibraryView extends StatelessWidget {
   /// The gym's own exercises whose name fits [query], shown as "Your gym"
   /// above the library results. Empty: nothing extra.
   final List<PickerExercise> gymMatches;
+
+  /// The `cardio` flag: the Cardio muscle chip is offered.
+  final bool cardio;
 
   Future<void> _pickEquipment(BuildContext context) async {
     final l10n = context.l10n;
@@ -175,12 +179,13 @@ class LibraryView extends StatelessWidget {
                   onTap: () => onMuscle(null),
                 ),
                 for (final m in MuscleGroup.values)
-                  AppChoiceChip(
-                    key: Key('muscle_${m.name}'),
-                    label: muscleLabel(l10n, m),
-                    selected: muscle == m,
-                    onTap: () => onMuscle(m),
-                  ),
+                  if (cardio || m != MuscleGroup.cardio)
+                    AppChoiceChip(
+                      key: Key('muscle_${m.name}'),
+                      label: muscleLabel(l10n, m),
+                      selected: muscle == m,
+                      onTap: () => onMuscle(m),
+                    ),
               ],
             ),
           ),

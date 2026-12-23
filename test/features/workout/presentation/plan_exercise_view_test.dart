@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
+import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
 import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_exercise_view.dart';
 
+import '../../../helpers/cardio_samples.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
 import 'coach_samples.dart';
@@ -18,6 +22,7 @@ class ExerciseCalls {
   final renamed = <LocalizedName>[];
   final supersets = <bool>[];
   final ranges = <int?>[];
+  final cardio = <CardioTarget>[];
   int deletes = 0;
   int backs = 0;
   int retries = 0;
@@ -51,6 +56,7 @@ Widget view(
         }),
     onSetSuperset: c.supersets.add,
     onSetRange: c.ranges.add,
+    onSetCardio: c.cardio.add,
     onDelete: () => c.deletes++,
   );
 }
@@ -518,7 +524,90 @@ void main() {
     });
   });
 
+  group('cardio', () {
+    Widget cardio(String id, {ExerciseCalls? calls}) => view(
+      const AsyncData(PlanEditorState(plan: cardioPlan)),
+      dayId: 'cardio-day',
+      exerciseId: id,
+      calls: calls,
+    );
+
+    AppSwitchRow row(WidgetTester tester, String key) =>
+        tester.widget<AppSwitchRow>(find.byKey(Key(key)));
+
+    testWidgets('rounds, time, distance and rest; no reps, step or unit', (
+      tester,
+    ) async {
+      await tester.pumpApp(cardio('treadmill'));
+      expect(find.text('Rounds'), findsOneWidget);
+      expect(find.byKey(const Key('plan_target_reps')), findsNothing);
+      expect(find.byKey(const Key('plan_unit_kg')), findsNothing);
+      // The only switch that is on stays on.
+      expect(row(tester, 'plan_cardio_time_switch').onChanged, isNull);
+      expect(row(tester, 'plan_cardio_distance_switch').onChanged, isNotNull);
+    });
+
+    testWidgets('switches and km / m change the target', (tester) async {
+      final calls = ExerciseCalls();
+      await tester.pumpApp(cardio('treadmill', calls: calls));
+      row(tester, 'plan_cardio_distance_switch').onChanged!(true);
+      expect(calls.cardio, [const CardioTarget(secs: 1200, meters: 5000)]);
+      await tester.pumpApp(cardio('rowing_machine', calls: calls));
+      await tapKey(tester, const Key('plan_cardio_km'));
+      expect(calls.cardio.last, const CardioTarget(meters: 500));
+      row(tester, 'plan_cardio_time_switch').onChanged!(true);
+      expect(
+        calls.cardio.last,
+        const CardioTarget(secs: 1200, meters: 500, inMeters: true),
+      );
+    });
+
+    testWidgets('the time is typed in its sheet', (tester) async {
+      final calls = ExerciseCalls();
+      await tester.pumpApp(cardio('treadmill', calls: calls));
+      await tapKey(tester, const Key('plan_cardio_time_value'));
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('cardio_m')),
+          matching: find.byType(EditableText),
+        ),
+        '45',
+      );
+      await tester.pump();
+      await tapKey(tester, const Key('cardio_value_save'));
+      expect(calls.cardio, [const CardioTarget(secs: 2700)]);
+    });
+
+    testWidgets('without the right to change targets, nothing moves', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(
+          const AsyncData(
+            PlanEditorState(
+              plan: cardioPlan,
+              permissions: PlanPermissions(
+                editTargets: false,
+                editStructure: false,
+                buildOwnPlan: false,
+              ),
+            ),
+          ),
+          dayId: 'cardio-day',
+          exerciseId: 'outdoor_run',
+        ),
+      );
+      expect(row(tester, 'plan_cardio_time_switch').onChanged, isNull);
+      expect(row(tester, 'plan_cardio_distance_switch').onChanged, isNull);
+    });
+  });
+
   screensUiTests({
+    'plan_exercise_cardio': () => view(
+      const AsyncData(PlanEditorState(plan: cardioPlan)),
+      dayId: 'cardio-day',
+      exerciseId: 'outdoor_run',
+    ),
     'plan_exercise_coach_en': () => view(
       AsyncData(PlanEditorState(plan: coachedPlan(note: coachNoteEn))),
       dayId: 'day-1',

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_draft.dart';
@@ -79,7 +80,26 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     if (plan == null || plan.dayById(draft.dayId) == null) return null;
     _plan = plan;
     _history = _unwrap(await _repo.loadHistory());
-    return _view(draft);
+    final kept = _keptTimer(plan, draft);
+    if (!identical(kept, draft)) _unwrap(await _repo.saveDraft(kept));
+    return _view(kept);
+  }
+
+  /// [draft] without a stopwatch that no longer has a round to fill: its
+  /// exercise left the day, is not cardio, or has all its rounds logged.
+  static WorkoutDraft _keptTimer(WorkoutPlan plan, WorkoutDraft draft) {
+    final timer = draft.cardioTimer;
+    if (timer == null) return draft;
+    final exercise = plan
+        .dayById(draft.dayId)
+        ?.exercises
+        .where((e) => e.id == timer.exerciseId)
+        .firstOrNull;
+    return exercise != null &&
+            exercise.isCardio &&
+            draft.setsFor(exercise.id).length < exercise.targetSets
+        ? draft
+        : draft.copyWith(cardioTimer: () => null);
   }
 
   ActiveWorkout _view(WorkoutDraft draft) {
@@ -128,14 +148,44 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     final cursor = current?.cursor;
     if (current == null || cursor == null) return;
     final exercise = current.day.exercises[cursor.exerciseIndex];
-    final sets = [
-      ...current.draft.sets,
+    if (exercise.isCardio) return;
+    await _append(
+      current,
+      cursor,
       LoggedSet(
         exerciseId: exercise.id,
         weight: _cleanWeight(weight),
         reps: reps.clamp(0, maxReps),
       ),
-    ];
+    );
+  }
+
+  /// Logs the current cardio round: a time, a distance or both. Refused when
+  /// there is neither or a value is out of [CardioLimits]. It clears the
+  /// stopwatch of this exercise; otherwise like [logSet].
+  Future<void> logCardio({int? secs, int? meters}) async {
+    final current = state.value;
+    final cursor = current?.cursor;
+    if (current == null || cursor == null) return;
+    final exercise = current.day.exercises[cursor.exerciseIndex];
+    if (!exercise.isCardio ||
+        !CardioTarget(secs: secs, meters: meters).isValid) {
+      return;
+    }
+    await _append(
+      current,
+      cursor,
+      LoggedSet.cardio(exerciseId: exercise.id, secs: secs, meters: meters),
+    );
+  }
+
+  Future<void> _append(
+    ActiveWorkout current,
+    SetCursor cursor,
+    LoggedSet logged,
+  ) async {
+    final exercise = current.day.exercises[cursor.exerciseIndex];
+    final sets = [...current.draft.sets, logged];
     final allDone = _flow.next(current.day, sets, const {}) == null;
     final step = _flow.afterLog(
       current.day,
@@ -159,8 +209,100 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
         restEndsAt: () => step.restSeconds > 0 && !allDone
             ? _now().add(Duration(seconds: step.restSeconds))
             : null,
+        cardioTimer: current.draft.cardioTimer?.exerciseId == logged.exerciseId
+            ? () => null
+            : null,
       ),
     );
+  }
+
+  /// The exercise the stopwatch buttons act on: the cardio one being done.
+  Exercise? _timed(ActiveWorkout? current) {
+    final cursor = current?.cursor;
+    if (current == null || cursor == null) return null;
+    final exercise = current.day.exercises[cursor.exerciseIndex];
+    return exercise.isCardio ? exercise : null;
+  }
+
+  /// Starts the stopwatch of the current cardio exercise, or continues it.
+  /// Refused while another exercise holds one. Ends a running rest.
+  Future<void> startTimer() {
+    final current = state.value;
+    final exercise = _timed(current);
+    if (current == null || exercise == null) return Future.value();
+    final timer = current.draft.cardioTimer;
+    if (timer != null && (timer.exerciseId != exercise.id || timer.running)) {
+      return Future.value();
+    }
+    return _save(
+      current.draft.copyWith(
+        restEndsAt: () => null,
+        cardioTimer: () => CardioTimer(
+          exerciseId: exercise.id,
+          collectedMs: timer?.collectedMs ?? 0,
+          startedAt: _now(),
+        ),
+      ),
+    );
+  }
+
+  Future<void> stopTimer() {
+    final current = state.value;
+    final exercise = _timed(current);
+    final timer = current?.draft.cardioTimer;
+    if (current == null ||
+        exercise == null ||
+        timer == null ||
+        timer.exerciseId != exercise.id ||
+        !timer.running) {
+      return Future.value();
+    }
+    final ran = _now().difference(timer.startedAt!).inMilliseconds;
+    final collected = timer.collectedMs + (ran < 0 ? 0 : ran);
+    return _save(
+      current.draft.copyWith(
+        cardioTimer: () => CardioTimer(
+          exerciseId: exercise.id,
+          collectedMs: collected > CardioTimer.maxCollectedMs
+              ? CardioTimer.maxCollectedMs
+              : collected,
+        ),
+      ),
+    );
+  }
+
+  Future<void> resetTimer() {
+    final current = state.value;
+    final exercise = _timed(current);
+    if (current == null ||
+        exercise == null ||
+        current.draft.cardioTimer?.exerciseId != exercise.id) {
+      return Future.value();
+    }
+    return _save(current.draft.copyWith(cardioTimer: () => null));
+  }
+
+  /// Fixes a logged cardio round ([index] in the draft's sets).
+  Future<void> editCardio(int index, {int? secs, int? meters}) {
+    final current = state.value;
+    final draft = current?.draft;
+    if (draft == null || index < 0 || index >= draft.sets.length) {
+      return Future.value();
+    }
+    final set = draft.sets[index];
+    final cardio =
+        set.isCardio ||
+        current!.day.exercises.any((e) => e.id == set.exerciseId && e.isCardio);
+    if (!cardio || !CardioTarget(secs: secs, meters: meters).isValid) {
+      return Future.value();
+    }
+    final sets = [...draft.sets];
+    sets[index] = LoggedSet.cardio(
+      exerciseId: set.exerciseId,
+      secs: secs,
+      meters: meters,
+    );
+    return _save(draft.copyWith(sets: sets));
   }
 
   /// Does the exercise at [index] now, out of the planned order (field test
@@ -191,6 +333,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     if (draft == null || index < 0 || index >= draft.sets.length) {
       return Future.value();
     }
+    if (draft.sets[index].isCardio) return Future.value();
     final sets = [...draft.sets];
     sets[index] = LoggedSet(
       exerciseId: sets[index].exerciseId,
@@ -249,6 +392,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
           plannedSets: current.plannedSets,
           minutes: current.summary.duration.inMinutes,
           records: current.summary.records.length,
+          cardioRounds: current.draft.sets.where((s) => s.isCardio).length,
         ),
       ),
     );

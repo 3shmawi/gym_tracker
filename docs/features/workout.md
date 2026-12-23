@@ -210,16 +210,28 @@ migration 0025; the captain's dashboard shows and keeps it but doesn't
 offer it. Older apps read it as kg. The library's **Plank** uses it, and
 Move games' plank rounds save to it.
 
-## Cardio (time and distance): server only so far
-Design: [designs/cardio_logging.md](../designs/cardio_logging.md). **The app
-doesn't have cardio yet** (PR 2); migration 0067 lets the server store it:
-- A plan exercise may have `unit: "cardio"` with `secs` (1–36000), `meters`
-  (1–300000) or both, `dist: "m"` for metres, and `reps` 1; no `top` or
-  `target_weight`. The keys are refused on any other unit.
-- A logged set may carry `secs` and `meters` (same limits); with either,
-  `weight` is 0 and `reps` 1.
-- A save from an app that doesn't know cardio keeps the stored target
-  (`private.keep_cardio`, in `save_plan` and `save_personal_plan`).
+## Cardio (time and distance)
+Design: [designs/cardio_logging.md](../designs/cardio_logging.md). PR 2 of 4:
+planning and logging in the app (records, badges and summary cards are PR 3).
+- **Flag `cardio`** (off) only guards *adding*: the library's 8 cardio
+  exercises, the Cardio muscle chip and the "Weights / Cardio" choice for an
+  own exercise. Reading, logging, showing and editing targets never depend on
+  it.
+- **Plan.** `unit: cardio` with a time (`secs`), a distance (`meters`,
+  `dist: "m"` when typed in metres) or both; 1 rep, no weight, step or range.
+  The exercise screen has Rounds, a Time and a Distance switch (the last one
+  on stays on), km / m, and Rest.
+- **Limits.** 1-36000 seconds, 1-300000 metres; km takes up to 2 decimals,
+  metres whole numbers. Arabic digits work.
+- **Workout.** Two tiles (Time, Distance), a stopwatch (Start, Stop,
+  Continue, Reset) and Log. The stopwatch is kept in the draft
+  (`cardio_timer`), so it goes on through a closed app; its time wins over a
+  filled-in one, and typing a time resets it. Faster than 60 km/h shows a
+  warning and can still be logged. A stopwatch never logged is dropped.
+- **Filled in** from an earlier round today, else last time; a time is carried
+  to a distance target only when last time was the same distance.
+- **Elsewhere.** Sets read "5 km · 29:40" ("Done" for a set without values);
+  cardio has no volume, weight record, trend or change badge.
 
 ## Coach note and target weight
 Design: [designs/coach_exercise_notes.md](../designs/coach_exercise_notes.md).
@@ -728,7 +740,7 @@ plugin README.
 | `next_day_chosen` | Member picks the next day | `day` (1-based) |
 | `workout_left` | A workout in progress was left by picking another day | `sets` (logged sets dropped) |
 | `workout_started` | A new workout starts | `day` (1-based) |
-| `workout_finished` | Finish confirmed | `day`, `sets`, `planned_sets`, `minutes`, `records`, `coach_notes`, `coach_targets` (counts of the day's exercises with a note / a target; never the text or the weight) |
+| `workout_finished` | Finish confirmed | `day`, `sets`, `planned_sets`, `minutes`, `records`, `cardio_rounds` (a count; never a time or distance), `coach_notes`, `coach_targets` (counts of the day's exercises with a note / a target; never the text or the weight) |
 | `workout_exercise_picked` | An exercise is picked out of the planned order | `position` (1-based), `exercises` |
 | `progress_opened` | Progress screen opened | none |
 | `exercise_history_opened` | An exercise's history opened | none (the id comes from a link) |
@@ -748,9 +760,9 @@ Every event also carries `app` (`gym_tracker`) and `environment`
 | `plan_opened` | Plan editor opened | none |
 | `plan_created` | First save of a plan built in the editor | `source: editor`, `days` |
 | `plan_day_added` / `plan_day_renamed` / `plan_day_deleted` / `plan_day_moved` | A day changed | `days` (count after) |
-| `plan_exercise_added` / `plan_exercise_renamed` / `plan_exercise_deleted` / `plan_exercise_moved` | An exercise changed | `days`, and `source` (`library` / `custom`) on added |
+| `plan_exercise_added` / `plan_exercise_renamed` / `plan_exercise_deleted` / `plan_exercise_moved` | An exercise changed | `days`, and `source` (`library` / `custom`) on added, with `kind` (`cardio` / `strength`) for a custom one |
 | `plan_superset_changed` | Superset switched | `on`, `days` |
-| `plan_targets_changed` | A target changed | `field` (`sets` / `reps` / `rest` / `weight_step` / `unit` / `range`), `on` (for `range`: turned on or changed vs off), `days` |
+| `plan_targets_changed` | A target changed | `field` (`sets` / `reps` / `rest` / `weight_step` / `unit` / `range` / `cardio`), `on` (for `range`: turned on or changed vs off), `days` |
 | `plan_change_refused` | The gym's rights refused an edit (safety net) | `kind` (`structure` / `targets`) |
 | `gym_plan_synced` | The gym's plan was replaced, or set aside for a workout in progress | `replaced`, `deferred` |
 | `gym_plan_updated_shown` | The "Your captain updated your plan" toast was shown | none |
@@ -760,7 +772,8 @@ Every event also carries `app` (`gym_tracker`) and `environment`
 No names, ids or values typed by the member are sent.
 
 ## Feature flags
-None. (`active_workout` was removed when the workout screen shipped.)
+`cardio` (off): adding cardio exercises (above). (`active_workout` was removed
+when the workout screen shipped.)
 
 ## Tests
 - Unit: `test/features/workout/domain/` (suggestion rules with the brief's
@@ -923,6 +936,14 @@ under the exercise and set 1 is at the coach's weight → log → finish.
 **Caption (English):** Your coach writes the cue and the weight once. They are there on every set, even without internet.
 **Caption (Egyptian Arabic):** الكوتش بيكتب الملاحظة والوزن مرة واحدة، وتلاقيهم قدامك في كل مجموعة، حتى من غير نت.
 **Hashtags:** #flutter #buildinpublic #gym #coaching
+
+**Cardio** (`cardio_flow.dart`, flag on; not for posting while the flag is
+off): a day with the treadmill and a run → the stopwatch → log → type 29:40
+against 5 km → finish → the run's history.
+**Hook:** Your run, in the same plan as your weights.
+**Caption (English):** Time it or type it: cardio now sits in your plan next to your lifts.
+**Caption (Egyptian Arabic):** عِدّ الوقت أو اكتبه: الكارديو بقى في خطتك جنب تمارين الحديد.
+**Hashtags:** #flutter #buildinpublic #gym #cardio
 
 ## Home menu (UX pass)
 The home bar has one button, **Menu** (`home_menu_button`). It opens a sheet

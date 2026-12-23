@@ -43,5 +43,7 @@ abstract final class ProgressFormat {
     ExerciseUnit.plate => l10n.weightPlate(WorkoutFormat.weight(weight)),
     ExerciseUnit.reps => l10n.planUnitReps,
     ExerciseUnit.seconds => l10n.planUnitSeconds,
+    // Cardio rows show results, never a weight.
+    ExerciseUnit.cardio => l10n.kindCardio,
   };
 }

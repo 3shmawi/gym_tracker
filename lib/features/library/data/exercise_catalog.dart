@@ -1018,5 +1018,191 @@ abstract final class ExerciseCatalog {
         ),
       ],
     ),
+    // Cardio (docs/designs/cardio_logging.md): one round, rest 60.
+    LibraryExercise(
+      defaults: Exercise(
+        id: 'treadmill',
+        name: LocalizedName(ar: 'مشاية', en: 'Treadmill'),
+        targetSets: 1,
+        targetReps: 1,
+        restSeconds: 60,
+        unit: ExerciseUnit.cardio,
+        targetSecs: 1200,
+      ),
+      muscle: MuscleGroup.cardio,
+      equipment: [Equipment.machine],
+      steps: [
+        LocalizedName(
+          ar: 'اقف على جنب المشاية وشغّلها على سرعة هادية، وبعدين اطلع عليها.',
+          en: 'Stand on the side rails, start the belt slowly, then step on.',
+        ),
+        LocalizedName(
+          ar: 'زوّد السرعة بالراحة، وبص قدّامك من غير ما تتسند على المقابض.',
+          en: 'Raise the speed gradually and look ahead, without leaning on the handles.',
+        ),
+      ],
+    ),
+    LibraryExercise(
+      defaults: Exercise(
+        id: 'outdoor_run',
+        name: LocalizedName(ar: 'جري في الشارع', en: 'Outdoor run'),
+        targetSets: 1,
+        targetReps: 1,
+        restSeconds: 60,
+        unit: ExerciseUnit.cardio,
+        targetMeters: 5000,
+      ),
+      muscle: MuscleGroup.cardio,
+      equipment: [Equipment.bodyweight],
+      steps: [
+        LocalizedName(
+          ar: 'ابدأ بخمس دقايق مشي سريع لحد ما جسمك يسخن.',
+          en: 'Start with five minutes of brisk walking to warm up.',
+        ),
+        LocalizedName(
+          ar: 'اجري بسرعة تقدر تتكلم معاها، وخطوتك قصيرة وخفيفة.',
+          en: 'Run at a pace you can still talk at, with short, light steps.',
+        ),
+      ],
+    ),
+    LibraryExercise(
+      defaults: Exercise(
+        id: 'outdoor_walk',
+        name: LocalizedName(ar: 'مشي في الشارع', en: 'Outdoor walk'),
+        targetSets: 1,
+        targetReps: 1,
+        restSeconds: 60,
+        unit: ExerciseUnit.cardio,
+        targetSecs: 1800,
+      ),
+      muscle: MuscleGroup.cardio,
+      equipment: [Equipment.bodyweight],
+      steps: [
+        LocalizedName(
+          ar: 'امشي وضهرك مفرود وكتفك مرتاح، ودراعاتك بتتحرك طبيعي.',
+          en: 'Walk tall with relaxed shoulders and let your arms swing.',
+        ),
+        LocalizedName(
+          ar: 'خلّي سرعتك أسرع من مشيك العادي، على وتيرة واحدة.',
+          en: 'Keep a steady pace, a little faster than your usual walk.',
+        ),
+      ],
+    ),
+    LibraryExercise(
+      defaults: Exercise(
+        id: 'stationary_bike',
+        name: LocalizedName(ar: 'عجلة ثابتة', en: 'Stationary bike'),
+        targetSets: 1,
+        targetReps: 1,
+        restSeconds: 60,
+        unit: ExerciseUnit.cardio,
+        targetSecs: 1200,
+      ),
+      muscle: MuscleGroup.cardio,
+      equipment: [Equipment.machine],
+      steps: [
+        LocalizedName(
+          ar: 'اضبط الكرسي عشان ركبتك تفضل متنية شوية والبدّال تحت.',
+          en: 'Set the seat so your knee stays slightly bent at the bottom of the pedal stroke.',
+        ),
+        LocalizedName(
+          ar: 'بدّل بسرعة ثابتة، وزوّد المقاومة لما يبقى سهل.',
+          en: 'Pedal at a steady speed and add resistance when it feels easy.',
+        ),
+      ],
+    ),
+    LibraryExercise(
+      defaults: Exercise(
+        id: 'elliptical',
+        name: LocalizedName(ar: 'أوربتراك', en: 'Elliptical'),
+        targetSets: 1,
+        targetReps: 1,
+        restSeconds: 60,
+        unit: ExerciseUnit.cardio,
+        targetSecs: 1200,
+      ),
+      muscle: MuscleGroup.cardio,
+      equipment: [Equipment.machine],
+      steps: [
+        LocalizedName(
+          ar: 'حط رجلك كلها على الدواسة، وامسك المقابض من غير ما تتسند.',
+          en: 'Keep your whole foot on the pedal and hold the handles without leaning.',
+        ),
+        LocalizedName(
+          ar: 'حرّك إيدك ورجلك مع بعض بسرعة ثابتة وضهرك مفرود.',
+          en: 'Move arms and legs together at a steady speed, back straight.',
+        ),
+      ],
+    ),
+    LibraryExercise(
+      defaults: Exercise(
+        id: 'rowing_machine',
+        name: LocalizedName(ar: 'جهاز التجديف', en: 'Rowing machine'),
+        targetSets: 1,
+        targetReps: 1,
+        restSeconds: 60,
+        unit: ExerciseUnit.cardio,
+        targetMeters: 2000,
+        inMeters: true,
+      ),
+      muscle: MuscleGroup.cardio,
+      equipment: [Equipment.machine],
+      steps: [
+        LocalizedName(
+          ar: 'ثبّت رجلك، وامسك المقبض ودراعاتك مفرودة وضهرك مستقيم.',
+          en: 'Strap your feet in and hold the handle with straight arms and a straight back.',
+        ),
+        LocalizedName(
+          ar: 'ادفع برجلك الأول، وبعدين اسحب المقبض لآخر صدرك، وارجع بالعكس براحة.',
+          en: 'Push with your legs first, then pull the handle to your lower chest. Return slowly in reverse.',
+        ),
+      ],
+    ),
+    LibraryExercise(
+      defaults: Exercise(
+        id: 'stair_climber',
+        name: LocalizedName(ar: 'جهاز السلم', en: 'Stair climber'),
+        targetSets: 1,
+        targetReps: 1,
+        restSeconds: 60,
+        unit: ExerciseUnit.cardio,
+        targetSecs: 600,
+      ),
+      muscle: MuscleGroup.cardio,
+      equipment: [Equipment.machine],
+      steps: [
+        LocalizedName(
+          ar: 'اقف وضهرك مفرود، والمقابض للتوازن بس.',
+          en: 'Stand tall and use the handles only for balance.',
+        ),
+        LocalizedName(
+          ar: 'حط رجلك كلها على السلمة، واطلع بسرعة ثابتة.',
+          en: 'Put your whole foot on each step and climb at a steady pace.',
+        ),
+      ],
+    ),
+    LibraryExercise(
+      defaults: Exercise(
+        id: 'jump_rope',
+        name: LocalizedName(ar: 'نط الحبل', en: 'Jump rope'),
+        targetSets: 1,
+        targetReps: 1,
+        restSeconds: 60,
+        unit: ExerciseUnit.cardio,
+        targetSecs: 300,
+      ),
+      muscle: MuscleGroup.cardio,
+      equipment: [Equipment.bodyweight],
+      steps: [
+        LocalizedName(
+          ar: 'امسك المقابض عند وسطك، ولف الحبل من الرسغ مش من الكتف.',
+          en: 'Hold the handles at hip height and turn the rope from your wrists, not your shoulders.',
+        ),
+        LocalizedName(
+          ar: 'نط نطات صغيرة على مشط رجلك وركبتك متنية شوية.',
+          en: 'Take small jumps on the balls of your feet, knees slightly bent.',
+        ),
+      ],
+    ),
   ];
 }

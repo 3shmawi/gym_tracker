@@ -9,6 +9,7 @@ String muscleLabel(AppLocalizations l10n, MuscleGroup muscle) =>
       MuscleGroup.arms => l10n.muscleArms,
       MuscleGroup.legs => l10n.muscleLegs,
       MuscleGroup.core => l10n.muscleCore,
+      MuscleGroup.cardio => l10n.muscleCardio,
     };
 
 String equipmentLabel(AppLocalizations l10n, Equipment equipment) =>

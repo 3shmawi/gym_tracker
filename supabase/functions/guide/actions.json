@@ -124,6 +124,14 @@
     "barbell_row",
     "alternating_cable_row",
     "pull_ups",
-    "plank"
+    "plank",
+    "treadmill",
+    "outdoor_run",
+    "outdoor_walk",
+    "stationary_bike",
+    "elliptical",
+    "rowing_machine",
+    "stair_climber",
+    "jump_rope"
   ]
 }

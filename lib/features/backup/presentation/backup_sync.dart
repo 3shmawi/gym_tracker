@@ -22,7 +22,10 @@ import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/restore_sink.dart';
+import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
+import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
+import 'package:gym_tracker/features/workout/presentation/progress_controller.dart';
 
 /// Override in tests.
 final backupRemoteProvider = Provider<BackupRemote>(
@@ -230,6 +233,7 @@ class BackupSync {
     // now, so the old versions and fingerprints must not hide what is new.
     await settings.setPlan(version: 0, fingerprint: '');
     await settings.setStateFingerprint('');
+    await settings.setCardioPlanChecked(value: false);
     if (_ref.mounted) {
       _ref.read(backupStatusProvider.notifier).update(BackupStatus.off);
     }
@@ -284,6 +288,16 @@ class BackupSync {
     }
   }
 
+  void _planChanged() {
+    if (!_ref.mounted) return;
+    _ref
+      ..invalidate(nextWorkoutControllerProvider)
+      ..invalidate(activeWorkoutControllerProvider)
+      ..invalidate(planEditorControllerProvider)
+      ..invalidate(progressOverviewProvider)
+      ..invalidate(exerciseHistoryProvider);
+  }
+
   Future<void> _runBackup() async {
     final settings = _ref.read(backupSettingsProvider);
     if (_running || !settings.enabled) return;
@@ -307,6 +321,7 @@ class BackupSync {
         notes: _ref.read(notesQueueProvider),
         settings: settings,
         workouts: _ref.read(localWorkoutRepositoryProvider),
+        onPlanChanged: _planChanged,
       )();
       if (!_ref.mounted) return;
       _ref.read(backupStatusProvider.notifier).update(status);

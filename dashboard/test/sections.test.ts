@@ -1,3 +1,4 @@
+import { OFFERED_LIBRARY } from '../src/exercises/catalog';
 import { describe, expect, it } from 'vitest';
 import { LIBRARY } from '../src/exercises/library';
 import { arrangeForGym, groupIntoSections, placeOf, SECTION_ORDER, SUB_SECTIONS } from '../src/exercises/sections';
@@ -76,8 +77,8 @@ describe('arrangeForGym', () => {
     };
     const items = [...LIB, item('ex-abc123'), item('ex-hide999'), item('gx_rowing01'), item('gx_bridge01')];
     const arranged = arrangeForGym(items, { ...data, placements: [...data.placements, placement('ex-hide999', null, true)] });
-    expect(keys(arranged)).toEqual([`gym-${SEC.warm}`, `gym-${SEC.glutes}`, 'chest', 'back', 'shoulders', 'legs', 'arms', 'own', 'hidden']);
-    expect(arranged.map((s) => s.kind)).toEqual(['gym', 'gym', 'muscle', 'muscle', 'muscle', 'muscle', 'muscle', 'own', 'hidden']);
+    expect(keys(arranged)).toEqual([`gym-${SEC.warm}`, `gym-${SEC.glutes}`, 'chest', 'back', 'shoulders', 'legs', 'arms', 'cardio', 'own', 'hidden']);
+    expect(arranged.map((s) => s.kind)).toEqual(['gym', 'gym', 'muscle', 'muscle', 'muscle', 'muscle', 'muscle', 'muscle', 'own', 'hidden']);
     expect(idsOf(arranged[0] as never)).toEqual(['gx_rowing01']);
     // Glutes: its own gym exercise first, then the library exercise moved into it.
     expect(idsOf(arranged[1] as never)).toEqual(['gx_bridge01', 'abs']);
@@ -85,6 +86,12 @@ describe('arrangeForGym', () => {
     expect(arranged.find((s) => s.key === 'core')).toBeUndefined();
     expect(arranged.find((s) => s.key === 'hidden')?.items.map((i) => i.id)).toEqual(['plank', 'ex-hide999']);
     expect(arranged.find((s) => s.key === 'own')?.items.map((i) => i.id)).toEqual(['ex-abc123']);
+  });
+
+  it('has no Cardio section for what the pages offer (not offered on the web yet)', () => {
+    const arranged = arrangeForGym(OFFERED_LIBRARY, sampleData());
+    expect(arranged.find((x) => x.key === 'cardio')).toBeUndefined();
+    expect(OFFERED_LIBRARY).toHaveLength(LIBRARY.length - 8);
   });
 
   it('shows a section\'s own exercises first, under no sub-heading, then its sub-sections', () => {

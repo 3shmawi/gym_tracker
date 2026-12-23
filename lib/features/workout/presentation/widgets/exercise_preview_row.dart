@@ -7,6 +7,7 @@ import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb
 import 'package:gym_tracker/features/notes/presentation/widgets/note_widgets.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
@@ -47,20 +48,17 @@ class ExercisePreviewRow extends StatelessWidget {
     final exercise = preview.exercise;
     final suggestion = preview.suggestion;
     final meta = [
-      WorkoutFormat.ltr(
-        WorkoutFormat.target(
-          exercise.targetSets,
-          exercise.targetReps,
-          exercise.repsTop,
-        ),
-      ),
+      targetText(l10n, exercise),
       if (preview.lastSets.isNotEmpty)
-        l10n.exerciseLast(
-          WorkoutFormat.ltr(
-            WorkoutFormat.sets(preview.lastSets, exercise.unit),
-          ),
-        ),
+        l10n.exerciseLast(setsText(l10n, exercise, preview.lastSets)),
     ].join(' · ');
+    final spokenMeta = exercise.isCardio
+        ? [
+            spokenTarget(l10n, exercise)!,
+            if (preview.lastSets.isNotEmpty)
+              l10n.exerciseLast(spokenSets(l10n, exercise, preview.lastSets)!),
+          ].join(', ')
+        : null;
 
     final row = MergeSemantics(
       child: Padding(
@@ -94,6 +92,7 @@ class ExercisePreviewRow extends StatelessWidget {
                   ),
                   Text(
                     meta,
+                    semanticsLabel: spokenMeta,
                     style: AppTextStyles.caption.copyWith(
                       color: palette.textSecondary,
                     ),
@@ -146,32 +145,34 @@ class ExercisePreviewRow extends StatelessWidget {
                   ),
                 // "Captain's weight" is longer than a trend word: it wraps
                 // instead of squeezing the name off a small screen.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: suggestion.trend == Trend.coach
-                        ? AppDimens.scaled(128)
-                        : double.infinity,
+                if (suggestion.trend != Trend.none)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: suggestion.trend == Trend.coach
+                          ? AppDimens.scaled(128)
+                          : double.infinity,
+                    ),
+                    child: AppBadge(
+                      label: switch (suggestion.trend) {
+                        Trend.up => l10n.trendUp,
+                        Trend.keep => l10n.trendKeep,
+                        Trend.down => l10n.trendDown,
+                        Trend.firstTime => l10n.trendFirstTime,
+                        Trend.coach =>
+                          isCoachSpace
+                              ? l10n.trendCoachWeight
+                              : l10n.trendCaptainWeight,
+                        Trend.none => '',
+                      },
+                      tone: switch (suggestion.trend) {
+                        Trend.up => AppTone.up,
+                        Trend.keep => AppTone.keep,
+                        Trend.down => AppTone.down,
+                        Trend.firstTime => AppTone.fresh,
+                        Trend.coach || Trend.none => AppTone.neutral,
+                      },
+                    ),
                   ),
-                  child: AppBadge(
-                    label: switch (suggestion.trend) {
-                      Trend.up => l10n.trendUp,
-                      Trend.keep => l10n.trendKeep,
-                      Trend.down => l10n.trendDown,
-                      Trend.firstTime => l10n.trendFirstTime,
-                      Trend.coach =>
-                        isCoachSpace
-                            ? l10n.trendCoachWeight
-                            : l10n.trendCaptainWeight,
-                    },
-                    tone: switch (suggestion.trend) {
-                      Trend.up => AppTone.up,
-                      Trend.keep => AppTone.keep,
-                      Trend.down => AppTone.down,
-                      Trend.firstTime => AppTone.fresh,
-                      Trend.coach => AppTone.neutral,
-                    },
-                  ),
-                ),
               ],
             ),
           ],

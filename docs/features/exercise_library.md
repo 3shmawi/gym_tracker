@@ -42,6 +42,15 @@ when they are added to another day later.
 `plank` (بلانك, 2026-11-23) is logged in **seconds** (3 × 30 s); Move
 games' plank rounds save to it (docs/designs/plank_hold.md).
 
+## Cardio
+Eight entries in the `cardio` muscle group (treadmill, outdoor run and walk,
+stationary bike, elliptical, rowing machine, stair climber, jump rope): 1
+round, 60 s rest, a time or distance target, no drawing yet (placeholder).
+Without the flag `cardio` (off) they are not listed or searchable, the Cardio
+chip is hidden, a cardio exercise's page has no *Add* button and *Write your
+own* doesn't ask "Weights / Cardio"; an id already in a plan is always found.
+See [workout.md → Cardio](workout.md).
+
 ## Gym steps
 
 The guide screen shows the steps the member's gym wrote for the exercise in
@@ -127,10 +136,10 @@ full day (toast).
 | Event | When | Properties |
 |---|---|---|
 | `library_opened` | The picker opens | none |
-| `library_exercise_viewed` | An exercise screen opens | `muscle` (`chest`/`back`/`shoulders`/`arms`/`legs`/`core`), or `custom: true` for a plan-written exercise |
+| `library_exercise_viewed` | An exercise screen opens | `muscle` (`chest`/`back`/`shoulders`/`arms`/`legs`/`core`/`cardio`), or `custom: true` for a plan-written exercise |
 | `library_custom_chosen` | "Write your own" from the picker | none |
 | `library_gym_exercise_added` | A member adds one of the gym's own exercises (`gx_…`) | `from_gym_section: true` when added from a gym section (not from a search); never an id or a name |
-| `plan_exercise_added` | An exercise was added (existing event) | `days`, `source` (`library` / `custom`) |
+| `plan_exercise_added` | An exercise was added (existing event) | `days`, `source` (`library` / `custom`), `kind` (`cardio` / `strength`, custom only) |
 | `plan_change_refused` | The gym's rights refused it (existing event) | `kind` |
 
 No search text, names or ids typed by the member are sent

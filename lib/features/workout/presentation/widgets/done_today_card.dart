@@ -6,7 +6,7 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/notes/presentation/widgets/note_widgets.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
-import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:intl/intl.dart';
 
@@ -142,9 +142,8 @@ class _Row extends StatelessWidget {
     final lang = Localizations.localeOf(context).languageCode;
     final exercise = done.exercise;
     final name = exercise.name.of(lang);
-    final sets = WorkoutFormat.ltr(
-      WorkoutFormat.sets(done.sets, exercise.unit),
-    );
+    final sets = setsText(l10n, exercise, done.sets);
+    final spoken = spokenSets(l10n, exercise, done.sets);
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: AppDimens.minTouchTarget),
       child: Padding(
@@ -187,7 +186,9 @@ class _Row extends StatelessWidget {
     );
     return Semantics(
       button: onTap != null,
-      label: notesOn ? l10n.todayDoneRowLabel(name, sets) : '$name, $sets',
+      label: notesOn
+          ? l10n.todayDoneRowLabel(name, spoken ?? sets)
+          : '$name, ${spoken ?? sets}',
       excludeSemantics: true,
       child: InkWell(
         key: Key('done_today_${exercise.id}'),

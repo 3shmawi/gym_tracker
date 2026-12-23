@@ -148,7 +148,8 @@ class GymOwnExercise {
       return null;
     }
     final parsedUnit = ExerciseUnit.values
-        .where((u) => u.name == unit)
+        // A gym's own catalogue has no cardio.
+        .where((u) => u.name == unit && u != ExerciseUnit.cardio)
         .firstOrNull;
     final name = PlanNames.from(ar: ar, en: en);
     if (parsedUnit == null || name == null) return null;

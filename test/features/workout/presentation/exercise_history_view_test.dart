@@ -10,6 +10,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_session.dar
 import 'package:gym_tracker/features/workout/domain/usecases/get_exercise_history.dart';
 import 'package:gym_tracker/features/workout/presentation/exercise_history_view.dart';
 
+import '../../../helpers/cardio_samples.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
 import 'progress_samples.dart';
@@ -64,6 +65,32 @@ Finder plain(String text) => find.byWidgetPredicate(
 
 void main() {
   group('ExerciseHistoryView', () {
+    testWidgets('cardio: results and "Done", no kg and no change', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            const GetExerciseHistory()(
+              cardioPlan,
+              cardioSessions,
+              'outdoor_run',
+            ),
+          ),
+        ),
+      );
+      Finder words(String text) => find.byWidgetPredicate(
+        (w) =>
+            w is Text &&
+            w.data?.replaceAll(RegExp('[\u2066-\u2069]'), '') == text,
+      );
+      expect(words('5 km · 29:40, 10 km · 1:05:30'), findsOneWidget);
+      expect(words('Done'), findsOneWidget);
+      expect(find.textContaining('kg'), findsNothing);
+      expect(find.textContaining('↑'), findsNothing);
+      expect(find.textContaining('0×1'), findsNothing);
+    });
+
     testWidgets('summary: since the first time, first → latest, best', (
       tester,
     ) async {
@@ -230,6 +257,11 @@ void main() {
   });
 
   screensUiTests({
+    'exercise_history_cardio': () => view(
+      AsyncData(
+        const GetExerciseHistory()(cardioPlan, cardioSessions, 'outdoor_run'),
+      ),
+    ),
     'exercise_history': () =>
         view(AsyncData(exerciseHistory('wide_lat_pulldown')), onHowTo: () {}),
     'exercise_history_never_done': () => view(

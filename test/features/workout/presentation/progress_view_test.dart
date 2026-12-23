@@ -4,12 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
+import 'package:gym_tracker/features/workout/domain/usecases/get_exercise_history.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_view.dart';
 
+import '../../../helpers/cardio_samples.dart';
 import '../../../helpers/guide_ask.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
-
 import 'progress_samples.dart';
 
 Widget view(
@@ -164,6 +165,11 @@ void main() {
   });
 
   screensUiTests({
+    'progress_cardio': () => view(
+      AsyncData(
+        const GetExerciseHistory().overview(cardioPlan, cardioSessions),
+      ),
+    ),
     'progress_help_dot': () => withGuideOn(
       view(
         AsyncData(progressOverview()),

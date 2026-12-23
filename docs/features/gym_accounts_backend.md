@@ -192,7 +192,8 @@ Tests: `supabase/tests/workout_sessions_rls`, `personal_plans_rls`,
 
 ## Cardio (migration 0067)
 Design: [`../designs/cardio_logging.md`](../designs/cardio_logging.md). The app
-part isn't built yet. No new table, grant or policy.
+plans and logs it (PR 2, behind the flag `cardio`). No new table, grant or
+policy.
 - `plan_problem` takes `unit: "cardio"` with `secs` (1–36000), `meters`
   (1–300000) or both, `dist: "m"`, `reps` 1; `sets_problem` takes `secs` and
   `meters` on a set, which then has weight 0 and reps 1.

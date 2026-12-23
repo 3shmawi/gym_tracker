@@ -9,6 +9,7 @@ import 'package:gym_tracker/features/library/presentation/library_labels.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_pictures_view.dart';
 import 'package:gym_tracker/features/video/presentation/widgets/exercise_video_card.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// One exercise of the library: the picture, names, muscle, equipment and the
@@ -273,11 +274,18 @@ class ExerciseGuideView extends StatelessWidget {
                         ),
                       ),
                     Text(
-                      l10n.exerciseStartsAt(
-                        d.targetSets,
-                        d.targetReps,
-                        d.restSeconds,
-                      ),
+                      d.isCardio
+                          ? [
+                              CardioFormat.target(l10n, d),
+                              CardioFormat.isolate(
+                                l10n.exerciseRestSeconds(d.restSeconds),
+                              ),
+                            ].join(' · ')
+                          : l10n.exerciseStartsAt(
+                              d.targetSets,
+                              d.targetReps,
+                              d.restSeconds,
+                            ),
                       textAlign: TextAlign.center,
                       style: AppTextStyles.caption.copyWith(
                         color: palette.textSecondary,

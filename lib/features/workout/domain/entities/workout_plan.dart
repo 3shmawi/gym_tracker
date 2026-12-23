@@ -1,4 +1,5 @@
 import 'package:gym_tracker/core/text/plain_text.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:meta/meta.dart';
 
 /// A name in both languages: exercises and days are known by either
@@ -47,7 +48,12 @@ enum ExerciseUnit {
 
   /// A hold (plank), in seconds: no weight; a set's `reps` are the seconds
   /// (docs/designs/plank_hold.md).
-  seconds;
+  seconds,
+
+  /// Cardio: a time, a distance or both per round; no weight, `reps` is
+  /// always 1 (docs/designs/cardio_logging.md). An exercise never changes
+  /// between cardio and the other units.
+  cardio;
 
   /// A weight (kg) or a plate number is logged with each set.
   bool get hasWeight => this == kg || this == plate;
@@ -72,6 +78,9 @@ class Exercise {
     this.repsTop,
     this.coachNote,
     this.targetWeight,
+    this.targetSecs,
+    this.targetMeters,
+    this.inMeters = false,
   });
   factory fromJson(Map<String, Object?> json) {
     final unit = ExerciseUnit.parse(json['unit']);
@@ -79,7 +88,17 @@ class Exercise {
     // a hint must not make a plan unreadable.
     final note = json['coach_note'];
     final weight = json['target_weight'];
+    // The cardio keys are read only on a cardio exercise. A wrong type throws:
+    // a target is not a hint (docs/designs/cardio_logging.md).
+    final cardio = unit == ExerciseUnit.cardio;
+    final dist = cardio ? json['dist'] : null;
+    if (dist != null && dist != 'm') {
+      throw FormatException('unknown distance unit', dist);
+    }
     return Exercise(
+      targetSecs: cardio ? json['secs'] as int? : null,
+      targetMeters: cardio ? json['meters'] as int? : null,
+      inMeters: dist == 'm',
       coachNote: note is String && isValidCoachNote(note) ? note : null,
       targetWeight: weight is num && isValidTargetWeight(weight, unit)
           ? weight.toDouble()
@@ -121,7 +140,7 @@ class Exercise {
         return (hundredths - hundredths.roundToDouble()).abs() < 1e-7;
       case ExerciseUnit.plate:
         return weight >= 1 && weight == weight.roundToDouble();
-      case ExerciseUnit.reps || ExerciseUnit.seconds:
+      case ExerciseUnit.reps || ExerciseUnit.seconds || ExerciseUnit.cardio:
         return false;
     }
   }
@@ -157,6 +176,17 @@ class Exercise {
   /// place of the app's suggestion. Null: none.
   final double? targetWeight;
 
+  /// Cardio only: the target time (with [targetMeters], the time limit).
+  final int? targetSecs;
+
+  /// Cardio only: the target distance, metres.
+  final int? targetMeters;
+
+  /// Cardio only: distances are written and shown in metres, not km.
+  final bool inMeters;
+
+  bool get isCardio => unit == ExerciseUnit.cardio;
+
   bool get hasRange => repsTop != null;
 
   /// The step the weight stepper and the suggestion use: [weightStep] in
@@ -164,7 +194,7 @@ class Exercise {
   double get step => switch (unit) {
     ExerciseUnit.kg => weightStep,
     ExerciseUnit.plate => 1,
-    ExerciseUnit.reps || ExerciseUnit.seconds => 0,
+    ExerciseUnit.reps || ExerciseUnit.seconds || ExerciseUnit.cardio => 0,
   };
 
   Exercise copyWith({
@@ -188,6 +218,9 @@ class Exercise {
     coachNote: coachNote,
     // A target is in the old unit: it goes when the unit really changes.
     targetWeight: unit != null && unit != this.unit ? null : targetWeight,
+    targetSecs: targetSecs,
+    targetMeters: targetMeters,
+    inMeters: inMeters,
   );
 
   /// The same exercise with the rep range [top]; null removes the range
@@ -204,6 +237,28 @@ class Exercise {
     repsTop: top,
     coachNote: coachNote,
     targetWeight: targetWeight,
+    targetSecs: targetSecs,
+    targetMeters: targetMeters,
+    inMeters: inMeters,
+  );
+
+  /// The same exercise with the cardio target [target] ([copyWith] can't,
+  /// since its null means "unchanged").
+  Exercise withCardio(CardioTarget target) => Exercise(
+    id: id,
+    name: name,
+    targetSets: targetSets,
+    targetReps: targetReps,
+    restSeconds: restSeconds,
+    weightStep: weightStep,
+    supersetWithNext: supersetWithNext,
+    unit: unit,
+    repsTop: repsTop,
+    coachNote: coachNote,
+    targetWeight: targetWeight,
+    targetSecs: target.secs,
+    targetMeters: target.meters,
+    inMeters: target.inMeters,
   );
 
   Map<String, Object?> toJson() => {
@@ -221,6 +276,12 @@ class Exercise {
     // Only when the coach set them (0066).
     'coach_note': ?coachNote,
     'target_weight': ?targetWeight,
+    // Only for cardio (0067).
+    if (isCardio) ...{
+      'secs': ?targetSecs,
+      'meters': ?targetMeters,
+      if (inMeters) 'dist': 'm',
+    },
   };
 
   @override
@@ -236,7 +297,10 @@ class Exercise {
       other.unit == unit &&
       other.repsTop == repsTop &&
       other.coachNote == coachNote &&
-      other.targetWeight == targetWeight;
+      other.targetWeight == targetWeight &&
+      other.targetSecs == targetSecs &&
+      other.targetMeters == targetMeters &&
+      other.inMeters == inMeters;
 
   @override
   int get hashCode => Object.hash(
@@ -251,6 +315,9 @@ class Exercise {
     repsTop,
     coachNote,
     targetWeight,
+    targetSecs,
+    targetMeters,
+    inMeters,
   );
 }
 

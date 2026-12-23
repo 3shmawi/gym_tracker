@@ -30,9 +30,14 @@ class ExerciseProgress {
     this.best,
     this.workouts = 0,
     this.dayNumbers = const [],
+    this.isCardio = false,
   });
 
   final Exercise exercise;
+
+  /// Cardio by the plan, or because it has a cardio set: no weights, change
+  /// or best set.
+  final bool isCardio;
 
   /// The plan days it is on (1-based, plan order); empty for one that is
   /// only in the history (a Move games exercise).
@@ -50,9 +55,10 @@ class ExerciseProgress {
 
   bool get started => first != null;
 
-  /// Latest heaviest weight minus the first one (kg); null when never done.
+  /// Latest heaviest weight minus the first one (kg); null when never done
+  /// and for cardio.
   double? get gain =>
-      first == null ? null : latest!.topWeight - first!.topWeight;
+      first == null || isCardio ? null : latest!.topWeight - first!.topWeight;
 }
 
 /// A plan day an exercise is on: "Day 1 · Chest & Back".

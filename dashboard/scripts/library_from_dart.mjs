@@ -1,5 +1,5 @@
 // The dashboard's copy of the app's exercise library (ids, both names, muscle,
-// whether the library has a how-to video, the how-to steps). The app's Dart files are the
+// unit, cardio targets, whether the library has a how-to video, the how-to steps). The app's Dart files are the
 // source of truth; test/library.test.ts fails when this copy drifts.
 //
 //   node scripts/library_from_dart.mjs > src/exercises/library.ts
@@ -22,13 +22,15 @@ const unescape = (s) => s.replace(/\\(.)/g, '$1');
 
 // The app's Exercise defaults (workout_plan.dart), overridden per entry.
 const DEFAULTS = { sets: 3, reps: 12, rest: 90, step: 2.5 };
-const FIELDS = { targetSets: 'sets', targetReps: 'reps', restSeconds: 'rest', weightStep: 'step' };
+const FIELDS = { targetSets: 'sets', targetReps: 'reps', restSeconds: 'rest', weightStep: 'step', targetSecs: 'secs', targetMeters: 'meters' };
 function targets(text) {
   const out = { ...DEFAULTS };
   for (const m of text.matchAll(/([a-zA-Z]+): ([0-9.]+),/g)) {
     const key = FIELDS[m[1]];
     if (key) out[key] = Number(m[2]);
   }
+  out.unit = /unit: ExerciseUnit\.([a-z]+),/.exec(text)?.[1] ?? 'kg';
+  if (/inMeters: true,/.test(text)) out.inMeters = true;
   return out;
 }
 

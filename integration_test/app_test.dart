@@ -52,6 +52,7 @@ import '../test/helpers/plan_sync_fakes.dart';
 import 'flows/announcements_flow.dart';
 import 'flows/body_flow.dart';
 import 'flows/build_plan_flow.dart';
+import 'flows/cardio_flow.dart';
 import 'flows/coach_checkin_flow.dart';
 import 'flows/coach_join_flow.dart';
 import 'flows/coach_messages_flow.dart';
@@ -191,6 +192,21 @@ void main() {
     await beat(tester, 1500);
 
     await repRangeFlow(tester);
+    await beat(tester, 2000);
+  });
+
+  testWidgets('cardio: a stopwatch on the treadmill, then a typed run', (
+    tester,
+  ) async {
+    FeatureFlags.overrides[Flags.cardio] = true;
+    addTearDown(FeatureFlags.overrides.clear);
+    await freshInstall(tester);
+    await app.main();
+    useFakeRestAlarm();
+    await tester.pumpAndSettle();
+    await beat(tester, 1500);
+
+    await cardioFlow(tester);
     await beat(tester, 2000);
   });
 
