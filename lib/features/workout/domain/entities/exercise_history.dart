@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:meta/meta.dart';
@@ -5,7 +6,13 @@ import 'package:meta/meta.dart';
 /// One finished workout's sets of one exercise.
 @immutable
 class HistoryEntry {
-  const new({required this.date, required this.sets, this.change});
+  const new({
+    required this.date,
+    required this.sets,
+    this.change,
+    this.bestRound,
+    this.cardioChange,
+  });
 
   final DateTime date;
 
@@ -15,6 +22,12 @@ class HistoryEntry {
   /// Heaviest weight minus the previous entry's heaviest (kg); null for the
   /// first time, 0 when it stayed the same.
   final double? change;
+
+  /// Cardio only: the workout's best round; null with only bare sets.
+  final LoggedSet? bestRound;
+
+  /// Cardio only: from the previous entry with a best round to this one.
+  final CardioChange? cardioChange;
 
   double get topWeight =>
       sets.map((s) => s.weight).reduce((a, b) => a > b ? a : b);
@@ -43,11 +56,13 @@ class ExerciseProgress {
   /// only in the history (a Move games exercise).
   final List<int> dayNumbers;
 
-  /// The first and latest time it was done; null when never done.
+  /// The first and latest time it was done; null when never done. For
+  /// cardio, the first and latest with a best round, when there is one.
   final HistoryEntry? first;
   final HistoryEntry? latest;
 
-  /// The heaviest set ever (most reps at that weight).
+  /// The heaviest set ever (most reps at that weight); for cardio the best
+  /// round ever.
   final LoggedSet? best;
 
   /// Finished workouts that included it.
@@ -59,6 +74,15 @@ class ExerciseProgress {
   /// and for cardio.
   double? get gain =>
       first == null || isCardio ? null : latest!.topWeight - first!.topWeight;
+
+  /// Cardio: the change from the first best round to the latest; null with
+  /// only one.
+  CardioChange? get cardioGain {
+    final from = first?.bestRound;
+    final to = latest?.bestRound;
+    if (from == null || to == null || identical(first, latest)) return null;
+    return Cardio.change(from, to);
+  }
 }
 
 /// A plan day an exercise is on: "Day 1 · Chest & Back".

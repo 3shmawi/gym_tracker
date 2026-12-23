@@ -67,3 +67,13 @@ final List<WorkoutSession> cardioSessions = [
     ],
   ),
 ];
+
+/// Three runs of 5 km, each quicker than the one before (the newest last).
+final List<WorkoutSession> runSessions = [
+  for (final (day, secs) in [(13, 1860), (20, 1810), (27, 1780)])
+    WorkoutSession(
+      dayId: 'cardio-day',
+      finishedAt: DateTime(2026, 10, day, 19),
+      sets: [cardioSet('outdoor_run', secs: secs, meters: 5000)],
+    ),
+];

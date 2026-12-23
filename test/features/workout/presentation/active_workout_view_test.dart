@@ -179,6 +179,19 @@ final _runs = [
   ),
 ];
 
+/// Today's 5 km is quicker than last week's: a record on the finish sheet.
+ActiveWorkout cardioRecord() => cardio(
+  at: 1,
+  history: [
+    WorkoutSession(
+      dayId: 'cardio-day',
+      finishedAt: DateTime(2026, 10, 30),
+      sets: [cardioSet('outdoor_run', secs: 1810, meters: 5000)],
+    ),
+  ],
+  sets: [cardioSet('outdoor_run', secs: 1780, meters: 5000)],
+);
+
 class Calls {
   final cardioLogs = <(int?, int?)>[];
   final cardioEdits = <(int, int?, int?)>[];
@@ -742,6 +755,58 @@ void main() {
       expect(find.byKey(const Key('finish_cardio_total')), findsNothing);
       expect(find.text('Cardio'), findsWidgets);
       expect(find.text('Volume (kg)'), findsNothing);
+    });
+
+    testWidgets('finish: a cardio record, with its kind for a screen reader', (
+      tester,
+    ) async {
+      await tester.pumpApp(view(AsyncData(cardioRecord())));
+      await tester.tap(find.byKey(const Key('workout_finish_menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('New record'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Text &&
+              w.data?.replaceAll(RegExp('[\u2066-\u2069]'), '') ==
+                  '5 km · 29:40',
+        ),
+        findsWidgets,
+      );
+      final handle = tester.ensureSemantics();
+      expect(
+        find.bySemanticsLabel(
+          RegExp('Fastest time, 29 minutes 40 seconds, 5 kilometres'),
+        ),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
+    testWidgets('finish: a cardio record wraps at large text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpApp(
+        view(AsyncData(cardioRecord())),
+        locale: const Locale('ar'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('workout_finish_menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('رقم جديد'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      // The value moved under the exercise's name instead of squeezing it.
+      final sheet = find.ancestor(
+        of: find.text('رقم جديد'),
+        matching: find.byType(Row),
+      );
+      final name = tester.getRect(
+        find.descendant(of: sheet, matching: find.text('جري في الشارع')),
+      );
+      final value = tester.getRect(
+        find.descendant(of: sheet, matching: find.textContaining('29:40')),
+      );
+      expect(value.top, greaterThanOrEqualTo(name.bottom));
     });
 
     testWidgets('finish: weights and cardio show both', (tester) async {

@@ -63,6 +63,16 @@ right to left).
   captain manages the exercises, ask your gym.
 - The plan editor can also be used while a workout is in progress.
 
+## Cardio (time and distance)
+
+- A cardio exercise (treadmill, run, bike, rowing) is logged by time, distance
+  or both, not by weight. If your library shows a Cardio group, you can add one.
+- In the workout, tap Start and Stop on the stopwatch, or type the time and the
+  distance, then Log. The stopwatch keeps counting if the phone is locked.
+- Progress shows each result with its pace and how it changed. A longer
+  distance, a faster time at the same distance, or a longer time on an exercise
+  never logged with a distance is a new record on the finish summary.
+
 ## Progress and exercise history
 
 - The chart button on the home screen opens **Progress**: every exercise in your

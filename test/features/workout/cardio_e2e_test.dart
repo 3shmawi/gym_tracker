@@ -56,25 +56,26 @@ void main() {
     appRouter.go(AppRoutes.home);
   });
 
-  testWidgets('cardio: time the treadmill, type a 5 km run, see it', (
-    tester,
-  ) async {
+  testWidgets('cardio: two 5 km runs, the second a record', (tester) async {
     FeatureFlags.overrides[Flags.cardio] = true;
     addTearDown(FeatureFlags.overrides.clear);
     await pumpApp(tester);
     await cardioFlow(tester);
 
-    final sets = [
-      for (final s
-          in (await LocalWorkoutRepository(prefs).loadHistory()
-                  as Success<List<WorkoutSession>>)
-              .value
-              .single
-              .sets)
-        (s.exerciseId, s.secs, s.meters),
+    final sessions =
+        (await LocalWorkoutRepository(prefs).loadHistory()
+                as Success<List<WorkoutSession>>)
+            .value;
+    final workouts = [
+      for (final session in [
+        ...sessions,
+      ]..sort((a, b) => a.finishedAt.compareTo(b.finishedAt)))
+        [for (final s in session.sets) (s.exerciseId, s.secs, s.meters)],
     ];
-    expect(sets.first.$1, 'treadmill');
-    expect(sets.first.$2, greaterThanOrEqualTo(3));
-    expect(sets.last, ('outdoor_run', 1780, 5000));
+    expect(workouts, hasLength(2));
+    expect(workouts.first.first.$1, 'treadmill');
+    expect(workouts.first.first.$2, greaterThanOrEqualTo(3));
+    expect(workouts.first.last, ('outdoor_run', 1860, 5000));
+    expect(workouts.last, [('outdoor_run', 1780, 5000)]);
   });
 }

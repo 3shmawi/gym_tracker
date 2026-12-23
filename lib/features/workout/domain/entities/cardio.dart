@@ -42,6 +42,46 @@ class CardioTarget {
   String toString() => 'CardioTarget($secs, $meters, $inMeters)';
 }
 
+/// What a personal record is for: weight (strength), or one of the three
+/// cardio ones.
+enum RecordKind { weight, longestDistance, fastestTime, longestTime }
+
+/// What moved between two best rounds.
+enum CardioChangeKind {
+  /// Time at the same distance, seconds: below 0 is faster.
+  time,
+
+  /// Distance, metres: above 0 is longer.
+  distance,
+
+  /// Time with no distance, seconds: above 0 is longer.
+  duration,
+}
+
+/// The change of the best round from an earlier workout to a later one.
+@immutable
+class CardioChange {
+  const new(this.kind, this.delta);
+
+  final CardioChangeKind kind;
+
+  /// Later minus earlier, in the unit of [kind].
+  final int delta;
+
+  /// Faster or longer.
+  bool get isUp => kind == CardioChangeKind.time ? delta < 0 : delta > 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CardioChange && other.kind == kind && other.delta == delta;
+
+  @override
+  int get hashCode => Object.hash(kind, delta);
+
+  @override
+  String toString() => 'CardioChange(${kind.name}, $delta)';
+}
+
 /// The rules of cardio results (pure).
 abstract final class Cardio {
   /// Distances are the same when equal to the nearest 100 m; below 100 m,
@@ -82,6 +122,80 @@ abstract final class Cardio {
     if (as == null) return false;
     if (bs == null) return true;
     return am == null ? as > bs : as < bs;
+  }
+
+  /// The record the rounds of [today] set over every round of [earlier]
+  /// workouts (both of one exercise), or null. The first that fits: the
+  /// longest distance, the fastest time at a distance, the longest time
+  /// (only when no round ever had a distance). The first time is never one,
+  /// and a tie is not one. Bare sets never count.
+  static ({LoggedSet round, RecordKind kind})? record(
+    List<LoggedSet> today,
+    List<LoggedSet> earlier,
+  ) {
+    final now = [
+      for (final s in today)
+        if (s.isCardio) s,
+    ];
+    final before = [
+      for (final s in earlier)
+        if (s.isCardio) s,
+    ];
+    if (now.isEmpty || before.isEmpty) return null;
+    final longest = bestRound(now)!;
+    final meters = longest.meters;
+    final beforeMeters = [for (final s in before) ?s.meters];
+    if (meters != null &&
+        beforeMeters.isNotEmpty &&
+        beforeMeters.every((m) => distanceKey(meters) > distanceKey(m))) {
+      return (round: longest, kind: RecordKind.longestDistance);
+    }
+    LoggedSet? fastest;
+    for (final s in now) {
+      final m = s.meters;
+      final secs = s.secs;
+      if (m == null || secs == null) continue;
+      final times = [
+        for (final b in before)
+          if (b.meters != null && sameDistance(b.meters!, m)) ?b.secs,
+      ];
+      if (times.isEmpty || times.any((t) => secs >= t)) continue;
+      // Two distances: the longer one.
+      final further = fastest == null
+          ? 1
+          : distanceKey(m).compareTo(distanceKey(fastest.meters!));
+      if (further > 0 || (further == 0 && secs < fastest!.secs!)) fastest = s;
+    }
+    if (fastest != null) return (round: fastest, kind: RecordKind.fastestTime);
+    final secs = longest.secs;
+    if (meters == null &&
+        beforeMeters.isEmpty &&
+        secs != null &&
+        before.every((b) => secs > (b.secs ?? 0))) {
+      return (round: longest, kind: RecordKind.longestTime);
+    }
+    return null;
+  }
+
+  /// From one best round to a later one: the time when both have the same
+  /// distance, else the distance when both have one that differs, else the
+  /// time when neither has a distance; null otherwise (and for the same
+  /// distance without both times).
+  static CardioChange? change(LoggedSet from, LoggedSet to) {
+    final fm = from.meters;
+    final tm = to.meters;
+    final fs = from.secs;
+    final ts = to.secs;
+    if (fm != null && tm != null) {
+      if (!sameDistance(fm, tm)) {
+        return CardioChange(CardioChangeKind.distance, tm - fm);
+      }
+      return fs == null || ts == null
+          ? null
+          : CardioChange(CardioChangeKind.time, ts - fs);
+    }
+    if (fm != null || tm != null || fs == null || ts == null) return null;
+    return CardioChange(CardioChangeKind.duration, ts - fs);
   }
 
   /// What the log panel starts with (the design's table "What is filled

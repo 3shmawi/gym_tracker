@@ -211,8 +211,8 @@ offer it. Older apps read it as kg. The library's **Plank** uses it, and
 Move games' plank rounds save to it.
 
 ## Cardio (time and distance)
-Design: [designs/cardio_logging.md](../designs/cardio_logging.md). PR 2 of 4:
-planning and logging in the app (records, badges and summary cards are PR 3).
+Design: [designs/cardio_logging.md](../designs/cardio_logging.md). PR 3 of 4:
+planning, logging and progress in the app (the coach's web is PR 4).
 - **Flag `cardio`** (off) only guards *adding*: the library's 8 cardio
   exercises, the Cardio muscle chip and the "Weights / Cardio" choice for an
   own exercise. Reading, logging, showing and editing targets never depend on
@@ -231,7 +231,22 @@ planning and logging in the app (records, badges and summary cards are PR 3).
 - **Filled in** from an earlier round today, else last time; a time is carried
   to a distance target only when last time was the same distance.
 - **Elsewhere.** Sets read "5 km · 29:40" ("Done" for a set without values);
-  cardio has no volume, weight record, trend or change badge.
+  cardio has no volume, weight record or trend.
+- **Records** (`Cardio.record`, `RecordKind`): every cardio round of today
+  against every cardio round of the exercise in earlier workouts, at most one
+  per exercise: longest distance (further to the nearest 100 m), else fastest
+  time at a distance done before (the longer distance when two), else longest
+  time (only when no round ever had a distance). First times and ties are
+  none; bare sets never count. The finish sheet reads "5 km · 29:40"; a
+  screen reader also hears which record it is.
+- **Pace** "5:56 /km" when there is a time and at least 100 m.
+- **History.** Each round with its pace, one line a round. The badge compares
+  the best round with the workout before that has one (`Cardio.change`): time
+  at the same distance ("0:30 faster" / "slower"), else distance
+  ("↑ +1 km"), else time when neither has a distance ("↑ +5:00"). The summary
+  card shows first → latest best round, that change, the best round and the
+  workouts; with only bare sets there is no card and rows say "Done". The
+  Progress list shows the latest best round and the change since the first.
 
 ## Coach note and target weight
 Design: [designs/coach_exercise_notes.md](../designs/coach_exercise_notes.md).
@@ -425,7 +440,7 @@ exercise's unit). They are written from the dashboard only; the app reads them.
     `/workout`; otherwise it comes back on the screen it was on, where the
     pill says **Go!** and opens the workout. The payload is never read.
 - **Records** = heavier than any earlier set of that exercise (first times
-  are not records).
+  are not records). Cardio has its own three (see "Cardio").
 - Inputs are clamped: weight 0–1000 kg (NaN/∞ → 0), reps 0–999.
 
 ## Move games rounds in the history
@@ -599,7 +614,8 @@ How each exercise moved since the member started (design: board 3.3b,
   so. Each exercise is its own glass card with its picture (built as it
   scrolls in, so no glass card is taller than the screen). Day chips on top
   (*All*, *Day 1*, *Day 2* …, only when the plan has more than one day) show
-  one plan day's exercises (`ExerciseProgress.dayNumbers`); Move games
+  one plan day's exercises (`ExerciseProgress.dayNumbers`; cardio rows are
+  in "Cardio"); Move games
   exercises are under *All* only. Tap a card for its history.
 - **Exercise history** (`/progress/<exerciseId>`, also by tapping an
   exercise on the home screen): first a card about the exercise — its
@@ -938,11 +954,12 @@ under the exercise and set 1 is at the coach's weight → log → finish.
 **Hashtags:** #flutter #buildinpublic #gym #coaching
 
 **Cardio** (`cardio_flow.dart`, flag on; not for posting while the flag is
-off): a day with the treadmill and a run → the stopwatch → log → type 29:40
-against 5 km → finish → the run's history.
-**Hook:** Your run, in the same plan as your weights.
-**Caption (English):** Time it or type it: cardio now sits in your plan next to your lifts.
-**Caption (Egyptian Arabic):** عِدّ الوقت أو اكتبه: الكارديو بقى في خطتك جنب تمارين الحديد.
+off): a day with the treadmill and a run → the stopwatch → log → type 31:00
+against 5 km → finish → train the day again → the run in 29:40 → the finish
+sheet shows the new record → the run's history: "1:20 faster".
+**Hook:** 5 km, 1:20 faster. Your app noticed.
+**Caption (English):** Time it or type it: cardio sits in your plan next to your lifts, with your pace, your progress and a record when you beat yourself.
+**Caption (Egyptian Arabic):** عِدّ الوقت أو اكتبه: الكارديو بقى في خطتك جنب تمارين الحديد، ومعاه سرعتك وتقدّمك ورقم جديد لما تكسر رقمك.
 **Hashtags:** #flutter #buildinpublic #gym #cardio
 
 ## Home menu (UX pass)

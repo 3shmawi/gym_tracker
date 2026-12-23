@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
@@ -56,6 +57,41 @@ abstract final class CardioFormat {
         ? dist
         : l10n.cardioWithin(dist, time);
     return e.targetSets > 1 ? '${e.targetSets} × $one' : one;
+  }
+
+  /// "5:56 /km", never broken over two lines.
+  static String pace(AppLocalizations l10n, int paceSecs) => isolate(
+    l10n.cardioPace(clock(paceSecs)).replaceFirst(' /', '\u00a0/\u2060'),
+  );
+
+  /// [result] with the pace when it has one: "5 km · 29:40 · 5:56 /km".
+  static String resultWithPace(
+    AppLocalizations l10n,
+    LoggedSet set, {
+    required bool inMeters,
+  }) {
+    final p = Cardio.paceSecs(set.secs, set.meters);
+    final text = result(l10n, set, inMeters: inMeters);
+    return p == null ? text : '$text · ${pace(l10n, p)}';
+  }
+
+  /// What a screen reader says for [resultWithPace].
+  static String spokenResultWithPace(
+    AppLocalizations l10n,
+    LoggedSet set, {
+    required bool inMeters,
+  }) {
+    if (!set.isCardio) return l10n.cardioDone;
+    final said = spoken(
+      l10n,
+      secs: set.secs,
+      meters: set.meters,
+      inMeters: inMeters,
+    );
+    final p = Cardio.paceSecs(set.secs, set.meters);
+    if (p == null) return said;
+    final time = spoken(l10n, secs: p, meters: null, inMeters: inMeters);
+    return '$said, ${l10n.cardioSpokenPace(time)}';
   }
 
   /// The parts of one round: "5 km · 29:40", one of them, or null for

@@ -11,6 +11,7 @@ import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb
 import 'package:gym_tracker/features/notes/domain/entities/note.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_format.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
@@ -241,8 +242,12 @@ class _History extends StatelessWidget {
         ],
       );
     }
-    // Cardio: its rows only, no kg summary.
-    final summary = p.isCardio ? null : _summary(context, p, secondary);
+    // Cardio with only bare sets has nothing to sum up.
+    final summary = !p.isCardio
+        ? _summary(context, p, secondary)
+        : p.best == null
+        ? null
+        : _cardioSummary(context, p, secondary);
     final entries = history.entries;
     // One small card per workout, built as it scrolls in: a single glass card
     // as tall as the whole list used too much memory (GYM_TRACKER-12).
@@ -276,6 +281,77 @@ class _History extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _cardioSummary(
+    BuildContext context,
+    ExerciseProgress p,
+    TextStyle secondary,
+  ) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final inMeters = history.exercise.inMeters;
+    final change = p.cardioGain;
+    final gain = change == null
+        ? null
+        : ProgressFormat.cardioChange(l10n, change, inMeters: inMeters);
+    final first = p.first!.bestRound!;
+    final latest = p.latest!.bestRound!;
+    String result(LoggedSet s) =>
+        CardioFormat.result(l10n, s, inMeters: inMeters);
+    String said(LoggedSet s) => CardioFormat.spoken(
+      l10n,
+      secs: s.secs,
+      meters: s.meters,
+      inMeters: inMeters,
+    );
+    return AppCard(
+      key: const Key('progress_summary'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppDimens.sm,
+        children: [
+          Text(
+            l10n.progressSince(ProgressFormat.date(l10n, p.first!.date, now)),
+            style: secondary,
+          ),
+          Row(
+            spacing: AppDimens.sm2,
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.progressFromTo(result(first), result(latest)),
+                  semanticsLabel: l10n.progressFromTo(
+                    said(first),
+                    said(latest),
+                  ),
+                  style: AppTextStyles.numM.copyWith(
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+              if (gain != null)
+                Semantics(
+                  label: gain.spoken,
+                  excludeSemantics: true,
+                  child: AppBadge(label: gain.label, tone: gain.tone),
+                ),
+            ],
+          ),
+          Text(
+            [
+              l10n.cardioBest(result(p.best!)),
+              l10n.progressWorkouts(p.workouts),
+            ].join(' · '),
+            semanticsLabel: [
+              l10n.cardioBest(said(p.best!)),
+              l10n.progressWorkouts(p.workouts),
+            ].join(' · '),
+            style: AppTextStyles.body.copyWith(color: palette.textPrimary),
+          ),
+        ],
+      ),
     );
   }
 
@@ -376,6 +452,14 @@ class _EntryRow extends StatelessWidget {
     final cardio = exercise.isCardio || entry.sets.any((s) => s.isCardio);
     final change = entry.change;
     final badge = change == null ? null : ProgressFormat.change(l10n, change);
+    final rounds = entry.cardioChange;
+    final cardioBadge = rounds == null
+        ? null
+        : ProgressFormat.cardioChange(
+            l10n,
+            rounds,
+            inMeters: exercise.inMeters,
+          );
     return MergeSemantics(
       child: Padding(
         padding: EdgeInsetsDirectional.symmetric(vertical: AppDimens.sm2),
@@ -395,8 +479,17 @@ class _EntryRow extends StatelessWidget {
                     ),
                   ),
                   Text(
+                    // Cardio: one line a round, with its pace.
                     cardio
-                        ? setsText(l10n, exercise, entry.sets)
+                        ? entry.sets
+                              .map(
+                                (s) => CardioFormat.resultWithPace(
+                                  l10n,
+                                  s,
+                                  inMeters: exercise.inMeters,
+                                ),
+                              )
+                              .join('\n')
                         : WorkoutFormat.ltr(
                             entry.sets
                                 .map(
@@ -406,7 +499,15 @@ class _EntryRow extends StatelessWidget {
                                 .join(' · '),
                           ),
                     semanticsLabel: cardio
-                        ? spokenSets(l10n, exercise, entry.sets)
+                        ? entry.sets
+                              .map(
+                                (s) => CardioFormat.spokenResultWithPace(
+                                  l10n,
+                                  s,
+                                  inMeters: exercise.inMeters,
+                                ),
+                              )
+                              .join(', ')
                         : null,
                     style: AppTextStyles.caption.copyWith(
                       color: palette.textSecondary,
@@ -416,6 +517,15 @@ class _EntryRow extends StatelessWidget {
               ),
             ),
             if (badge != null) AppBadge(label: badge.$1, tone: badge.$2),
+            if (cardioBadge != null)
+              Semantics(
+                label: cardioBadge.spoken,
+                excludeSemantics: true,
+                child: AppBadge(
+                  label: cardioBadge.label,
+                  tone: cardioBadge.tone,
+                ),
+              ),
           ],
         ),
       ),

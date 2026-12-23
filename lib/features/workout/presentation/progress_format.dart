@@ -1,5 +1,7 @@
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:intl/intl.dart';
@@ -31,6 +33,58 @@ abstract final class ProgressFormat {
       );
     }
     return (l10n.progressSame, AppTone.keep);
+  }
+
+  /// A cardio change as a badge: "0:30 faster", "↑ +1 km", "↓ −5:00" or
+  /// "Same", with what a screen reader says instead. [inMeters] is the
+  /// exercise's distance unit.
+  static ({String label, String spoken, AppTone tone}) cardioChange(
+    AppLocalizations l10n,
+    CardioChange change, {
+    required bool inMeters,
+  }) {
+    if (change.delta == 0) {
+      return (
+        label: l10n.progressSame,
+        spoken: l10n.progressSame,
+        tone: AppTone.keep,
+      );
+    }
+    final up = change.isUp;
+    final tone = up ? AppTone.up : AppTone.down;
+    final amount = change.delta.abs();
+    final distance = change.kind == CardioChangeKind.distance;
+    final said = CardioFormat.spoken(
+      l10n,
+      secs: distance ? null : amount,
+      meters: distance ? amount : null,
+      inMeters: inMeters,
+    );
+    if (change.kind == CardioChangeKind.time) {
+      final time = WorkoutFormat.ltr(CardioFormat.clock(amount));
+      return (
+        label: up ? l10n.cardioFaster(time) : l10n.cardioSlower(time),
+        spoken: up ? l10n.cardioFaster(said) : l10n.cardioSlower(said),
+        tone: tone,
+      );
+    }
+    final sign = up ? '+' : '−';
+    final arrow = up ? '↑' : '↓';
+    // The sign stays with the number, also in "+5 كم".
+    final plain = distance
+        ? CardioFormat.number(amount, inMeters: inMeters)
+        : CardioFormat.clock(amount);
+    final number = WorkoutFormat.ltr('$sign$plain');
+    final value = !distance
+        ? number
+        : inMeters
+        ? l10n.cardioMeters(number)
+        : l10n.cardioKm(number);
+    return (
+      label: CardioFormat.isolate('$arrow $value'),
+      spoken: up ? l10n.cardioSpokenMore(said) : l10n.cardioSpokenLess(said),
+      tone: tone,
+    );
   }
 
   /// "52.5 kg", "plate 7", or "Reps only" / "Hold" (no weight to show).

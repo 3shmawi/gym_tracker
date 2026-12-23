@@ -2390,7 +2390,8 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
               .slice(0, limit);
           }
           case '/rest/v1/member_exercise_progress': {
-            const points = p.points ?? [];
+            // The view always has the cardio columns (migration 0067).
+            const points: Record<string, unknown>[] = (p.points ?? []).map((r) => ({ cardio_secs: null, cardio_meters: null, is_cardio: false, ...r }));
             // The plan editor asks for the newest first, with a limit.
             if (url.searchParams.get('order') !== 'finished_at.desc') return points;
             return [...points]

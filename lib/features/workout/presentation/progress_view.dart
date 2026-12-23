@@ -10,7 +10,6 @@ import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_help_button.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
-import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_format.dart';
@@ -220,12 +219,27 @@ class _ProgressRow extends StatelessWidget {
     final p = progress;
     final gain = p.gain;
     final badge = gain == null ? null : ProgressFormat.change(l10n, gain);
-    final detail = p.started && p.isCardio
-        // Cardio: the latest best round, never a weight.
+    final rounds = p.cardioGain;
+    final cardioBadge = rounds == null
+        ? null
+        : ProgressFormat.cardioChange(
+            l10n,
+            rounds,
+            inMeters: p.exercise.inMeters,
+          );
+    // Cardio: the latest best round, never a weight.
+    final latestRound = p.started && p.isCardio
+        ? [p.latest!.bestRound ?? p.latest!.sets.last]
+        : null;
+    final spoken = latestRound == null
+        ? null
+        : [
+            ?spokenSets(l10n, p.exercise, latestRound),
+            l10n.progressWorkouts(p.workouts),
+          ].join(' · ');
+    final detail = latestRound != null
         ? [
-            setsText(l10n, p.exercise, [
-              Cardio.bestRound(p.latest!.sets) ?? p.latest!.sets.last,
-            ]),
+            setsText(l10n, p.exercise, latestRound),
             l10n.progressWorkouts(p.workouts),
           ].join(' · ')
         : p.started
@@ -281,6 +295,7 @@ class _ProgressRow extends StatelessWidget {
                           ),
                           Text(
                             detail,
+                            semanticsLabel: spoken,
                             style: AppTextStyles.caption.copyWith(
                               color: palette.textSecondary,
                             ),
@@ -290,6 +305,15 @@ class _ProgressRow extends StatelessWidget {
                     ),
                     if (badge != null)
                       AppBadge(label: badge.$1, tone: badge.$2),
+                    if (cardioBadge != null)
+                      Semantics(
+                        label: cardioBadge.spoken,
+                        excludeSemantics: true,
+                        child: AppBadge(
+                          label: cardioBadge.label,
+                          tone: cardioBadge.tone,
+                        ),
+                      ),
                     Icon(Icons.chevron_right, color: palette.textSecondary),
                   ],
                 ),
