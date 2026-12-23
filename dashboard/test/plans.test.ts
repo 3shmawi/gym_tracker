@@ -5,7 +5,7 @@ import { diffPlans } from '../src/plans/diff';
 import * as edit from '../src/plans/edit';
 import { bodyBytes, cleanPlanName, coachNoteOk, LIMITS, nameFrom, nameProblem, newPlanId, parsePlan, parseTargetWeight, planIds, planProblem, targetWeightOk, toBody, withoutCoachFields, type Plan, type PlanExercise } from '../src/plans/model';
 import { PlansRepository, toStoredPlan } from '../src/plans/plans';
-import { changeLine, planFailureKey } from '../src/plans/text';
+import { cardioTarget, changeLine, editErrorKey, planFailureKey } from '../src/plans/text';
 import { makeI18n } from '../src/i18n';
 
 const M = 'a0000000-0000-4000-8000-000000000001';
@@ -357,6 +357,79 @@ function fake(answer: (call: Call, n: number) => { data: unknown; error: unknown
   } as unknown as SupabaseClient;
   return { client, calls };
 }
+
+describe('cardio (migration 0067)', () => {
+  // `undefined` in `over` removes the key.
+  const run = (over: Record<string, unknown> = {}) => JSON.parse(JSON.stringify({ ...ex('run', { sets: 1, reps: 1, unit: 'cardio', secs: 1800, meters: 5000 }), ...over })) as PlanExercise;
+  const withRun = (over: Record<string, unknown> = {}): Plan => ({ days: [{ ...day0(plan()), exercises: [run(over), ex('abs')] }] });
+  const runIn = (p: Plan) => day0(p).exercises[0];
+
+  it('round-trips km and metres; the keys are written only when set', () => {
+    for (const p of [withRun(), withRun({ inMeters: true, meters: 2000 }), withRun({ meters: undefined }), withRun({ secs: undefined, coachNote: 'Zone 2' })]) {
+      expect(parsePlan(toBody(p))).toEqual(p);
+    }
+    expect(JSON.stringify(toBody(withRun({ inMeters: true })).days)).toContain('"superset":false,"unit":"cardio","secs":1800,"meters":5000,"dist":"m"}');
+    expect(JSON.stringify(toBody(plan()))).not.toMatch(/secs|meters|dist/);
+  });
+
+  it('refuses what plan_problem refuses', () => {
+    const read = (change: Record<string, unknown>, at = 0) => {
+      const body = structuredClone(toBody(withRun())) as any;
+      Object.assign(body.days[0].exercises[at], change);
+      return parsePlan(body);
+    };
+    expect(read({})).not.toBeNull();
+    for (const bad of [{ secs: 0 }, { secs: 36_001 }, { secs: 1.5 }, { secs: '60' }, { secs: null }, { meters: 0 }, { meters: 300_001 }, { meters: '5 km' }, { meters: null }, { dist: 'km' }, { dist: null }, { dist: "m'; --" }, { reps: 2 }, { top: 3 }]) {
+      expect(read(bad), JSON.stringify(bad)).toBeNull();
+    }
+    for (const bad of [{ secs: 60 }, { meters: 100 }, { dist: 'm' }]) expect(read(bad, 1), JSON.stringify(bad)).toBeNull();
+    expect(planProblem(withRun({ secs: undefined, meters: undefined }))).toBe('bad cardio target');
+    expect(planProblem(withRun({ targetWeight: 5 }))).toBe('target weight out of range');
+  });
+
+  it('an edit never changes the kind, adds reps or a range, or loses the target', () => {
+    const p = withRun({ inMeters: true });
+    for (const unit of ['kg', 'plate', 'reps'] as const) expect(edit.setTargets(p, 'day-1', 'run', { unit })).toEqual({ ok: false, error: 'kind_changed' });
+    expect(edit.setTargets(p, 'day-1', 'abs', { unit: 'cardio' })).toEqual({ ok: false, error: 'kind_changed' });
+    expect(edit.setTargets(p, 'day-1', 'abs', { cardio: { secs: 60 } })).toEqual({ ok: false, error: 'kind_changed' });
+    expect(edit.setTargets(p, 'day-1', 'run', { cardio: {} })).toEqual({ ok: false, error: 'not_found' });
+    expect(edit.setTargets(p, 'day-1', 'run', { cardio: { secs: 36_001 } })).toEqual({ ok: false, error: 'not_found' });
+    expect(runIn(ok(edit.setTargets(p, 'day-1', 'run', { sets: 3, rest: 30, reps: 12, top: 15 })))).toEqual(run({ inMeters: true, sets: 3, rest: 30 }));
+    expect(runIn(ok(edit.setTargets(p, 'day-1', 'run', { cardio: { secs: 600 } })))).toEqual(run({ secs: 600, meters: undefined }));
+    // The page compares drafts as JSON: every edit keeps the key order.
+    const same = [
+      edit.setTargets(p, 'day-1', 'run', {}),
+      edit.setCoachFields(p, 'day-1', 'run', {}),
+      edit.setSuperset(p, 'day-1', 'run', false),
+      edit.renameExercise(p, 'day-1', 'run', run().name),
+    ];
+    for (const r of same) expect(JSON.stringify(ok(r))).toBe(JSON.stringify(p));
+    const noted = ok(edit.setCoachFields(p, 'day-1', 'run', { note: 'Easy' }));
+    expect(runIn(noted)).toEqual(run({ inMeters: true, coachNote: 'Easy' }));
+    expect(JSON.stringify(ok(edit.setTargets(noted, 'day-1', 'run', {})))).toBe(JSON.stringify(noted));
+    expect(editErrorKey('kind_changed')).toBe('plan.kindChanged');
+  });
+
+  it('says what changed, naming the distance once', () => {
+    const [change] = diffPlans(withRun(), withRun({ secs: 900, meters: 2000, inMeters: true }));
+    if (!change) throw new Error('no change');
+    expect(changeLine(makeI18n('en'), change)).toBe('Chest: Ex run: time, distance');
+    expect(changeLine(makeI18n('ar'), change)).toBe('صدر: ت run: الوقت، المسافة');
+  });
+
+  it('writes the target', () => {
+    const say = (c: Partial<PlanExercise>, lang: 'en' | 'ar' = 'en') => cardioTarget(makeI18n(lang), c);
+    expect(say({ secs: 1200 })).toBe('20 min');
+    expect(say({ secs: 1780 })).toBe('29:40');
+    expect(say({ secs: 3930 })).toBe('1:05:30');
+    expect(say({ meters: 5000 })).toBe('5 km');
+    expect(say({ meters: 7250 })).toBe('7.25 km');
+    expect(say({ meters: 2000, inMeters: true })).toBe('2000 m');
+    expect(say({ meters: 5000, secs: 1800 })).toBe('5 km in under 30 min');
+    expect(say({ meters: 5000, secs: 1800 }, 'ar')).toBe('5 كم في أقل من 30 دقيقة');
+    expect(say({ meters: 400, inMeters: true }, 'ar')).toBe('400 م');
+  });
+});
 
 describe('PlansRepository', () => {
   it('reads one member\'s plan with explicit columns; a crafted id never leaves', async () => {

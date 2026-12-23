@@ -210,6 +210,17 @@ migration 0025; the captain's dashboard shows and keeps it but doesn't
 offer it. Older apps read it as kg. The library's **Plank** uses it, and
 Move games' plank rounds save to it.
 
+## Cardio (time and distance): server only so far
+Design: [designs/cardio_logging.md](../designs/cardio_logging.md). **The app
+doesn't have cardio yet** (PR 2); migration 0067 lets the server store it:
+- A plan exercise may have `unit: "cardio"` with `secs` (1–36000), `meters`
+  (1–300000) or both, `dist: "m"` for metres, and `reps` 1; no `top` or
+  `target_weight`. The keys are refused on any other unit.
+- A logged set may carry `secs` and `meters` (same limits); with either,
+  `weight` is 0 and `reps` 1.
+- A save from an app that doesn't know cardio keeps the stored target
+  (`private.keep_cardio`, in `save_plan` and `save_personal_plan`).
+
 ## Coach note and target weight
 Design: [designs/coach_exercise_notes.md](../designs/coach_exercise_notes.md).
 In a gym or coach space the coach can set, per plan exercise, a note

@@ -134,6 +134,7 @@ describe('reading gym exercises', () => {
       exRow('gx_abcdef3', S1, { sets: 11 }),
       exRow('gx_abcdef4', S1, { reps: '12' }),
       exRow('gx_abcdef5', S1, { reps: 101 }),
+      exRow('gx_cardio01', S1, { unit: 'cardio' }),
       exRow('gx_abcdef6', S1, { rest_seconds: 7 }),
       exRow('gx_abcdef7', S1, { rest_seconds: 615 }),
       exRow('gx_abcdef8', S1, { step: 0 }),

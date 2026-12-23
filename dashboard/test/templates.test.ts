@@ -159,6 +159,23 @@ describe('differences from the template', () => {
     expect(copyTargets(other, 'day-9', 'abs', ex('abs')).ok).toBe(false);
   });
 
+  it('a cardio target is compared, copied and reset like any target', () => {
+    const run = (over: Partial<PlanExercise> = {}) => ex('run', { sets: 1, reps: 1, unit: 'cardio', meters: 5000, ...over });
+    const tpl: Plan = { days: [{ id: 'day-1', name: { ar: 'a', en: 'a' }, exercises: [run()] }] };
+    const mine = ok(copyTargets(tpl, 'day-1', 'run', run({ secs: 1800, meters: 2000, inMeters: true, sets: 3 })));
+    const d = targetDiffs(mine, tpl).get(exerciseKey('day-1', 'run'));
+    if (!d) throw new Error('no diff');
+    expect(d.fields).toEqual(['sets', 'secs', 'meters', 'inMeters']);
+    expect(ok(resetToTemplate(mine, d))).toEqual(tpl);
+  });
+
+  it('cardio and strength are never copied onto each other', () => {
+    const run = ex('flat_db_press', { sets: 1, reps: 1, unit: 'cardio', secs: 600 });
+    expect(copyTargets(template, 'day-1', 'flat_db_press', run)).toEqual({ ok: false, error: 'kind_changed' });
+    const cardio: Plan = { days: [{ id: 'day-1', name: { ar: 'a', en: 'a' }, exercises: [run] }] };
+    expect(copyTargets(cardio, 'day-1', 'flat_db_press', ex('flat_db_press'))).toEqual({ ok: false, error: 'kind_changed' });
+  });
+
   it('the templates route needs a UUID gym id', () => {
     expect(parsePath(`/g/${GYM}/templates`)).toEqual({ name: 'templates', gymId: GYM });
     expect(parsePath('/g/x/templates').name).toBe('not_found');

@@ -7,7 +7,7 @@ import { withoutCoachFields, type Plan, type PlanExercise } from './model';
 // that: Reset one exercise to the template, and carry one exercise's targets
 // to another member's plan ("apply a change to everyone on this template").
 
-const TARGETS: readonly TargetField[] = ['sets', 'reps', 'top', 'rest', 'step', 'unit', 'superset'];
+const TARGETS: readonly TargetField[] = ['sets', 'reps', 'top', 'rest', 'step', 'unit', 'superset', 'secs', 'meters', 'inMeters'];
 
 export const exerciseKey = (dayId: string, exerciseId: string) => `${dayId}/${exerciseId}`;
 
@@ -43,9 +43,16 @@ export function templateChanges(plan: Plan, template: Plan): Change[] {
   return diffPlans(withoutCoachFields(template), withoutCoachFields(plan));
 }
 
+/** Cardio on one side and strength on the other: neither can be turned into the other. */
+export const kindsDiffer = (a: PlanExercise, b: PlanExercise): boolean => (a.unit === 'cardio') !== (b.unit === 'cardio');
+
 /** Sets one exercise's targets to `source`'s (Reset uses the template's). */
 export function copyTargets(plan: Plan, dayId: string, exerciseId: string, source: PlanExercise): EditResult {
-  const r = setTargets(plan, dayId, exerciseId, { sets: source.sets, reps: source.reps, top: source.top ?? null, rest: source.rest, step: source.step, unit: source.unit });
+  const mine = plan.days.find((d) => d.id === dayId)?.exercises.find((e) => e.id === exerciseId);
+  if (mine && kindsDiffer(mine, source)) return { ok: false, error: 'kind_changed' };
+  const { secs, meters, inMeters } = source;
+  const cardio = source.unit === 'cardio' ? { cardio: { ...(secs === undefined ? {} : { secs }), ...(meters === undefined ? {} : { meters }), ...(inMeters === undefined ? {} : { inMeters }) } } : {};
+  const r = setTargets(plan, dayId, exerciseId, { sets: source.sets, reps: source.reps, top: source.top ?? null, rest: source.rest, step: source.step, unit: source.unit, ...cardio });
   return r.ok ? setSuperset(r.plan, dayId, exerciseId, source.superset) : r;
 }
 

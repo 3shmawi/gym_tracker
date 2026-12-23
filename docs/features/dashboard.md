@@ -565,7 +565,7 @@ and `EditPlan` (`edit_plan.dart`), and `planProblem()` returns
   characters removed; one language fills the other; sets 1–10, reps 1–100,
   rest 0–600 s (inputs step 15), weight step > 0 and ≤ 50 (choices 0.5, 1,
   1.25, 2, 2.5, 5; another stored value shows as its own choice); `unit`
-  `kg` / `plate` / `reps` / `seconds` (a hold, migration 0025: read and
+  `kg` / `plate` / `reps` / `cardio` (below) / `seconds` (a hold, migration 0025: read and
   kept, not offered in the picker, so a captain can't give it to a member
   on an app that reads it as kg), written only when not kg; `top` (a rep range set
   by the member in the app, migration 0024: an integer from `reps` to 100,
@@ -574,7 +574,17 @@ and `EditPlan` (`edit_plan.dart`), and `planProblem()` returns
   above it raises it too, and Reset to a template copies or removes it
   (spec `docs/designs/rep_ranges.md`); day and exercise ids
   `^[A-Za-z0-9_-]{1,64}$`, unique in their list; the body exactly
-  `{days:[{id,name,exercises:[{id,name,sets,reps,rest,step,superset,unit?,coach_note?,target_weight?,top?}]}]}`.
+  `{days:[{id,name,exercises:[{id,name,sets,reps,rest,step,superset,unit?,coach_note?,target_weight?,top?,secs?,meters?,dist?}]}]}`.
+- **Cardio** (migration 0067,
+  [`../designs/cardio_logging.md`](../designs/cardio_logging.md)): **read and
+  kept, not added or edited here yet** (the app part isn't built either). A
+  cardio row shows its target ("20 min", "29:40", "5 km in under 30 min",
+  "2000 m") in the reps cell, with no weight step or "Logged by"; sets, rest,
+  order and the coach's note still edit, and there is no target weight.
+  `secs` 1–36000, `meters` 1–300000, `dist: "m"`, `reps` 1. No edit changes an
+  exercise between cardio and strength, so where a plan and its template
+  differ in kind there is no Reset, and "apply to everyone" skips it with the
+  same message.
 - **Coach note and target weight** (migration 0066,
   [`../designs/coach_exercise_notes.md`](../designs/coach_exercise_notes.md)):
   edited here, part of the draft (Save, Undo, leave warning, conflict screen).

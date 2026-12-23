@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { M, expect, samplePlan, test, type FakePlan } from './fixtures/supabase';
 import { msg } from './fixtures/helpers';
@@ -71,6 +72,29 @@ test.describe('a member\'s plan', () => {
     expect(mock.requests.some((r) => r.path === '/rest/v1/plans' && r.method !== 'GET')).toBe(false);
     expect(mock.plans[M.ahmed]?.version).toBe(4);
   });
+
+  for (const lang of ['en', 'ar'] as const) {
+    test(`a cardio exercise is shown and kept (${lang})`, async ({ page }) => {
+      const run = { id: 'outdoor_run', name: { ar: 'جري', en: 'Outdoor run' }, sets: 1, reps: 1, rest: 60, step: 2.5, superset: false, unit: 'cardio', secs: 1800, meters: 2000, dist: 'm' };
+      const body = samplePlan();
+      (body.days[0] as { exercises: unknown[] }).exercises.unshift(run);
+      const mock = await open(page, { lang, path: planPath(M.ahmed), plans: { [M.ahmed]: at(3, body) } });
+      const name = lang === 'ar' ? 'جري' : 'Outdoor run';
+      const target = msg(lang, 'cardio.both', { distance: msg(lang, 'cardio.m', { n: '2000' }), time: msg(lang, 'cardio.min', { n: '30' }) });
+      await expect(row(page, name)).toContainText(target);
+      await expect(page.getByLabel(msg(lang, 'plan.unitFor', { name }))).toHaveCount(0);
+      await expect(page.getByLabel(msg(lang, 'plan.repsFor', { name }))).toHaveCount(0);
+      const found = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      expect(found.violations).toEqual([]);
+
+      const rest = page.getByLabel(msg(lang, 'plan.restFor', { name }));
+      await rest.fill('90');
+      await rest.press('Enter');
+      await page.getByRole('button', { name: msg(lang, 'plan.save') }).click();
+      await expect(page.getByText(msg(lang, 'plan.saved', { name: 'Ahmed Hassan' }))).toBeVisible();
+      expect((lastSave(mock)?.p_body as Body).days[0]?.exercises[0]).toEqual({ ...run, rest: 90 });
+    });
+  }
 
   test('someone saved meanwhile: show what changed, load the newest, redo', async ({ page }) => {
     const mock = await open(page, { path: planPath(M.ahmed), plans: { [M.ahmed]: at(3) } });

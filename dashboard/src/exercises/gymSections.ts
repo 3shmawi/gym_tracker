@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { CodedError } from '../core/failure';
 import { failed, guard, unwrap, type Result } from '../core/result';
 import { isGymId } from '../gyms/gyms';
-import { cleanPlanName, LIMITS, nameFrom, nameLength, type PlanName, type Unit } from '../plans/model';
+import { cleanPlanName, LIMITS, nameFrom, nameLength, type PlanName, type StrengthUnit } from '../plans/model';
 import { isGymExerciseId } from './catalog';
 import { isExerciseId } from './media';
 import type { ExerciseLike } from './types';
@@ -26,7 +26,7 @@ const MAX_SECTION_POSITION = 1000;
 const MAX_EXERCISE_POSITION = 10_000;
 
 /** The units a gym exercise can carry: the plan's own (no lb). */
-export const UNITS: readonly Unit[] = ['kg', 'plate', 'reps', 'seconds'];
+export const UNITS: readonly StrengthUnit[] = ['kg', 'plate', 'reps', 'seconds'];
 
 export interface GymSection {
   readonly id: string;
@@ -45,7 +45,7 @@ export interface GymExercise {
   /** Seconds. */
   readonly rest: number;
   readonly step: number;
-  readonly unit: Unit;
+  readonly unit: StrengthUnit;
   readonly position: number;
   readonly archived: boolean;
 }
@@ -72,7 +72,7 @@ export interface ExerciseInput {
   readonly reps: number;
   readonly rest: number;
   readonly step: number;
-  readonly unit: Unit;
+  readonly unit: StrengthUnit;
 }
 
 // ----------------------------------------------------------------- rows ----
@@ -114,7 +114,7 @@ function readName(ar: unknown, en: unknown): PlanName | null {
   return { ar: a === '' ? e : a, en: e === '' ? a : e };
 }
 
-const isUnit = (v: unknown): v is Unit => typeof v === 'string' && (UNITS as readonly string[]).includes(v);
+const isUnit = (v: unknown): v is StrengthUnit => typeof v === 'string' && (UNITS as readonly string[]).includes(v);
 
 /** The sections the rules allow: valid rows, a sub-section only under a section of the list. */
 export function toSections(rows: readonly SectionRow[]): GymSection[] {
