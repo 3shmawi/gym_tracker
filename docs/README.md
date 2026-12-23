@@ -15,6 +15,7 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Designs](designs/) — approved specs for big features, reviewed with EGM
 - [Online coaching](designs/online_coaching.md) (approved 2026-12-18; C1 done, C2 in progress, handoff: [handoff/online_coaching.md](handoff/online_coaching.md): a coach with clients and no gym; invite link, plans, weekly check-ins, messages, fees; phases C1–C4)
 - [Real-time updates](designs/realtime.md) (a "something changed" signal over Supabase Realtime; server part: migration 0052)
+- [Cardio in the plan and the workout](designs/cardio_logging.md) (approved 2026-12-23; PR 1 of 4, server + dashboard keeps it: migration 0067; the app part isn't built yet)
   ([getting started](getting_started.md) → "Design reviews")
 
 ## Features

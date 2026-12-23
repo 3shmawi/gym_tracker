@@ -124,6 +124,35 @@ describe('PlanPage state', () => {
     expect(s.plans.save).toHaveBeenCalledWith(id(1), 2, expect.objectContaining({ days: [expect.objectContaining({ exercises: [expect.objectContaining({ sets: 2, reps: 6, top: 10 })] })] }));
   });
 
+  it('a cardio exercise reads its target; nothing changes its kind; a save keeps it', async () => {
+    const run = { id: 'run', name: { ar: 'جري', en: 'Run' }, sets: 1, reps: 1, rest: 60, step: 2.5, superset: false, unit: 'cardio' as const, secs: 1800, meters: 5000 };
+    const p: Plan = { days: [{ id: 'day-1', name: { ar: 'صدر', en: 'Chest' }, exercises: [run] }] };
+    const s = setup({ get: vi.fn(() => Promise.resolve(ok(stored(p, 2)))) });
+    await mount(s);
+    expect(host.textContent).toContain('5 km in under 30 min');
+    expect(host.querySelector(`input[aria-label="${en('plan.repsFor', { name: 'Run' })}"]`)).toBeNull();
+    expect(host.querySelector(`select[aria-label="${en('plan.unitFor', { name: 'Run' })}"]`)).toBeNull();
+    expect(host.querySelector(`select[aria-label="${en('plan.stepFor', { name: 'Run' })}"]`)).toBeNull();
+    await setNumber(en('plan.setsFor', { name: 'Run' }), '3');
+    await act(() => { button(en('plan.save')).click(); });
+    await flush();
+    expect(s.plans.save).toHaveBeenCalledWith(id(1), 2, expect.objectContaining({ days: [expect.objectContaining({ exercises: [{ ...run, sets: 3 }] })] }));
+  });
+
+  it('an exercise that is cardio on one side only has no Reset', async () => {
+    const run = { id: 'run', name: { ar: 'جري', en: 'Run' }, sets: 1, reps: 1, rest: 60, step: 2.5, superset: false, unit: 'cardio' as const, secs: 1200 };
+    const mine = { id: 'run', name: run.name, sets: 1, reps: 1, rest: 60, step: 2.5, superset: false, unit: 'kg' as const };
+    const day = { id: 'day-1', name: { ar: 'صدر', en: 'Chest' }, exercises: [mine] };
+    const differs = new Map([['run', { dayId: 'day-1', exerciseId: 'run', template: run, mine, fields: ['unit' as const] }]]);
+    const nothing = () => undefined;
+    await act(() => {
+      render(<PlanDayView day={day} index={0} dayCount={1} editable covers={new Map()} cloudName={null} onDay={nothing} onAdd={nothing} onTargets={nothing} onSuperset={nothing} onExercise={nothing} differs={differs} onReset={nothing} />, host);
+    });
+    expect(host.textContent).toContain(en('tpl.templateValue', { value: '1 × 20 min · 60 s' }));
+    expect(host.textContent).toContain(en('plan.kindChanged'));
+    expect(host.textContent).not.toContain(en('tpl.reset'));
+  });
+
   it('a seconds exercise shows its unit; other exercises are not offered seconds', async () => {
     const plank = { id: 'plank', name: { ar: 'بلانك', en: 'Plank' }, sets: 3, reps: 30, rest: 60, step: 2.5, superset: false, unit: 'seconds' as const };
     const abs = { id: 'abs', name: { ar: 'بطن', en: 'Abs' }, sets: 3, reps: 15, rest: 90, step: 5, superset: false, unit: 'kg' as const };

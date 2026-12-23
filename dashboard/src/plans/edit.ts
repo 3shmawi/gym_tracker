@@ -1,4 +1,4 @@
-import { coachNoteOk, isValidName, LIMITS, targetWeightOk, type Plan, type PlanDay, type PlanExercise, type PlanName, type Unit } from './model';
+import { cardioTargetOk, coachNoteOk, isValidName, LIMITS, targetWeightOk, type CardioTarget, type Plan, type PlanDay, type PlanExercise, type PlanName, type StrengthUnit, type Unit } from './model';
 
 // Every change the plan editor makes, as pure functions (the app's EditPlan,
 // lib/features/workout/domain/usecases/edit_plan.dart): plan in, new plan out,
@@ -6,7 +6,7 @@ import { coachNoteOk, isValidName, LIMITS, targetWeightOk, type Plan, type PlanD
 // are clamped to LIMITS; the last exercise of a day never stays "superset with
 // next" (there is no next). Ids never change, so history stays matched.
 
-export type EditError = 'last_day' | 'not_found' | 'invalid_name' | 'too_many' | 'duplicate' | 'invalid_coach_field';
+export type EditError = 'last_day' | 'not_found' | 'invalid_name' | 'too_many' | 'duplicate' | 'invalid_coach_field' | 'kind_changed';
 export type EditResult = { readonly ok: true; readonly plan: Plan } | { readonly ok: false; readonly error: EditError };
 
 const done = (plan: Plan): EditResult => ({ ok: true, plan });
@@ -90,7 +90,7 @@ export interface NewExercise {
   readonly reps?: number;
   readonly rest?: number;
   readonly step?: number;
-  readonly unit?: Unit;
+  readonly unit?: StrengthUnit;
 }
 
 export function addExercise(plan: Plan, dayId: string, ex: NewExercise): EditResult {
@@ -145,22 +145,29 @@ export interface Targets {
   readonly unit?: Unit;
   /** Top of the rep range; null removes the range (Reset to a template without one). */
   readonly top?: number | null;
+  /** A cardio exercise's target: replaces the time, distance and km/m together. */
+  readonly cardio?: CardioTarget;
 }
 
 /**
  * Changes the targets given; numbers are clamped, a weight step outside (0, 50] is refused.
  * A rep range stays valid: its top is never below the reps. A new unit drops
- * the coach's target weight; the note stays.
+ * the coach's target weight; the note stays. An exercise never changes between
+ * cardio and strength (the server tells an old app apart by that); a cardio
+ * exercise keeps 1 rep and never gets a range.
  */
 export function setTargets(plan: Plan, dayId: string, exerciseId: string, t: Targets): EditResult {
   if (t.step !== undefined && (!Number.isFinite(t.step) || t.step <= 0 || t.step > LIMITS.maxWeightStep)) return refuse('not_found');
   for (const v of [t.sets, t.reps, t.rest, t.top]) if (v !== undefined && v !== null && !Number.isFinite(v)) return refuse('not_found');
+  if (t.cardio && !cardioTargetOk(t.cardio)) return refuse('not_found');
   return updateExercise(plan, dayId, exerciseId, (e) => {
-    // Taken out and put back so the keys keep one order (the page compares drafts as JSON).
-    const { top: oldTop, coachNote, targetWeight, ...rest } = e;
+    const isCardio = e.unit === 'cardio';
     const unit = t.unit ?? e.unit;
-    const reps = t.reps === undefined ? e.reps : clamp(t.reps, LIMITS.minReps, LIMITS.maxReps);
-    const wanted = t.top === undefined ? oldTop : t.top;
+    if ((unit === 'cardio') !== isCardio || (t.cardio !== undefined && !isCardio)) return 'kind_changed';
+    // Taken out and put back so the keys keep one order (the page compares drafts as JSON).
+    const { top: oldTop, coachNote, targetWeight, secs, meters, inMeters, ...rest } = e;
+    const reps = t.reps === undefined || isCardio ? e.reps : clamp(t.reps, LIMITS.minReps, LIMITS.maxReps);
+    const wanted = isCardio ? undefined : t.top === undefined ? oldTop : t.top;
     const top = wanted === null || wanted === undefined ? {} : { top: clamp(Math.max(wanted, reps), LIMITS.minReps, LIMITS.maxReps) };
     return {
       ...rest,
@@ -172,8 +179,18 @@ export function setTargets(plan: Plan, dayId: string, exerciseId: string, t: Tar
       ...(coachNote === undefined ? {} : { coachNote }),
       ...(targetWeight === undefined || unit !== e.unit ? {} : { targetWeight }),
       ...top,
+      ...cardioKeys(t.cardio ?? { secs, meters, inMeters }),
     };
   });
+}
+
+/** The cardio keys that are set, always in the same order. */
+function cardioKeys({ secs, meters, inMeters }: { readonly secs?: number | undefined; readonly meters?: number | undefined; readonly inMeters?: true | undefined }): CardioTarget {
+  return {
+    ...(secs === undefined ? {} : { secs }),
+    ...(meters === undefined ? {} : { meters }),
+    ...(inMeters === undefined ? {} : { inMeters }),
+  };
 }
 
 /** undefined keeps the stored value, null clears it. */
@@ -185,7 +202,7 @@ export interface CoachValues {
 /** The coach's note and target weight; a value the server would refuse is refused here. */
 export function setCoachFields(plan: Plan, dayId: string, exerciseId: string, values: CoachValues): EditResult {
   return updateExercise(plan, dayId, exerciseId, (e) => {
-    const { coachNote, targetWeight, top, ...rest } = e;
+    const { coachNote, targetWeight, top, secs, meters, inMeters, ...rest } = e;
     const note = values.note === undefined ? coachNote : values.note;
     const weight = values.weight === undefined ? targetWeight : values.weight;
     if (typeof values.note === 'string' && !coachNoteOk(values.note)) return 'invalid_coach_field';
@@ -195,6 +212,7 @@ export function setCoachFields(plan: Plan, dayId: string, exerciseId: string, va
       ...(note === undefined || note === null ? {} : { coachNote: note }),
       ...(weight === undefined || weight === null ? {} : { targetWeight: weight }),
       ...(top === undefined ? {} : { top }),
+      ...cardioKeys({ secs, meters, inMeters }),
     };
   });
 }

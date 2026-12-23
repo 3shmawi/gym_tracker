@@ -444,6 +444,19 @@ hold health details) and `target_weight`.
   (`test/features/workout/domain/entities/coach_fields_test.dart`).
 - pgTAP: `supabase/tests/coach_exercise_notes.test.sql`.
 
+### Cardio in plans and sets (migration 0067)
+Design: [`designs/cardio_logging.md`](designs/cardio_logging.md) (the app part
+isn't built yet). No new table, grant or policy.
+- `plan_problem` checks the cardio keys (`secs` 1–36000, `meters` 1–300000,
+  `dist` only `"m"`, `reps` 1, refused on other units) and `sets_problem` the
+  same limits on a set, with weight 0 and reps 1. Each type is checked before
+  any cast.
+- A save from an app that doesn't know cardio can't drop a target
+  (`keep_cardio`, not callable by `anon` or `authenticated`); the rights check
+  and the size limit run on the merged body.
+- `member_exercise_progress` stays `security_invoker`.
+- pgTAP: `supabase/tests/cardio.test.sql`.
+
 ### Gym settings and logo upload (dashboard D5)
 The dashboard writes `gyms` (`name`, `logo_path`, `history_after_end`) and
 `gym-logos/<gym_id>/logo.png|jpg` through the existing grants and policies

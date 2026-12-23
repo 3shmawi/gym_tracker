@@ -4,7 +4,7 @@ import { gymSectionsFailureKey } from '../exercises/useGymSections';
 import type { Failure } from '../core/failure';
 import { linkHandler, pathOf, type Route } from '../app/router';
 import { useI18n, type MessageKey } from '../i18n';
-import { cleanPlanName, LIMITS, nameProblem, type Unit } from '../plans/model';
+import { cleanPlanName, LIMITS, nameProblem, type StrengthUnit } from '../plans/model';
 import { Dialog } from './Dialog';
 import { Icon } from './icons';
 import { gymSectionLabel } from './sectionTitle';
@@ -21,7 +21,7 @@ export interface ExerciseDraft {
   readonly reps: string;
   readonly rest: string;
   readonly step: string;
-  readonly unit: Unit;
+  readonly unit: StrengthUnit;
 }
 
 export const blankDraft = (sectionId = ''): ExerciseDraft => ({
@@ -55,7 +55,7 @@ export function draftInput(draft: ExerciseDraft, sections: readonly GymSection[]
   return input && exerciseProblem(input, sections) === null ? input : null;
 }
 
-const UNIT_KEY: Record<Unit, MessageKey> = { kg: 'plan.unitKg', plate: 'plan.unitPlate', reps: 'plan.unitReps', seconds: 'plan.unitSeconds' };
+const UNIT_KEY: Record<StrengthUnit, MessageKey> = { kg: 'plan.unitKg', plate: 'plan.unitPlate', reps: 'plan.unitReps', seconds: 'plan.unitSeconds' };
 const SETS = Array.from({ length: LIMITS.maxSets - LIMITS.minSets + 1 }, (_, i) => LIMITS.minSets + i);
 const RESTS = Array.from({ length: LIMITS.maxRest / LIMITS.restStep + 1 }, (_, i) => i * LIMITS.restStep);
 
@@ -140,7 +140,7 @@ export function GymExerciseFields({ prefix, draft, sections, tried, onChange }: 
       </div>
       <div class="field">
         <label for={`${prefix}-unit`}>{t('gs.field.unit')}</label>
-        <select id={`${prefix}-unit`} class="in" value={draft.unit} onChange={(e) => { set('unit', e.currentTarget.value as Unit); }}>
+        <select id={`${prefix}-unit`} class="in" value={draft.unit} onChange={(e) => { set('unit', e.currentTarget.value as StrengthUnit); }}>
           {UNITS.map((u) => <option key={u} value={u}>{t(UNIT_KEY[u])}</option>)}
         </select>
       </div>

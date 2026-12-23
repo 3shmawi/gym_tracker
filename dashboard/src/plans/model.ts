@@ -1,12 +1,15 @@
 // A member's plan, as the app stores it (lib/features/workout/domain/entities/
 // workout_plan.dart) and the server checks it (private.plan_problem, migrations
-// 0007 + 0016 + 0024 + 0066). The dashboard must only ever send a body the app accepts.
+// 0007 + 0016 + 0024 + 0066 + 0067). The dashboard must only ever send a body the app accepts.
 
 import { westernDigits } from '../coaching/money';
 import { plainTextProblem } from '../core/plainText';
 
 /** `seconds`: a hold such as a plank (migration 0025); set by the member in the app. */
-export type Unit = 'kg' | 'plate' | 'reps' | 'seconds';
+/** `cardio`: time and distance (migration 0067, docs/designs/cardio_logging.md). */
+export type Unit = 'kg' | 'plate' | 'reps' | 'seconds' | 'cardio';
+/** The units a strength exercise, and so a gym's own exercise, can have. */
+export type StrengthUnit = Exclude<Unit, 'cardio'>;
 
 export interface PlanName {
   readonly ar: string;
@@ -35,6 +38,12 @@ export interface PlanExercise {
    * only reads and keeps it.
    */
   readonly top?: number;
+  /** Cardio only: the target time, seconds. A cardio exercise has this, `meters` or both. */
+  readonly secs?: number;
+  /** Cardio only: the target distance, metres. */
+  readonly meters?: number;
+  /** Cardio only: distances are written in metres; absent = km. */
+  readonly inMeters?: true;
 }
 
 export interface PlanDay {
@@ -64,6 +73,8 @@ export const LIMITS = {
   maxWeightStep: 50,
   maxCoachNote: 200,
   maxTargetWeight: 1000,
+  maxCardioSecs: 36_000,
+  maxCardioMeters: 300_000,
   newSets: 3,
   newReps: 12,
   newRest: 90,
@@ -155,6 +166,26 @@ export function withoutCoachFields(plan: Plan): Plan {
   };
 }
 
+// --------------------------------------------------------------- cardio ----
+
+export interface CardioTarget {
+  readonly secs?: number;
+  readonly meters?: number;
+  readonly inMeters?: true;
+}
+
+const within = (v: unknown, max: number): boolean => v === undefined || (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max);
+
+/** A time, a distance or both, each within the server's limits. */
+export function cardioTargetOk(c: CardioTarget): boolean {
+  return (
+    (c.secs !== undefined || c.meters !== undefined) &&
+    within(c.secs, LIMITS.maxCardioSecs) &&
+    within(c.meters, LIMITS.maxCardioMeters) &&
+    (c.inMeters === undefined || (c.inMeters as unknown) === true)
+  );
+}
+
 // ------------------------------------------------------------ JSON body ----
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -183,19 +214,26 @@ export function parsePlan(body: unknown): Plan | null {
     const exercises: PlanExercise[] = [];
     for (const e of d.exercises as unknown[]) {
       if (!isObject(e)) return null;
-      const keys = Object.keys(e).filter((k) => k !== 'unit' && k !== 'top' && k !== 'coach_note' && k !== 'target_weight');
+      const keys = Object.keys(e).filter((k) => k !== 'unit' && k !== 'top' && k !== 'coach_note' && k !== 'target_weight' && k !== 'secs' && k !== 'meters' && k !== 'dist');
       if (!sameKeys(Object.fromEntries(keys.map((k) => [k, 1])), ['id', 'name', 'reps', 'rest', 'sets', 'step', 'superset'])) return null;
       const exName = readName(e.name);
       if (!exName || typeof e.id !== 'string' || !isInt(e.sets) || !isInt(e.reps) || !isInt(e.rest)) return null;
       if (typeof e.step !== 'number' || !Number.isFinite(e.step) || typeof e.superset !== 'boolean') return null;
-      if ('unit' in e && e.unit !== 'kg' && e.unit !== 'plate' && e.unit !== 'reps' && e.unit !== 'seconds') return null;
-      const unit: Unit = e.unit === 'plate' || e.unit === 'reps' || e.unit === 'seconds' ? e.unit : 'kg';
+      if ('unit' in e && e.unit !== 'kg' && e.unit !== 'plate' && e.unit !== 'reps' && e.unit !== 'seconds' && e.unit !== 'cardio') return null;
+      const unit: Unit = e.unit === 'plate' || e.unit === 'reps' || e.unit === 'seconds' || e.unit === 'cardio' ? e.unit : 'kg';
       // A malformed hint is dropped: it must never make a plan unreadable.
       const coachNote = typeof e.coach_note === 'string' && coachNoteOk(e.coach_note) ? { coachNote: e.coach_note } : {};
       const targetWeight = typeof e.target_weight === 'number' && targetWeightOk(e.target_weight, unit) ? { targetWeight: e.target_weight } : {};
       if ('top' in e && !isInt(e.top)) return null;
       const top = isInt(e.top) ? { top: e.top } : {};
-      exercises.push({ id: e.id, name: exName, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, superset: e.superset, unit, ...coachNote, ...targetWeight, ...top });
+      // A cardio target is not a hint: a bad one makes the plan unreadable.
+      if (('secs' in e && !isInt(e.secs)) || ('meters' in e && !isInt(e.meters)) || ('dist' in e && e.dist !== 'm')) return null;
+      const cardio = {
+        ...(isInt(e.secs) ? { secs: e.secs } : {}),
+        ...(isInt(e.meters) ? { meters: e.meters } : {}),
+        ...(e.dist === 'm' ? { inMeters: true as const } : {}),
+      };
+      exercises.push({ id: e.id, name: exName, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, superset: e.superset, unit, ...coachNote, ...targetWeight, ...top, ...cardio });
     }
     days.push({ id: d.id, name, exercises });
   }
@@ -221,6 +259,9 @@ export function toBody(plan: Plan): { days: unknown[] } {
         ...(e.coachNote === undefined ? {} : { coach_note: e.coachNote }),
         ...(e.targetWeight === undefined ? {} : { target_weight: e.targetWeight }),
         ...(e.top === undefined ? {} : { top: e.top }),
+        ...(e.secs === undefined ? {} : { secs: e.secs }),
+        ...(e.meters === undefined ? {} : { meters: e.meters }),
+        ...(e.inMeters ? { dist: 'm' } : {}),
       })),
     })),
   };
@@ -263,6 +304,11 @@ export function planProblem(plan: Plan): string | null {
       if (!isValidName(e.name)) return 'bad exercise name';
       if (!isInt(e.sets) || e.sets < LIMITS.minSets || e.sets > LIMITS.maxSets) return 'sets out of range';
       if (!isInt(e.reps) || e.reps < LIMITS.minReps || e.reps > LIMITS.maxReps) return 'reps out of range';
+      if (e.unit === 'cardio') {
+        if (e.top !== undefined || e.reps !== 1 || !cardioTargetOk(e)) return 'bad cardio target';
+      } else if (e.secs !== undefined || e.meters !== undefined || e.inMeters !== undefined) {
+        return 'bad cardio target';
+      }
       if (e.top !== undefined && (!isInt(e.top) || e.top < e.reps || e.top > LIMITS.maxReps)) return 'top out of range';
       if (!isInt(e.rest) || e.rest < LIMITS.minRest || e.rest > LIMITS.maxRest) return 'rest out of range';
       if (!Number.isFinite(e.step) || e.step <= 0 || e.step > LIMITS.maxWeightStep) return 'step out of range';

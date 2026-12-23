@@ -190,6 +190,20 @@ Tests: `supabase/tests/workout_sessions_rls`, `personal_plans_rls`,
 `demo_invites`, `account_deletion` (161 assertions); Deno `delete-account`
 (12); Python `--demo` (4).
 
+## Cardio (migration 0067)
+Design: [`../designs/cardio_logging.md`](../designs/cardio_logging.md). The app
+part isn't built yet. No new table, grant or policy.
+- `plan_problem` takes `unit: "cardio"` with `secs` (1–36000), `meters`
+  (1–300000) or both, `dist: "m"`, `reps` 1; `sets_problem` takes `secs` and
+  `meters` on a set, which then has weight 0 and reps 1.
+- `private.keep_cardio(stored, sent)`: an exercise sent without `unit: cardio`
+  whose stored one (same day and exercise id) is cardio gets `unit`, `reps` and
+  the targets back. `save_plan` (every writer) and `save_personal_plan` use it
+  and check the merged body again.
+- `member_exercise_progress` ends with `cardio_secs`, `cardio_meters`,
+  `is_cardio`.
+- Tests: `supabase/tests/cardio.test.sql`.
+
 ## Plan templates (migration 0019, dashboard D4)
 Design: [`../designs/plan_templates.md`](../designs/plan_templates.md).
 Backward compatible: a new table, two nullable columns on `plans`, one new

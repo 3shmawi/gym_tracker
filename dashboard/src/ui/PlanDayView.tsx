@@ -2,12 +2,13 @@ import { isGymExerciseId, isLibraryId } from '../exercises/catalog';
 import { Fragment } from 'preact';
 import { numberLocale, useI18n } from '../i18n';
 import type { Targets } from '../plans/edit';
-import type { ExerciseDiff } from '../plans/templateDiff';
-import { LIMITS, type PlanDay, type PlanExercise, type Unit } from '../plans/model';
-import { nameIn } from '../plans/text';
+import { kindsDiffer, type ExerciseDiff } from '../plans/templateDiff';
+import { LIMITS, type PlanDay, type PlanExercise, type StrengthUnit } from '../plans/model';
+import { cardioTarget, nameIn } from '../plans/text';
 import { CoachFields, coachKey, hasCoachRow, type CoachProps } from './CoachFields';
 import { Icon } from './icons';
 import { ExerciseThumb } from './Picture';
+import { useTargetsText } from './TemplateParts';
 
 // One day of a plan: its name and actions, and a table of its exercises with
 // the targets edited in place (board "Dashboard 6"). Pure view: data in,
@@ -38,7 +39,7 @@ interface Props {
 // Seconds is not offered: a captain could otherwise give it to a member on an
 // app that reads it as kg (docs/designs/plank_hold.md). A plan that has it
 // shows and keeps it.
-const UNITS: readonly Unit[] = ['kg', 'plate', 'reps'];
+const UNITS: readonly StrengthUnit[] = ['kg', 'plate', 'reps'];
 
 function NumberCell({ value, min, max, step, label, disabled, onCommit }: { readonly value: number; readonly min: number; readonly max: number; readonly step: number; readonly label: string; readonly disabled: boolean; readonly onCommit: (v: number) => void }) {
   // Uncontrolled: a re-render of the page (pictures arriving, another field
@@ -68,9 +69,10 @@ function NumberCell({ value, min, max, step, label, disabled, onCommit }: { read
 
 export function PlanDayView({ day, index, dayCount, editable, covers, cloudName, onDay, onAdd, onTargets, onSuperset, onExercise, differs, onReset, coach }: Props) {
   const { t, lang } = useI18n();
+  const targets = useTargetsText();
   const dayName = nameIn(lang, day.name);
   const other = lang === 'ar' ? day.name.en : day.name.ar;
-  const unitLabel: Record<Unit, string> = { kg: t('plan.unitKg'), plate: t('plan.unitPlate'), reps: t('plan.unitReps'), seconds: t('plan.unitSeconds') };
+  const unitLabel: Record<StrengthUnit, string> = { kg: t('plan.unitKg'), plate: t('plan.unitPlate'), reps: t('plan.unitReps'), seconds: t('plan.unitSeconds') };
   const stepLabel = (s: number) => t('plan.stepKg', { step: new Intl.NumberFormat(numberLocale(lang)).format(s) });
 
   const row = (e: PlanExercise, i: number) => {
@@ -93,8 +95,10 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
               {isLibraryId(e.id) ? null : <span class="badge">{isGymExerciseId(e.id) ? t('gs.gymBadge') : t('plan.ownExercise')}</span>}
               {diff ? (
                 <span class="acts-row">
-                  <span class="badge tpl-badge">{t('tpl.templateValue', { value: t('tpl.values', { sets: diff.template.sets, reps: diff.template.reps, rest: diff.template.rest }) })}</span>
-                  {editable && onReset ? (
+                  <span class="badge tpl-badge">{t('tpl.templateValue', { value: targets(diff.template) })}</span>
+                  {kindsDiffer(diff.template, diff.mine) ? (
+                    <span class="cap">{t('plan.kindChanged')}</span>
+                  ) : editable && onReset ? (
                     <button type="button" class="btn sm" aria-label={t('tpl.resetName', { name })} onClick={() => { onReset(e.id); }}>{t('tpl.reset')}</button>
                   ) : null}
                 </span>
@@ -105,10 +109,17 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
         <td data-label={t('plan.colSets')}>
           <NumberCell value={e.sets} min={LIMITS.minSets} max={LIMITS.maxSets} step={1} label={t('plan.setsFor', { name })} disabled={!editable} onCommit={(v) => { onTargets(e.id, { sets: v }); }} />
         </td>
-        <td data-label={t('plan.colReps')}>
-          <NumberCell value={e.reps} min={LIMITS.minReps} max={LIMITS.maxReps} step={1} label={t('plan.repsFor', { name })} disabled={!editable} onCommit={(v) => { onTargets(e.id, { reps: v }); }} />
-          {/* A rep range set by the member in the app: shown, not edited here (docs/designs/rep_ranges.md). */}
-          {e.top !== undefined && <span class="cap">{t('plan.repsUpTo', { top: e.top })}</span>}
+        <td data-label={e.unit === 'cardio' ? t('plan.colTarget') : t('plan.colReps')}>
+          {e.unit === 'cardio' ? (
+            // Read only here: the dashboard keeps a cardio target but can't edit it yet.
+            <bdi>{cardioTarget({ t, lang }, e)}</bdi>
+          ) : (
+            <>
+              <NumberCell value={e.reps} min={LIMITS.minReps} max={LIMITS.maxReps} step={1} label={t('plan.repsFor', { name })} disabled={!editable} onCommit={(v) => { onTargets(e.id, { reps: v }); }} />
+              {/* A rep range set by the member in the app: shown, not edited here (docs/designs/rep_ranges.md). */}
+              {e.top !== undefined && <span class="cap">{t('plan.repsUpTo', { top: e.top })}</span>}
+            </>
+          )}
         </td>
         <td data-label={t('plan.colRest')}>
           {e.superset ? (
@@ -129,11 +140,15 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
           )}
         </td>
         <td data-label={t('plan.colUnit')}>
-          <select class="in sel-in" aria-label={t('plan.unitFor', { name })} disabled={!editable} value={e.unit} onChange={(ev) => { onTargets(e.id, { unit: ev.currentTarget.value as Unit }); }}>
-            {(e.unit === 'seconds' ? [...UNITS, 'seconds' as const] : UNITS).map((u) => (
-              <option key={u} value={u}>{unitLabel[u]}</option>
-            ))}
-          </select>
+          {e.unit === 'cardio' ? (
+            <span class="cap" aria-hidden="true">–</span>
+          ) : (
+            <select class="in sel-in" aria-label={t('plan.unitFor', { name })} disabled={!editable} value={e.unit} onChange={(ev) => { onTargets(e.id, { unit: ev.currentTarget.value as StrengthUnit }); }}>
+              {(e.unit === 'seconds' ? [...UNITS, 'seconds' as const] : UNITS).map((u) => (
+                <option key={u} value={u}>{unitLabel[u]}</option>
+              ))}
+            </select>
+          )}
         </td>
         <td class="chk-cell" data-label={t('plan.colSuperset')}>
           <input type="checkbox" class="chk-in" aria-label={t('plan.supersetFor', { name })} checked={e.superset} disabled={!editable || last} onChange={(ev) => { onSuperset(e.id, ev.currentTarget.checked); }} />

@@ -4,7 +4,7 @@ import { LIBRARY } from '../exercises/library';
 import type { GymSectionsData } from '../exercises/gymSections';
 import { arrangeForGym } from '../exercises/sections';
 import { useI18n, type MessageKey } from '../i18n';
-import { cleanPlanName, nameFrom, nameProblem, LIMITS, type PlanName, type Unit } from '../plans/model';
+import { cleanPlanName, nameFrom, nameProblem, LIMITS, type PlanName, type StrengthUnit } from '../plans/model';
 import { Dialog } from './Dialog';
 import { Icon } from './icons';
 import { arrangedTitle, groupTitle } from './sectionTitle';
@@ -87,7 +87,7 @@ export interface PickItem {
   readonly reps: number;
   readonly rest: number;
   readonly step: number;
-  readonly unit: Unit;
+  readonly unit: StrengthUnit;
   /** One the gym wrote itself (gx_…). */
   readonly gym: boolean;
 }

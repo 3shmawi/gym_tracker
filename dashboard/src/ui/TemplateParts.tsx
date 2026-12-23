@@ -6,7 +6,7 @@ import type { PlanExercise } from '../plans/model';
 import type { PlansRepository } from '../plans/plans';
 import { copyTargets, type ExerciseDiff } from '../plans/templateDiff';
 import type { LinkedPlan, Template, TemplatesRepository } from '../plans/templates';
-import { nameIn, planFailureKey } from '../plans/text';
+import { cardioTarget, nameIn, planFailureKey } from '../plans/text';
 import { Dialog } from './Dialog';
 import { Icon } from './icons';
 
@@ -15,8 +15,11 @@ import { Icon } from './icons';
 // template". Views only: they get data and callbacks, the page saves.
 
 export function useTargetsText() {
-  const { t } = useI18n();
-  return (e: PlanExercise) => t('tpl.values', { sets: e.sets, reps: e.reps, rest: e.rest });
+  const { t, lang } = useI18n();
+  return (e: PlanExercise) =>
+    e.unit === 'cardio'
+      ? t('tpl.valuesCardio', { sets: e.sets, target: cardioTarget({ t, lang }, e), rest: e.rest })
+      : t('tpl.values', { sets: e.sets, reps: e.reps, rest: e.rest });
 }
 
 export function TemplateBanner({ template, memberName, changes, newer, gone, canApply, onApply }: {
@@ -101,7 +104,7 @@ export function ReplaceDialog({ memberName, hasPlan, templates, online, busy, on
   );
 }
 
-type Outcome = { readonly ok: true } | { readonly ok: false; readonly failure: Failure } | { readonly ok: 'missing' };
+type Outcome = { readonly ok: true } | { readonly ok: false; readonly failure: Failure } | { readonly ok: 'missing' | 'kind_changed' };
 
 /**
  * One change (an exercise's targets in this member's saved plan) applied to
@@ -160,7 +163,7 @@ export function ApplyToAllDialog({ template, memberId, diffs, everyone, plans, t
       }
       const changed = copyTargets(current.value.plan, diff.dayId, diff.exerciseId, diff.mine);
       if (!changed.ok) {
-        next.set(id, { ok: 'missing' });
+        next.set(id, { ok: changed.error === 'kind_changed' ? 'kind_changed' : 'missing' });
       } else {
         const r = await plans.save(id, current.value.version, changed.plan);
         next.set(id, r.ok ? { ok: true } : { ok: false, failure: r.failure });
@@ -217,6 +220,7 @@ export function ApplyToAllDialog({ template, memberId, diffs, everyone, plans, t
                   <b class="plain">{nameOf(p.membershipId)}</b>
                   {r?.ok === true ? <span class="okt"><Icon name="check" />{t('copy.ok')}</span> : null}
                   {r?.ok === 'missing' ? <span class="cap">{t('tpl.applyMissing')}</span> : null}
+                  {r?.ok === 'kind_changed' ? <span class="cap">{t('plan.kindChanged')}</span> : null}
                   {r?.ok === false ? <span class="errt"><Icon name="alert" />{t('copy.failed', { why: t(planFailureKey(r.failure)) })}</span> : null}
                 </span>
               </label>

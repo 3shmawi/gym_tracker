@@ -16,7 +16,7 @@ knows it from the workout in progress), for duration.
 |---|---|---|
 | `member_session_stats` | gym workout | `week_start`, `duration_seconds`, `sets_done`, `sets_logged`, `planned_sets`, `planned_exercises`, `skipped_exercises`, `skipped_exercise_ids` |
 | `member_weekly_attendance` | member + gym week | `workouts`, `training_days`, `sets_done`, `planned_sets`, `minutes`, `active_week` (≥ 3) |
-| `member_exercise_progress` | workout + exercise | `top_weight`, `reps_at_top`, `is_record` (weight progress = this ordered by `finished_at`) |
+| `member_exercise_progress` | workout + exercise | `top_weight`, `reps_at_top`, `is_record` (weight progress = this ordered by `finished_at`), `cardio_secs`, `cardio_meters`, `is_cardio` |
 | `member_progress_summary` | active membership | `level`, `best_level`, `streak_weeks`, `comeback`, `weeks_to_next`, `workouts_total`, first/last workout |
 
 Rules: the gym week is Saturday–Friday in `Africa/Cairo`, numbered like the
@@ -25,6 +25,13 @@ every earlier weight of that exercise; first times are not records (same as
 the app). Level and streak are `private.member_level`, a copy of the app's
 `GetLevel`; pgTAP checks the same five cases as the Dart tests — change both
 together.
+
+Cardio (migration 0067, [design](../designs/cardio_logging.md)):
+`cardio_secs` and `cardio_meters` are the workout's best round (longest
+distance, then the shorter time, a timed round before an untimed one; with no
+distance, the longest time). `is_cardio` is true once any set of that member
+and exercise has a time or distance, and `is_record` is then false. The
+dashboard doesn't read the three columns yet, and the app part isn't built.
 
 ## Who can read (and cannot)
 The trainee: their own gym rows. Owner: all members'. Captain: trainees' only.
