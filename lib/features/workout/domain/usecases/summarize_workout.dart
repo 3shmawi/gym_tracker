@@ -23,6 +23,9 @@ class WorkoutSummary {
     required this.volume,
     required this.records,
     required this.duration,
+    this.cardioSecs = 0,
+    this.cardioMeters = 0,
+    this.hasWeightVolume = false,
   });
 
   final int sets;
@@ -32,6 +35,15 @@ class WorkoutSummary {
   final double volume;
   final List<PersonalRecord> records;
   final Duration duration;
+
+  /// Sums of today's cardio rounds; 0 when none had the value.
+  final int cardioSecs;
+  final int cardioMeters;
+
+  /// A kg set added to the [volume] (cardio never does).
+  final bool hasWeightVolume;
+
+  bool get hasCardio => cardioSecs > 0 || cardioMeters > 0;
 }
 
 /// The short celebration at the end: sets, volume, records.
@@ -45,17 +57,34 @@ class SummarizeWorkout {
     required DateTime now,
     Map<String, ExerciseUnit> units = const {},
   }) {
+    // Cardio by the plan, or because it has a cardio set: its bare sets (an
+    // old app) count as done, never as weight (docs/designs/
+    // cardio_logging.md).
+    final cardioIds = <String>{
+      for (final MapEntry(:key, :value) in units.entries)
+        if (value == ExerciseUnit.cardio) key,
+      for (final session in history)
+        for (final s in session.sets)
+          if (s.isCardio) s.exerciseId,
+      for (final s in today)
+        if (s.isCardio) s.exerciseId,
+    };
+    bool weighs(LoggedSet s) =>
+        !s.isCardio && !cardioIds.contains(s.exerciseId);
+    bool inKg(LoggedSet s) =>
+        weighs(s) &&
+        (units[s.exerciseId] ?? ExerciseUnit.kg) == ExerciseUnit.kg;
     final best = <String, double>{};
     for (final session in history) {
       for (final s in session.sets) {
-        if (s.reps <= 0) continue;
+        if (s.reps <= 0 || !weighs(s)) continue;
         final b = best[s.exerciseId];
         if (b == null || s.weight > b) best[s.exerciseId] = s.weight;
       }
     }
     final todayBest = <String, LoggedSet>{};
     for (final s in today) {
-      if (s.reps <= 0) continue;
+      if (s.reps <= 0 || !weighs(s)) continue;
       final b = todayBest[s.exerciseId];
       if (b == null || s.weight > b.weight) todayBest[s.exerciseId] = s;
     }
@@ -63,10 +92,11 @@ class SummarizeWorkout {
       sets: today.length,
       volume: today.fold(
         0,
-        (sum, s) => (units[s.exerciseId] ?? ExerciseUnit.kg) == ExerciseUnit.kg
-            ? sum + s.weight * s.reps
-            : sum,
+        (sum, s) => inKg(s) ? sum + s.weight * s.reps : sum,
       ),
+      hasWeightVolume: today.any((s) => inKg(s) && s.weight * s.reps > 0),
+      cardioSecs: today.fold(0, (sum, s) => sum + (s.secs ?? 0)),
+      cardioMeters: today.fold(0, (sum, s) => sum + (s.meters ?? 0)),
       duration: now.difference(startedAt),
       records: [
         for (final s in todayBest.values)

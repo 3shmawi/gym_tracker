@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
@@ -94,6 +95,7 @@ class EditPlan {
     String dayId,
     LocalizedName name, {
     required String id,
+    bool cardio = false,
   }) {
     _checkName(name);
     return _updateDay(plan, dayId, (day) {
@@ -103,8 +105,20 @@ class EditPlan {
       return day.copyWith(
         exercises: [
           ...day.exercises,
-          // Defaults: PlanLimits.newSets × newReps, newRest, newWeightStep.
-          Exercise(id: id, name: name),
+          // Defaults: PlanLimits.newSets × newReps, newRest, newWeightStep;
+          // cardio is one round of 20 minutes.
+          if (cardio)
+            Exercise(
+              id: id,
+              name: name,
+              targetSets: 1,
+              targetReps: 1,
+              restSeconds: PlanLimits.newCardioRest,
+              unit: ExerciseUnit.cardio,
+              targetSecs: PlanLimits.newCardioSecs,
+            )
+          else
+            Exercise(id: id, name: name),
         ],
       );
     });
@@ -195,9 +209,15 @@ class EditPlan {
       throw const PlanEditException(PlanEditError.notFound);
     }
     return _updateExercise(plan, dayId, exerciseId, (e) {
+      // The kind never changes (docs/designs/cardio_logging.md).
+      if (unit != null && (unit == ExerciseUnit.cardio) != e.isCardio) {
+        throw const PlanEditException(PlanEditError.notFound);
+      }
+      // A cardio round is always 1 rep.
+      final newReps = e.isCardio ? null : reps;
       final changed = e.copyWith(
         targetSets: sets?.clamp(PlanLimits.minSets, PlanLimits.maxSets),
-        targetReps: reps?.clamp(PlanLimits.minReps, PlanLimits.maxReps),
+        targetReps: newReps?.clamp(PlanLimits.minReps, PlanLimits.maxReps),
         restSeconds: restSeconds?.clamp(PlanLimits.minRest, PlanLimits.maxRest),
         weightStep: weightStep,
         unit: unit,
@@ -208,6 +228,20 @@ class EditPlan {
           : changed;
     });
   }
+
+  /// Sets the target of a cardio exercise. Refused for another kind and for
+  /// a target outside [CardioLimits].
+  WorkoutPlan setCardioTarget(
+    WorkoutPlan plan,
+    String dayId,
+    String exerciseId,
+    CardioTarget target,
+  ) => _updateExercise(plan, dayId, exerciseId, (e) {
+    if (!e.isCardio || !target.isValid) {
+      throw const PlanEditException(PlanEditError.notFound);
+    }
+    return e.withCardio(target);
+  });
 
   /// The default top when a range is turned on: the current reps + 4
   /// (12 → 12–16; owner's choice, docs/designs/rep_ranges.md).
@@ -220,12 +254,12 @@ class EditPlan {
     String dayId,
     String exerciseId, {
     required int? top,
-  }) => _updateExercise(
-    plan,
-    dayId,
-    exerciseId,
-    (e) => e.withRange(top?.clamp(e.targetReps, PlanLimits.maxReps)),
-  );
+  }) => _updateExercise(plan, dayId, exerciseId, (e) {
+    if (e.isCardio) {
+      throw const PlanEditException(PlanEditError.notFound);
+    }
+    return e.withRange(top?.clamp(e.targetReps, PlanLimits.maxReps));
+  });
 
   static void _checkName(LocalizedName name) {
     if (!PlanNames.isValid(name)) {

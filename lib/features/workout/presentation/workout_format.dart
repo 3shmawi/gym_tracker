@@ -20,7 +20,7 @@ abstract final class WorkoutFormat {
       switch (unit) {
         ExerciseUnit.kg => weight(value),
         ExerciseUnit.plate => '#${weight(value)}',
-        ExerciseUnit.reps || ExerciseUnit.seconds => '',
+        ExerciseUnit.reps || ExerciseUnit.seconds || ExerciseUnit.cardio => '',
       };
 
   /// A hold as a clock, the same in both languages: 30 → "0:30", 75 →

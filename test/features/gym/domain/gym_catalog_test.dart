@@ -205,8 +205,13 @@ void main() {
 
     test('each of the four units reads', () {
       for (final u in ExerciseUnit.values) {
+        if (u == ExerciseUnit.cardio) continue;
         expect(GymOwnExercise.tryParse(exerciseRow(unit: u.name))!.unit, u);
       }
+    });
+
+    test('a cardio row is skipped like an unknown unit', () {
+      expect(GymOwnExercise.tryParse(exerciseRow(unit: 'cardio')), isNull);
     });
   });
 

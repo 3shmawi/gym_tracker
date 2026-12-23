@@ -102,6 +102,7 @@ class InMemoryBackupSettings implements BackupSettings {
     this.keptPlan,
     this.keptPlanAt,
     this.offerDismissals = 0,
+    this.cardioPlanChecked = false,
   });
 
   @override
@@ -124,6 +125,12 @@ class InMemoryBackupSettings implements BackupSettings {
   DateTime? keptPlanAt;
   @override
   int offerDismissals;
+  @override
+  bool cardioPlanChecked;
+
+  @override
+  Future<void> setCardioPlanChecked({required bool value}) async =>
+      cardioPlanChecked = value;
 
   @override
   Future<void> setOfferDismissals(int value) async => offerDismissals = value;

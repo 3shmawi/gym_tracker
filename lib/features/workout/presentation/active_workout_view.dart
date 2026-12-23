@@ -16,6 +16,10 @@ import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/cardio_panel.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/cardio_tiles.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/cardio_value_sheet.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/coach_card.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/log_panel.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/rest_panel.dart';
@@ -36,9 +40,25 @@ class ActiveWorkoutActions {
     required this.onRetry,
     this.onHowTo,
     this.onNotes,
+    this.onLogCardio,
+    this.onEditCardio,
+    this.onTimerStart,
+    this.onTimerStop,
+    this.onTimerReset,
   });
 
   final void Function(double weight, int reps) onLog;
+
+  /// Logs the current cardio round.
+  final void Function(int? secs, int? meters)? onLogCardio;
+
+  /// `index` is the round's position in the workout's logged sets.
+  final void Function(int index, int? secs, int? meters)? onEditCardio;
+
+  /// The stopwatch of the current cardio exercise.
+  final VoidCallback? onTimerStart;
+  final VoidCallback? onTimerStop;
+  final VoidCallback? onTimerReset;
 
   /// An exercise's notes (its id); hidden while null (the `notes` flag).
   final ValueChanged<String>? onNotes;
@@ -375,11 +395,19 @@ class _WorkoutState extends State<_Workout> {
         now: now,
         nextLabel: l10n.workoutNext(
           exercise.name.of(lang),
-          WorkoutFormat.weightTimesReps(
-            cursor.weight,
-            cursor.reps,
-            exercise.unit,
-          ),
+          exercise.isCardio
+              ? CardioFormat.values(
+                      l10n,
+                      secs: cursor.secs,
+                      meters: cursor.meters,
+                      inMeters: exercise.inMeters,
+                    ) ??
+                    CardioFormat.target(l10n, exercise.copyWith(targetSets: 1))
+              : WorkoutFormat.weightTimesReps(
+                  cursor.weight,
+                  cursor.reps,
+                  exercise.unit,
+                ),
         ),
         onAdd15: actions.onAdd15,
         onSkip: actions.onEndRest,
@@ -387,11 +415,37 @@ class _WorkoutState extends State<_Workout> {
       );
     }
     final partner = cursor.supersetPartner;
+    final panelKey = ValueKey(
+      'log-${cursor.exerciseIndex}-${cursor.setNumber}-'
+      '${workout.draft.sets.length}',
+    );
+    final partnerName = partner != null && cursor.restAfter == 0
+        ? workout.day.exercises[partner].name.of(lang)
+        : null;
+    if (exercise.isCardio) {
+      final timer = workout.draft.cardioTimer;
+      return CardioPanel(
+        key: panelKey,
+        exercise: exercise,
+        round: cursor.setNumber,
+        secs: cursor.secs,
+        meters: cursor.meters,
+        timer: timer,
+        timerOwner: workout.day.exercises
+            .where((e) => e.id == timer?.exerciseId && e.id != exercise.id)
+            .firstOrNull
+            ?.name
+            .of(lang),
+        partnerName: partnerName,
+        now: now,
+        onLog: (secs, meters) => actions.onLogCardio?.call(secs, meters),
+        onTimerStart: () => actions.onTimerStart?.call(),
+        onTimerStop: () => actions.onTimerStop?.call(),
+        onTimerReset: () => actions.onTimerReset?.call(),
+      );
+    }
     return LogPanel(
-      key: ValueKey(
-        'log-${cursor.exerciseIndex}-${cursor.setNumber}-'
-        '${workout.draft.sets.length}',
-      ),
+      key: panelKey,
       setNumber: cursor.setNumber,
       totalSets: exercise.targetSets,
       targetReps: exercise.targetReps,
@@ -400,9 +454,7 @@ class _WorkoutState extends State<_Workout> {
       reps: cursor.reps,
       weightStep: exercise.step,
       unit: exercise.unit,
-      partnerName: partner != null && cursor.restAfter == 0
-          ? workout.day.exercises[partner].name.of(lang)
-          : null,
+      partnerName: partnerName,
       onLog: actions.onLog,
     );
   }
@@ -420,6 +472,26 @@ class _WorkoutState extends State<_Workout> {
         .take(index + 1)
         .where((s) => s.exerciseId == set.exerciseId)
         .length;
+    if (exercise.isCardio) {
+      final result = await showAppSheet<_CardioEdit>(
+        context: context,
+        builder: (_) => _EditRoundSheet(
+          round: number,
+          secs: set.secs,
+          meters: set.meters,
+          inMeters: exercise.inMeters,
+        ),
+      );
+      switch (result) {
+        case _CardioEdit(delete: true):
+          actions.onDeleteSet(index);
+        case _CardioEdit(:final secs, :final meters):
+          actions.onEditCardio?.call(index, secs, meters);
+        case null:
+          break;
+      }
+      return;
+    }
     final result = await showAppSheet<_EditResult>(
       context: context,
       builder: (_) => _EditSetSheet(
@@ -485,9 +557,24 @@ class _ExerciseLine extends StatelessWidget {
                 ),
               ),
             ),
-            if (done || logged.isNotEmpty)
+            if (exercise.isCardio)
+              Flexible(
+                child: Text(
+                  logged.isEmpty
+                      ? targetText(context.l10n, exercise)
+                      : setsText(context.l10n, exercise, logged),
+                  semanticsLabel: logged.isEmpty
+                      ? spokenTarget(context.l10n, exercise)
+                      : spokenSets(context.l10n, exercise, logged),
+                  textAlign: TextAlign.end,
+                  style: AppTextStyles.caption.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+              )
+            else if (done || logged.isNotEmpty)
               Text(
-                WorkoutFormat.ltr(WorkoutFormat.sets(logged, exercise.unit)),
+                setsText(context.l10n, exercise, logged),
                 style: AppTextStyles.caption.copyWith(
                   color: palette.textSecondary,
                 ),
@@ -686,25 +773,27 @@ class _CurrentExercise extends StatelessWidget {
                     // Under the name: beside the picture it had no room
                     // on a small phone with large text.
                     SizedBox(height: AppDimens.xs),
-                    AppBadge(
-                      label: switch (preview.suggestion.trend) {
-                        Trend.up => l10n.trendUp,
-                        Trend.keep => l10n.trendKeep,
-                        Trend.down => l10n.trendDown,
-                        Trend.firstTime => l10n.trendFirstTime,
-                        Trend.coach =>
-                          isCoachSpace
-                              ? l10n.trendCoachWeight
-                              : l10n.trendCaptainWeight,
-                      },
-                      tone: switch (preview.suggestion.trend) {
-                        Trend.up => AppTone.up,
-                        Trend.keep => AppTone.keep,
-                        Trend.down => AppTone.down,
-                        Trend.firstTime => AppTone.fresh,
-                        Trend.coach => AppTone.neutral,
-                      },
-                    ),
+                    if (preview.suggestion.trend != Trend.none)
+                      AppBadge(
+                        label: switch (preview.suggestion.trend) {
+                          Trend.up => l10n.trendUp,
+                          Trend.keep => l10n.trendKeep,
+                          Trend.down => l10n.trendDown,
+                          Trend.firstTime => l10n.trendFirstTime,
+                          Trend.coach =>
+                            isCoachSpace
+                                ? l10n.trendCoachWeight
+                                : l10n.trendCaptainWeight,
+                          Trend.none => '',
+                        },
+                        tone: switch (preview.suggestion.trend) {
+                          Trend.up => AppTone.up,
+                          Trend.keep => AppTone.keep,
+                          Trend.down => AppTone.down,
+                          Trend.firstTime => AppTone.fresh,
+                          Trend.coach || Trend.none => AppTone.neutral,
+                        },
+                      ),
                   ],
                 ),
               ),
@@ -748,11 +837,7 @@ class _CurrentExercise extends StatelessWidget {
             ),
           if (preview.lastSets.isNotEmpty)
             Text(
-              l10n.exerciseLast(
-                WorkoutFormat.ltr(
-                  WorkoutFormat.sets(preview.lastSets, exercise.unit),
-                ),
-              ),
+              l10n.exerciseLast(setsText(l10n, exercise, preview.lastSets)),
               style: AppTextStyles.caption.copyWith(
                 color: palette.textSecondary,
               ),
@@ -773,7 +858,15 @@ class _CurrentExercise extends StatelessWidget {
             spacing: AppDimens.xs + 2,
             children: [
               for (var n = 1; n <= total; n++)
-                if (n <= indexes.length)
+                if (exercise.isCardio)
+                  _roundChip(
+                    l10n,
+                    exercise,
+                    n,
+                    index: n <= indexes.length ? indexes[n - 1] : null,
+                    isNow: n == nowSet,
+                  )
+                else if (n <= indexes.length)
                   () {
                     final set = workout.draft.sets[indexes[n - 1]];
                     final w = WorkoutFormat.weight(set.weight);
@@ -800,10 +893,8 @@ class _CurrentExercise extends StatelessWidget {
                           n,
                           set.reps,
                         ),
-                        ExerciseUnit.seconds => l10n.workoutSetDoneSecondsLabel(
-                          n,
-                          set.reps,
-                        ),
+                        ExerciseUnit.seconds || ExerciseUnit.cardio =>
+                          l10n.workoutSetDoneSecondsLabel(n, set.reps),
                       },
                       onTap: () => onEditSet(indexes[n - 1]),
                     );
@@ -851,6 +942,144 @@ class _CurrentExercise extends StatelessWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// A cardio round's chip: its result when logged.
+  Widget _roundChip(
+    AppLocalizations l10n,
+    Exercise exercise,
+    int n, {
+    required int? index,
+    required bool isNow,
+  }) {
+    if (index == null) {
+      return AppSetChip(
+        label: isNow ? l10n.cardioRoundChip(n) : '$n',
+        state: isNow ? AppSetState.current : AppSetState.pending,
+        semanticLabel: isNow
+            ? l10n.cardioRoundNow(n)
+            : l10n.cardioRoundLater(n),
+      );
+    }
+    final set = workout.draft.sets[index];
+    final spoken = set.isCardio
+        ? CardioFormat.spoken(
+            l10n,
+            secs: set.secs,
+            meters: set.meters,
+            inMeters: exercise.inMeters,
+          )
+        : l10n.cardioDone;
+    return AppSetChip(
+      key: Key('set_chip_${exercise.id}_$n'),
+      label: CardioFormat.result(l10n, set, inMeters: exercise.inMeters),
+      state: AppSetState.done,
+      semanticLabel: l10n.cardioRoundDone(n, spoken),
+      onTap: () => onEditSet(index),
+    );
+  }
+}
+
+class _CardioEdit {
+  const new({this.secs, this.meters, this.delete = false});
+
+  final int? secs;
+  final int? meters;
+  final bool delete;
+}
+
+/// Fixes a logged cardio round: the same two fields, save and delete.
+class _EditRoundSheet extends StatefulWidget {
+  const new({
+    required this.round,
+    required this.secs,
+    required this.meters,
+    required this.inMeters,
+  });
+
+  final int round;
+  final int? secs;
+  final int? meters;
+  final bool inMeters;
+
+  @override
+  State<_EditRoundSheet> createState() => _EditRoundSheetState();
+}
+
+class _EditRoundSheetState extends State<_EditRoundSheet> {
+  late int? _secs = widget.secs;
+  late int? _meters = widget.meters;
+  bool _confirmDelete = false;
+
+  Future<void> _time() async {
+    final secs = await showCardioTimeSheet(context, secs: _secs);
+    if (secs != null && mounted) setState(() => _secs = secs);
+  }
+
+  Future<void> _distance() async {
+    final meters = await showCardioDistanceSheet(
+      context,
+      meters: _meters,
+      inMeters: widget.inMeters,
+    );
+    if (meters != null && mounted) setState(() => _meters = meters);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    return SingleChildScrollView(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        AppDimens.md,
+        0,
+        AppDimens.md,
+        AppDimens.lg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDimens.sm2,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.cardioEditRound(widget.round),
+              style: AppTextStyles.title.copyWith(color: palette.textPrimary),
+            ),
+          ),
+          CardioTiles(
+            secs: _secs,
+            meters: _meters,
+            inMeters: widget.inMeters,
+            onTime: () => unawaited(_time()),
+            onDistance: () => unawaited(_distance()),
+          ),
+          AppPrimaryButton(
+            key: const Key('edit_save'),
+            label: l10n.workoutSave,
+            onPressed: _secs == null && _meters == null
+                ? null
+                : () =>
+                      Navigator.of(context)
+                          .pop(_CardioEdit(secs: _secs, meters: _meters)),
+          ),
+          AppSecondaryButton(
+            key: const Key('edit_delete'),
+            icon: Icons.delete_outline,
+            label: _confirmDelete
+                ? l10n.workoutDeleteConfirm
+                : l10n.workoutDeleteSet,
+            onPressed: () {
+              if (_confirmDelete) {
+                Navigator.of(context).pop(const _CardioEdit(delete: true));
+              } else {
+                setState(() => _confirmDelete = true);
+              }
+            },
+          ),
         ],
       ),
     );
@@ -965,6 +1194,14 @@ class _FinishSheet extends StatelessWidget {
       for (final e in workout.day.exercises) e.id: e.name.of(lang),
     };
     final units = {for (final e in workout.day.exercises) e.id: e.unit};
+    // Cardio takes the volume tile only when there is no weight volume.
+    final cardioTile = summary.hasCardio && !summary.hasWeightVolume;
+    final cardioTotal = [
+      if (summary.cardioSecs > 0)
+        CardioFormat.targetTime(l10n, summary.cardioSecs),
+      if (summary.cardioMeters > 0)
+        CardioFormat.distance(l10n, summary.cardioMeters, inMeters: false),
+    ].join(' · ');
 
     Widget stat(String label, String value, {Color? color}) => Expanded(
       child: DecoratedBox(
@@ -1035,10 +1272,22 @@ class _FinishSheet extends StatelessWidget {
                 l10n.workoutStatSets,
                 '${summary.sets}/${workout.plannedSets}',
               ),
-              stat(
-                l10n.workoutStatVolume,
-                WorkoutFormat.weight(summary.volume),
-              ),
+              if (cardioTile)
+                stat(
+                  l10n.kindCardio,
+                  summary.cardioSecs > 0
+                      ? CardioFormat.clock(summary.cardioSecs)
+                      : CardioFormat.distance(
+                          l10n,
+                          summary.cardioMeters,
+                          inMeters: false,
+                        ),
+                )
+              else
+                stat(
+                  l10n.workoutStatVolume,
+                  WorkoutFormat.weight(summary.volume),
+                ),
               stat(
                 l10n.workoutStatRecords,
                 '${summary.records.length}',
@@ -1046,6 +1295,22 @@ class _FinishSheet extends StatelessWidget {
               ),
             ],
           ),
+          if (summary.hasCardio && !cardioTile)
+            Text(
+              l10n.cardioTotal(cardioTotal),
+              key: const Key('finish_cardio_total'),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body.copyWith(color: palette.textPrimary),
+            ),
+          if (workout.draft.cardioTimer != null)
+            Text(
+              l10n.cardioTimerNotLogged,
+              key: const Key('finish_timer_not_logged'),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.caption.copyWith(
+                color: palette.textSecondary,
+              ),
+            ),
           for (final r in summary.records)
             Row(
               spacing: AppDimens.sm,

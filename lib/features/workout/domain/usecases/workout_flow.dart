@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
@@ -14,6 +15,8 @@ class SetCursor {
     required this.reps,
     required this.restAfter,
     required this.supersetPartner,
+    this.secs,
+    this.meters,
   });
 
   /// Index in the day's exercises.
@@ -39,6 +42,10 @@ class SetCursor {
 
   /// The other exercise of the superset, if any (for "A" / "B" labels).
   final int? supersetPartner;
+
+  /// Cardio only: what is filled in ([Cardio.filledIn]); null = empty.
+  final int? secs;
+  final int? meters;
 }
 
 /// Order of sets in a day, with supersets: exercises linked by
@@ -155,7 +162,17 @@ class WorkoutFlow {
       final weight = today.isNotEmpty
           ? today.last.weight
           : suggested ?? startWeight(last);
+      final filled = exercise.isCardio
+          ? Cardio.filledIn(
+              exercise,
+              today: today,
+              last: last,
+              setNumber: setNumber,
+            )
+          : null;
       return SetCursor(
+        secs: filled?.secs,
+        meters: filled?.meters,
         exerciseIndex: index,
         setNumber: setNumber,
         weight: weight,

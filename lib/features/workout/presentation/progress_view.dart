@@ -10,7 +10,9 @@ import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_help_button.dart';
 import 'package:gym_tracker/features/guide/presentation/guide_spotlight.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
@@ -218,7 +220,15 @@ class _ProgressRow extends StatelessWidget {
     final p = progress;
     final gain = p.gain;
     final badge = gain == null ? null : ProgressFormat.change(l10n, gain);
-    final detail = p.started
+    final detail = p.started && p.isCardio
+        // Cardio: the latest best round, never a weight.
+        ? [
+            setsText(l10n, p.exercise, [
+              Cardio.bestRound(p.latest!.sets) ?? p.latest!.sets.last,
+            ]),
+            l10n.progressWorkouts(p.workouts),
+          ].join(' · ')
+        : p.started
         ? [
             l10n.progressFromTo(
               ProgressFormat.kg(l10n, p.first!.topWeight, p.exercise.unit),

@@ -13,10 +13,12 @@ import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dar
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/level.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_draft.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../helpers/cardio_samples.dart';
 import '../fakes.dart';
 
 WorkoutSession workout(int i) => WorkoutSession(
@@ -288,5 +290,95 @@ void main() {
         },
       );
     }
+  });
+
+  group('cardio targets after the update', () {
+    const dropped = Exercise(
+      id: 'treadmill',
+      name: LocalizedName(ar: 'مشاية', en: 'Treadmill'),
+      targetSets: 1,
+    );
+    WorkoutPlan planWith(Exercise e) => WorkoutPlan(
+      days: [
+        WorkoutDay(
+          id: 'cardio-day',
+          name: const LocalizedName(ar: 'كارديو', en: 'Cardio'),
+          exercises: [e],
+        ),
+      ],
+    );
+
+    /// A phone whose plan lost the target; the account still has it.
+    Future<(FakeServer, Phone)> updated() async {
+      final server = FakeServer()
+        ..plan = planWith(treadmill)
+        ..planVersion = 3;
+      final p = await phone(server);
+      await p.repo!.savePlan(planWith(dropped));
+      await p.settings.setPlan(version: 3, fingerprint: '');
+      return (server, p);
+    }
+
+    Future<Exercise> mine(Phone p) async =>
+        ((await p.repo!.loadPlan()) as Success<WorkoutPlan?>)
+            .value!
+            .days
+            .single
+            .exercises
+            .single;
+
+    test('gives them back once, before the plan goes up', () async {
+      final (server, p) = await updated();
+      await p.run();
+      expect((await mine(p)).targetSecs, 1200);
+      expect(p.settings.cardioPlanChecked, isTrue);
+      expect(server.plan!.days.single.exercises.single.isCardio, isTrue);
+    });
+
+    test('nothing on the account: done', () async {
+      final (server, p) = await updated();
+      server
+        ..plan = null
+        ..planVersion = 3;
+      await p.run();
+      expect(p.settings.cardioPlanChecked, isTrue);
+    });
+
+    test('another version on the account: not marked, unchanged', () async {
+      final (server, p) = await updated();
+      server.planVersion = 4;
+      await p.run();
+      expect(p.settings.cardioPlanChecked, isFalse);
+      expect((await mine(p)).isCardio, isFalse);
+    });
+
+    test('the fetch fails: the run stops, tried again later', () async {
+      final (server, p) = await updated();
+      server.failWith = const NetworkFailure();
+      expect((await p.run()).state, BackupState.waiting);
+      expect(p.settings.cardioPlanChecked, isFalse);
+      expect(server.planCalls, 0);
+    });
+
+    test('a conflict or a workout in progress waits', () async {
+      final (server, p) = await updated();
+      await p.settings.setPlanConflict(value: true);
+      await p.run();
+      expect(p.settings.cardioPlanChecked, isFalse);
+      await p.settings.setPlanConflict(value: false);
+      await p.repo!.saveDraft(
+        WorkoutDraft(dayId: 'cardio-day', startedAt: DateTime.utc(2026, 11)),
+      );
+      await p.run();
+      expect(p.settings.cardioPlanChecked, isFalse);
+      expect((await mine(p)).isCardio, isFalse);
+    });
+
+    test('a phone that never synced a plan asks for nothing', () async {
+      final (_, p) = await updated();
+      await p.settings.setPlan(version: 0, fingerprint: '');
+      await p.run();
+      expect(p.settings.cardioPlanChecked, isFalse);
+    });
   });
 }

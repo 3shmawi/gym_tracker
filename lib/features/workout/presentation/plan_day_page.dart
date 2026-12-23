@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/router/route_up.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_flag.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_day_view.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 
@@ -27,7 +28,9 @@ class PlanDayPage extends ConsumerWidget {
       onOpenExercise: (id) =>
           unawaited(context.push<void>(AppRoutes.planExercise(dayId, id))),
       onRenameDay: (name) => unawaited(controller.renameDay(dayId, name)),
-      onAddExercise: (name) => unawaited(controller.addExercise(dayId, name)),
+      cardioEnabled: ref.watch(cardioEnabledProvider),
+      onAddExercise: (name, {required cardio}) =>
+          unawaited(controller.addExercise(dayId, name, cardio: cardio)),
       onRenameExercise: (id, name) =>
           unawaited(controller.renameExercise(dayId, id, name)),
       onDeleteExercise: (id) => unawaited(controller.deleteExercise(dayId, id)),

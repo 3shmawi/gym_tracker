@@ -8,7 +8,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_session.dar
 List<LoggedSet> workingSets(List<LoggedSet> sets) {
   final done = [
     for (final s in sets)
-      if (s.reps > 0) s,
+      if (s.reps > 0 && !s.isCardio) s,
   ];
   if (done.isEmpty) return const [];
   final heaviest = done.map((s) => s.weight).reduce((a, b) => a > b ? a : b);

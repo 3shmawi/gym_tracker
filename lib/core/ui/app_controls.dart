@@ -441,13 +441,15 @@ class AppSetChip extends StatelessWidget {
             Icon(Icons.check, size: 16, color: text),
             const SizedBox(width: 4),
           ],
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Text(
-              label,
-              style: AppTextStyles.label.copyWith(
-                color: text,
-                fontFeatures: const [FontFeature.tabularFigures()],
+          Flexible(
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                label,
+                style: AppTextStyles.label.copyWith(
+                  color: text,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ),

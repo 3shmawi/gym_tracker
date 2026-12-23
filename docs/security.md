@@ -445,8 +445,10 @@ hold health details) and `target_weight`.
 - pgTAP: `supabase/tests/coach_exercise_notes.test.sql`.
 
 ### Cardio in plans and sets (migration 0067)
-Design: [`designs/cardio_logging.md`](designs/cardio_logging.md) (the app part
-isn't built yet). No new table, grant or policy.
+Design: [`designs/cardio_logging.md`](designs/cardio_logging.md). No new
+table, grant or policy. The app checks typed times and distances against the
+same limits (typed, restored and imported values: `cardio_entry_test.dart`,
+`restore_rows_test.dart`), and analytics carry only a count of rounds.
 - `plan_problem` checks the cardio keys (`secs` 1–36000, `meters` 1–300000,
   `dist` only `"m"`, `reps` 1, refused on other units) and `sets_problem` the
   same limits on a set, with weight 0 and reps 1. Each type is checked before

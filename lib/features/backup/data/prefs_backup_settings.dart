@@ -19,6 +19,7 @@ class PrefsBackupSettings implements BackupSettings {
   static const keptPlanKey = 'backup.kept_plan';
   static const keptPlanAtKey = 'backup.kept_plan_at';
   static const offerKey = 'backup.offer_dismissals';
+  static const cardioPlanKey = 'backup.cardio_plan_checked';
 
   @override
   bool get enabled => _prefs.getBool(enabledKey) ?? false;
@@ -60,6 +61,13 @@ class PrefsBackupSettings implements BackupSettings {
   @override
   Future<void> setPlanConflict({required bool value}) =>
       _prefs.setBool(planConflictKey, value);
+
+  @override
+  bool get cardioPlanChecked => _prefs.getBool(cardioPlanKey) ?? false;
+
+  @override
+  Future<void> setCardioPlanChecked({required bool value}) =>
+      _prefs.setBool(cardioPlanKey, value);
 
   @override
   String? get stateFingerprint => _prefs.getString(stateFingerprintKey);

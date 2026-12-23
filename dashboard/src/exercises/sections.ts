@@ -7,7 +7,7 @@ import type { Muscle } from './types';
 // map (no backend); test/sections.test.ts fails when a library id has no place.
 
 /** The order sections are shown in. "Written by you" (ex-…) always comes last. */
-export const SECTION_ORDER: readonly Muscle[] = ['chest', 'back', 'shoulders', 'legs', 'arms', 'core'];
+export const SECTION_ORDER: readonly Muscle[] = ['chest', 'back', 'shoulders', 'legs', 'arms', 'core', 'cardio'];
 
 export type SubSection =
   | 'chest_upper'
@@ -25,7 +25,8 @@ export type SubSection =
   | 'arms_biceps'
   | 'arms_triceps'
   | 'arms_forearms'
-  | 'core_all';
+  | 'core_all'
+  | 'cardio_all';
 
 /** Sub-sections of each section, in order, with their library ids in order. */
 export const SUB_SECTIONS: Readonly<Record<Muscle, readonly { readonly id: SubSection; readonly ids: readonly string[] }[]>> = {
@@ -55,6 +56,7 @@ export const SUB_SECTIONS: Readonly<Record<Muscle, readonly { readonly id: SubSe
     { id: 'arms_forearms', ids: ['barbell_wrist_curl', 'reverse_wrist_curl'] },
   ],
   core: [{ id: 'core_all', ids: ['abs', 'plank'] }],
+  cardio: [{ id: 'cardio_all', ids: ['treadmill', 'outdoor_run', 'outdoor_walk', 'stationary_bike', 'elliptical', 'rowing_machine', 'stair_climber', 'jump_rope'] }],
 };
 
 export type SectionId = Muscle | 'own';

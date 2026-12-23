@@ -11,6 +11,7 @@ import 'package:gym_tracker/features/library/presentation/widgets/exercise_thumb
 import 'package:gym_tracker/features/notes/domain/entities/note.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_format.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
@@ -99,9 +100,7 @@ class _AboutCard extends StatelessWidget {
     final secondary = AppTextStyles.caption.copyWith(
       color: palette.textSecondary,
     );
-    final target = WorkoutFormat.ltr(
-      WorkoutFormat.target(e.targetSets, e.targetReps, e.repsTop),
-    );
+    final target = targetText(l10n, e);
     final onHowTo = this.onHowTo;
     return AppCard(
       key: const Key('exercise_about'),
@@ -242,9 +241,54 @@ class _History extends StatelessWidget {
         ],
       );
     }
+    // Cardio: its rows only, no kg summary.
+    final summary = p.isCardio ? null : _summary(context, p, secondary);
+    final entries = history.entries;
+    // One small card per workout, built as it scrolls in: a single glass card
+    // as tall as the whole list used too much memory (GYM_TRACKER-12).
+    final header = <Widget>[
+      ...top,
+      SizedBox(height: AppDimens.md),
+      if (summary != null) ...[summary, SizedBox(height: AppDimens.md)],
+      AppSectionLabel(l10n.progressHistory),
+      SizedBox(height: AppDimens.sm),
+    ];
+    return ListView.builder(
+      key: const Key('history_list'),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        AppDimens.md,
+        AppDimens.md,
+        AppDimens.md,
+        AppDimens.md + context.bottomInset,
+      ),
+      itemCount: header.length + entries.length,
+      itemBuilder: (context, i) {
+        if (i < header.length) return header[i];
+        final e = entries[i - header.length];
+        return Padding(
+          padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm),
+          child: AppCard(
+            padding: EdgeInsetsDirectional.symmetric(
+              horizontal: AppDimens.md,
+              vertical: AppDimens.xs,
+            ),
+            child: _EntryRow(entry: e, now: now, exercise: history.exercise),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _summary(
+    BuildContext context,
+    ExerciseProgress p,
+    TextStyle secondary,
+  ) {
+    final l10n = context.l10n;
+    final palette = context.palette;
     final gain = ProgressFormat.change(l10n, p.gain!);
     final best = p.best!;
-    final summary = AppCard(
+    return AppCard(
       key: const Key('progress_summary'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,41 +341,6 @@ class _History extends StatelessWidget {
         ],
       ),
     );
-    final entries = history.entries;
-    // One small card per workout, built as it scrolls in: a single glass card
-    // as tall as the whole list used too much memory (GYM_TRACKER-12).
-    final header = <Widget>[
-      ...top,
-      SizedBox(height: AppDimens.md),
-      summary,
-      SizedBox(height: AppDimens.md),
-      AppSectionLabel(l10n.progressHistory),
-      SizedBox(height: AppDimens.sm),
-    ];
-    return ListView.builder(
-      key: const Key('history_list'),
-      padding: EdgeInsetsDirectional.fromSTEB(
-        AppDimens.md,
-        AppDimens.md,
-        AppDimens.md,
-        AppDimens.md + context.bottomInset,
-      ),
-      itemCount: header.length + entries.length,
-      itemBuilder: (context, i) {
-        if (i < header.length) return header[i];
-        final e = entries[i - header.length];
-        return Padding(
-          padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm),
-          child: AppCard(
-            padding: EdgeInsetsDirectional.symmetric(
-              horizontal: AppDimens.md,
-              vertical: AppDimens.xs,
-            ),
-            child: _EntryRow(entry: e, now: now, unit: history.exercise.unit),
-          ),
-        );
-      },
-    );
   }
 }
 
@@ -353,16 +362,18 @@ Map<LocalizedName, List<int>> _byName(List<PlanDayRef> days) {
 }
 
 class _EntryRow extends StatelessWidget {
-  const new({required this.entry, required this.now, required this.unit});
+  const new({required this.entry, required this.now, required this.exercise});
 
   final HistoryEntry entry;
   final DateTime now;
-  final ExerciseUnit unit;
+  final Exercise exercise;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = context.palette;
+    final unit = exercise.unit;
+    final cardio = exercise.isCardio || entry.sets.any((s) => s.isCardio);
     final change = entry.change;
     final badge = change == null ? null : ProgressFormat.change(l10n, change);
     return MergeSemantics(
@@ -384,11 +395,19 @@ class _EntryRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    WorkoutFormat.ltr(
-                      entry.sets
-                          .map((s) => WorkoutFormat.set(s.weight, s.reps, unit))
-                          .join(' · '),
-                    ),
+                    cardio
+                        ? setsText(l10n, exercise, entry.sets)
+                        : WorkoutFormat.ltr(
+                            entry.sets
+                                .map(
+                                  (s) =>
+                                      WorkoutFormat.set(s.weight, s.reps, unit),
+                                )
+                                .join(' · '),
+                          ),
+                    semanticsLabel: cardio
+                        ? spokenSets(l10n, exercise, entry.sets)
+                        : null,
                     style: AppTextStyles.caption.copyWith(
                       color: palette.textSecondary,
                     ),

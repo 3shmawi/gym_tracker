@@ -70,6 +70,25 @@ void main() {
       );
     });
 
+    test('cardio rounds: the same limits, and the keys are sent', () {
+      String? p(LoggedSet set) =>
+          ImportSession.problemWith(session(sets: [set]), now: now);
+      const ok = LoggedSet.cardio(exerciseId: 'a', secs: 60, meters: 100);
+      expect(p(ok), isNull);
+      for (final bad in const [
+        LoggedSet.cardio(exerciseId: 'a', secs: 0),
+        LoggedSet.cardio(exerciseId: 'a', secs: 36001),
+        LoggedSet.cardio(exerciseId: 'a', meters: 300001),
+        LoggedSet(exerciseId: 'a', weight: 1, reps: 1, secs: 60),
+        LoggedSet(exerciseId: 'a', weight: 0, reps: 2, meters: 60),
+      ]) {
+        expect(p(bad), 'cardio', reason: '${bad.toJson()}');
+      }
+      final sent = ImportSession.fromSession(session(sets: const [ok]))
+          .toJson();
+      expect(sent.toString(), allOf(contains('secs'), contains('meters')));
+    });
+
     test('mirrors what the server refuses', () {
       String? p(WorkoutSession s) => ImportSession.problemWith(s, now: now);
       expect(p(session()), isNull);

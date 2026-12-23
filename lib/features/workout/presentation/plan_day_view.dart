@@ -12,6 +12,7 @@ import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
 import 'package:gym_tracker/features/library/presentation/widgets/add_exercise_sheet.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/plan_widgets.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
@@ -35,6 +36,7 @@ class PlanDayView extends StatelessWidget {
     required this.onSetSuperset,
     required this.onResumeWorkout,
     this.onPickFromLibrary,
+    this.cardioEnabled = false,
     super.key,
   });
 
@@ -45,7 +47,10 @@ class PlanDayView extends StatelessWidget {
   final VoidCallback onBackToPlan;
   final ValueChanged<String> onOpenExercise;
   final ValueChanged<LocalizedName> onRenameDay;
-  final ValueChanged<LocalizedName> onAddExercise;
+  final void Function(LocalizedName name, {required bool cardio}) onAddExercise;
+
+  /// The `cardio` flag: the name sheet asks "Weights / Cardio".
+  final bool cardioEnabled;
   final void Function(String exerciseId, LocalizedName name) onRenameExercise;
   final ValueChanged<String> onDeleteExercise;
   final void Function(int from, int to) onMoveExercise;
@@ -157,10 +162,11 @@ class PlanDayView extends StatelessWidget {
       case AddExerciseChoice.library:
         onPickFromLibrary?.call();
       case AddExerciseChoice.custom:
-        await askName(
+        await askNewExercise(
           context,
           title: context.l10n.planAddExercise,
           confirmLabel: context.l10n.planAdd,
+          askKind: cardioEnabled,
           onName: onAddExercise,
         );
     }
@@ -170,6 +176,13 @@ class PlanDayView extends StatelessWidget {
 /// The detail line of an exercise: "3×12 · rest 90 s · step 2.5 kg". The
 /// first of a superset pair has no rest of its own.
 String planExerciseDetail(AppLocalizations l10n, Exercise e) {
+  if (e.isCardio) {
+    return [
+      CardioFormat.target(l10n, e),
+      if (!e.supersetWithNext)
+        CardioFormat.isolate(l10n.exerciseRestSeconds(e.restSeconds)),
+    ].join(' · ');
+  }
   var target = WorkoutFormat.ltr(
     WorkoutFormat.target(e.targetSets, e.targetReps, e.repsTop),
   );
@@ -185,7 +198,9 @@ String planExerciseDetail(AppLocalizations l10n, Exercise e) {
     final unit = switch (e.unit) {
       ExerciseUnit.plate => l10n.planUnitPlate,
       ExerciseUnit.seconds => l10n.planUnitSeconds,
-      ExerciseUnit.kg || ExerciseUnit.reps => l10n.planUnitReps,
+      ExerciseUnit.kg ||
+      ExerciseUnit.reps ||
+      ExerciseUnit.cardio => l10n.planUnitReps,
     };
     return e.supersetWithNext
         ? l10n.planExerciseMetaSupersetUnit(target, unit)

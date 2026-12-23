@@ -266,6 +266,7 @@ void main() {
   });
 
   screensUiTests({
+    'exercise_guide_cardio': () => view(id: 'rowing_machine', dayName: 'Legs'),
     'exercise_guide': view,
     'exercise_guide_superset_targets': () =>
         view(id: 'barbell_squat', dayName: 'Legs'),

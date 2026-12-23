@@ -156,6 +156,9 @@ Notes for the form:
   optional, App functionality, and are deleted with the coach space or the
   account. They are covered by Fitness info and Health info; the note is Other
   user-generated content. No new SDK, no location.
+- Cardio time and distance (docs/designs/cardio_logging.md, checked
+  2026-12-23): typed or timed by the member as part of a workout log, so
+  Fitness info, already declared. No location, no health platform.
 - Check-in photos (online coaching C2e, checked 2026-12-20): up to 3 of the
   member's progress photos, picked one by one for a check-in, are uploaded to
   the member's own storage folder even with backup off, and only the coach

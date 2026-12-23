@@ -91,6 +91,12 @@ abstract interface class BackupSettings {
   bool get planConflict;
   Future<void> setPlanConflict({required bool value});
 
+  /// The account's plan was read once after the update that knows cardio, to
+  /// give this phone's plan its cardio targets back
+  /// (docs/designs/cardio_logging.md).
+  bool get cardioPlanChecked;
+  Future<void> setCardioPlanChecked({required bool value});
+
   /// Fingerprint of the level and chosen day last uploaded.
   String? get stateFingerprint;
   Future<void> setStateFingerprint(String fingerprint);

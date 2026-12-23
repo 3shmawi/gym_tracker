@@ -10,10 +10,13 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_plan.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/edit_plan.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/plan_rules.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/cardio_value_sheet.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/coach_card.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/plan_widgets.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
@@ -35,6 +38,7 @@ class PlanExerciseView extends StatelessWidget {
     required this.onDelete,
     this.onOpenGuide,
     this.onSetRange,
+    this.onSetCardio,
     this.isCoachSpace = true,
     super.key,
   });
@@ -61,6 +65,9 @@ class PlanExerciseView extends StatelessWidget {
 
   /// The rep range's top; null turns the range off.
   final ValueChanged<int?>? onSetRange;
+
+  /// A cardio exercise's new target.
+  final ValueChanged<CardioTarget>? onSetCardio;
 
   /// Called after the member confirmed.
   final VoidCallback onDelete;
@@ -267,14 +274,18 @@ class _Editor extends StatelessWidget {
             children: [
               _TargetRow(
                 key: const Key('plan_target_sets'),
-                label: l10n.planSets,
+                label: e.isCardio ? l10n.cardioRounds : l10n.planSets,
                 hint: WorkoutFormat.ltr(
                   l10n.planRange(PlanLimits.minSets, PlanLimits.maxSets),
                 ),
                 value: '${e.targetSets}',
                 unit: '',
-                decrementLabel: l10n.planSetsLess,
-                incrementLabel: l10n.planSetsMore,
+                decrementLabel: e.isCardio
+                    ? l10n.cardioRoundsLess
+                    : l10n.planSetsLess,
+                incrementLabel: e.isCardio
+                    ? l10n.cardioRoundsMore
+                    : l10n.planSetsMore,
                 onDecrement: edit && e.targetSets > PlanLimits.minSets
                     ? () => view.onSetTargets(sets: e.targetSets - 1)
                     : null,
@@ -283,56 +294,63 @@ class _Editor extends StatelessWidget {
                     : null,
               ),
               Divider(height: 1, color: palette.fillSubtle),
-              _TargetRow(
-                key: const Key('plan_target_reps'),
-                label: e.hasRange ? l10n.planRepsFrom : l10n.planReps,
-                hint: l10n.planRepsHint,
-                value: '${e.targetReps}',
-                unit: '',
-                decrementLabel: l10n.planRepsLess,
-                incrementLabel: l10n.planRepsMore,
-                onDecrement: edit && e.targetReps > PlanLimits.minReps
-                    ? () => view.onSetTargets(reps: e.targetReps - 1)
-                    : null,
-                onIncrement: edit && e.targetReps < PlanLimits.maxReps
-                    ? () => view.onSetTargets(reps: e.targetReps + 1)
-                    : null,
-              ),
-              if (e.repsTop case final top?) ...[
-                Divider(height: 1, color: palette.fillSubtle),
+              if (e.isCardio)
+                _CardioTargetRows(
+                  exercise: e,
+                  onChanged: edit ? view.onSetCardio : null,
+                )
+              else ...[
                 _TargetRow(
-                  key: const Key('plan_target_top'),
-                  label: l10n.planRepsUpTo,
+                  key: const Key('plan_target_reps'),
+                  label: e.hasRange ? l10n.planRepsFrom : l10n.planReps,
                   hint: l10n.planRepsHint,
-                  value: '$top',
+                  value: '${e.targetReps}',
                   unit: '',
-                  decrementLabel: l10n.planRepsUpToLess,
-                  incrementLabel: l10n.planRepsUpToMore,
-                  onDecrement: edit && top > e.targetReps
-                      ? () => view.onSetRange?.call(top - 1)
+                  decrementLabel: l10n.planRepsLess,
+                  incrementLabel: l10n.planRepsMore,
+                  onDecrement: edit && e.targetReps > PlanLimits.minReps
+                      ? () => view.onSetTargets(reps: e.targetReps - 1)
                       : null,
-                  onIncrement: edit && top < PlanLimits.maxReps
-                      ? () => view.onSetRange?.call(top + 1)
+                  onIncrement: edit && e.targetReps < PlanLimits.maxReps
+                      ? () => view.onSetTargets(reps: e.targetReps + 1)
+                      : null,
+                ),
+                if (e.repsTop case final top?) ...[
+                  Divider(height: 1, color: palette.fillSubtle),
+                  _TargetRow(
+                    key: const Key('plan_target_top'),
+                    label: l10n.planRepsUpTo,
+                    hint: l10n.planRepsHint,
+                    value: '$top',
+                    unit: '',
+                    decrementLabel: l10n.planRepsUpToLess,
+                    incrementLabel: l10n.planRepsUpToMore,
+                    onDecrement: edit && top > e.targetReps
+                        ? () => view.onSetRange?.call(top - 1)
+                        : null,
+                    onIncrement: edit && top < PlanLimits.maxReps
+                        ? () => view.onSetRange?.call(top + 1)
+                        : null,
+                  ),
+                ],
+                Divider(height: 1, color: palette.fillSubtle),
+                AppSwitchRow(
+                  key: const Key('plan_rep_range_switch'),
+                  label: l10n.planRepRange,
+                  detail: l10n.planRepRangeHelp,
+                  value: e.hasRange,
+                  onChanged: edit && view.onSetRange != null
+                      ? (on) => view.onSetRange!(
+                          on
+                              ? math.min(
+                                  e.targetReps + EditPlan.defaultRangeWidth,
+                                  PlanLimits.maxReps,
+                                )
+                              : null,
+                        )
                       : null,
                 ),
               ],
-              Divider(height: 1, color: palette.fillSubtle),
-              AppSwitchRow(
-                key: const Key('plan_rep_range_switch'),
-                label: l10n.planRepRange,
-                detail: l10n.planRepRangeHelp,
-                value: e.hasRange,
-                onChanged: edit && view.onSetRange != null
-                    ? (on) => view.onSetRange!(
-                        on
-                            ? math.min(
-                                e.targetReps + EditPlan.defaultRangeWidth,
-                                PlanLimits.maxReps,
-                              )
-                            : null,
-                      )
-                    : null,
-              ),
               Divider(height: 1, color: palette.fillSubtle),
               _TargetRow(
                 key: const Key('plan_target_rest'),
@@ -405,32 +423,37 @@ class _Editor extends StatelessWidget {
             onChanged: structure && hasNext ? view.onSetSuperset : null,
           ),
         ),
-        _Section(l10n.planUnitTitle, hint: l10n.planUnitHint),
-        Semantics(
-          label: l10n.planUnitTitle,
-          child: Wrap(
-            spacing: AppDimens.sm,
-            runSpacing: AppDimens.sm,
-            children: [
-              for (final unit in ExerciseUnit.values)
-                AppChoiceChip(
-                  key: Key('plan_unit_${unit.name}'),
-                  label: switch (unit) {
-                    ExerciseUnit.kg => l10n.planUnitKg,
-                    ExerciseUnit.plate => l10n.planUnitPlate,
-                    ExerciseUnit.reps => l10n.planUnitReps,
-                    ExerciseUnit.seconds => l10n.planUnitSeconds,
-                  },
-                  selected: unit == e.unit,
-                  onTap: () {
-                    if (edit && unit != e.unit) {
-                      unawaited(_setUnit(context, unit));
-                    }
-                  },
-                ),
-            ],
+        // An exercise never changes between cardio and weights.
+        if (!e.isCardio) ...[
+          _Section(l10n.planUnitTitle, hint: l10n.planUnitHint),
+          Semantics(
+            label: l10n.planUnitTitle,
+            child: Wrap(
+              spacing: AppDimens.sm,
+              runSpacing: AppDimens.sm,
+              children: [
+                for (final unit in ExerciseUnit.values)
+                  if (unit != ExerciseUnit.cardio)
+                    AppChoiceChip(
+                      key: Key('plan_unit_${unit.name}'),
+                      label: switch (unit) {
+                        ExerciseUnit.kg => l10n.planUnitKg,
+                        ExerciseUnit.plate => l10n.planUnitPlate,
+                        ExerciseUnit.reps => l10n.planUnitReps,
+                        ExerciseUnit.seconds ||
+                        ExerciseUnit.cardio => l10n.planUnitSeconds,
+                      },
+                      selected: unit == e.unit,
+                      onTap: () {
+                        if (edit && unit != e.unit) {
+                          unawaited(_setUnit(context, unit));
+                        }
+                      },
+                    ),
+              ],
+            ),
           ),
-        ),
+        ],
         if (structure) ...[
           SizedBox(height: AppDimens.sm),
           Center(
@@ -459,6 +482,216 @@ class _Editor extends StatelessWidget {
   static int _up(int value, int step) => ((value ~/ step) + 1) * step;
   static int _down(int value, int step) =>
       value % step == 0 ? value - step : (value ~/ step) * step;
+}
+
+/// Time and Distance of a cardio target: a switch each (the last one on
+/// stays on), the value under it, and km / m for the distance.
+class _CardioTargetRows extends StatelessWidget {
+  const new({required this.exercise, required this.onChanged});
+
+  final Exercise exercise;
+
+  /// Null: the member may not change targets.
+  final ValueChanged<CardioTarget>? onChanged;
+
+  void _set({required int? secs, required int? meters, bool? inMeters}) =>
+      onChanged?.call(
+        CardioTarget(
+          secs: secs,
+          meters: meters,
+          inMeters: inMeters ?? exercise.inMeters,
+        ),
+      );
+
+  Future<void> _typeTime(BuildContext context) async {
+    final secs = await showCardioTimeSheet(context, secs: exercise.targetSecs);
+    if (secs != null) _set(secs: secs, meters: exercise.targetMeters);
+  }
+
+  Future<void> _typeDistance(BuildContext context) async {
+    final meters = await showCardioDistanceSheet(
+      context,
+      meters: exercise.targetMeters,
+      inMeters: exercise.inMeters,
+    );
+    if (meters != null) _set(secs: exercise.targetSecs, meters: meters);
+  }
+
+  /// km keeps the distance rounded to 10 m (at least 10 m).
+  void _unit({required bool inMeters}) {
+    if (inMeters == exercise.inMeters) return;
+    var meters = exercise.targetMeters;
+    if (!inMeters && meters != null) {
+      meters = (meters / 10).round() * 10;
+      if (meters < 10) meters = 10;
+    }
+    _set(secs: exercise.targetSecs, meters: meters, inMeters: inMeters);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final secs = exercise.targetSecs;
+    final meters = exercise.targetMeters;
+    final enabled = onChanged != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSwitchRow(
+          key: const Key('plan_cardio_time_switch'),
+          label: l10n.cardioTime,
+          value: secs != null,
+          onChanged: enabled && (secs == null || meters != null)
+              ? (on) => _set(
+                  secs: on ? PlanLimits.newCardioSecs : null,
+                  meters: meters,
+                )
+              : null,
+        ),
+        if (secs != null)
+          _ValueRow(
+            key: const Key('plan_cardio_time_value'),
+            label: l10n.cardioTime,
+            value: CardioFormat.targetTime(l10n, secs),
+            spoken: CardioFormat.spoken(
+              l10n,
+              secs: secs,
+              meters: null,
+              inMeters: false,
+            ),
+            onTap: enabled ? () => unawaited(_typeTime(context)) : null,
+          ),
+        Divider(height: 1, color: palette.fillSubtle),
+        AppSwitchRow(
+          key: const Key('plan_cardio_distance_switch'),
+          label: l10n.cardioDistance,
+          value: meters != null,
+          onChanged: enabled && (meters == null || secs != null)
+              ? (on) => _set(
+                  secs: secs,
+                  meters: !on
+                      ? null
+                      : exercise.inMeters
+                      ? PlanLimits.newRowMeters
+                      : PlanLimits.newCardioMeters,
+                )
+              : null,
+        ),
+        if (meters != null) ...[
+          _ValueRow(
+            key: const Key('plan_cardio_distance_value'),
+            label: l10n.cardioDistance,
+            value: CardioFormat.distance(
+              l10n,
+              meters,
+              inMeters: exercise.inMeters,
+            ),
+            spoken: CardioFormat.spoken(
+              l10n,
+              secs: null,
+              meters: meters,
+              inMeters: exercise.inMeters,
+            ),
+            onTap: enabled ? () => unawaited(_typeDistance(context)) : null,
+          ),
+          Wrap(
+            spacing: AppDimens.sm,
+            runSpacing: AppDimens.sm,
+            children: [
+              AppChoiceChip(
+                key: const Key('plan_cardio_km'),
+                label: l10n.cardioUnitKm,
+                selected: !exercise.inMeters,
+                onTap: () {
+                  if (enabled) _unit(inMeters: false);
+                },
+              ),
+              AppChoiceChip(
+                key: const Key('plan_cardio_m'),
+                label: l10n.cardioUnitM,
+                selected: exercise.inMeters,
+                onTap: () {
+                  if (enabled) _unit(inMeters: true);
+                },
+              ),
+            ],
+          ),
+          SizedBox(height: AppDimens.sm),
+        ],
+      ],
+    );
+  }
+}
+
+/// A target value under its switch; tap to type another.
+class _ValueRow extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.value,
+    required this.spoken,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final String value;
+  final String spoken;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: '$label, $spoken',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm),
+        child: Material(
+          color: palette.fillSubtle,
+          borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppDimens.minTouchTarget,
+              ),
+              child: Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: AppDimens.md,
+                  vertical: AppDimens.sm,
+                ),
+                child: Row(
+                  spacing: AppDimens.sm,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        value,
+                        style: AppTextStyles.title.copyWith(
+                          color: onTap == null
+                              ? palette.textSecondary
+                              : palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.edit_outlined,
+                      size: AppDimens.iconMd,
+                      color: palette.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Section extends StatelessWidget {

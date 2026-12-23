@@ -44,6 +44,8 @@ class PlanExercisePage extends ConsumerWidget {
       ),
       onSetRange: (top) =>
           unawaited(controller.setRange(dayId, exerciseId, top: top)),
+      onSetCardio: (target) =>
+          unawaited(controller.setCardioTarget(dayId, exerciseId, target)),
       onSetSuperset: (on) =>
           unawaited(controller.setSuperset(dayId, exerciseId, withNext: on)),
       onOpenGuide:

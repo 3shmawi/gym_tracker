@@ -169,4 +169,11 @@ abstract final class Flags {
   /// after the person allows it. Needs [inAppGuide] too. Off, and off when
   /// the flag service has no value: the sheet is search only.
   static const inAppGuideAi = 'in_app_guide_ai';
+
+  /// Cardio: **adding** it in the app (the library's Cardio group, "Add" on a
+  /// cardio exercise's page, the "Cardio" choice in the name sheet). Off, and
+  /// off when the flag service has no value. Reading, logging, showing and
+  /// editing targets never depend on it, so a coach's plan always works
+  /// (docs/designs/cardio_logging.md).
+  static const cardio = 'cardio';
 }

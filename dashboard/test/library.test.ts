@@ -22,16 +22,16 @@ describe('the library copy', () => {
   it('has every exercise of the app (no entry missed by the parser)', () => {
     const ids = [...catalogDart.matchAll(/^\s+id: '([a-z][a-z0-9_]*)',$/gm)].map((m) => m[1]);
     expect(LIBRARY.map((e) => e.id)).toEqual(ids);
-    expect(LIBRARY.length).toBe(43);
+    expect(LIBRARY.length).toBe(51);
   });
 
   it('knows every library video', () => {
     const withVideo = [...videosDart.matchAll(/'([a-z][a-z0-9_]*)':\s*YouTubeVideoRef\(/g)].map((m) => m[1]).sort();
     expect(LIBRARY.filter((e) => e.libraryVideo).map((e) => e.id).sort()).toEqual(withVideo);
-    // The 13 exercises added for days 4 and 5, Push-ups (Move games) and
-    // the 5 free-weight exercises (2026-11-22) and Plank (2026-11-23) have no
-    // library video yet.
-    expect(LIBRARY.filter((e) => !e.libraryVideo)).toHaveLength(20);
+    // The 13 exercises added for days 4 and 5, Push-ups (Move games),
+    // the 5 free-weight exercises (2026-11-22), Plank (2026-11-23) and the
+    // 8 cardio exercises have no library video yet.
+    expect(LIBRARY.filter((e) => !e.libraryVideo)).toHaveLength(28);
   });
 
   it('has 2 or 3 steps per exercise, each written in both languages, as in the app', () => {
@@ -51,7 +51,13 @@ describe('the library copy', () => {
   });
 
   it("has the app's drawing of every exercise, in both sizes, and none for other ids", () => {
-    for (const e of LIBRARY) {
+    // Cardio has no drawing yet: null, so no broken image.
+    const noDrawing = ['treadmill', 'outdoor_run', 'outdoor_walk', 'stationary_bike', 'elliptical', 'rowing_machine', 'stair_climber', 'jump_rope'];
+    for (const id of noDrawing) {
+      expect(appPictureUrl(id, 'thumb'), id).toBeNull();
+      expect(appPictureUrl(id, 'large'), id).toBeNull();
+    }
+    for (const e of LIBRARY.filter((x) => !noDrawing.includes(x.id))) {
       expect(appPictureUrl(e.id, 'thumb'), e.id).toContain(`${e.id}_thumb.webp`);
       expect(appPictureUrl(e.id, 'large'), e.id).toContain(`${e.id}.webp`);
     }

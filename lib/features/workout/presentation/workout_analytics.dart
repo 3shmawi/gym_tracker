@@ -12,12 +12,14 @@ abstract final class WorkoutAnalytics {
     required int plannedSets,
     required int minutes,
     required int records,
+    int cardioRounds = 0,
   }) => {
     'day': dayNumber,
     'sets': sets,
     'planned_sets': plannedSets,
     'minutes': minutes,
     'records': records,
+    'cardio_rounds': cardioRounds,
     'coach_notes': day.exercises.where((e) => e.coachNote != null).length,
     'coach_targets': day.exercises.where((e) => e.targetWeight != null).length,
   };

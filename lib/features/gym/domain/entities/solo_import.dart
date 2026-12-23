@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:meta/meta.dart';
 
@@ -37,7 +38,8 @@ class ImportSession {
   /// a workout has no id of its own, so the same workout always gets the same
   /// id and sending it twice is a no-op (decision doc §17).
   /// `finished_at` is UTC ISO-8601; `sets` is the JSON of the list
-  /// (`exercise`, `weight`, `reps`, in this order).
+  /// (`exercise`, `weight`, `reps`, in this order; `secs` and `meters` of a
+  /// cardio round are sent too but never hashed).
   factory fromSession(WorkoutSession session) {
     final finished = session.finishedAt.toUtc().toIso8601String();
     final sets = [for (final s in session.sets) s.toJson()];
@@ -77,6 +79,17 @@ class ImportSession {
       if (!_id.hasMatch(set.exerciseId)) return 'bad exercise id';
       if (!(set.weight >= 0 && set.weight <= 1000)) return 'weight';
       if (set.reps < 0 || set.reps > 1000) return 'reps';
+      if (set.isCardio) {
+        final secs = set.secs;
+        final meters = set.meters;
+        if ((secs != null && (secs < 1 || secs > CardioLimits.maxSecs)) ||
+            (meters != null &&
+                (meters < 1 || meters > CardioLimits.maxMeters)) ||
+            set.weight != 0 ||
+            set.reps != 1) {
+          return 'cardio';
+        }
+      }
     }
     if (utf8.encode(jsonEncode([for (final x in s.sets) x.toJson()])).length >
         65536) {

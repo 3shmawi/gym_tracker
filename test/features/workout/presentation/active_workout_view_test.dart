@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
+import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_draft.dart';
@@ -12,10 +13,13 @@ import 'package:gym_tracker/features/workout/domain/usecases/summarize_workout.d
 import 'package:gym_tracker/features/workout/domain/usecases/workout_flow.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_view.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/cardio_value_sheet.dart';
 
+import '../../../helpers/cardio_samples.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
 import 'coach_samples.dart';
+import 'plan_samples.dart' show SheetHost;
 
 final _now = DateTime(2026, 11, 2, 18, 30);
 
@@ -127,7 +131,60 @@ ActiveWorkout coachSuperset(String note) => workout(1, [
     for (var i = 0; i < 3; i++) s(id, 10, 12),
 ], plan: coachedPlan(note: note));
 
+/// The cardio day at exercise [at], like the controller builds it.
+ActiveWorkout cardio({
+  int at = 0,
+  List<LoggedSet> sets = const [],
+  CardioTimer? timer,
+  List<WorkoutSession> history = const [],
+}) {
+  final next = const GetNextWorkout()(
+    cardioPlan,
+    history,
+    now: _now,
+    workspace: null,
+  );
+  final draft = WorkoutDraft(
+    dayId: 'cardio-day',
+    startedAt: _now.subtract(const Duration(minutes: 17)),
+    sets: sets,
+    focusId: next.day.exercises[at].id,
+    cardioTimer: timer,
+  );
+  return ActiveWorkout(
+    day: next.day,
+    dayIndex: 0,
+    totalDays: 1,
+    draft: draft,
+    previews: next.exercises,
+    cursor: const WorkoutFlow().next(next.day, sets, {
+      for (final p in next.exercises) p.exercise.id: p.lastSets,
+    }, focus: draft.focusId),
+    summary: const SummarizeWorkout()(
+      sets,
+      history,
+      startedAt: draft.startedAt,
+      now: _now,
+      units: {for (final e in next.day.exercises) e.id: e.unit},
+    ),
+  );
+}
+
+/// A run logged with time and distance last week.
+final _runs = [
+  WorkoutSession(
+    dayId: 'cardio-day',
+    finishedAt: DateTime(2026, 10, 30),
+    sets: [cardioSet('outdoor_run', secs: 1780, meters: 5000)],
+  ),
+];
+
 class Calls {
+  final cardioLogs = <(int?, int?)>[];
+  final cardioEdits = <(int, int?, int?)>[];
+  int timerStarts = 0;
+  int timerStops = 0;
+  int timerResets = 0;
   final logs = <(double, int)>[];
   final picks = <int>[];
   final edits = <(int, double, int)>[];
@@ -143,6 +200,11 @@ class Calls {
 
   ActiveWorkoutActions get actions => ActiveWorkoutActions(
     onLog: (w, r) => logs.add((w, r)),
+    onLogCardio: (secs, meters) => cardioLogs.add((secs, meters)),
+    onEditCardio: (i, secs, meters) => cardioEdits.add((i, secs, meters)),
+    onTimerStart: () => timerStarts++,
+    onTimerStop: () => timerStops++,
+    onTimerReset: () => timerResets++,
     onPick: picks.add,
     onEditSet: (i, w, r) => edits.add((i, w, r)),
     onDeleteSet: deletes.add,
@@ -495,7 +557,238 @@ void main() {
     });
   });
 
+  group('cardio', () {
+    String logText(WidgetTester tester) => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(const Key('log_set_button')),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((t) => t.data ?? '')
+        .join()
+        .replaceAll(RegExp('[\u2066-\u2069]'), '');
+
+    testWidgets('empty distance: the time target is filled in and logged', (
+      tester,
+    ) async {
+      final calls = Calls();
+      await tester.pumpApp(view(AsyncData(cardio()), calls: calls));
+      expect(find.byKey(const Key('cardio_time_tile')), findsOneWidget);
+      expect(logText(tester), 'Log 20:00');
+      expect(find.byKey(const Key('cardio_too_fast')), findsNothing);
+      await tester.tap(find.byKey(const Key('log_set_button')));
+      expect(calls.cardioLogs, [(1200, null)]);
+      expect(calls.logs, isEmpty);
+    });
+
+    testWidgets('last time fills both, and Start starts the stopwatch', (
+      tester,
+    ) async {
+      final calls = Calls();
+      await tester.pumpApp(
+        view(AsyncData(cardio(at: 1, history: _runs)), calls: calls),
+      );
+      expect(logText(tester), 'Log 29:40 · 5 km');
+      await tester.tap(find.byKey(const Key('cardio_timer_button')));
+      expect(calls.timerStarts, 1);
+    });
+
+    testWidgets('a running stopwatch ticks and can be stopped', (tester) async {
+      final calls = Calls();
+      var now = _now;
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            cardio(
+              timer: CardioTimer(exerciseId: 'treadmill', startedAt: _now),
+            ),
+          ),
+          calls: calls,
+          now: () => now,
+        ),
+      );
+      // Under a second is no time.
+      expect(
+        tester
+            .widget<AppPrimaryButton>(find.byKey(const Key('log_set_button')))
+            .onPressed,
+        isNull,
+      );
+      now = now.add(const Duration(seconds: 65));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(logText(tester), 'Log 1:05');
+      expect(find.byKey(const Key('cardio_timer_reset')), findsNothing);
+      await tester.tap(find.byKey(const Key('cardio_timer_button')));
+      expect(calls.timerStops, 1);
+    });
+
+    testWidgets('a stopped stopwatch can be reset; its time is logged', (
+      tester,
+    ) async {
+      final calls = Calls();
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            cardio(
+              timer: const CardioTimer(
+                exerciseId: 'treadmill',
+                collectedMs: 90000,
+              ),
+            ),
+          ),
+          calls: calls,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('cardio_timer_reset')));
+      await tester.tap(find.byKey(const Key('log_set_button')));
+      expect(calls.timerResets, 1);
+      expect(calls.cardioLogs, [(90, null)]);
+    });
+
+    testWidgets('in use on another exercise: Start is off', (tester) async {
+      final calls = Calls();
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            cardio(at: 1, timer: const CardioTimer(exerciseId: 'treadmill')),
+          ),
+          calls: calls,
+        ),
+      );
+      expect(find.textContaining('In use on Treadmill'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cardio_timer_button')));
+      expect(calls.timerStarts, 0);
+    });
+
+    testWidgets('typing: bad input keeps Save off; too fast warns', (
+      tester,
+    ) async {
+      final calls = Calls();
+      await tester.pumpApp(view(AsyncData(cardio(at: 1)), calls: calls));
+      await tester.tap(find.byKey(const Key('cardio_distance_tile')));
+      await tester.pumpAndSettle();
+      for (final bad in ['abc', '-1', '1,000', '301', '5.123', '']) {
+        await tester.enterText(find.byType(EditableText), bad);
+        await tester.pump();
+        expect(
+          tester
+              .widget<AppPrimaryButton>(
+                find.byKey(const Key('cardio_value_save')),
+              )
+              .onPressed,
+          isNull,
+          reason: bad,
+        );
+      }
+      await tester.enterText(find.byType(EditableText), '10');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('cardio_value_save')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('cardio_time_tile')));
+      await tester.pumpAndSettle();
+      Finder field(String key) => find.descendant(
+        of: find.byKey(Key(key)),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(field('cardio_s'), '75');
+      await tester.pump();
+      expect(find.byKey(const Key('cardio_value_error')), findsOneWidget);
+      await tester.enterText(field('cardio_m'), '5');
+      await tester.enterText(field('cardio_s'), '0');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('cardio_value_save')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cardio_too_fast')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('log_set_button')));
+      expect(calls.cardioLogs, [(300, 10000)]);
+    });
+
+    testWidgets('a logged round opens its own edit sheet', (tester) async {
+      final calls = Calls();
+      await tester.pumpApp(
+        view(
+          AsyncData(cardio(at: 1, sets: [cardioSet('outdoor_run', secs: 600)])),
+          calls: calls,
+        ),
+      );
+      final chip = find.byKey(const Key('set_chip_outdoor_run_1'));
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('edit_save')));
+      await tester.pumpAndSettle();
+      expect(calls.cardioEdits, [(0, 600, null)]);
+    });
+
+    testWidgets('finish: cardio only shows the total, no volume', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            cardio(
+              at: 1,
+              sets: [cardioSet('treadmill', secs: 1200, meters: 3000)],
+              timer: const CardioTimer(exerciseId: 'outdoor_run'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('workout_finish_menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('finish_timer_not_logged')), findsOneWidget);
+      expect(find.byKey(const Key('finish_cardio_total')), findsNothing);
+      expect(find.text('Cardio'), findsWidgets);
+      expect(find.text('Volume (kg)'), findsNothing);
+    });
+
+    testWidgets('finish: weights and cardio show both', (tester) async {
+      await tester.pumpApp(
+        view(
+          AsyncData(
+            cardio(
+              sets: [
+                const LoggedSet(exerciseId: 'press', weight: 20, reps: 10),
+                cardioSet('treadmill', secs: 2700, meters: 7200),
+              ],
+              at: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('workout_finish_menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('Volume (kg)'), findsOneWidget);
+      expect(find.byKey(const Key('finish_cardio_total')), findsOneWidget);
+    });
+  });
+
   screensUiTests({
+    'active_workout_cardio': () => view(AsyncData(cardio())),
+    'active_workout_cardio_running': () => view(
+      AsyncData(
+        cardio(
+          at: 1,
+          history: _runs,
+          sets: [cardioSet('outdoor_run', secs: 1780, meters: 5000)],
+          timer: const CardioTimer(
+            exerciseId: 'outdoor_run',
+            collectedMs: 3930000,
+          ),
+        ),
+      ),
+    ),
+    'active_workout_cardio_in_use': () => view(
+      AsyncData(
+        cardio(at: 2, timer: const CardioTimer(exerciseId: 'treadmill')),
+      ),
+    ),
+    'cardio_time_sheet': () => SheetHost(
+      background: view(AsyncData(cardio())),
+      open: (context) => showCardioTimeSheet(context, secs: 1780),
+    ),
     'active_workout_coach_en': () => view(
       AsyncData(coachLogging(coachNoteEn)),
       latestNotes: const {'wide_lat_pulldown': 'Seat on 4'},

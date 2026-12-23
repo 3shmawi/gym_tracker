@@ -21,6 +21,7 @@ import 'package:gym_tracker/features/library/presentation/library_providers.dart
 import 'package:gym_tracker/features/library/presentation/widgets/library_feedback.dart';
 import 'package:gym_tracker/features/video/presentation/video_providers.dart';
 import 'package:gym_tracker/features/video/presentation/widgets/exercise_video_card.dart';
+import 'package:gym_tracker/features/workout/presentation/cardio_flag.dart';
 import 'package:gym_tracker/features/workout/presentation/plan_editor_controller.dart';
 
 /// `/library/<exerciseId>[?day=<dayId>]`: the picture and steps of one
@@ -137,7 +138,12 @@ class _ExerciseGuidePageState extends ConsumerState<ExerciseGuidePage> {
         ? null
         : ref.watch(planEditorControllerProvider).value;
     final day = dayId == null ? null : editor?.plan.dayById(dayId);
-    final canAdd = day != null && (editor?.permissions.editStructure ?? false);
+    // Without the `cardio` flag nothing offers to add cardio.
+    final canAdd =
+        day != null &&
+        (editor?.permissions.editStructure ?? false) &&
+        (!(exercise?.defaults.isCardio ?? false) ||
+            ref.watch(cardioEnabledProvider));
     // An exercise written into a plan: the guide shows what the gym has for it.
     final mediaNow = media.value ?? GymMedia.empty;
     final customId =

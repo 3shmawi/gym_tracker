@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/media/video_info.dart';
 import 'package:gym_tracker/core/media/youtube_link.dart';
 import 'package:gym_tracker/core/network/device_online.dart';
@@ -733,6 +734,70 @@ void main() {
       await tester.tap(find.byKey(const Key('video_open_in_youtube')));
       expect(opened.single.host, 'www.youtube.com');
       expect(opened.single.queryParameters['v'], 'mCEIUZySRPY');
+    });
+  });
+
+  group('cardio flag', () {
+    tearDown(FeatureFlags.overrides.clear);
+
+    Future<void> search(WidgetTester tester, String text) async {
+      await tester.enterText(find.byKey(const Key('library_search')), text);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('off: no chip, not listed, not searched, no add', (
+      tester,
+    ) async {
+      FeatureFlags.overrides[Flags.cardio] = false;
+      await pumpApp(tester, at: '/library?day=day-3');
+      expect(find.byKey(const Key('muscle_cardio')), findsNothing);
+      await search(tester, 'treadmill');
+      expect(find.byKey(const Key('library_row_treadmill')), findsNothing);
+      appRouter.go('/library/treadmill?day=day-3');
+      await tester.pumpAndSettle();
+      expect(find.text('Treadmill'), findsWidgets);
+      expect(find.byKey(const Key('guide_add')), findsNothing);
+    });
+
+    testWidgets('off: the name sheet asks no kind', (tester) async {
+      FeatureFlags.overrides[Flags.cardio] = false;
+      await pumpApp(tester);
+      await tester.tap(find.byKey(const Key('plan_add_exercise')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add_custom')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('name_kind_cardio')), findsNothing);
+    });
+
+    testWidgets('on: the treadmill is added with its target', (tester) async {
+      FeatureFlags.overrides[Flags.cardio] = true;
+      await pumpApp(tester, at: '/library?day=day-3');
+      expect(
+        find.byKey(const Key('muscle_cardio'), skipOffstage: false),
+        findsOneWidget,
+      );
+      await search(tester, 'treadmill');
+      await tester.tap(find.byKey(const Key('library_add_treadmill')));
+      await tester.pumpAndSettle();
+      final added = savedPlan().dayById('day-3')!.exercises.last;
+      expect((added.id, added.targetSecs), ('treadmill', 1200));
+      expect(added.unit, ExerciseUnit.cardio);
+    });
+
+    testWidgets('on: an own exercise can be cardio', (tester) async {
+      FeatureFlags.overrides[Flags.cardio] = true;
+      await pumpApp(tester);
+      await tester.tap(find.byKey(const Key('plan_add_exercise')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add_custom')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('plan_name_en')), 'Ski erg');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('name_kind_cardio')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('plan_name_save')));
+      await tester.pumpAndSettle();
+      expect(savedPlan().dayById('day-3')!.exercises.last.isCardio, isTrue);
     });
   });
 }

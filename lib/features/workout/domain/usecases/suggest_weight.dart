@@ -20,6 +20,8 @@ import 'package:gym_tracker/features/workout/domain/usecases/working_sets.dart';
 /// A coach's target ([Exercise.targetWeight]) comes before all of this:
 /// [Trend.coach], history or not.
 ///
+/// Cardio has no weight and no suggestion: [Trend.none].
+///
 /// Units ([Exercise.unit]): a plate exercise moves one plate; a reps-only
 /// one keeps weight 0 (the trend still says whether to push the reps).
 class SuggestWeight {
@@ -29,6 +31,9 @@ class SuggestWeight {
   static const keepMargin = 2;
 
   WeightSuggestion call(Exercise exercise, List<LoggedSet> lastSets) {
+    if (exercise.isCardio) {
+      return const WeightSuggestion(trend: Trend.none);
+    }
     if (exercise.targetWeight case final target? when exercise.unit.hasWeight) {
       return WeightSuggestion(weight: target, trend: Trend.coach);
     }
