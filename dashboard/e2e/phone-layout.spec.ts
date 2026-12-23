@@ -29,7 +29,7 @@ const screens: Screen[] = [
     path: memberPath(M.ahmed),
     ready: async (page, lang) => {
       const panel = page.getByRole('region', { name: msg(lang, 'prog.title', { gym: GYM_A.name }) });
-      await expect(panel.getByLabel(msg(lang, 'prog.exPick'))).toBeVisible();
+      await expect(panel.getByLabel(msg(lang, 'prog.exPick'), { exact: true })).toBeVisible();
       await expect(panel.getByRole('img', { name: /./ }).first()).toBeVisible();
       for (const summary of await panel.getByText(msg(lang, 'prog.showTable')).all()) await summary.click();
     },

@@ -1,4 +1,4 @@
-import { cardioTargetOk, coachNoteOk, isValidName, LIMITS, targetWeightOk, type CardioTarget, type Plan, type PlanDay, type PlanExercise, type PlanName, type StrengthUnit, type Unit } from './model';
+import { cardioTargetOk, coachNoteOk, isValidName, LIMITS, targetWeightOk, type CardioTarget, type Plan, type PlanDay, type PlanExercise, type PlanName, type Unit } from './model';
 
 // Every change the plan editor makes, as pure functions (the app's EditPlan,
 // lib/features/workout/domain/usecases/edit_plan.dart): plan in, new plan out,
@@ -90,23 +90,37 @@ export interface NewExercise {
   readonly reps?: number;
   readonly rest?: number;
   readonly step?: number;
-  readonly unit?: StrengthUnit;
+  readonly unit?: Unit;
+  /** Cardio only; without a time or a distance it starts with 20 minutes. */
+  readonly secs?: number;
+  readonly meters?: number;
+  readonly inMeters?: boolean;
 }
+
+/** A new cardio exercise: 1 round, 60 s rest, 20 minutes (the app's defaults). */
+const NEW_CARDIO = { sets: 1, rest: 60, secs: 1200 } as const;
 
 export function addExercise(plan: Plan, dayId: string, ex: NewExercise): EditResult {
   if (!isValidName(ex.name)) return refuse('invalid_name');
+  const isCardio = ex.unit === 'cardio';
+  const cardio = isCardio
+    ? cardioKeys({ secs: ex.secs ?? (ex.meters === undefined ? NEW_CARDIO.secs : undefined), meters: ex.meters, inMeters: ex.inMeters ? true : undefined })
+    : {};
+  if (isCardio && !cardioTargetOk(cardio)) return refuse('invalid_coach_field');
   return updateDay(plan, dayId, (day) => {
     if (day.exercises.length >= LIMITS.maxExercisesPerDay) return 'too_many';
     if (day.exercises.some((e) => e.id === ex.id)) return 'duplicate';
     const exercise: PlanExercise = {
       id: ex.id,
       name: ex.name,
-      sets: clamp(ex.sets ?? LIMITS.newSets, LIMITS.minSets, LIMITS.maxSets),
-      reps: clamp(ex.reps ?? LIMITS.newReps, LIMITS.minReps, LIMITS.maxReps),
-      rest: clamp(ex.rest ?? LIMITS.newRest, LIMITS.minRest, LIMITS.maxRest),
-      step: ex.step !== undefined && Number.isFinite(ex.step) && ex.step > 0 && ex.step <= LIMITS.maxWeightStep ? ex.step : LIMITS.newWeightStep,
+      sets: clamp(ex.sets ?? (isCardio ? NEW_CARDIO.sets : LIMITS.newSets), LIMITS.minSets, LIMITS.maxSets),
+      // A cardio round is stored as 1 rep.
+      reps: isCardio ? 1 : clamp(ex.reps ?? LIMITS.newReps, LIMITS.minReps, LIMITS.maxReps),
+      rest: clamp(ex.rest ?? (isCardio ? NEW_CARDIO.rest : LIMITS.newRest), LIMITS.minRest, LIMITS.maxRest),
+      step: !isCardio && ex.step !== undefined && Number.isFinite(ex.step) && ex.step > 0 && ex.step <= LIMITS.maxWeightStep ? ex.step : LIMITS.newWeightStep,
       superset: false,
       unit: ex.unit ?? 'kg',
+      ...cardio,
     };
     return { ...day, exercises: [...day.exercises, exercise] };
   });

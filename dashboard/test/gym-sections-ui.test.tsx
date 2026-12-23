@@ -269,7 +269,7 @@ describe('ExercisesPage with the gym\'s own sections', () => {
 
   it('counts the gym exercises in the summary', async () => {
     await mountList();
-    expect(host.textContent).toContain(en('ex.summary', { shown: 45, total: 45, pictures: 0, videos: 0 }));
+    expect(host.textContent).toContain(en('ex.summary', { shown: 53, total: 53, pictures: 0, videos: 0 }));
   });
 
   it('adds the gym\'s sections to the jump chips', async () => {
@@ -323,7 +323,7 @@ describe('ExercisesPage with the gym\'s own sections', () => {
     let fail = true;
     const f = fakeSections(sampleData(), { load: vi.fn(() => Promise.resolve(fail ? failed({ kind: 'server' }) : ok(sampleData()))) });
     await mountList(f);
-    expect(all('.ex-row')).toHaveLength(43);
+    expect(all('.ex-row')).toHaveLength(51);
     expect(titles()[0]).toBe('Chest');
     expect(host.textContent).toContain(en('gs.loadFailed'));
     expect(button(en('gs.newExercise')).disabled).toBe(true);

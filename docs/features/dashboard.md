@@ -576,16 +576,27 @@ and `EditPlan` (`edit_plan.dart`), and `planProblem()` returns
   `^[A-Za-z0-9_-]{1,64}$`, unique in their list; the body exactly
   `{days:[{id,name,exercises:[{id,name,sets,reps,rest,step,superset,unit?,coach_note?,target_weight?,top?,secs?,meters?,dist?}]}]}`.
 - **Cardio** (migration 0067,
-  [`../designs/cardio_logging.md`](../designs/cardio_logging.md)): **read and
-  kept, not added or edited here yet** (the library's 8 cardio exercises are
-  left out of the picker and the Exercises page until PR 4). A
-  cardio row shows its target ("20 min", "29:40", "5 km in under 30 min",
-  "2000 m") in the reps cell, with no weight step or "Logged by"; sets, rest,
-  order and the coach's note still edit, and there is no target weight.
-  `secs` 1–36000, `meters` 1–300000, `dist: "m"`, `reps` 1. No edit changes an
+  [`../designs/cardio_logging.md`](../designs/cardio_logging.md)): the picker
+  and the Exercises page list the library's 8 cardio exercises (no pictures
+  yet: the dumbbell tile), and "Write your own" asks **Weights / Cardio**,
+  which can't be changed later. The gym's own exercises (`gx_…`) are never
+  cardio. A new cardio exercise has 1 round, 60 s rest and the library's
+  target (your own: 20 min). Its row has **Rounds**, **Time** and **Distance**
+  (km or m) and rest; no reps, weight step, "Logged by" or target weight (the
+  coach's note works). Under it: "The client needs the newest app to see time
+  and distance." and the client's last result ("Last: 5 km · 29:40 · date",
+  a set without time and distance is skipped). Typing follows the app
+  (`plans/cardioEntry.ts`): Arabic digits; km at most 2 decimals; metres whole
+  ("1,000" is refused); time `m:ss`, `h:mm:ss` or minutes alone; `secs`
+  1–36000, `meters` 1–300000. A value is written when the field is left; an
+  empty field turns that target off and one must stay. Text that can't be
+  read stays in its field with a message and keeps Save off; Undo clears it.
+  km → m keeps the distance, m → km rounds it to 10 m. Staff who can't edit
+  read the target as text ("5 km in under 30 min"). No edit changes an
   exercise between cardio and strength, so where a plan and its template
   differ in kind there is no Reset, and "apply to everyone" skips it with the
-  same message.
+  same message. Reset, apply to everyone, copy, templates, Undo and the change
+  lists cover the targets.
 - **Coach note and target weight** (migration 0066,
   [`../designs/coach_exercise_notes.md`](../designs/coach_exercise_notes.md)):
   edited here, part of the draft (Save, Undo, leave warning, conflict screen).
@@ -749,11 +760,12 @@ screens follow the Design System and D0–D4.
 
 | Shown | From (migration 0012, `security_invoker` views) |
 |---|---|
-| summary tiles: **last workout** (today / yesterday / N days ago, the date, and a warning badge "No workout for N days" from 7 days), **last 4 weeks** (workouts, and the change against the 4 weeks before, in words), **average workout length** (last 4 weeks, without workouts left open), **sets completed** (% of planned, last 4 weeks, "—" when planned is unknown), **new records** (last 30 days) | `member_session_stats`, `member_exercise_progress` (`recentStats`, `recentRecords`) |
+| summary tiles: **last workout** (today / yesterday / N days ago, the date, and a warning badge "No workout for N days" from 7 days), **last 4 weeks** (workouts, and the change against the 4 weeks before, in words), **average workout length** (last 4 weeks, without workouts left open), **sets completed** (% of planned, last 4 weeks, "—" when planned is unknown), **weight records** (last 30 days) | `member_session_stats`, `member_exercise_progress` (`recentStats`, `recentRecords`) |
 | workouts, a week on average (since the first workout), level and best level, streak, weeks to the next level (or back to the best: "comeback"), first and last workout | `member_progress_summary` (`level, best_level, streak_weeks, comeback, weeks_to_next, workouts_total, first_workout_at, last_workout_at`) |
 | weeks: bar chart of workouts per week with the "active (3)" line (oldest to newest, left to right), and a table, newest week first (week Sat–Fri, workouts, training days, sets done / planned, minutes, active, and a note when workouts were left open) | **derived from the workouts**, not read from `member_weekly_attendance` (the dashboard no longer reads that view): `weeksFrom()` in `src/progress/progress.ts` |
 | recent workouts (the newest 10 of the same query): date, day name (from the member's plan), time ("Left open (not counted)" for one over 4 hours), sets done / logged / planned, skipped exercises by name, "New records: n" | `member_session_stats` (`finished_at ≥` the Saturday of the oldest of 12 weeks, newest first, ≤ 400 rows), records counted from `member_exercise_progress` |
-| weight progress: a table per exercise (first, latest and best top weight, change in kg and %, last date, records), then pick an exercise (gym cover tile from D2), line chart of the top weight per workout with records marked, and a table | `member_exercise_progress` (≤ 2000 rows); `exerciseSummary()` |
+| weight progress: a table per exercise (first, latest and best top weight, change in kg and %, last date, records), then pick an exercise (gym cover tile from D2), line chart of the top weight per workout with records marked, and a table. Cardio is never counted here | `member_exercise_progress` (≤ 2000 rows); `exerciseSummary()` |
+| cardio: per exercise the latest workout's best round (distance · time · pace, "Done" for a set without both), its rounds (`sets_done`), the best round ever (longest distance, then shorter time; with no distance the longest time), workouts and last date; then pick one for a chart of distance in km (minutes when no workout has a distance) and a table. No records (they are in the member's app) | `member_exercise_progress` rows with `is_cardio`; `cardioSummary()` |
 | members list: "Last workout" column (cards on a phone) | `member_progress_summary` (`membership_id, workouts_total, last_workout_at`, `gym_id = eq.<gym>`) |
 
 - **Weeks start at the week the member joined** (`joined_at`, else the first workout), at most 12 weeks back, so there are no empty weeks before they joined. A week is **active** with 3 workouts or more (the server's rule). Training days are distinct Cairo dates.

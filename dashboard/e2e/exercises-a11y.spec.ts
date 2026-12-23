@@ -30,7 +30,7 @@ const screens: Screen[] = [
     name: 'exercises list',
     options: { path: LIST, pictures: [six[0] ?? { gym_id: GYM_A.id, exercise_id: 'abs', public_id: pid('ek-0055', 'tension'), position: 1 }] },
     ready: async (page) => {
-      await expect(page.locator('.ex-row')).toHaveCount(43);
+      await expect(page.locator('.ex-row')).toHaveCount(51);
     },
   },
   {
@@ -206,7 +206,7 @@ const screens: Screen[] = [
       },
     },
     ready: async (page) => {
-      await expect(page.locator('.ex-row')).toHaveCount(44);
+      await expect(page.locator('.ex-row')).toHaveCount(52);
     },
   },
   {

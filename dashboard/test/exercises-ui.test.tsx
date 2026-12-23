@@ -127,19 +127,19 @@ const chosen = () => all('ol.pic-grid .pic-card').map((el) => el.dataset.pic);
 // ---------------------------------------------------------------- list ----
 
 describe('ExercisesPage', () => {
-  it('lists all 43 library exercises with their state', async () => {
+  it('lists all 51 library exercises with their state', async () => {
     const f = fakeRepo(gymMedia([['flat_db_press', [pid(55), pid(55, 'relaxation')]]], [['leg_press', { id: 'dQw4w9WgXcQ', start: null, end: null }]]));
     await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
-    expect(all('.ex-row')).toHaveLength(43);
-    expect(host.textContent).toContain(en('ex.summary', { shown: 43, total: 43, pictures: 1, videos: 1 }));
+    expect(all('.ex-row')).toHaveLength(51);
+    expect(host.textContent).toContain(en('ex.summary', { shown: 51, total: 51, pictures: 1, videos: 1 }));
     const press = all('.ex-row').find((r) => r.textContent.includes('Flat Dumbbell Press'));
     expect(press?.textContent).toContain(en('ex.picsMany', { count: 2 }));
     expect(press?.textContent).toContain(en('ex.videoLibrary'));
     expect(press?.getAttribute('href')).toBe(`/g/${GYM_ID}/exercises/flat_db_press`);
     const leg = all('.ex-row').find((r) => r.textContent.includes('Leg Press'));
     expect(leg?.textContent).toContain(en('ex.videoYours'));
-    // The 13 new exercises of days 4 and 5 have no library video.
-    expect(all('.ex-row').filter((r) => r.textContent.includes(en('ex.videoNone')))).toHaveLength(20);
+    // The 13 new exercises of days 4 and 5 and the 8 cardio ones have no library video.
+    expect(all('.ex-row').filter((r) => r.textContent.includes(en('ex.videoNone')))).toHaveLength(28);
   });
 
   it('searches in English and Arabic, and says when nothing matches', async () => {
@@ -155,7 +155,7 @@ describe('ExercisesPage', () => {
     expect(host.querySelector('img')).toBeNull();
     expect(host.textContent).toContain(en('ex.noMatchTitle', { query: '<img src=x onerror=alert(1)>' }));
     await click(byLabel(en('ex.clearSearch')));
-    expect(all('.ex-row')).toHaveLength(43);
+    expect(all('.ex-row')).toHaveLength(51);
   });
 
   it('filters by "has your media" and "no video", with an empty state', async () => {
@@ -163,8 +163,8 @@ describe('ExercisesPage', () => {
     await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     await click(byLabel(`${en('ex.tabMine')} 1`));
     expect(all('.ex-row')).toHaveLength(1);
-    await click(byLabel(`${en('ex.tabNoVideo')} 20`));
-    expect(all('.ex-row')).toHaveLength(20);
+    await click(byLabel(`${en('ex.tabNoVideo')} 28`));
+    expect(all('.ex-row')).toHaveLength(28);
     const g = fakeRepo();
     await act(() => { render(null, host); });
     await mount(<ExercisesPage gym={gym} media={g.repo} sections={noSections.repo} cloudName={null} />);
@@ -178,7 +178,7 @@ describe('ExercisesPage', () => {
     await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     expect(host.textContent).toContain(en('state.errorTitle'));
     await click(byLabel(en('state.retry')));
-    expect(all('.ex-row')).toHaveLength(43);
+    expect(all('.ex-row')).toHaveLength(51);
   });
 
   it("shows the app's own drawing when the gym chose no picture, and a dumbbell tile for an exercise with none", async () => {
@@ -188,7 +188,9 @@ describe('ExercisesPage', () => {
     const img = row('Flat Dumbbell Press')?.querySelector<HTMLImageElement>('.thumb img');
     expect(img?.getAttribute('src')).toMatch(/assets\/exercises\/flat_db_press_thumb\.webp$/);
     expect(img?.getAttribute('alt')).toBe('');
+    // The 8 cardio exercises have no drawing yet: the dumbbell tile, never a broken image.
     expect(all('.ex-row .thumb img')).toHaveLength(43);
+    expect(row('Treadmill')?.querySelector('.thumb.pic-none')).not.toBeNull();
     expect(row('Sled Push')?.querySelector('.thumb.pic-none')).not.toBeNull();
     // A file that fails to load falls back to the tile.
     await act(() => { img?.dispatchEvent(new Event('error')); });
@@ -223,10 +225,10 @@ describe('ExercisesPage sections', () => {
   it('groups by muscle in order with counts', async () => {
     const f = fakeRepo(gymMedia([['abs', [pid(1)]]], [['plank', { id: 'dQw4w9WgXcQ', start: null, end: null }]]));
     await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
-    expect(secTitles()).toEqual(['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core']);
+    expect(secTitles()).toEqual(['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core', 'Cardio']);
     const core = m('#ex-sec-core');
     expect(core.textContent).toContain(en('ex.sectionCount', { count: 2, pictures: 1, videos: 1 }));
-    expect(all('nav.chips button')).toHaveLength(6);
+    expect(all('nav.chips button')).toHaveLength(7);
   });
 
   it('puts "Written by you" last', async () => {
@@ -276,7 +278,7 @@ describe('ExercisesPage sections', () => {
   it('works in Arabic', async () => {
     const f = fakeRepo();
     await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />, 'ar');
-    expect(secTitles()).toEqual(['صدر', 'ضهر', 'كتف', 'رجل', 'دراع', 'بطن']);
+    expect(secTitles()).toEqual(['صدر', 'ضهر', 'كتف', 'رجل', 'دراع', 'بطن', 'كارديو']);
     expect([...m('#ex-sec-legs').querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['أمامية', 'خلفية', 'سمانة']);
   });
 });
@@ -290,12 +292,12 @@ describe('exercises written into plans', () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(ok([OWN]))) });
     await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
     const rows = all('.ex-row');
-    expect(rows).toHaveLength(44);
+    expect(rows).toHaveLength(52);
     const own = rows.find((r) => r.textContent.includes('Testt'));
     expect(own?.getAttribute('href')).toBe(`/g/${GYM_ID}/exercises/ex-lq3k9a`);
     expect(own?.textContent).toContain(en('plan.ownExercise'));
     expect(own?.textContent).toContain(en('ex.videoNone'));
-    expect(host.textContent).toContain(en('ex.summary', { shown: 44, total: 44, pictures: 0, videos: 0 }));
+    expect(host.textContent).toContain(en('ex.summary', { shown: 52, total: 52, pictures: 0, videos: 0 }));
   });
 
   it('are found by search in both languages', async () => {
@@ -308,7 +310,7 @@ describe('exercises written into plans', () => {
   it('a failed read leaves the library list as it was', async () => {
     const f = fakeRepo(gymMedia(), { customExercises: vi.fn(() => Promise.resolve(failed({ kind: 'offline' }))) });
     await mount(<ExercisesPage gym={gym} media={f.repo} sections={noSections.repo} cloudName={null} />);
-    expect(all('.ex-row')).toHaveLength(43);
+    expect(all('.ex-row')).toHaveLength(51);
   });
 
   it('the page of one saves pictures under its own id', async () => {

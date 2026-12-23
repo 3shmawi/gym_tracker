@@ -74,14 +74,15 @@ test.describe('a member\'s plan', () => {
   });
 
   for (const lang of ['en', 'ar'] as const) {
-    test(`a cardio exercise is shown and kept (${lang})`, async ({ page }) => {
+    test(`a cardio exercise can be edited and keeps its target (${lang})`, async ({ page }) => {
       const run = { id: 'outdoor_run', name: { ar: 'جري', en: 'Outdoor run' }, sets: 1, reps: 1, rest: 60, step: 2.5, superset: false, unit: 'cardio', secs: 1800, meters: 2000, dist: 'm' };
       const body = samplePlan();
       (body.days[0] as { exercises: unknown[] }).exercises.unshift(run);
       const mock = await open(page, { lang, path: planPath(M.ahmed), plans: { [M.ahmed]: at(3, body) } });
       const name = lang === 'ar' ? 'جري' : 'Outdoor run';
-      const target = msg(lang, 'cardio.both', { distance: msg(lang, 'cardio.m', { n: '2000' }), time: msg(lang, 'cardio.min', { n: '30' }) });
-      await expect(row(page, name)).toContainText(target);
+      await expect(page.getByLabel(msg(lang, 'cardio.timeFor', { name }))).toHaveValue('30:00');
+      await expect(page.getByLabel(msg(lang, 'cardio.distanceFor', { name }), { exact: true })).toHaveValue('2000');
+      await expect(page.getByLabel(msg(lang, 'cardio.unitFor', { name }))).toHaveValue('m');
       await expect(page.getByLabel(msg(lang, 'plan.unitFor', { name }))).toHaveCount(0);
       await expect(page.getByLabel(msg(lang, 'plan.repsFor', { name }))).toHaveCount(0);
       const found = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

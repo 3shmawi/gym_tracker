@@ -21,7 +21,7 @@ const screens: Screen[] = [
     options: { path: memberPath(M.ahmed), progress: { [M.ahmed]: ahmedProgress() }, plans },
     ready: async (page, lang) => {
       const panel = page.getByRole('region', { name: msg(lang, 'prog.title', { gym: GYM_A.name }) });
-      await expect(panel.getByLabel(msg(lang, 'prog.exPick'))).toBeVisible();
+      await expect(panel.getByLabel(msg(lang, 'prog.exPick'), { exact: true })).toBeVisible();
       for (const s of await panel.getByText(msg(lang, 'prog.showTable')).all()) await s.click();
     },
   },

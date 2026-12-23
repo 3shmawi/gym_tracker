@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { parsePath } from '../src/app/router';
-import { byExercise, daysSince, exerciseSummary, firstShownWeek, LEFT_OPEN_SECONDS, MOVE_DAY_ID, needsTraining, perWeek, ProgressRepository, recentRecords, recentStats, toPoint, toSummary, toWorkout, weeksFrom, type ExercisePoint, type Summary, type Workout } from '../src/progress/progress';
+import { byExercise, cardioSummary, daysSince, exerciseSummary, firstShownWeek, LEFT_OPEN_SECONDS, MOVE_DAY_ID, needsTraining, perWeek, ProgressRepository, recentRecords, recentStats, toPoint, toSummary, toWorkout, weeksFrom, type ExercisePoint, type Summary, type Workout } from '../src/progress/progress';
 import { cairoDate, dateLabel, gymWeek, num, startOfWeek, weekLabel, weekOfStart } from '../src/progress/weeks';
 
 const M = 'a0000000-0000-4000-8000-000000000001';
@@ -159,7 +159,7 @@ describe('chart data', () => {
   });
 
   it('records of the last 30 days and days since the last workout (Cairo dates)', () => {
-    const p = (daysAgo: number, isRecord: boolean): ExercisePoint => ({ sessionId: 's', exerciseId: 'a', finishedAt: new Date(now.getTime() - daysAgo * 86_400_000), topWeight: 10, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false });
+    const p = (daysAgo: number, isRecord: boolean): ExercisePoint => ({ sessionId: 's', exerciseId: 'a', finishedAt: new Date(now.getTime() - daysAgo * 86_400_000), topWeight: 10, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null });
     expect(recentRecords([p(1, true), p(29, true), p(31, true), p(2, false)], now)).toBe(2);
     expect(daysSince(null, now)).toBeNull();
     expect(daysSince(now, now)).toBe(0);
@@ -168,7 +168,7 @@ describe('chart data', () => {
   });
 
   it('summarises each exercise: first, latest, best, change, last date, records', () => {
-    const p = (ex: string, day: number, weight: number, isRecord = false): ExercisePoint => ({ sessionId: `s${String(day)}${ex}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: weight, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false });
+    const p = (ex: string, day: number, weight: number, isRecord = false): ExercisePoint => ({ sessionId: `s${String(day)}${ex}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: weight, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null });
     const rows = exerciseSummary([p('a', 1, 20), p('a', 8, 25, true), p('a', 15, 22.5), p('b', 20, 40), p('c', 3, 0), p('c', 4, 5)]);
     expect(rows.map((r) => r.exerciseId)).toEqual(['b', 'a', 'c']);
     expect(rows[1]).toMatchObject({ first: 20, latest: 22.5, best: 25, change: 2.5, changePercent: 12.5, records: 1 });
@@ -207,7 +207,7 @@ describe('chart data', () => {
   });
 
   it('groups exercise points oldest first, most recent exercise first', () => {
-    const p = (ex: string, day: number, w: number) => ({ sessionId: `s${day}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: w, repsAtTop: 10, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false });
+    const p = (ex: string, day: number, w: number) => ({ sessionId: `s${day}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: w, repsAtTop: 10, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null });
     const map = byExercise([p('a', 3, 20), p('b', 5, 40), p('a', 1, 18)]);
     expect([...map.keys()]).toEqual(['b', 'a']);
     expect(map.get('a')?.map((x) => x.topWeight)).toEqual([18, 20]);
@@ -257,7 +257,7 @@ describe('ProgressRepository', () => {
     expect(calls.find((c) => c.table === 'member_session_stats')?.columns).toContain('skipped_exercise_ids');
   });
 
-  it('leaves cardio points out of the weight progress, not out of the workouts', async () => {
+  it('keeps cardio points, and every weight figure leaves them out', async () => {
     const point = (exercise: string, extra: Record<string, unknown>) => ({ session_id: S1, exercise_id: exercise, finished_at: '2026-11-10T10:00:00Z', top_weight: 0, reps_at_top: 1, is_record: false, ...extra });
     const session = { session_id: S1, day_id: 'day-1', finished_at: '2026-11-10T10:00:00Z', duration_seconds: 1800, sets_done: 2, sets_logged: 2, planned_sets: 2, skipped_exercise_ids: [] };
     const { client, calls } = fake((c) => {
@@ -266,7 +266,8 @@ describe('ProgressRepository', () => {
       return [point('outdoor_run', { cardio_secs: 1780, cardio_meters: 5000, is_cardio: true }), point('flat_db_press', { top_weight: 20, reps_at_top: 10, cardio_secs: null, cardio_meters: null, is_cardio: false })];
     });
     const r = await new ProgressRepository(client).load(M, new Date('2026-11-11T10:00:00Z'));
-    expect(r.ok && r.value.points.map((p) => p.exerciseId)).toEqual(['flat_db_press']);
+    expect(r.ok && r.value.points.map((p) => p.exerciseId)).toEqual(['outdoor_run', 'flat_db_press']);
+    expect(r.ok && exerciseSummary(r.value.points).map((x) => x.exerciseId)).toEqual(['flat_db_press']);
     expect(r.ok && r.value.workouts[0]?.setsDone).toBe(2);
     expect(calls.find((c) => c.table === 'member_exercise_progress')?.columns).toContain('cardio_secs, cardio_meters, is_cardio');
   });
@@ -326,10 +327,10 @@ describe('lastTopSets (the plan editor\'s "Last" line)', () => {
   }
   const row = (exercise: string, day: number, weight: unknown) => ({ session_id: S1, exercise_id: exercise, finished_at: `2026-11-${String(day).padStart(2, '0')}T10:00:00Z`, top_weight: weight, reps_at_top: 5, is_record: false });
 
-  it('leaves cardio out: it has no weight to show', async () => {
-    const { client: c, calls } = client([{ ...row('run', 9, 0), cardio_secs: 1780, cardio_meters: 5000, is_cardio: true }, row('a', 8, 100)]);
+  it('gives cardio its newest result; a bare set is not one', async () => {
+    const { client: c, calls } = client([{ ...row('run', 10, 20), cardio_secs: null, cardio_meters: null, is_cardio: true }, { ...row('run', 9, 0), cardio_secs: 1780, cardio_meters: 5000, is_cardio: true }, row('a', 8, 100)]);
     const r = await new ProgressRepository(c).lastTopSets(M);
-    expect(r.ok && [...r.value.keys()]).toEqual(['a']);
+    expect(r.ok && [...r.value].map(([id, p]) => [id, p.cardioSecs])).toEqual([['run', 1780], ['a', null]]);
     expect(String(calls.find(([name]) => name === 'select')?.[1])).toContain('cardio_secs, cardio_meters, is_cardio');
   });
 
@@ -348,5 +349,29 @@ describe('lastTopSets (the plan editor\'s "Last" line)', () => {
     const crafted = client([]);
     expect((await new ProgressRepository(crafted.client).lastTopSets("x' or 1=1")).ok).toBe(false);
     expect(crafted.calls).toEqual([]);
+  });
+});
+
+describe('cardio beside weights', () => {
+  const p = (exerciseId: string, day: number, over: Partial<ExercisePoint> = {}): ExercisePoint => ({ sessionId: `s${String(day)}`, exerciseId, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: 0, repsAtTop: 1, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: true, rounds: 1, ...over });
+  const bare = p('run', 9, { topWeight: 40, isRecord: true });
+  const points = [p('run', 1, { cardioMeters: 5000, cardioSecs: 1900 }), p('run', 2, { cardioMeters: 5000, cardioSecs: 1780 }), p('run', 3, { cardioMeters: 5000 }), p('run', 4, { cardioSecs: 4000 }), bare, p('rope', 5, { cardioSecs: 300 }), p('rope', 6, { cardioSecs: 420 }), p('press', 7, { isCardio: false, topWeight: 20, isRecord: true })];
+
+  it('every weight figure leaves cardio out, bare sets too', () => {
+    expect(exerciseSummary(points).map((r) => r.exerciseId)).toEqual(['press']);
+    expect(recentRecords(points, new Date(Date.UTC(2026, 10, 10)))).toBe(1);
+  });
+
+  it('the latest workout, and the best round: longest distance, then shorter time; else longest time', () => {
+    const [run, rope] = cardioSummary(points);
+    expect(run).toMatchObject({ exerciseId: 'run', latest: bare, workouts: 5, best: { cardioMeters: 5000, cardioSecs: 1780 } });
+    expect(rope?.best?.cardioSecs).toBe(420);
+    expect(cardioSummary([bare])[0]?.best).toBeNull();
+  });
+
+  it('reads the rounds of a workout', () => {
+    const row = { session_id: 's', exercise_id: 'run', finished_at: '2026-11-01T10:00:00Z', top_weight: 0, reps_at_top: 1, sets_done: 3 };
+    expect(toPoint(row)?.rounds).toBe(3);
+    expect(toPoint({ ...row, sets_done: 'x' })?.rounds).toBeNull();
   });
 });
