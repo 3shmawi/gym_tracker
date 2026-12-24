@@ -1,5 +1,6 @@
 import type { Failure } from '../core/failure';
 import { numberLocale, type I18n, type MessageKey } from '../i18n';
+import { formatClock } from './cardioEntry';
 import type { Change, TargetField } from './diff';
 import type { CardioTarget, PlanName } from './model';
 import type { EditError } from './edit';
@@ -87,22 +88,30 @@ export function changeLine({ t, lang }: Pick<I18n, 't' | 'lang'>, c: Change): st
   }
 }
 
-const two = (n: number) => String(n).padStart(2, '0');
-
 /** Whole minutes read "20 min"; anything else reads as a clock, "29:40" or "1:05:30". */
 function cardioTime(t: I18n['t'], secs: number): string {
   if (secs % 60 === 0) return t('cardio.min', { n: String(secs / 60) });
-  const h = Math.floor(secs / 3600);
-  const m = Math.floor(secs / 60) % 60;
-  return h > 0 ? `${h}:${two(m)}:${two(secs % 60)}` : `${m}:${two(secs % 60)}`;
+  return formatClock(secs);
+}
+
+// Given to t() as text, without grouping: "2000 m", never "2,000 m".
+const plainNumber = (lang: I18n['lang'], v: number) => new Intl.NumberFormat(numberLocale(lang), { maximumFractionDigits: 2, useGrouping: false }).format(v);
+
+/** "5 km" or "2000 m", as the plan writes this exercise's distances. */
+export function cardioDistance({ t, lang }: Pick<I18n, 't' | 'lang'>, meters: number, inMeters: boolean): string {
+  return inMeters ? t('cardio.m', { n: plainNumber(lang, meters) }) : t('cardio.km', { n: plainNumber(lang, meters / 1000) });
+}
+
+/** "5:56 /km"; null under 100 m or when a value is missing. Worked out, never stored. */
+export function cardioPace(t: I18n['t'], secs: number | null, meters: number | null): string | null {
+  if (secs === null || meters === null || meters < 100) return null;
+  return t('cardio.pace', { n: formatClock(Math.round((secs * 1000) / meters)) });
 }
 
 /** What a cardio exercise asks for: a time, a distance, or a distance within a time. */
 export function cardioTarget({ t, lang }: Pick<I18n, 't' | 'lang'>, { secs, meters, inMeters }: CardioTarget): string {
-  // Given to t() as text, without grouping: "2000 m", never "2,000 m".
-  const num = (v: number) => new Intl.NumberFormat(numberLocale(lang), { maximumFractionDigits: 2, useGrouping: false }).format(v);
   const time = secs === undefined ? null : cardioTime(t, secs);
   if (meters === undefined) return time ?? '';
-  const distance = inMeters ? t('cardio.m', { n: num(meters) }) : t('cardio.km', { n: num(meters / 1000) });
+  const distance = cardioDistance({ t, lang }, meters, inMeters === true);
   return time === null ? distance : t('cardio.both', { distance, time });
 }

@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { linkHandler, navigate, pathOf, type Route } from '../app/router';
 import { cleanName } from '../core/text';
-import { asListed, matchesQuery, OFFERED_LIBRARY } from '../exercises/catalog';
+import { asListed, matchesQuery } from '../exercises/catalog';
+import { LIBRARY } from '../exercises/library';
 import { gymExerciseLike, nextPosition, type GymSectionsData, type GymSectionsRepository } from '../exercises/gymSections';
 import { arrangeForGym } from '../exercises/sections';
 import type { MediaRepository } from '../exercises/media';
@@ -20,7 +21,7 @@ import { ErrorView, LoadingView, StateBlock } from '../ui/states';
 type Tab = 'all' | 'mine' | 'no_video' | 'no_pictures';
 const TABS: readonly Tab[] = ['all', 'mine', 'no_pictures', 'no_video'];
 const SEARCH_MAX = 60;
-const LISTED = OFFERED_LIBRARY.map(asListed);
+const LISTED = LIBRARY.map(asListed);
 
 const hasMine = (media: GymMedia, e: ExerciseLike) => media.pictures.has(e.id) || media.videos.has(e.id);
 const hasNoVideo = (media: GymMedia, e: ExerciseLike) => !media.videos.has(e.id) && !e.libraryVideo;

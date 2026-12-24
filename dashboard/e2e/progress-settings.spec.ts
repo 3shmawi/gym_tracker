@@ -56,7 +56,7 @@ test.describe('member progress', () => {
     await expect(press).toContainText('20');
     await expect(press).toContainText(en('prog.changeText', { kg: '+2.5', percent: '+12.5' }));
     // Weight progress with the record marked.
-    await expect(panel.getByLabel(en('prog.exPick'))).toHaveValue('flat_db_press');
+    await expect(panel.getByLabel(en('prog.exPick'), { exact: true })).toHaveValue('flat_db_press');
     await expect(panel.getByRole('img', { name: /Flat Dumbbell Press: top weight per workout\. From 20 kg to 22\.5 kg\. Records: 1\./ })).toBeVisible();
   });
 

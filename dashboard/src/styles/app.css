@@ -439,6 +439,13 @@ table.plan-t .who > .stack-xs{min-width:112px}
 table.plan-t .who b{overflow-wrap:break-word}
 table.plan-t .row-acts{flex-wrap:wrap;width:90px;margin-inline-start:auto}
 table.plan-t .num-in{width:64px;padding-inline:6px}
+.cardio-fields{display:flex;flex-direction:column;gap:4px;width:190px}
+.cardio-fields .cardio-in{min-height:44px;padding-inline:8px;font-variant-numeric:tabular-nums}
+.cardio-dist{display:flex;gap:6px}
+.cardio-dist .cardio-in{flex:1;min-width:0}
+table.plan-t .cardio-dist .cardio-unit{width:84px;min-width:84px;flex:none;padding-inline:8px 28px}
+.cardio-under{margin-bottom:6px}
+.cardio-under p{margin:0}
 /* as wide as what is visible, also when the table scrolls sideways */
 .coach{display:flex;flex-direction:column;gap:8px;min-width:0;position:sticky;inset-inline-start:10px;max-width:calc(100cqi - 20px)}
 .coach .btn{align-self:flex-start}
@@ -502,6 +509,8 @@ tr.differs td{background:color-mix(in srgb,var(--warn) 8%,transparent)}
 .chart .grid{stroke:var(--line);stroke-width:1}
 .chart .threshold{stroke:var(--t3);stroke-width:1;stroke-dasharray:4 4}
 .chart .axis{fill:var(--t2);font-size:11px;font-family:"Inter",sans-serif}
+/* The chart is left to right; an Arabic date under it still reads in its own order. */
+:root[dir="rtl"] .chart .tick{direction:rtl}
 .chart .mark{fill:var(--chart)}
 .chart .zero{stroke:var(--t3);stroke-width:2}
 .chart .hit{fill:transparent}
@@ -670,6 +679,8 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
   table.plan-t .num-in,table.plan-t .sel-in{width:100%;min-width:0}
   table.plan-t .row-acts{justify-content:flex-end;flex-wrap:wrap;width:auto}
   table.plan-t .who > .stack-xs{min-width:0}
+  table.plan-t td.cardio-cell{grid-column:1/-1}
+  .cardio-fields{width:auto}
   .coach{position:static;max-width:none}
   table.plan-t tr.paired{border-style:dashed}
   table.plan-t tr.differs{background:color-mix(in srgb,var(--warn) 8%,var(--surface))}

@@ -8,8 +8,9 @@ import { useI18n } from '../i18n';
 import type { Member } from '../members/members';
 import type { Plan } from '../plans/model';
 import type { PlansRepository } from '../plans/plans';
-import { byExercise, daysSince, exerciseSummary, IDLE_DAYS, MOVE_DAY_ID, perWeek, recentRecords, recentStats, type Progress, type ProgressRepository } from '../progress/progress';
+import { byExercise, cardioSummary, daysSince, exerciseSummary, IDLE_DAYS, MOVE_DAY_ID, perWeek, recentRecords, recentStats, type Progress, type ProgressRepository } from '../progress/progress';
 import { dateLabel, gymWeek, num, weekLabel, weekTick } from '../progress/weeks';
+import { CardioProgress } from './CardioProgress';
 import { BarChart, LineChart } from './Charts';
 import { Icon } from './icons';
 import { ExerciseThumb } from './Picture';
@@ -97,7 +98,10 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, refres
   if (data.state === 'loading') return <section class="panel" aria-labelledby="s-progress" aria-busy="true">{title}<span class="sr-only">{t('prog.loading')}</span><LoadingView /></section>;
   if (data.state === 'failed') return <section class="panel" aria-labelledby="s-progress">{title}<ErrorView failure={data.failure} onRetry={() => void reload()} /></section>;
 
-  const { summary, weeks, workouts, recent, points } = data.progress;
+  const { summary, weeks, workouts, recent, points: allPoints } = data.progress;
+  // Weight figures never count cardio; it has its own section.
+  const points = allPoints.filter((p) => !p.isCardio);
+  const cardioRows = cardioSummary(allPoints);
   const plan = data.plan;
   if (!summary || summary.workoutsTotal === 0) {
     return (
@@ -261,8 +265,8 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, refres
 
       <p class="cap">{t('prog.recentNote')}</p>
 
-      <h3 class="h3">{t('prog.exTitle')}</h3>
-      {chosen === null ? (
+      {chosen === null && cardioRows.length > 0 ? null : <h3 class="h3">{t('prog.exTitle')}</h3>}
+      {chosen === null && cardioRows.length > 0 ? null : chosen === null ? (
         <p class="cap">{t('prog.exNone')}</p>
       ) : (
         <>
@@ -328,6 +332,16 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, refres
           </details>
         </>
       )}
+      {cardioRows.length > 0 ? (
+        <CardioProgress
+          rows={cardioRows}
+          points={allPoints}
+          exName={exName}
+          inMeters={(id) => plan?.days.flatMap((d) => d.exercises).find((e) => e.id === id && e.unit === 'cardio')?.inMeters ?? libraryExercise(id)?.inMeters ?? false}
+          cover={(id) => covers.get(id)?.[0]}
+          cloudName={cloudName}
+        />
+      ) : null}
     </section>
   );
 }

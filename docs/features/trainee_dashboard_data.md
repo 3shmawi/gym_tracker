@@ -31,10 +31,10 @@ Cardio (migration 0067, [design](../designs/cardio_logging.md)):
 distance, then the shorter time, a timed round before an untimed one; with no
 distance, the longest time). `is_cardio` is true once any set of that member
 and exercise has a time or distance, and `is_record` is then false. The
-dashboard reads the three columns and, until the coach's web shows cardio
-(PR 4), leaves cardio rows out of the weight table, chart, record counts and
-the plan editor's "Last" line. Workout counts, sets and minutes include
-cardio.
+dashboard reads the three columns and `sets_done` (the rounds). Cardio rows
+are left out of every weight figure (table, chart, record counts, the kg
+"Last" line) and shown in their own section and in the plan editor's cardio
+"Last" line. Workout counts, sets and minutes include cardio.
 
 ## Who can read (and cannot)
 The trainee: their own gym rows. Owner: all members'. Captain: trainees' only.

@@ -63,6 +63,8 @@ export interface ExercisePoint {
   readonly cardioMeters: number | null;
   /** The member has logged a time or distance on this exercise. */
   readonly isCardio: boolean;
+  /** Done sets of this workout: the rounds of a cardio exercise. */
+  readonly rounds: number | null;
 }
 
 export interface Progress {
@@ -153,7 +155,7 @@ export function toPoint(r: Record<string, unknown>): ExercisePoint | null {
   const weight = decimal(r.top_weight);
   const reps = nonNeg(r.reps_at_top);
   if (typeof r.session_id !== 'string' || typeof r.exercise_id !== 'string' || !PLAN_ID.test(r.exercise_id) || !finishedAt || weight === null || reps === null) return null;
-  return { sessionId: r.session_id, exerciseId: r.exercise_id, finishedAt, topWeight: weight, repsAtTop: reps, isRecord: r.is_record === true, cardioSecs: within(r.cardio_secs, 36_000), cardioMeters: within(r.cardio_meters, 300_000), isCardio: r.is_cardio === true };
+  return { sessionId: r.session_id, exerciseId: r.exercise_id, finishedAt, topWeight: weight, repsAtTop: reps, isRecord: r.is_record === true, cardioSecs: within(r.cardio_secs, 36_000), cardioMeters: within(r.cardio_meters, 300_000), isCardio: r.is_cardio === true, rounds: nonNeg(r.sets_done) };
 }
 
 const rows = <T>(list: unknown, map: (r: Record<string, unknown>) => T | null): T[] =>
@@ -236,7 +238,7 @@ export function recentStats(workouts: readonly Workout[], now: Date): RecentStat
 /** New records in the last `days` days. */
 export function recentRecords(points: readonly ExercisePoint[], now: Date, days = 30): number {
   const from = now.getTime() - days * 86_400_000;
-  return points.filter((p) => p.isRecord && p.finishedAt.getTime() >= from && p.finishedAt.getTime() <= now.getTime()).length;
+  return points.filter((p) => !p.isCardio && p.isRecord && p.finishedAt.getTime() >= from && p.finishedAt.getTime() <= now.getTime()).length;
 }
 
 /** Calendar days (Cairo) since the last workout; null when there is none. */
@@ -257,9 +259,9 @@ export interface ExerciseRow {
   readonly records: number;
 }
 
-/** One row per exercise, the most recently trained first. */
+/** Weight progress: one row per strength exercise, the most recently trained first. */
 export function exerciseSummary(points: readonly ExercisePoint[]): ExerciseRow[] {
-  return [...byExercise(points).entries()].map(([exerciseId, list]) => {
+  return [...byExercise(points.filter((p) => !p.isCardio)).entries()].map(([exerciseId, list]) => {
     const first = list[0]?.topWeight ?? 0;
     const latestPoint = list.at(-1);
     const latest = latestPoint?.topWeight ?? 0;
@@ -274,6 +276,41 @@ export function exerciseSummary(points: readonly ExercisePoint[]): ExerciseRow[]
       lastAt: latestPoint?.finishedAt ?? new Date(0),
       records: list.filter((p) => p.isRecord).length,
     };
+  });
+}
+
+/** A point with a time or a distance; a cardio point without both is "bare" (an old app's set). */
+export const hasCardioValues = (p: ExercisePoint): boolean => p.cardioSecs !== null || p.cardioMeters !== null;
+
+/**
+ * Is `a` a better round than `b` (the server's and the app's order): the longest
+ * distance, then the shorter time (one with a time first); with no distance, the
+ * longest time.
+ */
+function betterRound(a: ExercisePoint, b: ExercisePoint): boolean {
+  if (a.cardioMeters !== b.cardioMeters) return a.cardioMeters !== null && (b.cardioMeters === null || a.cardioMeters > b.cardioMeters);
+  if (a.cardioSecs === null) return false;
+  if (b.cardioSecs === null) return true;
+  return a.cardioMeters === null ? a.cardioSecs > b.cardioSecs : a.cardioSecs < b.cardioSecs;
+}
+
+export interface CardioRow {
+  readonly exerciseId: string;
+  /** The newest workout (it may be bare). */
+  readonly latest: ExercisePoint;
+  /** The best round ever; null when every workout is bare. */
+  readonly best: ExercisePoint | null;
+  readonly workouts: number;
+  readonly lastAt: Date;
+}
+
+/** One row per cardio exercise, the most recently trained first. */
+export function cardioSummary(points: readonly ExercisePoint[]): CardioRow[] {
+  return [...byExercise(points.filter((p) => p.isCardio)).entries()].flatMap(([exerciseId, list]) => {
+    const latest = list.at(-1);
+    if (!latest) return [];
+    const best = list.filter(hasCardioValues).reduce<ExercisePoint | null>((found, p) => (found === null || betterRound(p, found) ? p : found), null);
+    return [{ exerciseId, latest, best, workouts: list.length, lastAt: latest.finishedAt }];
   });
 }
 
@@ -324,7 +361,7 @@ export class ProgressRepository {
           .limit(MAX_WORKOUTS),
         this.supabase
           .from('member_exercise_progress')
-          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio')
+          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio, sets_done')
           .eq('membership_id', membershipId)
           .order('finished_at')
           .limit(MAX_POINTS),
@@ -337,8 +374,8 @@ export class ProgressRepository {
         weeks: weeksFrom(parsed, now, firstShownWeek(now, joinedAt, summ?.firstWorkoutAt ?? null, earliest)),
         workouts: parsed.slice(0, WORKOUTS_SHOWN),
         recent: parsed,
-        // Cardio has no weight: left out of the kg table, chart and record counts until the web shows it (PR 4).
-        points: rows(unwrap(points), toPoint).filter((x) => !x.isCardio),
+        // Cardio points have no weight: every kg figure skips them (cardioSummary shows them).
+        points: rows(unwrap(points), toPoint),
       };
     });
   }
@@ -350,14 +387,14 @@ export class ProgressRepository {
       const list = unwrap(
         await this.supabase
           .from('member_exercise_progress')
-          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio')
+          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio, sets_done')
           .eq('membership_id', membershipId)
           .order('finished_at', { ascending: false })
           .limit(MAX_LAST_POINTS),
       );
       const out = new Map<string, ExercisePoint>();
-      // Cardio has no weight to show as "Last" until PR 4.
-      for (const p of rows(list, toPoint)) if (!p.isCardio && !out.has(p.exerciseId)) out.set(p.exerciseId, p);
+      // A bare set of a cardio exercise is not a "last time".
+      for (const p of rows(list, toPoint)) if ((!p.isCardio || hasCardioValues(p)) && !out.has(p.exerciseId)) out.set(p.exerciseId, p);
       return out;
     });
   }

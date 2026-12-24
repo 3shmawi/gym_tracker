@@ -124,16 +124,17 @@ describe('PlanPage state', () => {
     expect(s.plans.save).toHaveBeenCalledWith(id(1), 2, expect.objectContaining({ days: [expect.objectContaining({ exercises: [expect.objectContaining({ sets: 2, reps: 6, top: 10 })] })] }));
   });
 
-  it('a cardio exercise reads its target; nothing changes its kind; a save keeps it', async () => {
+  it('a cardio exercise has time and distance, no reps, step or unit; a save keeps the target', async () => {
     const run = { id: 'run', name: { ar: 'جري', en: 'Run' }, sets: 1, reps: 1, rest: 60, step: 2.5, superset: false, unit: 'cardio' as const, secs: 1800, meters: 5000 };
     const p: Plan = { days: [{ id: 'day-1', name: { ar: 'صدر', en: 'Chest' }, exercises: [run] }] };
     const s = setup({ get: vi.fn(() => Promise.resolve(ok(stored(p, 2)))) });
     await mount(s);
-    expect(host.textContent).toContain('5 km in under 30 min');
+    expect(host.querySelector<HTMLInputElement>(`input[aria-label="${en('cardio.timeFor', { name: 'Run' })}"]`)?.value).toBe('30:00');
+    expect(host.querySelector<HTMLInputElement>(`input[aria-label="${en('cardio.distanceFor', { name: 'Run' })}"]`)?.value).toBe('5');
     expect(host.querySelector(`input[aria-label="${en('plan.repsFor', { name: 'Run' })}"]`)).toBeNull();
     expect(host.querySelector(`select[aria-label="${en('plan.unitFor', { name: 'Run' })}"]`)).toBeNull();
     expect(host.querySelector(`select[aria-label="${en('plan.stepFor', { name: 'Run' })}"]`)).toBeNull();
-    await setNumber(en('plan.setsFor', { name: 'Run' }), '3');
+    await setNumber(en('plan.roundsFor', { name: 'Run' }), '3');
     await act(() => { button(en('plan.save')).click(); });
     await flush();
     expect(s.plans.save).toHaveBeenCalledWith(id(1), 2, expect.objectContaining({ days: [expect.objectContaining({ exercises: [{ ...run, sets: 3 }] })] }));
@@ -227,7 +228,7 @@ describe('PlanPage state', () => {
     await flush();
     const dialog = document.querySelector('[role="dialog"]');
     const heads = () => [...(dialog?.querySelectorAll('h3.pick-sec') ?? [])].map((h) => h.textContent);
-    expect(heads()).toEqual(['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core']);
+    expect(heads()).toEqual(['Chest', 'Back', 'Shoulders', 'Legs', 'Arms', 'Core', 'Cardio']);
     expect([...(dialog?.querySelectorAll('h4.pick-sub') ?? [])].map((h) => h.textContent)).toContain('Quads');
     const input = dialog?.querySelector<HTMLInputElement>('#pick-search');
     await act(() => {
@@ -245,7 +246,7 @@ describe('PlanPage state', () => {
 
 const bench = (over: Partial<Plan['days'][number]['exercises'][number]> = {}) => ({ id: 'abs', name: { ar: 'بطن', en: 'Abs' }, sets: 3, reps: 8, rest: 90, step: 5, superset: false, unit: 'kg' as const, ...over });
 const coachPlan = (over: Parameters<typeof bench>[0] = {}): Plan => ({ days: [{ id: 'day-1', name: { ar: 'صدر', en: 'Chest' }, exercises: [bench(over)] }, { id: 'day-2', name: { ar: 'رجل', en: 'Legs' }, exercises: [] }] });
-const point = (topWeight: number) => ({ sessionId: 's', exerciseId: 'abs', finishedAt: new Date('2026-12-12T10:00:00Z'), topWeight, repsAtTop: 5, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false });
+const point = (topWeight: number) => ({ sessionId: 's', exerciseId: 'abs', finishedAt: new Date('2026-12-12T10:00:00Z'), topWeight, repsAtTop: 5, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null });
 
 async function coachMount(p: Plan, over: { last?: number; lastFails?: boolean; save?: unknown } = {}) {
   const s = setup({ get: vi.fn(() => Promise.resolve(ok(stored(p, 2)))), ...(over.save ? { save: over.save } : {}) });
