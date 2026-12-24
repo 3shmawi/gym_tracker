@@ -5,9 +5,9 @@ const path = require('path');
 (async () => {
   const [, , mode, v, a, b, c] = process.argv;
   const br = await chromium.launch({ args: ['--allow-file-access-from-files', '--font-render-hinting=none'] });
-  const tall = v.length > 1, page = await br.newPage({ viewport: tall ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 } });
+  const tall = v.length > 1 && v !== 'demo', page = await br.newPage({ viewport: tall ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 } });
   page.on('console', m => console.log('console:', m.text())); page.on('pageerror', e => { console.log('pageerror:', e.message); process.exitCode = 1; });
-  await page.goto(`file://${path.resolve(__dirname, 'index.html')}?v=${tall ? 'b' : v}&film=${tall ? v : 'master'}${mode === 'cover' ? '&cover=1' : ''}`); await page.evaluate(() => window.__ready);
+  await page.goto(`file://${path.resolve(__dirname, 'index.html')}?v=${v.length > 1 ? 'b' : v}&film=${v.length > 1 ? v : 'master'}${mode === 'cover' ? '&cover=1' : ''}`); await page.evaluate(() => window.__ready);
   if (mode === 'cover') await page.screenshot({ path: a, type: 'jpeg', quality: 94 });
   else if (mode === 'cues') { const c = await page.evaluate(() => __cues()); require('fs').writeFileSync(a, JSON.stringify(c)); console.log(v, c.len, c.events.length); }
   else if (mode === 'still') for (const t of a.split(',')) { await page.evaluate(t => __seek(t), +t); await page.screenshot({ path: `${process.env.STILLS || 'stills'}/${v}_${(+t).toFixed(3)}.jpg`, type: 'jpeg', quality: 88 }); }

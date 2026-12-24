@@ -173,13 +173,15 @@ def hook_desk():
 
 def film(c):
     d, e = S.D, c['end']; cues(c)
-    if V in 'ab':
+    if V.startswith('demo'):
+        ch = [0]; first = 0
+    elif V in 'ab':
         ch = [16, 108, 144, 188]; first = 16
     else:
         globals()['hook_' + V](); S.riser(1.4, 3.0, 1.1); S.pad(0, 'Am', 3.0, .9, 1200)
         S.impact(3.0, 1.3); sub(3, 1.0); S.sparkle(3.1, .9); S.pad(3.0, 'Am', 1.0, 1.0, 2400); ch = [4]; first = 4
     for i in range(int((e - first) / 2)):
-        t = first + i * 2; k = max(n for n, x in enumerate(ch) if x <= t); song = k if V in 'ab' else {'trainee': 0, 'coach': 1, 'gym': 2, 'desk': 3}[V]
+        t = first + i * 2; k = max(n for n, x in enumerate(ch) if x <= t); song = k if V in 'ab' else {'trainee': 0, 'coach': 1, 'gym': 2, 'desk': 3}.get(V, 2)
         since = (t - ch[k]) / 2; ends = (ch[k + 1] if k + 1 < len(ch) else e) - t
         if V in 'ab':
             lvl = [2, 2, 3, 3, 1, 1, 2, 2, 3, 3, 2, 1][int(since) % 12]

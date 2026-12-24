@@ -73,3 +73,5 @@ body.v,body.v #stage{width:1080px;height:1920px}html:has(body.v){width:1080px;he
 .cvt{position:absolute;right:90px;top:46px;width:1190px;text-align:right}.cvt .cl{position:absolute;left:0;top:10px;width:190px;height:144px}.cvt .tt{font:800 104px/1.25 Cairo,Inter;padding-left:0;text-wrap:balance}.cvt .sb{font:700 42px/1.5 Cairo,Inter;color:var(--p)}
 .v .cvt{right:50px;left:50px;width:auto;top:225px;text-align:center}.v .cvt .cl{position:static;margin:0 auto 14px;width:200px;height:152px}.v .cvt .tt{font-size:118px;line-height:1.2}.v .cvt .sb{font-size:50px}
 .cvt .sb{margin-top:16px}
+.lift{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;border-radius:20px;box-shadow:0 40px 90px #000d,0 0 0 2px #4ADE80,0 0 70px #22C55E55}.lift img{position:absolute;display:block}
+.cp.ctr{left:0;right:0;top:40px;align-items:center;text-align:center}.cp.ctr .tt{font-size:92px;white-space:nowrap}

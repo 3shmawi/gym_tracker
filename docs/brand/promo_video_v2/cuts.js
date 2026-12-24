@@ -26,6 +26,8 @@ const FILMS = {
   gym: { hook: 'gym', q: 'عدّل خطة واحدة.. توصل للكل', caps: [cap(4, 10, 'أسامي الجيم كلها.. من Excel'), cap(10, 16, 'عدّل مرة.. وطبّق على الكل'), cap(16, 22, 'شوف كل متدرب وصل لفين'), cap(22, 28, 'التطبيق بلون جيمك'), cap(28, 32, 'خبر الجيم.. يوصل إشعار', 'للي مفعّل الإشعارات')], vis: [[4, 7, 'excel', .2, 1.7], [7, 10, 'cards', 1.2, 1.5], [10, 16, 'template', 0, .7], [16, 20, 'progress', .6, 1.4], [20, 22, 'staff', .3, 1.6], [22, 28, 'colour', 0, .68], [28, 32, 'news', 0]], end: [32, 38, 'جيمك.. في جيب كل متدرب', 'لصاحب الجيم والكابتن: كلّمنا'] },
   desk: { hook: 'desk', q: 'اشتراكه خلص ولا لسه؟', caps: [cap(4, 10, 'امسح الكارنيه.. وادخل'), cap(10, 16, 'اشتراك.. بيع.. مصروف'), cap(16, 22, 'هيخلص قريب؟ كلّمه بدوسة', 'الرسالة جاهزة، وانت اللي بتبعتها'), cap(22, 28, 'يطلب التجديد من موبايله', 'في الجيمات اللي مفعّلة الطلبات'), cap(28, 32, 'وأسبوعك كله في كارت')], vis: [[4, 10, 'scan', 0], [10, 14, 'sell', 0], [14, 16, 'cash', 1.4], [16, 22, 'follow', 0, .7], [22, 28, 'request', 0, .7], [28, 30, 'alerts', 0], [30, 32, 'ownerWeek', 0]], end: [32, 38, 'عايز Azm\u00a0Desk؟ كلّمنا', 'لويندوز'] },
 };
+const demo = m => ({ caps: [cap(0, 3, 'عدّل مرة.. وطبّق على الكل', '', m), cap(3, 6, 'توصل لموبايل كل متدرب', '', VT ? m : S), cap(6, 11, 'امسح الكارنيه.. وادخل', '', m)], vis: [[0, 3, 'xTpl', 0], [3, 6, 'xPlan', 2.1], [6, 11, 'xScan', 0]], end: [11, 12, 'عزم', ''] });
+FILMS.demo = demo('ctr'); FILMS.demov = demo('ctr');
 const FM = FILMS[FILM];
 
 // ---------- background, pictures, captions ----------
@@ -44,13 +46,13 @@ if (FM.wall) { const R = rng(9), N0 = ['c_plan1', 'g_prog1', 'd_ok', 'g_codes', 
   tick(t => { const on = t >= 232 && t < 236; root.style.display = on ? 'block' : 'none'; if (!on) return; const u = t - 232, c = eio(P(u, 2.9, .95)); L.forEach(q => { const k = eo5(P(u, q.d, .6)); q.n.style.opacity = clamp(k * 2) * (.62 - .2 * P(u, 1.4, .4)) * (1 - P(u, 3.6, .25)); q.n.style.transform = `translate(${lerp(q.x, 960, c) - 280}px,${lerp(q.y, 470, c) - 170 + (1 - k) * 700}px) rotate(${q.r * (1 - c) + c * 40}deg) scale(${lerp(1, .06, c)})`; }); }); }
 
 // ---------- the logo: 1 s after a hook, and the last card with the licence ----------
-const LOGO = $('#logo').innerHTML; if (VT) $('#logo').remove(); // its gradients would be hidden with it
+const LOGO = $('#logo').innerHTML; if (FILM !== 'master') $('#logo').remove(); // its gradients would be hidden with it
 function logoCard(a, b, title, sub, last) {
   const own = `e${a}_`, reach = last && REACH && FILM !== 'trainee', art = LOGO.replace(/id="([^"]+)"/g, `id="${own}$1"`).replace(/url\(#/g, `url(#${own}`).replace(/href="#/g, `href="#${own}`); // its own gradients: the other logo may be hidden
   const n = el(`<div class="lay endc ${reach ? 'rch' : ''}"><div class="lg">${art}</div><div class="cp ${VT ? 'vert' : ''} et"><div class="tt">${title}</div>${reach ? `${sub ? `<div class="sb">${sub}</div>` : ''}${REACH}` : `${last ? '<div class="site">azmm.pages.dev</div>' : ''}${sub ? `<div class="sb">${sub}</div>` : ''}`}</div>${last ? '<div class="lic lat">Exercise drawings: Everkinetic · CC BY-SA 4.0</div>' : ''}</div>`, film), ps = $$('.lp', n);
   tick(t => { const on = t >= a && t < b; n.style.display = on ? 'block' : 'none'; if (!on) return; const u = t - a; ps.forEach((p, i) => { const k = back(P(u, i * .06, .34)); p.style.transform = `translateY(${(1 - k) * 30}px) scale(${Math.max(0, k)})`; }); $('.et', n).style.display = 'flex'; $('.tt', n).style.opacity = last ? P(u, .35, .35) : P(u, .1, .15); $$('.site,.sb,.reach,.lic', n).forEach((x, i) => { x.style.opacity = P(u, (reach ? .5 : .8) + i * (reach ? .12 : .25), .35); }); });
 }
-if (VT) logoCard(3, 4, 'عزم', '', false);
+if (FM.hook) logoCard(3, 4, 'عزم', '', false);
 logoCard(...FM.end, true);
 
 // ---------- the four vertical hooks ----------
@@ -72,8 +74,8 @@ if (FM.hook) { const kids = film.children.length, f = HOOK[FM.hook](), mine = [.
 
 // ---------- the intro runs only while it is on screen ----------
 const REST = TK.slice(INTRO.length); TK.length = 0;
-tick(t => { const intro = !VT && t < 16; if (!VT && t < 16.01) INTRO.forEach(f => f(t)); film.style.display = intro ? 'none' : 'block'; if (!intro) { REST.forEach(f => f(t)); $('.b1', film).style.transform = `translate(${Math.sin(t * .25) * 160}px,${Math.cos(t * .2) * 60}px)`; $('.b2', film).style.transform = `translate(${Math.cos(t * .22) * 160}px,0)`; } });
-if (VT) { document.body.classList.add('v'); for (const n of $('#stage').children) if (n !== film) n.style.display = 'none'; }
+tick(t => { const intro = FILM === 'master' && t < 16; if (FILM === 'master' && t < 16.01) INTRO.forEach(f => f(t)); film.style.display = intro ? 'none' : 'block'; if (!intro) { REST.forEach(f => f(t)); $('.b1', film).style.transform = `translate(${Math.sin(t * .25) * 160}px,${Math.cos(t * .2) * 60}px)`; $('.b2', film).style.transform = `translate(${Math.cos(t * .22) * 160}px,0)`; } });
+if (VT) document.body.classList.add('v'); if (FILM !== 'master') { for (const n of $('#stage').children) if (n !== film) n.style.display = 'none'; }
 window.__cues = () => { CUES.clear(); for (let t = 0; t < FM.end[1]; t += .1) __seek(t); return { end: FM.end[0], len: FM.end[1], cuts: FM.vis.map(v => v[0]).filter(t => t > 4 && t !== 16), events: [...CUES].map(x => x.split(' ')).map(([k, t]) => [k, +t]).filter((x, i, l) => !l.slice(0, i).some(y => y[0] === x[0] && Math.abs(y[1] - x[1]) < .06)) }; };
 
 // ---------- covers: ?cover=1 draws one still, the same scenes laid out for a thumbnail ----------

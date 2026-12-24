@@ -1,9 +1,9 @@
 // Everything after the intro. A film is two lists: captions and pictures. A picture is a phone
 // (app.js), a window with real captures (web_shots.spec.ts), or both. The same pictures are laid out
 // for 1920x1080 and again for 1080x1920; nothing is cropped from one to the other.
-const Q = new URLSearchParams(location.search), FILM = Q.get('film') || 'master', VT = FILM !== 'master';
+const Q = new URLSearchParams(location.search), FILM = Q.get('film') || 'master', VT = !['master', 'demo'].includes(FILM);
 
-const film = $('#film');
+const film = $('#film'), W0 = VT ? 1080 : 1920;
 
 // ---------- cues: what the soundtrack plays ----------
 const CLK = { t: 0, sp: 1, a: 0, b: 0 }, CUES = new Set();
@@ -102,3 +102,24 @@ const PIC = {
   alerts: web([{ s: 'o_alerts', at: 0, to: [220, 390, 780, 340], v: [430, 400, 570, 330], ring: [240, 418, 740, 116, .5] }]),
   ownerWeek: web([{ s: 'o_week', at: 0, to: [20, 100, 980, 400], v: [440, 90, 560, 430] }]),
 };
+
+// ---------- one screen at a time: the whole page as people see it, then the part that matters rises out of it, uncropped ----------
+// shots [{ s, at }], lift [{ at, r: [x, y, w, h] on the page }]
+function fullVis(root, shots, lifts, { bar = 'لوحة عزم' } = {}) {
+  const [iw, ih] = SIZE[shots[0].s[0]], w = VT ? 1000 : 1400, z = w / iw, h = ih * z + 38, x = (W0 - w) / 2, y = VT ? 640 : 1052 - h + 10;
+  const n = el(`<div class="win" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="bz"><i></i><i></i><i></i><span style="margin-inline-start:12px;font-family:Cairo,Inter">${bar}</span></div><div class="vw"></div></div>`, root), vw = $('.vw', n);
+  const im = shots.map(s => el(`<img src="img/web/${s.s}.jpg" style="position:absolute;inset:0;width:100%;height:100%">`, vw)), dim = el('<div style="position:absolute;inset:0;background:#030806"></div>', vw);
+  const area = VT ? { x: 540, y: 1010, w: 1000, h: 1010 } : { x: 960, y: 610, w: 1560, h: 800 };
+  const up = lifts.map(l => { const [a, b, c, d] = l.r, m = Math.min(area.w / c, area.h / d, VT ? 2.6 : 2.2), s = shots.filter(q => q.at <= l.at).pop().s; return { ...l, m, n: el(`<div class="lift" style="width:${c}px;height:${d}px"><img src="img/web/${s}.jpg" style="width:${iw}px;height:${ih}px;left:${-a}px;top:${-b}px"></div>`, root) }; });
+  return u => {
+    const e = eo5(P(u, 0, .45)); n.style.transform = `translateY(${(1 - e) * 260}px) scale(${.92 + .08 * e + .008 * u})`; im.forEach((q, i) => { q.style.opacity = u >= shots[i].at ? 1 : 0; });
+    let any = 0; up.forEach((l, i) => { const nx = up[i + 1], k = back(P(u, l.at, .45)), out = nx ? P(u, nx.at, .12) : 0, [a, b, c, d] = l.r, on = u >= l.at && out < 1; l.n.style.display = on ? 'block' : 'none'; if (!on) return; any = Math.max(any, P(u, l.at, .3)); cue('pop', l.at, u);
+      const s = lerp(z, l.m, k) * (1 + .012 * (u - l.at)), px = lerp(x + (a + c / 2) * z, area.x, k), py = lerp(y + 38 + (b + d / 2) * z, area.y, k); l.n.style.opacity = 1 - out; l.n.style.transform = `translate(${px - c * s / 2}px,${py - d * s / 2}px) scale(${s})`; });
+    dim.style.opacity = .62 * any;
+  };
+}
+Object.assign(PIC, {
+  xTpl: r => fullVis(r, [{ s: 'g_tpl2', at: 0 }], [{ at: 1, r: [391, 112, 459, 527] }]),
+  xPlan: r => { r.dataset.keep = 1; return phoneVis(r, 'planNew', VT ? [[0, 436, 1.28]] : [[0, 560, 1.7]], VT ? { x: 540, y: 1062, pop: 1 } : { x: 520, y: 540, pop: 1 }); },
+  xScan: r => fullVis(r, [{ s: 'd_ready', at: 0 }, { s: 'd_ok', at: .8 }, { s: 'd_no', at: 2.75 }], [{ at: 1, r: [336, 234, 922, 333] }, { at: 3, r: [336, 234, 922, 333] }], { bar: 'Azm Desk' }),
+});
