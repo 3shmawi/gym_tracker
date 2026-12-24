@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'preact/hooks';
-import { matchesQuery, OFFERED_LIBRARY } from '../exercises/catalog';
+import { matchesQuery } from '../exercises/catalog';
+import { LIBRARY } from '../exercises/library';
 import type { GymSectionsData } from '../exercises/gymSections';
 import { arrangeForGym } from '../exercises/sections';
 import { useI18n, type MessageKey } from '../i18n';
-import { cleanPlanName, nameFrom, nameProblem, LIMITS, type PlanName, type StrengthUnit } from '../plans/model';
+import { cleanPlanName, nameFrom, nameProblem, LIMITS, type PlanName, type Unit } from '../plans/model';
 import { Dialog } from './Dialog';
 import { Icon } from './icons';
 import { arrangedTitle, groupTitle } from './sectionTitle';
@@ -86,12 +87,22 @@ export interface PickItem {
   readonly reps: number;
   readonly rest: number;
   readonly step: number;
-  readonly unit: StrengthUnit;
+  readonly unit: Unit;
+  /** Cardio only: the library's starting target. */
+  readonly secs?: number;
+  readonly meters?: number;
+  readonly inMeters?: boolean;
   /** One the gym wrote itself (gx_…). */
   readonly gym: boolean;
 }
 
-const LIBRARY_ITEMS: readonly PickItem[] = OFFERED_LIBRARY.map((e) => ({ id: e.id, en: e.en, ar: e.ar, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, unit: 'kg', gym: false }));
+// Strength exercises are added as kg, whatever the library says; cardio keeps its own unit and target.
+const LIBRARY_ITEMS: readonly PickItem[] = LIBRARY.map((e) => ({
+  id: e.id, en: e.en, ar: e.ar, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, gym: false,
+  ...(e.unit === 'cardio'
+    ? { unit: 'cardio' as const, ...(e.secs === undefined ? {} : { secs: e.secs }), ...(e.meters === undefined ? {} : { meters: e.meters }), ...(e.inMeters === undefined ? {} : { inMeters: e.inMeters }) }
+    : { unit: 'kg' as const }),
+}));
 
 /**
  * `gymSections` is the gym's own sections and exercises (null when they could
@@ -99,7 +110,7 @@ const LIBRARY_ITEMS: readonly PickItem[] = OFFERED_LIBRARY.map((e) => ({ id: e.i
  * exercises are left out; the gym's own appear in their sections, archived
  * ones never.
  */
-export function ExercisePicker({ dayName, inDay, gymSections, onPick, onOwn, onClose }: { readonly dayName: string; readonly inDay: ReadonlySet<string>; readonly gymSections: GymSectionsData | null; readonly onPick: (e: PickItem) => void; readonly onOwn: (name: PlanName) => void; readonly onClose: () => void }) {
+export function ExercisePicker({ dayName, inDay, gymSections, onPick, onOwn, onClose }: { readonly dayName: string; readonly inDay: ReadonlySet<string>; readonly gymSections: GymSectionsData | null; readonly onPick: (e: PickItem) => void; readonly onOwn: (name: PlanName, cardio: boolean) => void; readonly onClose: () => void }) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<'library' | 'own'>('library');
   const [query, setQuery] = useState('');
@@ -114,6 +125,7 @@ export function ExercisePicker({ dayName, inDay, gymSections, onPick, onOwn, onC
   const sections = useMemo(() => arrangeForGym(rows, gymSections, { hidden: 'drop' }), [rows, gymSections]);
   const [ar, setAr] = useState('');
   const [en, setEn] = useState('');
+  const [cardio, setCardio] = useState(false);
   const own = nameFrom(ar, en);
   const tooLong = problemKey(ar) ?? problemKey(en);
   const pickRow = (e: PickItem) => {
@@ -187,7 +199,7 @@ export function ExercisePicker({ dayName, inDay, gymSections, onPick, onOwn, onC
           class="stack-sm"
           onSubmit={(event) => {
             event.preventDefault();
-            if (own) onOwn(own);
+            if (own) onOwn(own, cardio);
           }}
         >
           <div class="field">
@@ -199,6 +211,18 @@ export function ExercisePicker({ dayName, inDay, gymSections, onPick, onOwn, onC
             <input id="own-en" class="in" lang="en" dir="ltr" value={en} maxLength={LIMITS.maxNameLength * 4} onInput={(e) => { setEn(e.currentTarget.value); }} aria-describedby="own-hint" />
           </div>
           <span class="hint" id="own-hint">{t('name.hint')}</span>
+          <fieldset class="perms bare" aria-describedby="own-kind-hint">
+            <legend class="h3">{t('pick.kind')}</legend>
+            <label class="chk">
+              <input type="radio" name="own-kind" checked={!cardio} onChange={() => { setCardio(false); }} />
+              <span>{t('pick.kindWeights')}</span>
+            </label>
+            <label class="chk">
+              <input type="radio" name="own-kind" checked={cardio} onChange={() => { setCardio(true); }} />
+              <span>{t('pick.kindCardio')}</span>
+            </label>
+            <span class="hint" id="own-kind-hint">{t('pick.kindHint')}</span>
+          </fieldset>
           <span class="live-slot" role="alert">{tooLong ? <span class="errt"><Icon name="alert" />{t(tooLong)}</span> : null}</span>
           <button type="submit" class="btn pri self-start" disabled={!own}>{t('pick.addOwn')}</button>
         </form>

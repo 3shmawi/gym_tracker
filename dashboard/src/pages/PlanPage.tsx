@@ -12,6 +12,7 @@ import { translate, useI18n } from '../i18n';
 import { can, canFor } from '../gyms/permissions';
 import type { Member, MembersRepository } from '../members/members';
 import { diffPlans } from '../plans/diff';
+import { cardioInvalid, resolveCardio, type CardioRaw } from '../plans/cardioEntry';
 import * as edit from '../plans/edit';
 import { cleanCoachNote, coachNoteOk, LIMITS, newPlanId, parseTargetWeight, planIds, planProblem, type Plan, type PlanName } from '../plans/model';
 import type { PlansRepository, StoredPlan } from '../plans/plans';
@@ -251,7 +252,10 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
     const problems = coachProblems(coachRaw.get(coachKey(d.id, e.id)), e.unit);
     return problems.weight || problems.note;
   }));
-  const dirty = draft !== null && (invalidDay !== undefined || JSON.stringify(draft) !== JSON.stringify(stored.plan));
+  // Cardio time and distance not written to the draft yet (CardioFields.tsx): the same rules.
+  const [cardioRaw, setCardioRaw] = useState<ReadonlyMap<string, CardioRaw>>(new Map());
+  const invalidCardioDay = draft?.days.find((d) => d.exercises.some((e) => e.unit === 'cardio' && cardioInvalid(e, cardioRaw.get(coachKey(d.id, e.id)))));
+  const dirty = draft !== null && (invalidDay !== undefined || cardioRaw.size > 0 || JSON.stringify(draft) !== JSON.stringify(stored.plan));
   useLeaveWarning(dirty, t('plan.leave'));
   const holding = dirty || modal !== null || saving || tplBusy || conflict !== null;
   useEffect(() => {
@@ -286,6 +290,27 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
       else next.set(key, entry);
       return next;
     });
+  };
+  const setCardio = (key: string, raw: CardioRaw | undefined) => {
+    setCardioRaw((all) => {
+      const next = new Map(all);
+      if (raw === undefined || Object.keys(raw).length === 0) next.delete(key);
+      else next.set(key, raw);
+      return next;
+    });
+  };
+  /** The draft with what is typed and not written yet, so a save never drops it. */
+  const withTypedCardio = (plan: Plan): Plan => {
+    let out = plan;
+    for (const d of plan.days) {
+      for (const e of d.exercises) {
+        const raw = cardioRaw.get(coachKey(d.id, e.id));
+        const cardio = raw && e.unit === 'cardio' ? resolveCardio(e, raw).next : null;
+        const r = cardio ? edit.setTargets(out, d.id, e.id, { cardio }) : null;
+        if (r?.ok) out = r.plan;
+      }
+    }
+    return out;
   };
   const setNotice = (key: string, on: boolean) => {
     setUnitDropped((all) => {
@@ -338,28 +363,30 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
     setDayId(stored.plan?.days[0]?.id ?? null);
     setNote(null);
     setCoachRaw(new Map());
+    setCardioRaw(new Map());
     setUnitDropped(new Set());
   };
 
   const save = async () => {
-    if (!draft || invalidDay) return;
-    const problem = planProblem(draft);
+    if (!draft || invalidDay || invalidCardioDay) return;
+    const sending = withTypedCardio(draft);
+    const problem = planProblem(sending);
     if (problem) {
       setNote({ tone: 'err', text: problem === 'too large' ? t('plan.tooLarge') : t('plan.invalid', { why: problem }) });
       return;
     }
     setSaving(true);
     setNote(null);
-    const result = await plans.save(member.id, stored.version, draft);
+    const result = await plans.save(member.id, stored.version, sending);
     setSaving(false);
     if (result.ok) {
-      onStored({ plan: draft, version: result.value.version, unreadable: false, updatedBy: null, updatedAt: new Date() }, true);
+      onStored({ plan: sending, version: result.value.version, unreadable: false, updatedBy: null, updatedAt: new Date() }, true);
       return;
     }
     if (result.failure.kind === 'conflict' && result.failure.reason === 'plan_changed') {
       const latest = await plans.get(member.id);
       if (latest.ok) {
-        setConflict({ latest: latest.value, base: stored.plan, mine: draft });
+        setConflict({ latest: latest.value, base: stored.plan, mine: sending });
         return;
       }
     }
@@ -419,6 +446,7 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
             const key = coachKey(modal.dayId, e.id);
             setRaw(key, 'weight', undefined);
             setRaw(key, 'note', undefined);
+            setCardio(key, undefined);
             setNotice(key, false);
             apply(edit.deleteExercise(cur, modal.dayId, e.id));
             close();
@@ -429,11 +457,14 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
         const d = dayOf(modal.dayId);
         if (!d) return null;
         const addLibrary = (e: PickItem) => {
-          apply(edit.addExercise(cur, d.id, { id: e.id, name: { ar: e.ar, en: e.en }, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, unit: e.unit }));
+          apply(edit.addExercise(cur, d.id, {
+            id: e.id, name: { ar: e.ar, en: e.en }, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, unit: e.unit,
+            ...(e.secs === undefined ? {} : { secs: e.secs }), ...(e.meters === undefined ? {} : { meters: e.meters }), ...(e.inMeters === undefined ? {} : { inMeters: e.inMeters }),
+          }));
           close();
         };
-        const addOwn = (name: PlanName) => {
-          apply(edit.addExercise(cur, d.id, { id: newId('ex'), name }));
+        const addOwn = (name: PlanName, cardio: boolean) => {
+          apply(edit.addExercise(cur, d.id, { id: newId('ex'), name, ...(cardio ? { unit: 'cardio' as const } : {}) }));
           close();
         };
         return <ExercisePicker dayName={nameIn(lang, d.name)} inDay={new Set(d.exercises.map((x) => x.id))} gymSections={gymSectionsData} onClose={close} onPick={addLibrary} onOwn={addOwn} />;
@@ -635,9 +666,13 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
           onSuperset={(exId, on) => apply(edit.setSuperset(draft, day.id, exId, on))}
           differs={dayDiffs}
           coach={{ editable, disabled: saving, raw: coachRaw, unitDropped, last: lastSets, onInput: onCoachInput, onBlur: onCoachBlur }}
+          cardio={{ editable, disabled: saving, raw: cardioRaw, onRaw: (dayOfId, exId, raw) => { setCardio(coachKey(dayOfId, exId), raw); }, last: lastSets }}
           onReset={(exId) => {
             const d = dayDiffs.get(exId);
-            if (d) applyTargets(d.dayId, exId, resetToTemplate(draft, d));
+            if (d) {
+              setCardio(coachKey(d.dayId, exId), undefined);
+              applyTargets(d.dayId, exId, resetToTemplate(draft, d));
+            }
           }}
           onExercise={(exId, action) => {
             if (action === 'rename') setModal({ kind: 'rename_ex', dayId: day.id, exId });
@@ -650,13 +685,14 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
       {editable ? (
         <div class="save-bar">
           <div class="acts-row">
-            <button type="button" class="btn pri" disabled={!dirty || invalidDay !== undefined || saving || !online} aria-describedby={[invalidDay ? 'plan-coach-fix' : '', !online ? 'plan-offline' : ''].join(' ').trim() || undefined} onClick={() => void save()}>
+            <button type="button" class="btn pri" disabled={!dirty || invalidDay !== undefined || invalidCardioDay !== undefined || saving || !online} aria-describedby={[invalidDay ? 'plan-coach-fix' : '', invalidCardioDay ? 'plan-cardio-fix' : '', !online ? 'plan-offline' : ''].join(' ').trim() || undefined} onClick={() => void save()}>
               {saving ? t('plan.saving') : t('plan.save')}
             </button>
             {dirty ? <button type="button" class="btn ghost" disabled={saving} onClick={undo}>{t('plan.undo')}</button> : null}
             {dirty ? <span class="live" role="status">{t('plan.unsaved')}</span> : null}
           </div>
           {invalidDay ? <p class="errt" id="plan-coach-fix" role="status"><Icon name="alert" />{t('coach.fixToSave', { day: nameIn(lang, invalidDay.name) })}</p> : null}
+          {invalidCardioDay ? <p class="errt" id="plan-cardio-fix" role="status"><Icon name="alert" />{t('cardio.fixToSave', { day: nameIn(lang, invalidCardioDay.name) })}</p> : null}
           {!online ? <p class="cap" id="plan-offline">{t('plan.offlineHint')}</p> : null}
         </div>
       ) : null}

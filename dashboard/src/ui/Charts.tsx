@@ -72,7 +72,7 @@ export function BarChart({ bars, threshold, thresholdLabel, label }: { readonly 
               {/* a hit area taller than the mark, so the tooltip is easy to reach */}
               <rect class="hit" x={PAD.left + i * slot} y={PAD.top} width={slot} height={innerH} />
               {b.value > 0 ? <rect class="mark" x={x} y={y(b.value)} width={barW} height={h} rx={Math.min(4, barW / 2)} /> : <line class="zero" x1={x} x2={x + barW} y1={y(0)} y2={y(0)} />}
-              {b.tick ? <text class="axis" x={x + barW / 2} y={H - 8} text-anchor="middle" aria-hidden="true">{b.tick}</text> : null}
+              {b.tick ? <text class="axis tick" x={x + barW / 2} y={H - 8} text-anchor="middle" aria-hidden="true">{b.tick}</text> : null}
             </g>
           );
         })}
@@ -119,7 +119,7 @@ export function LineChart({ points, label, recordLabel, rtl = false }: { readonl
             <title>{p.record ? `${p.tip} · ${recordLabel}` : p.tip}</title>
             <circle class="hit" cx={x(i)} cy={y(p.value)} r={14} />
             {p.record ? <rect class="record" x={x(i) - 6} y={y(p.value) - 6} width={12} height={12} transform={`rotate(45 ${x(i)} ${y(p.value)})`} /> : <circle class="dot" cx={x(i)} cy={y(p.value)} r={4} />}
-            {p.tick ? <text class="axis" x={x(i)} y={H - 8} text-anchor="middle" aria-hidden="true">{p.tick}</text> : null}
+            {p.tick ? <text class="axis tick" x={x(i)} y={H - 8} text-anchor="middle" aria-hidden="true">{p.tick}</text> : null}
           </g>
         ))}
       </svg>

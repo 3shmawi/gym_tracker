@@ -417,6 +417,17 @@ describe('cardio (migration 0067)', () => {
     expect(changeLine(makeI18n('ar'), change)).toBe('صدر: ت run: الوقت، المسافة');
   });
 
+  it('adds a cardio exercise with its own target and no weight; bad values are refused', () => {
+    const add = (over: Record<string, unknown>) => edit.addExercise(withRun(), 'day-1', { id: 'treadmill', name: { ar: 'مشاية', en: 'Treadmill' }, unit: 'cardio', ...over });
+    const added = (over: Record<string, unknown>) => day0(ok(add(over))).exercises.at(-1);
+    expect(added({})).toMatchObject({ unit: 'cardio', sets: 1, reps: 1, rest: 60, secs: 1200 });
+    expect(added({})).not.toHaveProperty('top');
+    expect(added({})).not.toHaveProperty('targetWeight');
+    expect(added({ meters: 2000, inMeters: true })).toMatchObject({ meters: 2000, inMeters: true });
+    expect(added({ meters: 2000, inMeters: true })).not.toHaveProperty('secs');
+    for (const bad of [{ secs: 0 }, { secs: 36_001 }, { meters: 1.5 }, { meters: 300_001 }]) expect(add(bad).ok, JSON.stringify(bad)).toBe(false);
+  });
+
   it('writes the target', () => {
     const say = (c: Partial<PlanExercise>, lang: 'en' | 'ar' = 'en') => cardioTarget(makeI18n(lang), c);
     expect(say({ secs: 1200 })).toBe('20 min');

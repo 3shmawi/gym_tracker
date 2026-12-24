@@ -1,4 +1,3 @@
-import { OFFERED_LIBRARY } from '../src/exercises/catalog';
 import { describe, expect, it } from 'vitest';
 import { LIBRARY } from '../src/exercises/library';
 import { arrangeForGym, groupIntoSections, placeOf, SECTION_ORDER, SUB_SECTIONS } from '../src/exercises/sections';
@@ -88,10 +87,9 @@ describe('arrangeForGym', () => {
     expect(arranged.find((s) => s.key === 'own')?.items.map((i) => i.id)).toEqual(['ex-abc123']);
   });
 
-  it('has no Cardio section for what the pages offer (not offered on the web yet)', () => {
-    const arranged = arrangeForGym(OFFERED_LIBRARY, sampleData());
-    expect(arranged.find((x) => x.key === 'cardio')).toBeUndefined();
-    expect(OFFERED_LIBRARY).toHaveLength(LIBRARY.length - 8);
+  it('has a Cardio section for the library\'s eight cardio exercises', () => {
+    const arranged = arrangeForGym(LIBRARY, sampleData());
+    expect(arranged.find((x) => x.key === 'cardio')?.items).toHaveLength(8);
   });
 
   it('shows a section\'s own exercises first, under no sub-heading, then its sub-sections', () => {

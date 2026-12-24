@@ -74,6 +74,13 @@ too, and the first set starts at the coach's weight; when the coaching ends
 they are removed. Details: [workout.md](workout.md#coach-note-and-target-weight).
 `workout_finished` carries `coach_notes` and `coach_targets` (counts only).
 
+## Cardio
+The coach can prescribe cardio (rounds, a time, a distance in km or m, rest)
+in a client's plan, and sees the time, distance and pace the client logged on
+the client's progress. The client needs the newest app, and the editor says so.
+Details: [dashboard.md](dashboard.md) and
+[the design](../designs/cardio_logging.md).
+
 ## How it works (server, C1a)
 The backend reference (tables, RPCs, errors, limits, tests) is in
 [`gym_accounts_backend.md`](gym_accounts_backend.md) → "Online coaching".

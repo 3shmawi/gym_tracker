@@ -69,7 +69,10 @@ export function CoachFields({ dayId, exercise, name, coach }: Props) {
 
   const { unit, coachNote, targetWeight } = exercise;
   const weightText = (w: number) => t(unit === 'plate' ? 'coach.plate' : 'coach.kg', { w });
-  const last = targetWeight === undefined || !weighted(unit) ? undefined : coach.last.get(exercise.id);
+  const newest = targetWeight === undefined || !weighted(unit) ? undefined : coach.last.get(exercise.id);
+  // A cardio result has no weight.
+  const last = newest?.isCardio ? undefined : newest;
+  const noteOnly = unit === 'cardio';
 
   // Each value is isolated, so numbers keep their place in a right-to-left sentence.
   const lastLine = last ? (
@@ -116,8 +119,8 @@ export function CoachFields({ dayId, exercise, name, coach }: Props) {
   if (!open) {
     return (
       <div class="coach">
-        <button type="button" class="btn sm" disabled={coach.disabled} aria-label={t('coach.addFor', { name })} onClick={() => { focusFirst.current = true; setOpened(true); }}>
-          {t('coach.add')}
+        <button type="button" class="btn sm" disabled={coach.disabled} aria-label={t(noteOnly ? 'coach.addNoteFor' : 'coach.addFor', { name })} onClick={() => { focusFirst.current = true; setOpened(true); }}>
+          {t(noteOnly ? 'coach.addNote' : 'coach.add')}
         </button>
       </div>
     );
