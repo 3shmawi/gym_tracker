@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Azm Promo v2</title>
-<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="screens.css">
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="screens.css"><link rel="stylesheet" href="app.css">
 <style>
 #stage{background:#000}#stage>*{position:absolute;inset:0}
 .big{position:absolute;left:50%;white-space:nowrap;font:800 330px/1 Cairo,Inter;text-shadow:0 12px 60px #000a}.big .n{font-family:Inter;letter-spacing:-.04em}.big small{font-size:120px;font-weight:800;color:var(--p)}
@@ -26,7 +26,8 @@
 <div id="lword"><span class="green glow">عزم</span> <span>فاكر</span> <span>عنك.</span></div>
 <div id="flyw"></div><div id="fly"></div><div id="snap"></div>
 <div id="words"></div>
+<div id="film"></div>
 </div>
-<script src="core.js"></script><script src="screens.js"></script><script src="barbell.js"></script><script src="intro.js"></script>
+<script src="core.js"></script><script src="screens.js"></script><script src="barbell.js"></script><script src="intro.js"></script><script>const INTRO=[...TK]</script><script src="app.js"></script><script src="film.js"></script><script src="cuts.js"></script>
 <script>window.__ready=Promise.all([400,600,700,800].flatMap(w=>[document.fonts.load(w+' 20px Cairo','عزم'),document.fonts.load(w+' 20px Inter','60')])).then(()=>Promise.all([...document.images].map(i=>i.decode()))).then(()=>{__seek(0);return true});</script>
 </body></html>
