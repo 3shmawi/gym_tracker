@@ -197,10 +197,31 @@ def film(c):
     ending(e, d)
 
 
+def react(c, far, stops):
+    """The music follows the picture. far: seconds where the whole page is seen from afar (the beat sounds as if it were in
+    the next room, and opens when the part rises out of it); stops: moments the beat falls silent for half a second."""
+    e = c['end']
+    for i in range(int(e / 2) + 1):
+        if i * 2 < e:
+            bar(i * 2, SONG[2][0][i % 4], 2, 2 if i % 3 < 2 else 3, i)
+    for ch in (S.L, S.R):
+        ch[int(e * SR):] = 0
+        for a, b in far:
+            i, j = int(a * SR), int(b * SR)
+            ch[i:j] = lp(ch[:j + SR // 10], 420)[i:j] * 1.25
+        for t in stops:
+            i, j = int(t * SR), int((t + .5) * SR); g = np.linspace(1, 0, int(.012 * SR)); ch[i:i + len(g)] *= g; ch[i + len(g):j] = 0
+    for a, b in far:
+        S.riser(max(a, b - .8), b, .9); S.impact(b, 1.0); sub(b, 1.0)
+    cues(c); ending(e, S.D)
+
+
 CUES = json.load(open(sys.argv[3])) if len(sys.argv) > 3 else None
 if V in 'ab':
     intro()
-if CUES:
+if CUES and V.startswith('demo'):
+    react(CUES, [(0, 1), (6, 7)], [9])
+elif CUES:
     film(CUES)
 
 mx = np.stack([S.L, S.R], 1) * (.55 + .45 * S.side)[:, None]
