@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The 16 s intro, two versions. build.sh → build/Azm_Intro_{A,B}.mp4 · build.sh sound · build.sh still a 1,3.7,10.5
+# build.sh [film|parts|sound] [master trainee coach gym desk] → build/Azm_*.mp4 and covers · build.sh still b 1,3.7,10.5 · build.sh web
 # Needs node + playwright (Chromium), python3 + numpy + scipy + pillow, ffmpeg.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -39,17 +39,25 @@ python3 props.py
 if [ -n "${CONTACT_WHATSAPP:-}" ]; then node make_contact.js; fi   # e.g. CONTACT_WHATSAPP='+20 1xx xxx xxxx' CONTACT_EMAIL=...
 cd build
 if [ "${1:-}" = still ]; then node render.js still "$2" "$3"; exit; fi
-for v in a b; do
-  python3 ../music.py $v music_$v.wav
-  [ "${1:-}" = sound ] && continue   # new sound only, over the frames already rendered
-  node render.js video $v p1_$v.mp4 0 8 & node render.js video $v p2_$v.mp4 8 16 &
-done
-wait
-for v in a b; do
-  printf "file 'p1_%s.mp4'\nfile 'p2_%s.mp4'\n" $v $v > list_$v.txt
-  # measured gain + limiter: keeps the true silence at 9 s, lands at -15 LUFS
-  I=$(ffmpeg -hide_banner -nostats -i music_$v.wav -af ebur128 -f null - 2>&1 | awk '/I:/{x=$2}END{print x}')
-  G=$(python3 -c "print(-14.4 - ($I))")
-  ffmpeg -y -loglevel error -f concat -safe 0 -i list_$v.txt -i music_$v.wav -map 0:v -map 1:a -c:v copy \
-    -af "volume=${G}dB,aresample=192000,alimiter=limit=0.63:attack=2:release=60:level=false,aresample=48000" -c:a aac -b:a 320k -movflags +faststart -shortest "Azm_Intro_${v^^}.mp4"
+
+declare -A LEN=([master]=240 [trainee]=40 [coach]=38 [gym]=38 [desk]=38) NAME=([master]=Azm_Promo [trainee]=Azm_Trainee_9x16 [coach]=Azm_Coach_9x16 [gym]=Azm_Gym_9x16 [desk]=Azm_Desk_9x16)
+# measured gain + limiter: keeps the true silence at 9 s, lands at -15 LUFS
+mux() {  # mux <list of parts> <wav> <out>
+  local I G; I=$(ffmpeg -hide_banner -nostats -i "$2" -af ebur128 -f null - 2>&1 | awk '/I:/{x=$2}END{print x}'); G=$(python3 -c "print(-14.4 - ($I))")
+  ffmpeg -y -loglevel error -f concat -safe 0 -i "$1" -i "$2" -map 0:v -map 1:a -c:v copy \
+    -af "volume=${G}dB,aresample=192000,alimiter=limit=0.63:attack=2:release=60:level=false,aresample=48000" -c:a aac -b:a 320k -movflags +faststart -shortest "$3"
+}
+STEP=15   # seconds a part; JOBS parts run at once. `parts` renders pictures only, `sound` music and mux only
+case "${1:-film}" in film|parts|sound) mode=${1:-film};; *) echo "unknown: $1"; exit 1;; esac
+films=("${@:2}"); [ ${#films[@]} -gt 0 ] || films=(master trainee coach gym desk)
+if [ "$mode" != sound ]; then
+  for f in "${films[@]}"; do v=$f; [ "$f" = master ] && v=b; for ((s=0;s<LEN[$f];s+=STEP)); do e=$((s+STEP)); [ $e -le ${LEN[$f]} ] || e=${LEN[$f]}; echo "$v part_${f}_$(printf %03d $s).mp4 $s $e"; done; done \
+    | xargs -P "${JOBS:-4}" -L 1 sh -c 'node render.js video "$0" "$1" "$2" "$3" && echo "$1"'
+fi
+[ "$mode" = parts ] && exit
+for f in "${films[@]}"; do
+  v=$f; [ "$f" = master ] && v=b
+  node render.js cues $v cues_$f.json; D=${LEN[$f]} python3 ../music.py $v music_$f.wav cues_$f.json
+  : > list_$f.txt; for ((s=0;s<LEN[$f];s+=STEP)); do echo "file 'part_${f}_$(printf %03d $s).mp4'" >> list_$f.txt; done
+  mux list_$f.txt music_$f.wav ${NAME[$f]}.mp4; node render.js cover $v ${NAME[$f]}_cover.jpg
 done

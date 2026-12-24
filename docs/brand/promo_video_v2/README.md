@@ -1,34 +1,39 @@
 # Azm promo video v2
 
-The second promo: a 240 s master and four vertical cuts (trainee, online coach,
-gym and captain, Azm Desk). `SCRIPT.md` is the approved script with the list of
-features that were checked. The chosen intro is «ب» (`?v=b`). **All scenes are built
-as stills; the full render, its music, covers and captions come next.**
+The second promo: a 240 s master (1920×1080) and four vertical cuts of 38–40 s
+(1080×1920): trainee, online coach, gym and captain, Azm Desk. Egyptian Arabic on
+screen, original music, no voice-over. `SCRIPT.md` is the approved script with the list
+of features that were checked, `CAPTIONS.md` has the post texts.
+
+Video files stay out of git (`build/` is ignored). **Don't publish before v0.115.0 is
+live on both stores:** older versions have no cardio.
 
 ```bash
-docs/brand/promo_video_v2/build.sh                 # → build/Azm_Intro_{A,B}.mp4 (about 2 min on 4 cores)
-docs/brand/promo_video_v2/build.sh sound           # new sound over the frames already rendered
-docs/brand/promo_video_v2/build.sh still a 1,10.5  # single frames → build/stills/
-docs/brand/promo_video_v2/build.sh web             # real dashboard and Desk screens → build/img/web/ (run it once first)
-docs/brand/promo_video_v2/build.sh still coach 7.5 # a vertical cut: trainee | coach | gym | desk
-CONTACT_WHATSAPP="+20 1xx xxx xxxx" CONTACT_EMAIL=you@example.com docs/brand/promo_video_v2/build.sh still b 239  # WhatsApp code on the last card; kept in build/, not in git
+cd docs/brand/promo_video_v2
+./build.sh web                     # once: real dashboard and Desk screens (needs `npm ci` in dashboard/)
+CONTACT_WHATSAPP="+20 1xx xxx xxxx" CONTACT_EMAIL=you@example.com ./build.sh still b 239   # once: contact on the last card
+./build.sh                         # every film and cover → build/Azm_*.mp4, *_cover.jpg
+./build.sh film desk               # one film: master | trainee | coach | gym | desk
+./build.sh sound                   # new music over the pictures already rendered
+./build.sh still coach 7.5,18      # single frames → build/stills/  (b = the master)
 ```
 
 Needs node with Playwright (Chromium), python3 with numpy, scipy and Pillow, and
-ffmpeg. Video files stay out of git (`build/` is ignored).
+ffmpeg. Everything is rendered in 15 s parts, `JOBS` (default 4) at a time. The contact
+details are kept in `build/contact.js` only, because this repository is public.
 
-- `core.js`: every frame is a function of `t`; `__seek(t)` draws it.
-- `barbell.js`: the plates and the bar, on a canvas with a real camera.
-- `intro.js`: the intro. `?v=a` «الرقم», `?v=b` «الدماغ» (they differ from 4 to 9 s).
-- `screens.js`, `screens.css`: the app and Desk screens, redrawn from the goldens
-  and `dashboard/src/desk`. Names and numbers are made up.
-- `app.js`, `app.css`: the other phone screens; words come from `lib/l10n/app_ar.arb`.
-- `web_shots.spec.ts`: captures the dashboard and Desk with the e2e fake backend and
-  made-up Arabic data (needs `npm ci` in `dashboard/`).
-- `film.js`: captions, phones, windows and every scene. `cuts.js`: the timeline of the
-  master and the four cuts, their hooks and last cards (`?film=master|trainee|…`).
-- `props.py`: neutral pictures: a body outline, a machine, codes that hold no data.
-- `base.css`, `synth.py`: tokens and synth voices from the first promo (`../promo_video/`).
-- `music.py`: the soundtrack (120 BPM), about -15 LUFS after `build.sh`.
+| File | What |
+|---|---|
+| `core.js` | Every frame is a function of `t`; `__seek(t)` draws it |
+| `barbell.js`, `intro.js` | The 16 s intro. The film uses `?v=b` «الدماغ»; `?v=a` «الرقم» is the other version |
+| `screens.js`, `app.js` | Phone screens redrawn from the goldens; words come from `lib/l10n/app_ar.arb` |
+| `film.js` | Captions, phones, windows with a camera, and every scene |
+| `cuts.js` | The timeline of the five films, the vertical hooks, last cards and covers |
+| `web_shots.spec.ts` | Captures the dashboard and Desk with the e2e fake backend and made-up data |
+| `props.py` | Neutral pictures: a body outline, a machine, codes that hold no data |
+| `music.py`, `synth.py` | The soundtrack (120 BPM, one bar = 2 s). Taps, notifications and cuts come from the page (`render.js cues`), so sound follows the picture |
 
-Exercise drawings: Everkinetic, CC BY-SA 4.0 (the credit goes on the last frame).
+From 16 s on, every cut of the master is on a bar line. Vertical films are laid out
+again, not cropped: key text sits between y 220 and y 1540. Loudness is about -15 LUFS.
+Names, numbers and gyms are made up. Exercise drawings: Everkinetic, CC BY-SA 4.0
+(credited on the last card).

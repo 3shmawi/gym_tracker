@@ -33,7 +33,7 @@ el('<div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div c
 const layer = el('<div class="lay"></div>', film), capL = el('<div class="lay"></div>', film);
 FM.vis.forEach(([a, b, key, from = 0, sp = 1, chap]) => {
   const root = el(`<div class="vis" ${!VT && a === 16 ? 'data-keep="1"' : ''}></div>`, layer), f = PIC[key](root), d0 = chap ? 2 : 0;
-  tick(t => { const on = t >= a + d0 && t < b; root.style.display = on ? 'block' : 'none'; if (on) f((t - a - d0) * sp + from, b - a); });
+  tick(t => { const on = t >= a + d0 && t < b; root.style.display = on ? 'block' : 'none'; if (on) { Object.assign(CLK, { t, sp, a, b }); f((t - a - d0) * sp + from, b - a); } });
 });
 FM.caps.forEach(c => caption(c, capL));
 if (FM.hook) caption([0, 3, FM.q, '', 'vert'], capL);
@@ -74,3 +74,14 @@ if (FM.hook) { const kids = film.children.length, f = HOOK[FM.hook](), mine = [.
 const REST = TK.slice(INTRO.length); TK.length = 0;
 tick(t => { const intro = !VT && t < 16; if (!VT && t < 16.01) INTRO.forEach(f => f(t)); film.style.display = intro ? 'none' : 'block'; if (!intro) { REST.forEach(f => f(t)); $('.b1', film).style.transform = `translate(${Math.sin(t * .25) * 160}px,${Math.cos(t * .2) * 60}px)`; $('.b2', film).style.transform = `translate(${Math.cos(t * .22) * 160}px,0)`; } });
 if (VT) { document.body.classList.add('v'); for (const n of $('#stage').children) if (n !== film) n.style.display = 'none'; }
+window.__cues = () => { CUES.clear(); for (let t = 0; t < FM.end[1]; t += .1) __seek(t); return { end: FM.end[0], len: FM.end[1], cuts: FM.vis.map(v => v[0]).filter(t => t > 4 && t !== 16), events: [...CUES].map(x => x.split(' ')).map(([k, t]) => [k, +t]).filter((x, i, l) => !l.slice(0, i).some(y => y[0] === x[0] && Math.abs(y[1] - x[1]) < .06)) }; };
+
+// ---------- covers: ?cover=1 draws one still, the same scenes laid out for a thumbnail ----------
+const COVER = { master: [[['g_members', 20], ['d_ok', 230]], 'next', 1.6, 'جيمك.. في جيب كل متدرب'], trainee: [0, 'next', 1.8, 'كنت بشيل كام؟', 'عزم فاكر عنك'], coach: [[['c_week', 0]], 'chat', 4, 'مين محتاجك دلوقتي؟', 'مساحة الكوتش أونلاين'], gym: [[['g_members', 0]], 'planNew', 3.6, 'عدّل خطة واحدة.. توصل للكل', 'لوحة عزم للجيم والكابتن'], desk: [[['d_no', 0]], 'card', 1, 'اشتراكه خلص ولا لسه؟', 'Azm Desk للريسبشن'] };
+if (Q.get('cover')) {
+  const [shots, key, u, title, sub] = COVER[FILM]; TK.length = 0; for (const n of $('#stage').children) if (n !== film) n.style.display = 'none'; film.style.display = 'block'; for (const n of [...film.children]) if (!n.classList.contains('bg')) n.remove();
+  const root = el('<div class="lay cov"></div>', film);
+  (shots || []).forEach(([s, dy], i) => winVis(root, VT ? [40, 860, 1000, 560] : [560 + i * 330, 470 + dy, 1000, 560], [{ s, at: 0, to: VT ? (FILM === 'desk' ? [620, 220, 660, 320] : [440, 90, 560, 560]) : undefined }], { bar: s[0] === 'd' ? 'Azm Desk' : 'لوحة عزم' })(4, 9));
+  const lay = el('<div class="lay"></div>', root); phoneVis(lay, key, VT ? [[0, 230, shots ? 1.25 : 1.5]] : [[0, 436, 1.12]], VT ? { x: shots ? 300 : 540, y: shots ? 1420 : 1160 } : { x: 330, y: 540 })(u, 9);
+  el(`<div class="cvt"><div class="cl">${LOGO}</div><div class="tt">${title}</div>${sub ? `<div class="sb">${sub}</div>` : '<div class="sb">للمتدرب · للكوتش · للجيم · للريسبشن</div>'}</div>`, film);
+}

@@ -1,10 +1,11 @@
 """Synth voices from the first promo (docs/brand/promo_video/music.py): same sound, any length."""
+import os
 import numpy as np
 from scipy.signal import butter, sosfilt
 from scipy.io import wavfile
 
 SR = 44100
-D = 16.0
+D = float(os.environ.get('D', 16))
 N = int(SR * D)
 BEAT = 0.5
 rng = np.random.default_rng(4)

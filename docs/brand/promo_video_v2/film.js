@@ -5,6 +5,10 @@ const Q = new URLSearchParams(location.search), FILM = Q.get('film') || 'master'
 
 const film = $('#film');
 
+// ---------- cues: what the soundtrack plays ----------
+const CLK = { t: 0, sp: 1, a: 0, b: 0 }, CUES = new Set();
+function cue(k, at, u) { const T = CLK.t + (at - u) / CLK.sp; if (T >= CLK.a && T < CLK.b - .1) CUES.add(`${k} ${T.toFixed(3)}`); }
+
 // ---------- captions ----------
 function caption([a, b, title, sub, mode, eb], layer) {
   const cls = VT ? 'vert' : mode, n = el(`<div class="cp ${cls}">${eb ? `<div class="eb"><i></i>${eb}</div>` : ''}<div class="tt">${title.split(' ').map(w => `<span class="${/^[A-Za-z`.]+$/.test(w) ? 'en1' : ''}">${w}</span>`).join(' ')}</div>${sub ? `<div class="sb">${sub}</div>` : ''}</div>`, layer);
@@ -36,6 +40,7 @@ function winVis(root, box, shots, { bar = 'لوحة عزم', tilt = 0 } = {}) {
   const taps = shots.filter(s => s.tap).map(s => ({ s, t: s.tap[2] }));
   return (u, dur) => {
     const e = eo5(P(u, 0, .5)); n.style.transform = tilt ? `perspective(2200px) rotateX(${(1 - e) * tilt}deg) translateY(${(1 - e) * 500}px) scale(${.9 + .1 * e})` : `translateY(${(1 - e) * 40}px)`; n.style.opacity = tilt ? P(u, 0, .2) : 1;
+    taps.forEach(q => cue('tap', q.t, u)); shots.forEach(s => { if (s.snd) cue(s.snd, s.at, u); });
     let now = null; L.forEach((s, i) => {
       const nx = L[i + 1], on = u >= s.at && (!nx || u < nx.at + (nx.wipe ? 1 : .2)); s.c.style.display = on ? 'block' : 'none'; if (!on) return; const p = L[i - 1];
       const T0 = cam(s, u - s.at), m = p && !s.cut ? eio(P(u, s.at, .55)) : 1; let c = T0; if (p && p.iw === s.iw && !s.cut) { const F = cam(p, u - p.at); c = [0, 1, 2].map(j => lerp(F[j], T0[j], m)); }
@@ -80,15 +85,15 @@ const PIC = {
   excel: root => { const f = web([{ s: 'g_add0', at: 0, to: [150, 150, 860, 500], v: [330, 200, 680, 500] }, { s: 'g_add1', at: 1.6, to: [150, 60, 860, 500], v: [330, 60, 680, 480], tap: [876, 502, 2.6] }, { s: 'g_add2', at: 2.8, to: [150, 40, 860, 600], v: [330, 0, 680, 480] }, { s: 'g_codes', at: 4, to: [150, 60, 860, 640], v: [330, 60, 680, 560] }])(root), n = el('<div class="file"><b>X</b>members.xlsx</div>', root), at = VT ? [330, 900] : [700, 640]; return (u, d) => { f(u, d); const k = eio(P(u, .35, .75)), o = P(u, 1.2, .25); n.style.transform = `translate(${lerp(at[0] - 500, at[0], k)}px,${lerp(-200, at[1], k)}px) rotate(${(1 - k) * -14}deg) scale(${1 - .5 * o})`; n.style.opacity = 1 - o; }; },
   cards: duo('joined', .9, [{ s: 'g_cards', at: 0, to: [0, 0, 794, 560] }, { s: 'g_status0', at: 3.4, cut: 1, to: [330, 330, 670, 290], v: [440, 460, 560, 200], ring: [25, 531, 966, 69, 3.6] }, { s: 'g_status1', at: 4.5, to: [330, 330, 670, 290], v: [440, 330, 560, 200], ring: [25, 381, 966, 73, 4.7] }], { sync: 1 }),
   template: duo('planNew', .2, [{ s: 'g_tpl0', at: 0, to: [340, 330, 660, 330], v: [560, 350, 440, 200], tap: [712, 442, .7] }, { s: 'g_tpl1', at: 1.1, to: [380, 70, 500, 590], v: [390, 400, 460, 230], tap: [474, 598, 1.9] }, { s: 'g_tpl2', at: 2.1, to: [380, 70, 500, 590], v: [390, 350, 460, 230] }], { sync: 1, vy: 560 }),
-  exercises: duo('gymSteps', 2.5, [{ s: 'g_ex0', at: 0, to: [380, 40, 470, 680], v: [390, 60, 450, 230], tap: [477, 646, 1.4] }, { s: 'g_ex1', at: 1.7, to: [380, 200, 640, 400], v: [430, 210, 560, 280], tap: [884, 581, 2.5] }, { s: 'g_ex2', at: 3.4, to: [20, 130, 980, 560], v: [440, 200, 560, 260] }], { sync: 1, vy: 430 }),
+  exercises: duo('gymSteps', 2.5, [{ s: 'g_ex0', at: 0, to: [380, 40, 470, 680], v: [390, 60, 450, 230], tap: [477, 646, 1.4] }, { s: 'g_ex1', at: 1.7, to: [380, 200, 640, 400], v: [430, 210, 560, 280], tap: [884, 581, 2.5] }, { s: 'g_ex2', snd: 'pop', at: 3.4, to: [20, 130, 980, 560], v: [440, 200, 560, 260] }], { sync: 1, vy: 430 }),
   progress: web([{ s: 'g_prog0', at: 0, to: [20, 50, 980, 480], v: [440, 90, 560, 560] }, { s: 'g_prog0', at: 1.2, to: [300, 460, 700, 280], v: [330, 440, 660, 300] }, { s: 'g_prog1', at: 2.4, to: [280, 20, 740, 348], v: [617, 0, 379, 366] }, { s: 'g_prog2', at: 4, to: [20, 60, 980, 440], v: [420, 60, 580, 440], ring: [46, 128, 924, 89, 4.4] }]),
   staff: web([{ s: 'g_staff', at: 0, to: [20, 90, 980, 560], v: [440, 80, 560, 580], ring: [560, 300, 412, 60, .8] }, { s: 'g_staff', at: 2, to: [300, 250, 700, 380], v: [440, 260, 560, 400], ring: [560, 428, 412, 60, 2.2] }]),
   colour: duo('gymColour', 0, [['navy', 667, 0], ['orange', 891, 1.5], ['purple', 723, 2.75]].map(([k, x, at]) => ({ s: `g_col_${k}`, at, to: [560, 90, 440, 480], v: [560, 100, 440, 220], tap: [x, 244, at + .1] })), { sync: 1 }),
   news: duo('news', 0, [{ s: 'g_ann0', at: 0, to: [220, 60, 780, 640], v: [500, 230, 500, 240] }, { s: 'g_ann1', at: .8, to: [360, 250, 520, 240], v: [360, 250, 520, 240], tap: [476, 408, 1.4] }], { sync: 1 }),
   // Azm Desk
   deskOpen: open([{ s: 'd_ready', at: 0 }], { ...DK, tilt: 34 }),
-  scan: web([{ s: 'd_ready', at: 0, v: [330, 100, 930, 480] }, { s: 'd_ok', at: .7, to: [300, 110, 1000, 480], v: [620, 220, 660, 320], ring: [336, 234, 922, 333, .8] }, { s: 'd_no', at: 3, to: [300, 110, 1000, 480], v: [620, 220, 660, 320], ring: [336, 234, 922, 333, 3.1] }], DK),
-  sell: web([{ s: 'd_sell', at: 0, v: [10, 130, 560, 420], ring: [16, 218, 360, 223, .4] }, { s: 'd_till', at: 1.5, cut: 1, v: [10, 60, 620, 620], ring: [30, 455, 330, 46, 1.8] }, { s: 'd_exp', at: 2.75, cut: 1, v: [20, 90, 600, 480], ring: [37, 454, 298, 52, 3] }], DK),
+  scan: web([{ s: 'd_ready', at: 0, v: [330, 100, 930, 480] }, { s: 'd_ok', snd: 'ok', at: .7, to: [300, 110, 1000, 480], v: [620, 220, 660, 320], ring: [336, 234, 922, 333, .8] }, { s: 'd_no', snd: 'no', at: 3, to: [300, 110, 1000, 480], v: [620, 220, 660, 320], ring: [336, 234, 922, 333, 3.1] }], DK),
+  sell: web([{ s: 'd_sell', at: 0, v: [10, 130, 560, 420], ring: [16, 218, 360, 223, .4] }, { s: 'd_till', snd: 'pop', at: 1.5, cut: 1, v: [10, 60, 620, 620], ring: [30, 455, 330, 46, 1.8] }, { s: 'd_exp', snd: 'pop', at: 2.75, cut: 1, v: [20, 90, 600, 480], ring: [37, 454, 298, 52, 3] }], DK),
   cash: web([{ s: 'd_cash0', at: 0, to: [10, 90, 1260, 480], v: [10, 150, 640, 420] }, { s: 'd_cash1', at: 1.2, to: [10, 90, 1260, 480], v: [10, 150, 640, 420], wipe: [36, 240, 571, 160, .4] }, { s: 'd_cash1', at: 2, to: [10, 160, 700, 380], v: [10, 170, 640, 380], ring: [36, 325, 571, 64, 2.1] }], DK),
   debts: web([{ s: 'd_debt', at: 0, to: [350, 160, 680, 440], v: [430, 180, 510, 410] }, { s: 'd_backup', at: 2, cut: 1, to: [0, 70, 1290, 620], v: [420, 90, 860, 480] }], DK),
   follow: web([{ s: 'd_fu0', at: 0, to: [0, 60, 1290, 420], v: [10, 270, 600, 200] }, { s: 'd_fu0', at: .6, to: [0, 200, 800, 300], v: [10, 270, 560, 200], tap: [265, 359, 1.4] }, { s: 'd_fu1', at: 1.7, to: [0, 60, 1290, 420], v: [600, 60, 680, 320] }], DK),
