@@ -1,13 +1,13 @@
 // Everything after the intro. A film is two lists: captions and pictures. A picture is a phone
 // (app.js), a window with real captures (web_shots.spec.ts), or both. The same pictures are laid out
 // for 1920x1080 and again for 1080x1920; nothing is cropped from one to the other.
-const Q = new URLSearchParams(location.search), FILM = Q.get('film') || 'master', VT = !['master', 'demo'].includes(FILM);
+const Q = new URLSearchParams(location.search), FILM = Q.get('film') || 'master', VT = FILM !== 'master';
 
 const film = $('#film'), W0 = VT ? 1080 : 1920;
 
 // ---------- cues: what the soundtrack plays ----------
 const CLK = { t: 0, sp: 1, a: 0, b: 0 }, CUES = new Set();
-function cue(k, at, u) { const T = CLK.t + (at - u) / CLK.sp; if (T >= CLK.a && T < CLK.b - .1) CUES.add(`${k} ${T.toFixed(3)}`); }
+function cue(k, at, u) { const T = CLK.t + (at - u) / CLK.sp; if (T > CLK.a - .001 && T < CLK.b - .1) CUES.add(`${k} ${T.toFixed(3)}`); }
 
 // ---------- captions ----------
 function caption([a, b, title, sub, mode, eb], layer) {
@@ -59,7 +59,7 @@ function winVis(root, box, shots, { bar = 'لوحة عزم', tilt = 0 } = {}) {
 // ---------- where things go ----------
 const BOX = VT ? { solo: [40, 525, 1000, 1010], duo: [40, 525, 1000, 480], phone: { x: 540, y: 1300, pop: 1 } } : { solo: [120, 216, 1680, 830], duo: [560, 216, 1290, 830], open: [180, 54, 1560, 960], phone: { x: 300, y: 540, pop: 1 } };
 const clip = (root, y) => VT ? el(`<div class="lay" style="-webkit-mask:linear-gradient(#0000 ${y}px,#000 ${y + 34}px)"></div>`, root) : root; // a tall film: the phone never goes under the title
-const ph = (key, rig) => root => phoneVis(clip(root, 505), key, VT ? rig.map(([u, y]) => [u, clamp(y, 395, 545), 1.28]) : rig);
+const ph = (key, rig) => root => phoneVis(root, key, VT ? [[0, 436, 1.2]] : rig, VT ? { x: 540, y: 1100 } : AREA);
 const web = (shots, o) => root => winVis(root, BOX.solo, shots, o);
 const open = (shots, o) => root => winVis(root, BOX.open || BOX.solo, shots, o);
 const duo = (key, from, shots, o = {}) => root => { const w = winVis(root, BOX.duo, shots, o), lay = el('<div class="lay"></div>', root), p = phoneVis(clip(lay, 1022), key, VT ? [[0, o.vy || 230, 1.12]] : [[0, 436, 1.13]], BOX.phone); return (u, d) => { w(u, d); lay.style.display = u >= from ? '' : 'none'; if (u >= from) p(o.sync ? u : u - from + (o.skip || 0), d); }; };
@@ -104,22 +104,42 @@ const PIC = {
 };
 
 // ---------- one screen at a time: the whole page as people see it, then the part that matters rises out of it, uncropped ----------
-// shots [{ s, at }], lift [{ at, r: [x, y, w, h] on the page }]
+// shots [{ s, at }]; lifts [{ at, r: [x, y, w, h] on the page, rv: the same for a tall film, s: another page, live: follow the shots, a: { x, y, w, h } its place in a wide film, keep }]
 function fullVis(root, shots, lifts, { bar = 'لوحة عزم' } = {}) {
-  const [iw, ih] = SIZE[shots[0].s[0]], w = VT ? 1000 : 1400, z = w / iw, h = ih * z + 38, x = (W0 - w) / 2, y = VT ? 640 : 1052 - h + 10;
+  const size = s => SIZE[s] || SIZE[s[0]], [iw, ih] = size(shots[0].s), w = VT ? 1000 : 1300, z = w / iw, h = ih * z + 38, x = (W0 - w) / 2, y = VT ? 640 : Math.max(236, 1040 - h);
   const n = el(`<div class="win" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="bz"><i></i><i></i><i></i><span style="margin-inline-start:12px;font-family:Cairo,Inter">${bar}</span></div><div class="vw"></div></div>`, root), vw = $('.vw', n);
   const im = shots.map(s => el(`<img src="img/web/${s.s}.jpg" style="position:absolute;inset:0;width:100%;height:100%">`, vw)), dim = el('<div style="position:absolute;inset:0;background:#030806"></div>', vw);
-  const area = VT ? { x: 540, y: 1010, w: 1000, h: 1010 } : { x: 960, y: 610, w: 1560, h: 800 };
-  const up = lifts.map(l => { const [a, b, c, d] = l.r, m = Math.min(area.w / c, area.h / d, VT ? 2.6 : 2.2), s = shots.filter(q => q.at <= l.at).pop().s; return { ...l, m, n: el(`<div class="lift" style="width:${c}px;height:${d}px"><img src="img/web/${s}.jpg" style="width:${iw}px;height:${ih}px;left:${-a}px;top:${-b}px"></div>`, root) }; });
+  const all = VT ? { x: 540, y: 1010, w: 1000, h: 1000 } : { x: 960, y: 640, w: 1560, h: 780 };
+  const up = lifts.map(l => { const r = (VT && l.rv) || l.r, [a, b, c, d] = r, area = (!VT && l.a) || all, m = Math.min(area.w / c, area.h / d, VT ? 2.6 : 2.2), own = l.live ? shots : [{ s: l.s || shots.filter(q => q.at <= l.at).pop().s, at: 0 }], far = l.s && size(l.s)[0] !== iw; return { ...l, r, m, area, far, own, n: el(`<div class="lift" style="width:${c}px;height:${d}px">${own.map(o => `<img src="img/web/${o.s}.jpg" style="width:${size(o.s)[0]}px;height:${size(o.s)[1]}px;left:${-a}px;top:${-b}px">`).join('')}</div>`, root) }; });
+  up.forEach(l => { l.im = $$('img', l.n); });
   return u => {
+    cue('far', 0, u); shots.forEach(s => { if (s.snd) cue(s.snd, s.at, u); });
     const e = eo5(P(u, 0, .45)); n.style.transform = `translateY(${(1 - e) * 260}px) scale(${.92 + .08 * e + .008 * u})`; im.forEach((q, i) => { q.style.opacity = u >= shots[i].at ? 1 : 0; });
-    let any = 0; up.forEach((l, i) => { const nx = up[i + 1], k = back(P(u, l.at, .45)), out = nx ? P(u, nx.at, .12) : 0, [a, b, c, d] = l.r, on = u >= l.at && out < 1; l.n.style.display = on ? 'block' : 'none'; if (!on) return; any = Math.max(any, P(u, l.at, .3)); cue('pop', l.at, u);
-      const s = lerp(z, l.m, k) * (1 + .012 * (u - l.at)), px = lerp(x + (a + c / 2) * z, area.x, k), py = lerp(y + 38 + (b + d / 2) * z, area.y, k); l.n.style.opacity = 1 - out; l.n.style.transform = `translate(${px - c * s / 2}px,${py - d * s / 2}px) scale(${s})`; });
+    let any = 0; up.forEach((l, i) => { const nx = up[i + 1], k = back(P(u, l.at, .42)), out = nx && (VT || !l.keep) ? P(u, nx.at, .12) : 0, [a, b, c, d] = l.r, on = u >= l.at && out < 1; l.n.style.display = on ? 'block' : 'none'; if (!on) return; any = Math.max(any, P(u, l.at, .3)); cue('pop', l.at, u); l.im.forEach((q, j) => { q.style.opacity = u >= l.own[j].at ? 1 : 0; });
+      const s = lerp(l.far ? l.m * .5 : z, l.m, k) * (1 + .012 * (u - l.at)), px = lerp(l.far ? l.area.x : x + (a + c / 2) * z, l.area.x, k), py = lerp(l.far ? l.area.y + 200 : y + 38 + (b + d / 2) * z, l.area.y, k); l.n.style.opacity = 1 - out; l.n.style.transform = `translate(${px - c * s / 2}px,${py - d * s / 2}px) scale(${s})`; });
     dim.style.opacity = .62 * any;
   };
 }
+const full = (shots, lifts, o) => r => fullVis(r, shots, lifts, o), third = i => ({ x: [1478, 960, 442][i], y: 640, w: 470, h: 700 });
 Object.assign(PIC, {
-  xTpl: r => fullVis(r, [{ s: 'g_tpl2', at: 0 }], [{ at: 1, r: [391, 112, 459, 527] }]),
-  xPlan: r => { r.dataset.keep = 1; return phoneVis(r, 'planNew', VT ? [[0, 436, 1.28]] : [[0, 560, 1.7]], VT ? { x: 540, y: 1062, pop: 1 } : { x: 520, y: 540, pop: 1 }); },
-  xScan: r => fullVis(r, [{ s: 'd_ready', at: 0 }, { s: 'd_ok', at: .8 }, { s: 'd_no', at: 2.75 }], [{ at: 1, r: [336, 234, 922, 333] }, { at: 3, r: [336, 234, 922, 333] }], { bar: 'Azm Desk' }),
+  xLink: full([{ s: 'c_accepted', at: 0 }], [{ at: .6, r: [24, 232, 972, 508] }, { at: 1.9, s: 'c_link', r: [10, 165, 985, 135] }]),
+  xCPlan: full([{ s: 'c_plan1', at: 0 }], [{ at: .6, r: [28, 73, 952, 316] }]),
+  xReply: full([{ s: 'c_checkin', at: 0 }], [{ at: .5, r: [20, 86, 976, 474] }, { at: 1.8, s: 'c_replied', r: [430, 482, 555, 140] }]),
+  xWeek: full([{ s: 'c_week', at: 0 }], [{ at: .7, r: [22, 110, 976, 505] }]),
+  xFees: full([{ s: 'c_fee0', at: 0 }, { s: 'c_fee1', at: 1.6 }], [{ at: .5, r: [390, 14, 458, 712] }, { at: 1.7, r: [18, 368, 980, 290] }]),
+  xExcel: r => { const f = fullVis(r, [{ s: 'g_add1', at: 0 }, { s: 'g_codes', at: 1.1 }], [{ at: 1.2, r: [172, 40, 820, 491] }]), n = el('<div class="file"><b>X</b>members.xlsx</div>', r), [x, y] = VT ? [330, 900] : [800, 620]; return u => { f(u); const k = eio(P(u, .1, .5)), o = P(u, .8, .25); n.style.transform = `translate(${lerp(x - 500, x, k)}px,${lerp(-200, y, k)}px) rotate(${(1 - k) * -14}deg) scale(${1 - .5 * o})`; n.style.opacity = 1 - o; }; },
+  xCards: full([{ s: 'g_codes', at: 0 }], [{ at: .4, s: 'g_cards', r: [0, 0, 794, 560] }]),
+  xTpl: full([{ s: 'g_tpl2', at: 0 }], [{ at: .7, r: [391, 112, 459, 527] }]),
+  xProg: full([{ s: 'g_prog0', at: 0 }, { s: 'g_prog1', at: 1.6 }], [{ at: .5, r: [30, 170, 950, 250] }, { at: 1.7, r: [20, 105, 975, 320] }]),
+  xTeam: full([{ s: 'g_ex2', at: 0 }, { s: 'g_staff', at: 1.4 }], [{ at: .4, r: [24, 176, 976, 325] }, { at: 1.5, r: [470, 255, 525, 222] }]),
+  xCol: full([{ s: 'g_col_navy', at: 0 }, { s: 'g_col_orange', at: 1, snd: 'tap' }, { s: 'g_col_purple', at: 1.5, snd: 'tap' }], [{ at: .4, live: 1, r: [512, 190, 468, 335] }]),
+  xScan: full([{ s: 'd_ready', at: 0 }, { s: 'd_ok', at: .9, snd: 'ok' }, { s: 'd_no', at: 2.45, snd: 'no' }], [{ at: 1, r: [336, 234, 922, 333] }, { at: 2.5, r: [336, 234, 922, 333] }], DK),
+  xSell: full([{ s: 'd_sell', at: 0 }, { s: 'd_till', at: 1.05 }, { s: 'd_exp', at: 1.8 }], [{ at: .3, r: [12, 214, 368, 300], a: third(0), keep: 1 }, { at: 1.1, r: [14, 80, 344, 440], a: third(1), keep: 1 }, { at: 1.85, r: [14, 80, 345, 440], a: third(2), keep: 1 }], DK),
+  xCash: full([{ s: 'd_cash1', at: 0 }], [{ at: .6, r: [14, 160, 612, 425] }], DK),
+  xSafe: full([{ s: 'd_backup', at: 0 }], [{ at: .5, r: [20, 172, 1232, 190], rv: [845, 172, 405, 190] }], DK),
+  xFollow: full([{ s: 'd_fu0', at: 0 }, { s: 'd_fu1', at: 1.6, snd: 'tap' }], [{ at: .6, r: [15, 291, 1235, 150], rv: [15, 291, 640, 150] }, { at: 1.7, r: [385, 66, 885, 158] }], DK),
+  xReq: full([{ s: 'd_req', at: 0 }], [{ at: .4, r: [12, 236, 420, 516] }], DK),
+  xAlerts: full([{ s: 'o_alerts', at: 0 }], [{ at: .4, r: [220, 408, 780, 268] }]),
+  xOwner: full([{ s: 'o_week', at: 0 }], [{ at: .5, r: [20, 95, 980, 500] }]),
+  pWeight: ph('coachWeight', [[0, 436, 1.13], [1.2, 330, 1.6]]), pChat: ph('chat', [[0, 560, 1.5]]), pJoined: ph('joined', [[0, 330, 1.4]]), pPlan: ph('planNew', [[0, 560, 1.5]]), pColour: ph('gymColour', [[0, 436, 1.13]]), pNews: ph('news', [[0, 330, 1.4]]), pRenew: ph('renew', [[0, 480, 1.35]]),
 });

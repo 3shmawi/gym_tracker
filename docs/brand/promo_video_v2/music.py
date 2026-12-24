@@ -171,58 +171,49 @@ def hook_desk():
     for i in range(6): scratch(i * .45, 1.2)
 
 
-def film(c):
-    d, e = S.D, c['end']; cues(c)
-    if V.startswith('demo'):
-        ch = [0]; first = 0
-    elif V in 'ab':
-        ch = [16, 108, 144, 188]; first = 16
-    else:
-        globals()['hook_' + V](); S.riser(1.4, 3.0, 1.1); S.pad(0, 'Am', 3.0, .9, 1200)
-        S.impact(3.0, 1.3); sub(3, 1.0); S.sparkle(3.1, .9); S.pad(3.0, 'Am', 1.0, 1.0, 2400); ch = [4]; first = 4
-    for i in range(int((e - first) / 2)):
-        t = first + i * 2; k = max(n for n, x in enumerate(ch) if x <= t); song = k if V in 'ab' else {'trainee': 0, 'coach': 1, 'gym': 2, 'desk': 3}.get(V, 2)
-        since = (t - ch[k]) / 2; ends = (ch[k + 1] if k + 1 < len(ch) else e) - t
-        if V in 'ab':
-            lvl = [2, 2, 3, 3, 1, 1, 2, 2, 3, 3, 2, 1][int(since) % 12]
-            if k and since < 1: lvl = 0                          # the chapter title breathes
-            if t >= 232: lvl = 3
-        else:
-            lvl = [2, 2, 2, 3, 3, 3][i % 6]
+def bed(c, first):
+    """The groove, then the picture works on it: far away (a page seen whole) it sounds as if it were in the next room and
+    opens when the part rises out of the page; at a refused card it falls silent for half a second."""
+    e = c['end']; ch = [first] + c['chaps']; n = -(-(e - first) // 2)
+    for i in range(int(n)):
+        t = first + i * 2; k = max(q for q, x in enumerate(ch) if x <= t); song = k if V in 'ab' else {'trainee': 0, 'coach': 1, 'gym': 2, 'desk': 3}[V]
+        since = int((t - ch[k]) / 2); left = (ch[k + 1] if k + 1 < len(ch) else e) - t
+        lvl = [2, 2, 2, 3, 3, 1, 2, 2, 3, 3][since % 10]
+        if k and since < 1: lvl = 0                              # the chapter title breathes
         bar(t, SONG[song][0][i % 4], song, lvl, i)
-        if ends == 2:
-            S.riser(t, t + 2, 1.0)
-        if k and since == 0 and V in 'ab':
-            S.impact(t, 1.1); sub(t, 1.0); S.sparkle(t + .1, .7)
+        if left <= 2: S.riser(t, t + left, 1.0)
+    for b in (S.L, S.R):
+        b[int(e * SR):] = 0
+    ev = sorted(c['events'], key=lambda x: x[1])
+    far = [(t, next(q for k2, q in ev if k2 == 'pop' and q > t)) for k, t in ev if k == 'far']
+    for b in (S.L, S.R):
+        for a, z in far:
+            i, j, x = int(a * SR), int(z * SR), int(.04 * SR); p = max(0, i - SR // 4)
+            low = lp(b[p:j + x], 520)[i - p:] * 1.3; w = np.ones(j + x - i); w[:x] = np.linspace(0, 1, x); w[-x:] = np.linspace(1, 0, x)
+            b[i:j + x] = b[i:j + x] * (1 - w) + low * w
+        for k, t in ev:
+            if k == 'no':
+                i, j = int(t * SR), int((t + .5) * SR); g = np.linspace(1, 0, int(.012 * SR)); b[i:i + len(g)] *= g; b[i + len(g):j] = 0
+    for a, z in far:
+        S.whoosh(z - .3, .35, .8); sub(z, .55); S.tapfx(z, 1.0, 1500)
+
+
+def film(c):
+    d, e = S.D, c['end']; first = 16 if V in 'ab' else 4
+    bed(c, first); cues(c)
+    if V not in 'ab':
+        globals()['hook_' + V](); S.riser(1.4, 3.0, 1.1); S.pad(0, 'Am', 3.0, .9, 1200)
+        S.impact(3.0, 1.3); sub(3, 1.0); S.sparkle(3.1, .9); S.pad(3.0, 'Am', 1.0, 1.0, 2400)
+    for t in c['chaps']:
+        S.impact(t, 1.1); sub(t, 1.0); S.sparkle(t + .1, .7)
     ending(e, d)
 
 
-def react(c, far, stops):
-    """The music follows the picture. far: seconds where the whole page is seen from afar (the beat sounds as if it were in
-    the next room, and opens when the part rises out of it); stops: moments the beat falls silent for half a second."""
-    e = c['end']
-    for i in range(int(e / 2) + 1):
-        if i * 2 < e:
-            bar(i * 2, SONG[2][0][i % 4], 2, 2 if i % 3 < 2 else 3, i)
-    for ch in (S.L, S.R):
-        ch[int(e * SR):] = 0
-        for a, b in far:
-            i, j = int(a * SR), int(b * SR)
-            ch[i:j] = lp(ch[:j + SR // 10], 420)[i:j] * 1.25
-        for t in stops:
-            i, j = int(t * SR), int((t + .5) * SR); g = np.linspace(1, 0, int(.012 * SR)); ch[i:i + len(g)] *= g; ch[i + len(g):j] = 0
-    for a, b in far:
-        S.riser(max(a, b - .8), b, .9); S.impact(b, 1.0); sub(b, 1.0)
-    cues(c); ending(e, S.D)
-
-
 CUES = json.load(open(sys.argv[3])) if len(sys.argv) > 3 else None
+if CUES:
+    film(CUES)
 if V in 'ab':
     intro()
-if CUES and V.startswith('demo'):
-    react(CUES, [(0, 1), (6, 7)], [9])
-elif CUES:
-    film(CUES)
 
 mx = np.stack([S.L, S.R], 1) * (.55 + .45 * S.side)[:, None]
 cut = lambda t: int(t * SR)

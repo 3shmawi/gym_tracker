@@ -40,7 +40,7 @@ if [ -n "${CONTACT_WHATSAPP:-}" ]; then node make_contact.js; fi   # e.g. CONTAC
 cd build
 if [ "${1:-}" = still ]; then node render.js still "$2" "$3"; exit; fi
 
-declare -A LEN=([master]=240 [trainee]=40 [coach]=38 [gym]=38 [desk]=38) NAME=([master]=Azm_Promo [trainee]=Azm_Trainee_9x16 [coach]=Azm_Coach_9x16 [gym]=Azm_Gym_9x16 [desk]=Azm_Desk_9x16)
+declare -A LEN=([master]=152 [trainee]=39 [coach]=35 [gym]=38 [desk]=35) NAME=([master]=Azm_Promo [trainee]=Azm_Trainee_9x16 [coach]=Azm_Coach_9x16 [gym]=Azm_Gym_9x16 [desk]=Azm_Desk_9x16)
 # measured gain + limiter: keeps the true silence at 9 s, lands at -15 LUFS
 mux() {  # mux <list of parts> <wav> <out>
   local I G; I=$(ffmpeg -hide_banner -nostats -i "$2" -af ebur128 -f null - 2>&1 | awk '/I:/{x=$2}END{print x}'); G=$(python3 -c "print(-14.4 - ($I))")
@@ -57,7 +57,7 @@ fi
 [ "$mode" = parts ] && exit
 for f in "${films[@]}"; do
   v=$f; [ "$f" = master ] && v=b
-  node render.js cues $v cues_$f.json; D=${LEN[$f]} python3 ../music.py $v music_$f.wav cues_$f.json
+  node render.js cues $v cues_$f.json; D=${LEN[$f]} python3 ../music.py $v music_$f.wav cues_$f.json; python3 ../mix.py music_$f.wav cues_$f.json sound_$f.wav
   : > list_$f.txt; for ((s=0;s<LEN[$f];s+=STEP)); do echo "file 'part_${f}_$(printf %03d $s).mp4'" >> list_$f.txt; done
-  mux list_$f.txt music_$f.wav ${NAME[$f]}.mp4; node render.js cover $v ${NAME[$f]}_cover.jpg
+  mux list_$f.txt sound_$f.wav ${NAME[$f]}.mp4; node render.js cover $v ${NAME[$f]}_cover.jpg
 done

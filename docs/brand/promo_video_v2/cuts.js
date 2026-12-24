@@ -4,30 +4,68 @@ const cap = (a, b, t, s, m, e) => [a, b, t, s || '', m, e];
 // how to reach the owner: build/contact.js (made by build.sh from CONTACT_WHATSAPP and CONTACT_EMAIL, never in git)
 const REACH = window.CONTACT ? `<div class="reach">${CONTACT.qr}<div><b>واتساب</b><i>${CONTACT.whatsapp}</i><i class="ml">${CONTACT.email}</i><i class="st">azmm.pages.dev</i></div></div>` : '';
 const T1 = 'المتدرب', T2 = 'الكوتش أونلاين', T3 = 'الجيم والكابتن', T4 = 'Azm Desk';
-// from, to, picture, place, title, small line
-const MASTER = [
-  [16, 22, 'next', S, 'تمرينك الجاي.. جاهز', 'آخر مرة، ووزن النهارده'], [22, 28, 'trend', S, 'تزوّد ولا تثبّت؟ مكتوبة قدامك'], [28, 34, 'log', S, 'دوسة واحدة.. واتسجّلت', 'كل مجموعة بتتحفظ لحظة ما تسجّلها'],
-  [34, 38, 'rest', S, 'الراحة خلصت؟ موبايلك بيرنّ', 'حتى وهو مقفول، والإشعارات شغالة'], [38, 42, 'superset', S, 'سوبر سيت؟ ماشي معاك'], [42, 46, 'cardioPlan', S, 'جديد: الكارديو في خطتك'], [46, 52, 'cardio', S, 'شغّل الساعة.. أو اكتب الرقم'],
-  [52, 56, 'history', S, `أسرع بـ ${'\u2066'}1:20${'\u2069'}`, 'والسرعة محسوبة لكل كيلو'], [56, 62, 'record', S, 'عاش! شوف عملت إيه'], [62, 66, 'levels', S, 'ومستواك بيكبر معاك'], [66, 70, 'library', S, 'مش عارف التمرين؟ شوفه'], [70, 74, 'video', S, 'الفيديو معاك وانت بتتمرن'],
-  [74, 76, 'note', S, 'اكتب ملاحظة.. تلاقيها المرة الجاية'], [76, 80, 'body', S, 'وزنك وقياساتك في مكان واحد'], [80, 84, 'compare', S, 'صورك جنب بعض.. شوف الفرق', 'صور التقدّم بتفضل على موبايلك'], [84, 88, 'share', S, 'محدش يشوفها.. إلا بموافقتك'],
-  [88, 94, 'move', S, 'العب.. والكاميرا تعدّ'], [94, 98, 'moveEnd', S, 'مفيش تسجيل ولا صور', 'العدّ على موبايلك'], [98, 102, 'help', S, 'عايز تعمل إيه؟ اكتبها'], [102, 106, 'ai', S, 'أو اسأل المرشد الذكي', 'اختياري · مش متاح في كل الدول'], [106, 108, 'restore', S, 'غيّرت موبايلك؟ تمارينك معاك', 'لو مفعّل النسخة الاحتياطية'],
-  [108, 112, 'coachOpen', C, 'بتدرّب أونلاين؟ دي مساحتك', '', T2], [112, 116, 'invite', TP, 'ابعت لينكك.. واقبل عملاءك'], [116, 122, 'coachPlan', TP, 'اكتبها على الويب.. تظهر في تمرينه'], [122, 126, 'checkin', S, 'كل أسبوع.. متابعة بالصور'], [126, 130, 'planned', TW, 'المخطط قدام اللي اتعمل'],
-  [130, 134, 'reply', TP, 'ردّك يوصله على موبايله'], [134, 138, 'chat', TP, 'رسايلكم في مكان واحد'], [138, 140, 'week', TW, 'مين محتاجك الأسبوع ده؟'], [140, 144, 'fees', TP, 'مين دفع.. ولحد إمتى', 'تسجيل بس، الدفع برّه عزم · عايز مساحتك؟ كلّمنا'],
-  [144, 148, 'gymOpen', C, 'ودلوقتي.. دورك يا كابتن', '', T3], [148, 154, 'excel', TW, 'أسامي الجيم كلها.. من Excel'], [154, 160, 'cards', TP, 'كارت لكل متدرب.. يمسح ويدخل'], [160, 164, 'template', TP, 'عدّل مرة.. وطبّق على الكل'], [164, 170, 'exercises', TP, 'تمارين جيمك.. بصورك وخطواتك'],
-  [170, 176, 'progress', TW, 'شوف كل متدرب وصل لفين'], [176, 180, 'staff', TW, 'وكل كابتن بصلاحياته'], [180, 184, 'colour', TP, 'التطبيق بلون جيمك.. وعليه لوجوك'], [184, 188, 'news', TP, 'خبر الجيم.. يوصل إشعار', 'للي مفعّل الإشعارات'],
-  [188, 192, 'deskOpen', C, 'والريسبشن؟ له برنامجه', 'لويندوز', T4], [192, 198, 'scan', TW, 'امسح الكارنيه.. وادخل'], [198, 204, 'card', S, 'كارت الجيم على الموبايل'], [204, 208, 'sell', TW, 'اشتراك.. بيع.. مصروف'], [208, 212, 'cash', TW, 'الدرج بيقفل مظبوط'],
-  [212, 216, 'debts', TW, 'والديون والنسخ محسوبين', 'شغال من غير نت، والنسخة بتترفع لما يرجع'], [216, 220, 'follow', TW, 'هيخلص قريب؟ كلّمه بدوسة', 'الرسالة جاهزة، وانت اللي بتبعتها'], [220, 222, 'gone', TW, 'واللي بطّلوا ييجوا؟ قدامك'], [222, 226, 'request', TP, 'يطلب التجديد من موبايله', 'في الجيمات اللي مفعّلة الطلبات'],
-  [226, 228, 'alerts', TW, 'أي حاجة غريبة.. توصلك', 'لصاحب الجيم'], [228, 232, 'ownerWeek', TW, 'وأسبوعك كله في كارت', 'عايز Azm Desk؟ كلّمنا'],
-];
-const FILMS = {
-  master: { caps: MASTER.map(([a, b, , m, t, s, e]) => (m === C ? cap(a, a + 2, t, s, C, e) : cap(a, b, t, s, m))).concat([cap(232, 236, 'كل ده.. عزم', '', C)]), vis: MASTER.map(([a, b, p, m]) => [a, b, p, 0, 1, m === C]), wall: [232, 236], end: [236, 240, 'جيمك.. في جيب كل متدرب', 'للكوتش وصاحب الجيم: كلّمنا'] },
-  trainee: { hook: 'trainee', q: 'كنت بشيل كام؟', caps: [cap(4, 10, 'تمرينك الجاي.. جاهز'), cap(10, 16, 'دوسة واحدة.. واتسجّلت'), cap(16, 22, 'جديد: الكارديو'), cap(22, 28, 'رقم جديد.. ومستوى جديد'), cap(28, 34, 'جسمك وتقدّمك في مكان واحد')], vis: [[4, 7, 'next', 0], [7, 10, 'trend', .3], [10, 13, 'log', .3], [13, 16, 'rest', .8], [16, 19, 'cardio', 0], [19, 22, 'history', .3], [22, 25, 'record', 0, 1.2], [25, 28, 'levels', 0, 1.2], [28, 31, 'body', 0], [31, 34, 'move', .9]], end: [34, 40, 'عزم فاكر عنك.', ''] },
-  coach: { hook: 'coach', q: 'مين فيهم محتاجك دلوقتي؟', caps: [cap(4, 10, 'ابعت لينكك.. واقبل عملاءك'), cap(10, 16, 'ملاحظتك جوه تمرينه'), cap(16, 22, 'متابعة كل أسبوع.. بالصور'), cap(22, 28, 'شوف مين محتاجك الأسبوع ده'), cap(28, 32, 'مين دفع.. ولحد إمتى', 'تسجيل بس، الدفع برّه عزم')], vis: [[4, 10, 'invite', 0, .75], [10, 16, 'coachPlan', 0], [16, 19, 'checkin', .3, 1.1], [19, 22, 'reply', .5, 1.1], [22, 25, 'week', 0], [25, 28, 'chat', .6, 1.1], [28, 32, 'fees', 0]], end: [32, 38, 'عايز مساحتك؟ كلّمنا', ''] },
-  gym: { hook: 'gym', q: 'عدّل خطة واحدة.. توصل للكل', caps: [cap(4, 10, 'أسامي الجيم كلها.. من Excel'), cap(10, 16, 'عدّل مرة.. وطبّق على الكل'), cap(16, 22, 'شوف كل متدرب وصل لفين'), cap(22, 28, 'التطبيق بلون جيمك'), cap(28, 32, 'خبر الجيم.. يوصل إشعار', 'للي مفعّل الإشعارات')], vis: [[4, 7, 'excel', .2, 1.7], [7, 10, 'cards', 1.2, 1.5], [10, 16, 'template', 0, .7], [16, 20, 'progress', .6, 1.4], [20, 22, 'staff', .3, 1.6], [22, 28, 'colour', 0, .68], [28, 32, 'news', 0]], end: [32, 38, 'جيمك.. في جيب كل متدرب', 'لصاحب الجيم والكابتن: كلّمنا'] },
-  desk: { hook: 'desk', q: 'اشتراكه خلص ولا لسه؟', caps: [cap(4, 10, 'امسح الكارنيه.. وادخل'), cap(10, 16, 'اشتراك.. بيع.. مصروف'), cap(16, 22, 'هيخلص قريب؟ كلّمه بدوسة', 'الرسالة جاهزة، وانت اللي بتبعتها'), cap(22, 28, 'يطلب التجديد من موبايله', 'في الجيمات اللي مفعّلة الطلبات'), cap(28, 32, 'وأسبوعك كله في كارت')], vis: [[4, 10, 'scan', 0], [10, 14, 'sell', 0], [14, 16, 'cash', 1.4], [16, 22, 'follow', 0, .7], [22, 28, 'request', 0, .7], [28, 30, 'alerts', 0], [30, 32, 'ownerWeek', 0]], end: [32, 38, 'عايز Azm\u00a0Desk؟ كلّمنا', 'لويندوز'] },
+// A scene: [seconds, title, small line, pictures [[name, seconds, first second, speed]], voice lines [[number in VOICE.txt, seconds after the cut]], place]
+const CT = 'ctr', VO = .22;
+const SC = {
+  next: [4, 'تمرينك الجاي.. جاهز', 'آخر مرة، ووزن النهارده', [['next', 4]], [[1]], S],
+  log: [3.5, 'دوسة واحدة.. واتسجّلت', '', [['log', 2.5, .4], ['superset', 1, 1]], [[2]], S],
+  trend: [3, 'تزوّد ولا تثبّت؟ مكتوبة قدامك', '', [['trend', 3]], [[3]], S],
+  rest: [2.5, 'الراحة خلصت؟ موبايلك بيرنّ', 'حتى وهو مقفول، والإشعارات شغالة', [['rest', 2.5, .8]], [[4]], S],
+  cplan: [3, 'جديد: الكارديو في خطتك', '', [['cardioPlan', 3]], [[5]], S],
+  cardio: [3, 'شغّل الساعة.. أو اكتب الرقم', '', [['cardio', 3, .3, 1.3]], [[6]], S],
+  history: [3, `أسرع بـ ${'\u2066'}1:20${'\u2069'}`, 'والسرعة محسوبة لكل كيلو', [['history', 3, .2]], [[7]], S],
+  record: [3.5, 'عاش! شوف عملت إيه', '', [['record', 2.25, .4, 1.4], ['levels', 1.25, .7]], [[8]], S],
+  learn: [3, 'مش عارف التمرين؟ شوفه', 'المرشد الذكي اختياري · مش متاح في كل الدول', [['library', 1, .4], ['video', 1, .5], ['ai', 1, 2]], [[9]], S],
+  bodyPix: [3.5, 'محدش يشوفها.. إلا بموافقتك', 'صور التقدّم بتفضل على موبايلك', [['body', 1, .8], ['compare', 1.25, .8], ['share', 1.25, .5]], [[10]], S],
+  move: [3, 'العب.. والكاميرا تعدّ', 'مفيش تسجيل ولا صور', [['move', 3, .5]], [[11]], S],
+  restore: [3, 'غيّرت موبايلك؟ تمارينك معاك', 'لو مفعّل النسخة الاحتياطية', [['restore', 3]], [[12]], S],
+  link: [3, 'ابعت لينكك.. واقبل عملاءك', '', [['xLink', 3]], [[14]], CT],
+  plan: [2.5, 'اكتبها على الويب', '', [['xCPlan', 2.5]], [[15]], CT],
+  weight: [2.5, 'تظهر جوه تمرينه', '', [['pWeight', 2.5, .8]], [[16]], S],
+  checkin: [3.5, 'كل أسبوع.. متابعة بالصور', 'الصور اختيار العميل', [['checkin', 3.5]], [[17]], S],
+  reply: [3.5, 'شوف عمل إيه.. وردّ عليه', '', [['xReply', 3.5]], [[18]], CT],
+  chat: [2.5, 'رسايلكم في مكان واحد', '', [['pChat', 2.5, .5, 1.2]], [[19]], S],
+  week: [3, 'مين محتاجك الأسبوع ده؟', '', [['xWeek', 3]], [[20]], CT],
+  fees: [4, 'مين دفع.. ولحد إمتى', 'تسجيل بس، الدفع برّه عزم · عايز مساحتك؟ كلّمنا', [['xFees', 4]], [[21], [22, 2.15]], CT],
+  excel: [3, 'أسامي الجيم كلها.. من Excel', '', [['xExcel', 3]], [[24]], CT],
+  cards: [2, 'كارت لكل متدرب', '', [['xCards', 2]], [[25]], CT],
+  joined: [2, 'يمسحه ويدخل', '', [['pJoined', 2, .9, 1.2]], [], S],
+  tpl: [3.5, 'عدّل مرة.. وطبّق على الكل', '', [['xTpl', 3.5]], [[26]], CT],
+  planNew: [3, 'توصل لموبايل كل متدرب', '', [['pPlan', 3, 1.8]], [[27]], S],
+  prog: [3, 'شوف كل متدرب وصل لفين', '', [['xProg', 3]], [[28]], CT],
+  team: [3, 'تمارين جيمك.. وصلاحيات كباتنك', '', [['xTeam', 3]], [[29, .9]], CT],
+  col: [2, 'التطبيق بلون جيمك', '', [['xCol', 2]], [[30]], CT],
+  colPhone: [2, 'وعليه اللوجو بتاعك', '', [['pColour', 2, 2.45]], [], S],
+  news: [3, 'خبر الجيم.. يوصل إشعار', 'للي مفعّل الإشعارات', [['pNews', 3, 1]], [[31]], S],
+  scan: [5, 'امسح الكارنيه.. وادخل', '', [['xScan', 5]], [[33], [34, 2.4]], CT],
+  sell: [3, 'اشتراك.. بيع.. مصروف', '', [['xSell', 3]], [[35]], CT],
+  cash: [2.5, 'الدرج بيقفل مظبوط', '', [['xCash', 2.5]], [[36]], CT],
+  safe: [2.5, 'شغال من غير نت', 'والنسخة بتترفع لما يرجع', [['xSafe', 2.5]], [[37]], CT],
+  follow: [3, 'هيخلص قريب؟ كلّمه بدوسة', 'الرسالة جاهزة، وانت اللي بتبعتها', [['xFollow', 3]], [[38]], CT],
+  card: [2, 'كارت الجيم على الموبايل', '', [['card', 2, .4]], [], S],
+  renew: [2.5, 'يطلب التجديد من موبايله', 'في الجيمات اللي مفعّلة الطلبات', [['pRenew', 2.5, .2]], [[39]], S],
+  req: [2, 'والطلب يوصل للريسبشن', '', [['xReq', 2]], [], CT],
+  owner: [2.5, 'وأسبوعك كله في كارت', '', [['xOwner', 2.5]], [[40]], CT],
+  alerts: [2, 'أي حاجة غريبة.. توصلك', 'لصاحب الجيم · عايز Azm Desk؟ كلّمنا', [['xAlerts', 2]], [[41, .1]], CT],
 };
-const demo = m => ({ caps: [cap(0, 3, 'عدّل مرة.. وطبّق على الكل', '', m), cap(3, 6, 'توصل لموبايل كل متدرب', '', VT ? m : S), cap(6, 11, 'امسح الكارنيه.. وادخل', '', m)], vis: [[0, 3, 'xTpl', 0], [3, 6, 'xPlan', 2.1], [6, 11, 'xScan', 0]], end: [11, 12, 'عزم', ''] });
-FILMS.demo = demo('ctr'); FILMS.demov = demo('ctr');
+const CH = { coach: ['coachOpen', 'بتدرّب أونلاين؟ دي مساحتك', '', T2, 13], gym: ['gymOpen', 'ودلوقتي.. دورك يا كابتن', '', T3, 23], desk: ['deskOpen', 'والريسبشن؟ له برنامجه', 'لويندوز', T4, 32] };
+const FILM_OF = (from, list, more) => {
+  const f = { caps: [], vis: [], vo: [], chaps: [], ...more }; let t = from;
+  list.forEach(k => {
+    if (CH[k]) { const [p, title, sub, eb, v] = CH[k]; f.chaps.push(t); f.caps.push(cap(t, t + 2, title, sub, C, eb)); f.vis.push([t, t + 3.5, p, 0, 1, true]); f.vo.push([v, t + VO]); t += 3.5; return; }
+    const [d, title, sub, pics, says, place] = SC[k]; f.caps.push(cap(t, t + d, title, sub, place)); let q = t; pics.forEach(([p, len, at = 0, sp = 1]) => { f.vis.push([q, q + len, p, at, sp]); q += len; }); says.forEach(([v, at = VO]) => f.vo.push([v, t + at])); t += d;
+  });
+  if (f.wall) { f.caps.push(cap(t, t + 2.5, 'كل ده.. عزم', '', C)); f.wall = [t, t + 2.5]; f.vo.push([42, t + .7]); t += 2.5; }
+  const [len, title, sub, v] = f.last; f.vo.push([v, t + .35]); f.end = [t, t + len, title, sub]; return f;
+};
+const FILMS = {
+  master: FILM_OF(16, ['next', 'log', 'trend', 'rest', 'cplan', 'cardio', 'history', 'record', 'learn', 'bodyPix', 'move', 'restore', 'coach', 'link', 'plan', 'weight', 'checkin', 'reply', 'chat', 'week', 'fees', 'gym', 'excel', 'cards', 'joined', 'tpl', 'planNew', 'prog', 'team', 'col', 'colPhone', 'news', 'desk', 'scan', 'sell', 'cash', 'safe', 'follow', 'card', 'renew', 'req', 'owner', 'alerts'], { wall: 1, last: [7, 'جيمك.. في جيب كل متدرب', 'للكوتش وصاحب الجيم: كلّمنا', 43] }),
+  trainee: FILM_OF(4, ['next', 'trend', 'log', 'rest', 'cplan', 'cardio', 'history', 'record', 'move'], { hook: 'trainee', q: 'كنت بشيل كام؟', vo: [[44, .5]], last: [6.5, 'عزم فاكر عنك.', '', 48] }),
+  coach: FILM_OF(4, ['link', 'plan', 'weight', 'checkin', 'reply', 'chat', 'week', 'fees'], { hook: 'coach', q: 'مين فيهم محتاجك دلوقتي؟', vo: [[45, .5]], last: [6.5, 'عايز مساحتك؟ كلّمنا', '', 22] }),
+  gym: FILM_OF(4, ['excel', 'cards', 'joined', 'tpl', 'planNew', 'prog', 'team', 'col', 'colPhone', 'news'], { hook: 'gym', q: 'عدّل خطة واحدة.. توصل للكل', vo: [[46, .3]], last: [7.5, 'جيمك.. في جيب كل متدرب', 'لصاحب الجيم والكابتن: كلّمنا', 43] }),
+  desk: FILM_OF(4, ['scan', 'sell', 'cash', 'safe', 'follow', 'renew', 'req', 'owner'], { hook: 'desk', q: 'اشتراكه خلص ولا لسه؟', vo: [[47, .5]], last: [8, 'عايز Azm\u00a0Desk؟ كلّمنا', 'لويندوز', 41] }),
+};
+FILMS.coach.vo = FILMS.coach.vo.filter(([v, t]) => v !== 22 || t >= FILMS.coach.end[0]); // said once there, on the last card
 const FM = FILMS[FILM];
 
 // ---------- background, pictures, captions ----------
@@ -40,10 +78,10 @@ FM.vis.forEach(([a, b, key, from = 0, sp = 1, chap]) => {
 FM.caps.forEach(c => caption(c, capL));
 if (FM.hook) caption([0, 3, FM.q, '', 'vert'], capL);
 
-// ---------- 232-236: everything together ----------
+// ---------- everything together ----------
 if (FM.wall) { const R = rng(9), N0 = ['c_plan1', 'g_prog1', 'd_ok', 'g_codes', 'c_checkin', 'd_cash1', 'g_tpl1', 'c_msg1', 'd_till', 'g_col_purple', 'o_week', 'd_req'], root = el('<div class="lay" style="perspective:1600px"></div>', film); film.insertBefore(root, capL);
   const L = N0.map((s, i) => ({ n: el(`<div class="tile" style="width:560px"><img src="img/web/${s}.jpg"></div>`, root), x: 250 + (i % 4) * 475, y: 170 + Math.floor(i / 4) * 370, r: (R() - .5) * 16, d: i * .11 }));
-  tick(t => { const on = t >= 232 && t < 236; root.style.display = on ? 'block' : 'none'; if (!on) return; const u = t - 232, c = eio(P(u, 2.9, .95)); L.forEach(q => { const k = eo5(P(u, q.d, .6)); q.n.style.opacity = clamp(k * 2) * (.62 - .2 * P(u, 1.4, .4)) * (1 - P(u, 3.6, .25)); q.n.style.transform = `translate(${lerp(q.x, 960, c) - 280}px,${lerp(q.y, 470, c) - 170 + (1 - k) * 700}px) rotate(${q.r * (1 - c) + c * 40}deg) scale(${lerp(1, .06, c)})`; }); }); }
+  tick(t => { const on = t >= FM.wall[0] && t < FM.wall[1]; root.style.display = on ? 'block' : 'none'; if (!on) return; const u = (t - FM.wall[0]) * 1.6, c = eio(P(u, 2.9, .95)); L.forEach(q => { const k = eo5(P(u, q.d, .6)); q.n.style.opacity = clamp(k * 2) * (.62 - .2 * P(u, 1.4, .4)) * (1 - P(u, 3.6, .25)); q.n.style.transform = `translate(${lerp(q.x, 960, c) - 280}px,${lerp(q.y, 470, c) - 170 + (1 - k) * 700}px) rotate(${q.r * (1 - c) + c * 40}deg) scale(${lerp(1, .06, c)})`; }); }); }
 
 // ---------- the logo: 1 s after a hook, and the last card with the licence ----------
 const LOGO = $('#logo').innerHTML; if (FILM !== 'master') $('#logo').remove(); // its gradients would be hidden with it
@@ -76,7 +114,7 @@ if (FM.hook) { const kids = film.children.length, f = HOOK[FM.hook](), mine = [.
 const REST = TK.slice(INTRO.length); TK.length = 0;
 tick(t => { const intro = FILM === 'master' && t < 16; if (FILM === 'master' && t < 16.01) INTRO.forEach(f => f(t)); film.style.display = intro ? 'none' : 'block'; if (!intro) { REST.forEach(f => f(t)); $('.b1', film).style.transform = `translate(${Math.sin(t * .25) * 160}px,${Math.cos(t * .2) * 60}px)`; $('.b2', film).style.transform = `translate(${Math.cos(t * .22) * 160}px,0)`; } });
 if (VT) document.body.classList.add('v'); if (FILM !== 'master') { for (const n of $('#stage').children) if (n !== film) n.style.display = 'none'; }
-window.__cues = () => { CUES.clear(); for (let t = 0; t < FM.end[1]; t += .1) __seek(t); return { end: FM.end[0], len: FM.end[1], cuts: FM.vis.map(v => v[0]).filter(t => t > 4 && t !== 16), events: [...CUES].map(x => x.split(' ')).map(([k, t]) => [k, +t]).filter((x, i, l) => !l.slice(0, i).some(y => y[0] === x[0] && Math.abs(y[1] - x[1]) < .06)) }; };
+window.__cues = () => { CUES.clear(); for (let t = 0; t < FM.end[1]; t += .1) __seek(t); return { end: FM.end[0], len: FM.end[1], vo: FM.vo, chaps: FM.chaps, cuts: FM.vis.map(v => v[0]).filter(t => t > 4 && t !== 16), events: [...CUES].map(x => x.split(' ')).map(([k, t]) => [k, +t]).filter((x, i, l) => !l.slice(0, i).some(y => y[0] === x[0] && Math.abs(y[1] - x[1]) < .06)) }; };
 
 // ---------- covers: ?cover=1 draws one still, the same scenes laid out for a thumbnail ----------
 const COVER = { master: [[['g_members', 20], ['d_ok', 230]], 'next', 1.6, 'جيمك.. في جيب كل متدرب'], trainee: [0, 'next', 1.8, 'كنت بشيل كام؟', 'عزم فاكر عنك'], coach: [[['c_week', 0]], 'chat', 4, 'مين محتاجك دلوقتي؟', 'مساحة الكوتش أونلاين'], gym: [[['g_members', 0]], 'planNew', 3.6, 'عدّل خطة واحدة.. توصل للكل', 'لوحة عزم للجيم والكابتن'], desk: [[['d_no', 0]], 'card', 1, 'اشتراكه خلص ولا لسه؟', 'Azm Desk للريسبشن'] };
