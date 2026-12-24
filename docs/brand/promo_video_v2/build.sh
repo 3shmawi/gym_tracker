@@ -35,6 +35,8 @@ svg = f'<svg width="100%" height="100%" viewBox="-4 4 112 85">{defs}<g class="lp
 open('build/index.html', 'w').write(open('index.html').read().replace('<!--LOGO-->', svg))
 PY
 python3 props.py
+[ -f build/contact.js ] || : > build/contact.js
+if [ -n "${CONTACT_WHATSAPP:-}" ]; then node make_contact.js; fi   # e.g. CONTACT_WHATSAPP='+20 1xx xxx xxxx' CONTACT_EMAIL=...
 cd build
 if [ "${1:-}" = still ]; then node render.js still "$2" "$3"; exit; fi
 for v in a b; do

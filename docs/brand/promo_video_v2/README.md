@@ -11,6 +11,7 @@ docs/brand/promo_video_v2/build.sh sound           # new sound over the frames a
 docs/brand/promo_video_v2/build.sh still a 1,10.5  # single frames → build/stills/
 docs/brand/promo_video_v2/build.sh web             # real dashboard and Desk screens → build/img/web/ (run it once first)
 docs/brand/promo_video_v2/build.sh still coach 7.5 # a vertical cut: trainee | coach | gym | desk
+CONTACT_WHATSAPP="+20 1xx xxx xxxx" CONTACT_EMAIL=you@example.com docs/brand/promo_video_v2/build.sh still b 239  # WhatsApp code on the last card; kept in build/, not in git
 ```
 
 Needs node with Playwright (Chromium), python3 with numpy, scipy and Pillow, and

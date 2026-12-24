@@ -65,3 +65,7 @@ body.v,body.v #stage{width:1080px;height:1920px}html:has(body.v){width:1080px;he
 .a-c .a-st div{background:#363B36}
 .p2.full{z-index:6}.gw~.a-c .a-ex:nth-child(n+5){display:none}.file{left:0;top:0}
 .hm{padding:3px 20px;gap:16px;border-radius:33px}.hm i{width:50px;height:50px;font-size:26px}.hm div{display:flex;gap:16px;align-items:baseline}.hm b{font-size:32px;line-height:1.5}.hm span{font-size:38px;line-height:1.5}.hm u{width:38px;height:38px;font-size:22px}.hc{left:36px;top:500px;z-index:3}
+/* the last card with WhatsApp: a code to scan and the same thing in words */
+.reach{display:flex;gap:44px;align-items:center;margin-top:18px;text-align:right}.reach svg{width:260px;height:260px;border-radius:22px;background:#fff;flex:none;display:block}.reach b,.reach i{display:block;font:800 40px/1.4 Cairo}.reach b{color:var(--p)}.reach i{font:700 46px/1.45 Inter;direction:ltr;text-align:right}.reach .ml,.reach .st{font-size:32px;font-weight:600;color:var(--t2)}
+.rch .lg{top:24px;width:430px;margin-left:-215px;height:326px}.rch .et{top:352px;gap:4px}.rch .tt{font-size:92px}
+.v .rch .lg{top:225px;width:500px;margin-left:-250px;height:380px}.v .rch .et{top:620px;gap:10px}.v .rch .tt{font-size:100px}.v .reach{flex-direction:column;gap:14px;text-align:center;margin-top:6px}.v .reach svg{width:330px;height:330px}.v .reach i{font-size:54px;text-align:center}.v .reach .ml,.v .reach .st{font-size:38px}.v .reach b{display:none}.v .rch .lic{top:1500px;font-size:36px;white-space:nowrap;padding:0}

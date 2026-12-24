@@ -1,6 +1,8 @@
 // The five films: [from, to, title, small line, place] and [from, to, picture, first second of the picture, speed].
 const S = 'beside', TP = 'top', TW = 'top wide', C = 'chap';
 const cap = (a, b, t, s, m, e) => [a, b, t, s || '', m, e];
+// how to reach the owner: build/contact.js (made by build.sh from CONTACT_WHATSAPP and CONTACT_EMAIL, never in git)
+const REACH = window.CONTACT ? `<div class="reach">${CONTACT.qr}<div><b>واتساب</b><i>${CONTACT.whatsapp}</i><i class="ml">${CONTACT.email}</i><i class="st">azmm.pages.dev</i></div></div>` : '';
 const T1 = 'المتدرب', T2 = 'الكوتش أونلاين', T3 = 'الجيم والكابتن', T4 = 'Azm Desk';
 // from, to, picture, place, title, small line
 const MASTER = [
@@ -44,9 +46,9 @@ if (FM.wall) { const R = rng(9), N0 = ['c_plan1', 'g_prog1', 'd_ok', 'g_codes', 
 // ---------- the logo: 1 s after a hook, and the last card with the licence ----------
 const LOGO = $('#logo').innerHTML; if (VT) $('#logo').remove(); // its gradients would be hidden with it
 function logoCard(a, b, title, sub, last) {
-  const own = `e${a}_`, art = LOGO.replace(/id="([^"]+)"/g, `id="${own}$1"`).replace(/url\(#/g, `url(#${own}`).replace(/href="#/g, `href="#${own}`); // its own gradients: the other logo may be hidden
-  const n = el(`<div class="lay endc"><div class="lg">${art}</div><div class="cp ${VT ? 'vert' : ''} et"><div class="tt">${title}</div>${last ? `<div class="site">azmm.pages.dev</div>` : ''}${sub ? `<div class="sb">${sub}</div>` : ''}</div>${last ? '<div class="lic lat">Exercise drawings: Everkinetic · CC BY-SA 4.0</div>' : ''}</div>`, film), ps = $$('.lp', n);
-  tick(t => { const on = t >= a && t < b; n.style.display = on ? 'block' : 'none'; if (!on) return; const u = t - a; ps.forEach((p, i) => { const k = back(P(u, i * .06, .34)); p.style.transform = `translateY(${(1 - k) * 30}px) scale(${Math.max(0, k)})`; }); $('.et', n).style.display = 'flex'; $('.tt', n).style.opacity = last ? P(u, .35, .35) : P(u, .1, .15); $$('.site,.sb,.lic', n).forEach((x, i) => { x.style.opacity = P(u, .8 + i * .25, .4); }); });
+  const own = `e${a}_`, reach = last && REACH && FILM !== 'trainee', art = LOGO.replace(/id="([^"]+)"/g, `id="${own}$1"`).replace(/url\(#/g, `url(#${own}`).replace(/href="#/g, `href="#${own}`); // its own gradients: the other logo may be hidden
+  const n = el(`<div class="lay endc ${reach ? 'rch' : ''}"><div class="lg">${art}</div><div class="cp ${VT ? 'vert' : ''} et"><div class="tt">${title}</div>${reach ? `${sub ? `<div class="sb">${sub}</div>` : ''}${REACH}` : `${last ? '<div class="site">azmm.pages.dev</div>' : ''}${sub ? `<div class="sb">${sub}</div>` : ''}`}</div>${last ? '<div class="lic lat">Exercise drawings: Everkinetic · CC BY-SA 4.0</div>' : ''}</div>`, film), ps = $$('.lp', n);
+  tick(t => { const on = t >= a && t < b; n.style.display = on ? 'block' : 'none'; if (!on) return; const u = t - a; ps.forEach((p, i) => { const k = back(P(u, i * .06, .34)); p.style.transform = `translateY(${(1 - k) * 30}px) scale(${Math.max(0, k)})`; }); $('.et', n).style.display = 'flex'; $('.tt', n).style.opacity = last ? P(u, .35, .35) : P(u, .1, .15); $$('.site,.sb,.reach,.lic', n).forEach((x, i) => { x.style.opacity = P(u, (reach ? .5 : .8) + i * (reach ? .12 : .25), .35); }); });
 }
 if (VT) logoCard(3, 4, 'عزم', '', false);
 logoCard(...FM.end, true);
