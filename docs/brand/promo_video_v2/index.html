@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Azm Promo v2</title>
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="screens.css">
+<style>
+#stage{background:#000}#stage>*{position:absolute;inset:0}
+.big{position:absolute;left:50%;white-space:nowrap;font:800 330px/1 Cairo,Inter;text-shadow:0 12px 60px #000a}.big .n{font-family:Inter;letter-spacing:-.04em}.big small{font-size:120px;font-weight:800;color:var(--p)}
+.ask{position:absolute;left:0;right:0;text-align:center;font:800 150px/1.3 Cairo;text-shadow:0 8px 50px #000}.ask span{display:inline-block}
+.reel{position:absolute;left:460px;top:370px;width:1000px;height:420px;overflow:hidden}.reel .n{position:absolute;inset:0;text-align:center;font:800 370px/420px Inter;letter-spacing:-.05em;text-shadow:0 10px 60px #000}
+.qm{position:absolute;left:290px;top:390px;font:800 330px/1.1 Cairo}
+.fl{position:absolute;left:0;top:0;white-space:nowrap;font:800 130px/1.2 Cairo}
+.mem{position:absolute;inset:0;overflow:hidden}.mem>svg{position:absolute;inset:0;width:1920px;height:1080px}
+.stk{fill:none;stroke-linecap:round}
+.table{background:radial-gradient(80% 80% at 50% 45%,#27352d,#0a0f0c);overflow:visible}.card3{position:absolute;left:0;top:0;width:1440px;height:1080px;border-radius:26px;overflow:hidden;box-shadow:0 60px 120px #000c;outline:14px solid #dfe5e1}
+.card3 svg{width:100%;height:100%;display:block}
+#logo{inset:auto;left:50%;top:385px;width:900px;height:683px}#logo .lp{transform-box:fill-box;transform-origin:50% 100%}
+#lword{inset:auto 0 auto 0;top:690px;text-align:center;font:800 190px/1.35 Cairo}#lword span{display:inline-block}
+#fly{perspective:1700px;perspective-origin:960px 540px}.flyer{position:absolute;left:0;top:0;width:0;height:0}
+.fw{position:absolute;top:400px;font:800 200px/1.3 Cairo;white-space:nowrap;text-shadow:0 10px 60px #000c;z-index:99}
+#snap{inset:auto;left:539px;top:540px;width:560px;height:1040px;border-radius:120px;border:6px solid var(--p)}
+</style></head><body><div id="stage">
+<canvas id="cv" width="1920" height="1080"></canvas>
+<div class="bg" id="bg" style="background:#07120C"><div class="blob b1"></div><div class="blob b2"></div><div class="grid"></div></div>
+<div id="mem"></div>
+<canvas id="fx" width="1920" height="1080"></canvas>
+<div id="logo"><!--LOGO--></div>
+<div id="lword"><span class="green glow">عزم</span> <span>فاكر</span> <span>عنك.</span></div>
+<div id="flyw"></div><div id="fly"></div><div id="snap"></div>
+<div id="words"></div>
+</div>
+<script src="core.js"></script><script src="screens.js"></script><script src="barbell.js"></script><script src="intro.js"></script>
+<script>window.__ready=Promise.all([400,600,700,800].flatMap(w=>[document.fonts.load(w+' 20px Cairo','عزم'),document.fonts.load(w+' 20px Inter','60')])).then(()=>Promise.all([...document.images].map(i=>i.decode()))).then(()=>{__seek(0);return true});</script>
+</body></html>

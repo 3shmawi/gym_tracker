@@ -11,6 +11,7 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Performance](performance.md) — scroll performance test, glass vs lite, numbers before/after
 - [Decisions](decisions/) — why the stack looks the way it does; [gym accounts](decisions/gym_accounts.md) (accepted; backend and app built, captain tools and dashboard not yet); [push notifications](decisions/push_notifications.md) (accepted: Firebase Cloud Messaging only, Android, W8b); [videos outside the app](decisions/video_outside_app.md) (accepted: no PiP or background play, pause on leaving); [kit sync Nov 2026](decisions/kit_sync_2026_11.md) (what came in from the kit, what was left out)
 - [Promo video](brand/promo_video/README.md) — the motion-graphics video of all features for gym owners and captains (source + build script)
+- [Promo video v2](brand/promo_video_v2/README.md) — the new 240 s video of every feature and its four vertical cuts (in progress)
 - [Build in public](social/journey_series.md) — the «من الصفر لحد النهارده» series: [timeline with sources](social/journey_timeline.md), episode plan and captions, renderer in `tool/journey_video/`
 - [Designs](designs/) — approved specs for big features, reviewed with EGM
 - [Online coaching](designs/online_coaching.md) (approved 2026-12-18; C1 done, C2 in progress, handoff: [handoff/online_coaching.md](handoff/online_coaching.md): a coach with clients and no gym; invite link, plans, weekly check-ins, messages, fees; phases C1–C4)

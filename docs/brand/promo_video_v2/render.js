@@ -1,0 +1,19 @@
+// node render.js video <v> <out.mp4> <from> <to> | node render.js still <v> <t,t,..>
+const { chromium } = require('playwright');
+const { spawn } = require('child_process');
+const path = require('path');
+(async () => {
+  const [, , mode, v, a, b, c] = process.argv;
+  const br = await chromium.launch({ args: ['--allow-file-access-from-files', '--font-render-hinting=none'] });
+  const page = await br.newPage({ viewport: { width: 1920, height: 1080 } });
+  page.on('console', m => console.log('console:', m.text())); page.on('pageerror', e => { console.log('pageerror:', e.message); process.exitCode = 1; });
+  await page.goto(`file://${path.resolve(__dirname, 'index.html')}?v=${v}`); await page.evaluate(() => window.__ready);
+  if (mode === 'still') for (const t of a.split(',')) { await page.evaluate(t => __seek(t), +t); await page.screenshot({ path: `${process.env.STILLS || 'stills'}/${v}_${(+t).toFixed(3)}.jpg`, type: 'jpeg', quality: 88 }); }
+  else {
+    const f0 = Math.round(b * 30), f1 = Math.round(c * 30);
+    const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', '15', '-pix_fmt', 'yuv420p', '-r', '30', a], { stdio: ['pipe', 'inherit', 'inherit'] });
+    for (let f = f0; f < f1; f++) { await page.evaluate(t => __seek(t), f / 30); if (!ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 95 }))) await new Promise(r => ff.stdin.once('drain', r)); }
+    ff.stdin.end(); await new Promise(r => ff.on('close', r));
+  }
+  await br.close();
+})();
