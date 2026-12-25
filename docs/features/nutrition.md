@@ -13,7 +13,12 @@ also offline. The coach sees the answers only after the client says yes. Someone
 training alone can set their own targets.
 
 **Before the flag goes on:** a nutritionist confirms the 1,200 kcal floor, the
-legal review covers nutrition, and the store forms are updated (N1d).
+legal review covers nutrition (and the privacy texts from N1d), and the owner
+ticks **Nutrition and Weight Management** in Play Console → Health apps
+(`store/play_app_content.json`). N1b must match what `website/privacy.html` →
+"Nutrition targets" promises: answers and own targets leave the phone only with
+backup or, for answers, the coach share, and they are stored in the private
+database that phone backups leave out.
 
 ## Status
 | PR | What | State |
@@ -21,7 +26,7 @@ legal review covers nutrition, and the store forms are updated (N1d).
 | N1a | Server: tables, access rules, functions, tests | done |
 | N1b | App | next |
 | N1c | Coach's web | done, hidden by the build switch `VITE_NUTRITION` |
-| N1d | Privacy, store forms | after N1a |
+| N1d | Privacy, store forms | done; tick the Play health box before launch |
 
 The coach's web part: [dashboard.md](dashboard.md) → "Nutrition (N1c)".
 
