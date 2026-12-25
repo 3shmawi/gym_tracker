@@ -80,6 +80,13 @@ Future<void> setEffortFlow(WidgetTester tester) async {
   // The bench's history: the estimated best single from today's sets.
   await tapAndSettle(find.byKey(const Key('home_menu_button')));
   await tapAndSettle(find.byKey(const Key('home_progress_button')));
+  // The workout pill covers the first row, then slides into its edge tab.
+  final tab = find.byKey(const Key('workout_pill_tab'));
+  for (var i = 0; i < 50 && tab.evaluate().isEmpty; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(tab, findsOneWidget);
+  await tester.pumpAndSettle();
   await tapAndSettle(
     find.byKey(const Key('progress_flat_barbell_press')),
     1500,
