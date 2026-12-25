@@ -1,6 +1,6 @@
 # Design: Apple Health and Health Connect
 
-*   **Status:** DRAFT, waiting for the project owner. No code before approval.
+*   **Status:** DRAFT. Waits for the `azm.db` backup change and someone to test on real phones.
 *   **Date:** 2026-12-25 (code read at `a3ae4f4`)
 *   **Boards:** [Azm nutrition and set effort](https://claude.ai/artifact/Qdq4q6HLu75TVHC2i5nxA7), board 13
 *   **Not reviewed with EGM yet:** the plugin was not loaded in this session.

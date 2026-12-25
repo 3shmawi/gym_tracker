@@ -60,7 +60,7 @@ use them, and gyms are created by the developer only.
 - Group coaching, broadcast to all clients (the announcements feature could be
   reused later, §13).
 - Assistant coaches in a coaching space (the captain roles exist; later).
-- Nutrition plans and meal logging.
+- Nutrition plans and meal logging (now its own phase: [nutrition.md](nutrition.md)).
 - Coach tools in the phone app (§5 D3: the coach works on the web dashboard,
   as gym staff do).
 - Azm taking a cut of the client's fee, or holding money for coaches.

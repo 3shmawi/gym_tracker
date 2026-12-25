@@ -1,11 +1,15 @@
 # Design: nutrition targets and meal plans
 
-*   **Status:** DRAFT, waiting for the project owner. No code before approval.
+*   **Status:** Approved by the project owner, 2026-12-25. The 1,200 kcal floor still needs a nutritionist before the flag goes on.
 *   **Date:** 2026-12-25 (code read at `a3ae4f4`, newest migration 0067)
-*   **Boards:** [Azm nutrition and set effort](https://claude.ai/artifact/Qdq4q6HLu75TVHC2i5nxA7), boards 1–10
+*   **Boards:** [Azm nutrition and set effort](https://claude.ai/artifact/Qdq4q6HLu75TVHC2i5nxA7), boards 1–10 and 14
 *   **Not reviewed with EGM yet:** the plugin was not loaded in this session.
 
 ## Overview
+Nutrition is the next phase of **online coaching** (`online_coaching.md`), not a
+separate product: same coach space, client, sharing rules and check-in. The only
+part outside coaching is own targets for someone training alone.
+
 A coach sets a client's daily protein, carbs, fat and water, and optionally
 the meals with alternatives. The client ticks what they followed, also offline.
 The coach sees it only if the client shares it. Someone training alone can set
@@ -103,6 +107,13 @@ Names are proposals; the builder checks them against the newest migration.
 - The active workspace decides which plan shows, as it does for training.
 - Days are uploaded with backup **or** the share on. Otherwise they stay local.
 
+## Hide calories (N1b)
+A switch in the nutrition screen's options sheet. On: calories and gram numbers
+are hidden everywhere in the app (targets, meals, options, home card). Food
+quantities, ticks, water and the coach's note stay. It is saved on the phone only,
+off at first, and the coach isn't told. Own targets still show numbers while they
+are being edited.
+
 ## Check-in (N2)
 The server adds `nutrition` (followed, partly, not followed and not-logged day
 counts) in `submit_checkin`, only with a share. The phone sends nothing new, so
@@ -163,11 +174,10 @@ a late send doesn't overwrite a newer day; old check-in clients still submit.
   foods. Targets and meal plans are useful without it.
 - **Using the check-in slider only:** no daily picture, relies on memory.
 
-## Decisions for the owner
-1. Coaching clients and people training alone first, gyms later? *Recommended: yes.*
-2. Sharing is a question on the first tick, not automatic? *Recommended: yes.*
-3. 1,200 kcal floor with no coach override, once a nutritionist confirms?
-   *Recommended: yes.*
-4. Offer a "Hide calories" switch, for people who find numbers stressful?
-   *Recommended: yes, in N1b. Not drawn yet.*
-5. Exclude `azm.db` from phone backups before launch? *Recommended: yes, own PR.*
+## Decisions by the project owner (2026-12-25)
+1. Coaching clients and people training alone first, gyms later.
+2. Sharing is a question on the first tick, never automatic.
+3. 1,200 kcal floor with no coach override. **Open:** a nutritionist confirms it.
+4. A "Hide calories" switch, in N1b (board 14).
+5. `azm.db` leaves the phone's backups, in its own PR, after checking who would
+   lose data by it. Not part of N1 or N2.

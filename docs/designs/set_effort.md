@@ -1,6 +1,6 @@
 # Design: effort per set, warm-up sets and estimated best single
 
-*   **Status:** DRAFT, waiting for the project owner. No code before approval.
+*   **Status:** Approved by the project owner, 2026-12-25
 *   **Date:** 2026-12-25 (code read at `a3ae4f4`)
 *   **Boards:** [Azm nutrition and set effort](https://claude.ai/artifact/Qdq4q6HLu75TVHC2i5nxA7), boards 11–12
 *   **Not reviewed with EGM yet:** the plugin was not loaded in this session.
@@ -75,8 +75,8 @@ E2 may only be released after E1 is deployed to prod.
 Must-have tests: a 60 kg warm-up doesn't change the 100 kg suggestion, volume or
 records; a plan saved by an old app keeps `target_rir`.
 
-## Decisions for the owner
-1. Say "reps left" instead of RPE or RIR? *Recommended: yes.*
-2. Ask after every normal set, with skipping free? *Recommended: yes, plus a
-   switch in Settings to stop asking.*
-3. Show the estimate to everyone or only to coached clients? *Recommended: everyone.*
+## Decisions by the project owner (2026-12-25, the recommended answers)
+1. The app says "reps left", not RPE or RIR.
+2. It asks after every normal set, skipping is free, and a switch in Settings
+   stops the question.
+3. Everyone sees the estimate, coached or not.

@@ -1,7 +1,8 @@
 # Next features: plan and parallel sessions
 
-**Status (2026-12-25): specs are drafts.** Nothing is built. The owner reviews the
-specs and [the boards](https://claude.ai/artifact/Qdq4q6HLu75TVHC2i5nxA7) first.
+**Status (2026-12-25): A and B are approved and started, one session each.** C is
+still a draft. Boards: [Azm nutrition and set effort](https://claude.ai/artifact/Qdq4q6HLu75TVHC2i5nxA7).
+Nutrition is the next phase of online coaching, not a separate product.
 
 | Track | Spec | First PR | Priority |
 |---|---|---|---|
@@ -16,7 +17,8 @@ the store payment rules.
 ## Before any track goes live
 1. Legal review under law 151/2020: body photos, health data **and nutrition**.
 2. A nutritionist confirms the 1,200 kcal floor.
-3. Decide if `azm.db` leaves the phone's iCloud / Android backup (own PR).
+3. `azm.db` leaves the phone's iCloud / Android backup (owner agreed; own PR, after
+   checking who would lose data by it).
 
 Building behind a flag can start before these. Turning a flag on for others can't.
 
@@ -60,9 +62,9 @@ and wait for green again.
 
 | Track | Working on | PR | Migration taken |
 |---|---|---|---|
-| A | waiting for approval | | |
-| B | waiting for approval | | |
-| C | waiting for approval | | |
+| A | N1a | | |
+| B | E1 | | |
+| C | not started: backup change and real phones first | | |
 
 ### Start message for a session
 > Read CLAUDE.md, docs/handoff/next_features.md and docs/designs/<spec>.md. You
