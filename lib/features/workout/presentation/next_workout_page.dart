@@ -19,6 +19,8 @@ import 'package:gym_tracker/features/move/presentation/move_providers.dart';
 import 'package:gym_tracker/features/notes/presentation/exercise_notes_sheet.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_home.dart';
+import 'package:gym_tracker/features/nutrition/presentation/widgets/nutrition_home_card.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_view.dart';
@@ -40,6 +42,7 @@ class NextWorkoutPage extends ConsumerWidget {
     final active = ref.watch(activeWorkoutControllerProvider).value;
     final moveOn = ref.watch(moveGamesEnabledProvider).value ?? false;
     final membership = ref.watch(activeMembershipProvider);
+    final nutrition = ref.watch(nutritionHomeProvider).value;
     return BackupOfferHost(
       child: GuideSpotlightScope(
         extra: guideExtraOf(context),
@@ -99,6 +102,14 @@ class NextWorkoutPage extends ConsumerWidget {
                   ),
                 )
               : null,
+          // Nutrition (behind `nutrition`): today's state.
+          nutritionCard: nutrition == null
+              ? null
+              : NutritionHomeCard(
+                  home: nutrition,
+                  onTap: () =>
+                      unawaited(context.push<void>(AppRoutes.nutrition)),
+                ),
           // Done today: each exercise opens the notes sheet the workout uses.
           onNoteExercise: ref.watch(notesEnabledProvider)
               ? ({required exerciseId, required dayId, required name}) {

@@ -20,6 +20,7 @@ import 'package:gym_tracker/features/gym/presentation/message_providers.dart';
 import 'package:gym_tracker/features/gym_card/presentation/card_controller.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
 import 'package:gym_tracker/features/gym_requests/presentation/requests_controller.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_sync.dart';
 
 /// Override in tests: `signalSourceProvider.overrideWithValue(fake)`.
 final signalSourceProvider = Provider<SignalSource>(
@@ -108,6 +109,8 @@ class LiveRefresh {
         _messages();
       case GymSignal.fees:
         _fees();
+      case GymSignal.nutrition:
+        unawaited(_ref.read(nutritionSyncProvider).run());
     }
   }
 

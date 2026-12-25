@@ -64,6 +64,7 @@ import 'flows/gym_pictures_flow.dart';
 import 'flows/gym_requests_flow.dart';
 import 'flows/move_flow.dart';
 import 'flows/notes_flow.dart';
+import 'flows/nutrition_flow.dart';
 import 'flows/plank_flow.dart';
 import 'flows/rep_range_flow.dart';
 import 'flows/set_effort_flow.dart';
@@ -1178,6 +1179,28 @@ void main() {
     await beat(tester);
 
     await bodyFlow(tester);
+    await beat(tester, 2000);
+  });
+
+  testWidgets('Nutrition: own targets, the answer and the water', (
+    tester,
+  ) async {
+    await freshInstall(tester);
+    FeatureFlags.overrides[Flags.nutrition] = true;
+    addTearDown(FeatureFlags.overrides.clear);
+    await app.main();
+    await tester.pumpAndSettle();
+    await beat(tester);
+
+    await tester.tap(find.byKey(const Key('use_template_button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('template_split_5')));
+    await tester.pumpAndSettle();
+    await beat(tester);
+
+    await nutritionFlow(tester);
     await beat(tester, 2000);
   });
 

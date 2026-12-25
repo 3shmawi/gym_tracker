@@ -63,8 +63,8 @@ and wait for green again.
 
 | Track | Working on | PR | Migration taken |
 |---|---|---|---|
-| A | N1d, then N1b | #332 | 0068 |
-| B | E2 (app); E1 merged in #329 | | 0069 (E1) |
+| A | N1b (app) | #333 | 0068 |
+| B | E1 | | |
 | C | not started: real phones first | | |
 
 ### Start message for a session

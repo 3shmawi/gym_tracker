@@ -20,6 +20,7 @@ import 'package:gym_tracker/features/gym/domain/usecases/refresh_memberships.dar
 import 'package:gym_tracker/features/gym/domain/usecases/switch_workspace.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 
 /// Override in tests: `gymRepositoryProvider.overrideWithValue(fake)`.
@@ -166,6 +167,8 @@ class AccountActions {
     if (result is Success<void>) {
       // Downloaded copies of photos from the account go with the session.
       unawaited(_ref.read(bodyPhotoFilesProvider).clearCache());
+      // The coach's plans and shares leave with the account.
+      await _ref.read(nutritionRepositoryProvider).clearAccountData();
       unawaited(Analytics.capture('account_signed_out'));
       // Analytics.reset() makes a new anonymous id for the next person.
       unawaited(_resetAnalytics());
@@ -192,6 +195,9 @@ class AccountActions {
       plans: _ref.read(gymPlanStoreProvider),
     )(eraseLocalWorkouts: eraseLocalWorkouts);
     if (result is Success<void>) {
+      final nutrition = _ref.read(nutritionRepositoryProvider);
+      await nutrition.clearAccountData();
+      if (eraseLocalWorkouts) await nutrition.clear();
       unawaited(Analytics.capture('account_deleted'));
       unawaited(_resetAnalytics());
       _ref.invalidate(gymControllerProvider);

@@ -26,6 +26,8 @@ import 'package:gym_tracker/features/gym/presentation/solo_import_controller.dar
 import 'package:gym_tracker/features/gym/presentation/solo_import_sheet.dart';
 import 'package:gym_tracker/features/gym/presentation/workspace_switcher.dart';
 import 'package:gym_tracker/features/gym_card/presentation/gym_card_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/widgets/nutrition_share_row.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
@@ -87,6 +89,9 @@ class ProfilePage extends ConsumerWidget {
       onCancelCoachRequest: (request) =>
           unawaited(_cancelRequest(context, ref, request.id)),
       coach: coach,
+      nutritionShare: coach != null && ref.watch(nutritionEnabledProvider)
+          ? NutritionShareRow(membershipId: coach.id)
+          : null,
       coaching: coach == null
           ? const AsyncLoading()
           : ref.watch(coachCardControllerProvider),
@@ -135,12 +140,21 @@ class ProfilePage extends ConsumerWidget {
       onSignOut: () async {
         final backup = ref.read(backupStatusProvider);
         final backupOn = backup.state != BackupState.off;
+        // Nutrition days and own targets go out in their own sync.
+        final unsent = await guard(
+          () => ref.read(nutritionQueueProvider).hasUnsent(),
+          retries: 0,
+        );
+        if (!context.mounted) return;
         final answer = await askSignOut(
           context,
           backupOn: backupOn,
-          // Only when everything (workouts and notes) is on the account:
-          // nothing is lost.
-          canRemove: backup.state == BackupState.upToDate,
+          // Only when everything (workouts, notes and nutrition) is on the
+          // account: nothing is lost.
+          canRemove:
+              backup.state == BackupState.upToDate &&
+              unsent is Success<bool> &&
+              !unsent.value,
         );
         if (answer == SignOutAnswer.stay) return;
         final result = await actions.signOut();

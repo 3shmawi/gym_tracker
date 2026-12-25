@@ -35,6 +35,8 @@ const registeredRoutePatterns = <String>[
   '/notes',
   '/body',
   '/body/photos',
+  '/nutrition',
+  '/nutrition/targets',
   '/plan',
   '/plan/:dayId',
   '/plan/:dayId/:exerciseId',

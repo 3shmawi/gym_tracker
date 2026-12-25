@@ -20,6 +20,8 @@ import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_sync.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/restore_sink.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
@@ -151,6 +153,8 @@ class BackupSync {
     await _ref.read(notesQueueProvider).resetAll();
     // The server erased the body data too: every entry waits again.
     await _ref.read(bodyQueueProvider).resetAll();
+    // Nutrition days and own targets too.
+    await _ref.read(nutritionQueueProvider).resetAll();
     await _forget();
     return true;
   }
@@ -172,6 +176,7 @@ class BackupSync {
       _ref.read(bodyQueueProvider),
       _ref.read(bodyPhotoFilesProvider),
     )();
+    await _ref.read(nutritionRepositoryProvider).clear();
     if (_ref.mounted) _ref.invalidate(nextWorkoutControllerProvider);
   }
 
@@ -276,8 +281,8 @@ class BackupSync {
     }
   }
 
-  /// Backs up (when turned on), then runs the body sync (which has its own
-  /// rule for when it sends). Never throws.
+  /// Backs up (when turned on), then runs the body and nutrition syncs (each
+  /// has its own rule for when it sends). Never throws.
   Future<void> run() async {
     await _runBackup();
     if (!_ref.mounted) return;
@@ -285,6 +290,12 @@ class BackupSync {
       await _ref.read(bodySyncProvider).run();
     } on Object {
       // The body sync reports its own errors and can't break the backup.
+    }
+    if (!_ref.mounted) return;
+    try {
+      await _ref.read(nutritionSyncProvider).run();
+    } on Object {
+      // Same for nutrition.
     }
   }
 

@@ -1,11 +1,13 @@
 import 'package:gym_tracker/core/storage/set_aside_database.dart';
 import 'package:gym_tracker/features/gym/data/sqlite_coach_message_store.dart';
+import 'package:gym_tracker/features/nutrition/data/sqlite_nutrition_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/workout_database.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// The phone's second database, for what must stay out of the phone's own
 /// backup (docs/designs/private_phone_data.md): body measurements and photo
-/// rows, the coach message cache and outbox, and `meta` (what has to be kept
+/// rows, the coach message cache and outbox, nutrition (targets, days, shares;
+/// version 2), and `meta` (what has to be kept
 /// or lost together with those rows, like the pull cursors). `quarantine`
 /// holds the measurements that could not be read.
 ///
@@ -19,7 +21,7 @@ class PrivateDatabase {
   /// The file was unreadable and a new one was made.
   final bool repaired;
 
-  static const version = 1;
+  static const version = 2;
   static const fileName = 'azm_private.db';
   static const folderName = 'private';
 
@@ -63,6 +65,7 @@ class PrivateDatabase {
     try {
       await WorkoutDatabase.createBodyTables(db);
       await SqliteCoachMessageStore.createTables(db);
+      await SqliteNutritionRepository.createTables(db);
       await db.execute(
         'CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)',
       );
