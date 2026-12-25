@@ -68,6 +68,30 @@ RLS is on and there are no write policies: every write is one of these functions
   while the person is a client. Deleting the account erases everything.
 - Real-time kind `nutrition` ([realtime](../designs/realtime.md)).
 
+## On the phone (N1b, slice 1: data and sync, no screens yet)
+`lib/features/nutrition/`. Targets, days and shares are in the private database
+(version 2: `nutrition_plans`, `nutrition_days`, `nutrition_shares`; the pull
+cursor and the settings are `meta` keys starting with `nutrition.`).
+
+`SyncNutrition` runs after the backup, on a `nutrition` signal and 2 s after a
+save:
+1. Takes the coach plans and shares. A coach who is also a client gets only
+   their own: reads are filtered by person id and own trainee memberships.
+2. Own targets, sent only with backup on.
+3. Sends days. **Backup on:** every waiting day. **Backup off:** only days of a
+   coach with a share, from its `since` on. Own days never leave.
+4. Pulls the account's days: an unsent local edit wins, else the newest
+   `updated_at`. After a `newer` answer the pull starts from 0.
+
+| Action | What happens on the phone |
+|---|---|
+| Sign out, delete account | coach plans, shares, cursor and "asked" marks go; days and own targets stay |
+| Delete account with "erase", "Remove from this phone" | everything about nutrition goes |
+| Erase the backup | every day and the own targets wait to be sent again; shares go |
+
+An erase asked for while the private file can't be opened is done at the next
+start (`private.erase_nutrition`).
+
 ## Decisions & edge cases
 Where the build is more exact than the spec:
 - **Water is optional** in the targets, as on board 4.

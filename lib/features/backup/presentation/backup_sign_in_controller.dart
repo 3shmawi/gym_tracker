@@ -11,6 +11,7 @@ import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/account_repository.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_controller.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_providers.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:meta/meta.dart';
@@ -306,6 +307,8 @@ class BackupSignInController extends Notifier<BackupSignInState> {
     state = state.copyWith(busy: true);
     await ref.read(accountRepositoryProvider).signOut();
     if (!ref.mounted) return;
+    await ref.read(nutritionRepositoryProvider).clearAccountData();
+    if (!ref.mounted) return;
     state = const BackupSignInState();
   }
 
@@ -342,6 +345,9 @@ class BackupSignInController extends Notifier<BackupSignInState> {
       );
       return;
     }
+    // The other account starts its own pull.
+    await ref.read(nutritionRepositoryProvider).clearAccountData();
+    if (!ref.mounted) return;
     await _send(state.email, first: false);
   }
 

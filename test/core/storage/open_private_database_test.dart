@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/storage/private_database.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_queue.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_repository.dart';
 import 'package:gym_tracker/features/gym/data/in_memory_coach_message_store.dart';
+import 'package:gym_tracker/features/nutrition/data/sqlite_nutrition_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/workout_database.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -219,6 +220,59 @@ void main() {
       expect(await open(noWorkout: true), isNull);
       expect(reasons(), ['erase']);
       expect(phone.prefs.getBool(privateEraseBodyKey), isTrue);
+    });
+
+    Future<void> fillNutrition() async {
+      final db = private!.database;
+      await db.insert('nutrition_days', {
+        'source': '',
+        'day': '2026-12-20',
+        'updated_at': 1,
+      });
+      await db.insert('nutrition_plans', {
+        'source': '',
+        'body': '{}',
+        'version': 1,
+      });
+      await db.insert('nutrition_shares', {
+        'membership_id': 'm',
+        'since': '2026-12-20',
+      });
+      await private!.setMeta('nutrition.hide_calories', '1');
+    }
+
+    Future<void> askToErase() => UnavailableNutritionRepository(
+      onClear: () => phone.prefs.setBool(privateEraseNutritionKey, true),
+    ).clear();
+
+    Future<void> expectNoNutrition(PrivateDatabase db) async {
+      for (final table in [
+        'nutrition_days',
+        'nutrition_plans',
+        'nutrition_shares',
+      ]) {
+        expect(await db.database.query(table), isEmpty, reason: table);
+      }
+      expect(await db.getMeta('nutrition.hide_calories'), isNull);
+      expect(phone.prefs.getBool(privateEraseNutritionKey), isNull);
+    }
+
+    test('nutrition goes, measurements stay', () async {
+      await fill(workout.database);
+      await open();
+      await fillNutrition();
+      await askToErase();
+      final db = await open();
+      await expectNoNutrition(db!);
+      expect(await db.database.query('body_entries'), hasLength(1));
+    });
+
+    test('nutrition goes even without azm.db', () async {
+      await open();
+      await fillNutrition();
+      await askToErase();
+      final db = await open(noWorkout: true);
+      await expectNoNutrition(db!);
     });
   });
 }

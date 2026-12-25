@@ -4,6 +4,7 @@ import 'package:gym_tracker/core/device/backup_exclusion.dart';
 import 'package:gym_tracker/core/storage/move_private_rows.dart';
 import 'package:gym_tracker/core/storage/private_database.dart';
 import 'package:gym_tracker/features/gym/data/sqlite_coach_message_store.dart';
+import 'package:gym_tracker/features/nutrition/data/sqlite_nutrition_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/open_workout_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/workout_database.dart';
 import 'package:path_provider/path_provider.dart';
@@ -27,6 +28,9 @@ class PrivateDatabaseError implements Exception {
 /// the next person on this phone.
 const privateEraseBodyKey = 'private.erase_body';
 const privateEraseMessagesKey = 'private.erase_messages';
+
+/// The same for nutrition, which only ever was in the private file.
+const privateEraseNutritionKey = 'private.erase_nutrition';
 
 /// The private database for this start, with what `azm.db` still held moved
 /// into it. Never throws. Null means body measurements and stored messages
@@ -103,13 +107,19 @@ Future<PrivateDatabase?> openPrivateDatabase({
 }
 
 /// Finishes an erase that was asked for while the file could not be used.
-/// Without azm.db it can't be finished, and the private file stays unused:
-/// a request left standing would later erase new entries.
+/// Without azm.db the body and message erases can't be finished, and the
+/// private file stays unused: a request left standing would later erase new
+/// entries. Nutrition is only in the private file, so it is always erased.
 Future<void> _eraseWaiting(
   Database? workout,
   PrivateDatabase db,
   SharedPreferences prefs,
 ) async {
+  if (prefs.getBool(privateEraseNutritionKey) ?? false) {
+    await db.database.rawQuery('PRAGMA secure_delete = ON');
+    await db.database.transaction(SqliteNutritionRepository.eraseAll);
+    await prefs.remove(privateEraseNutritionKey);
+  }
   final body = prefs.getBool(privateEraseBodyKey) ?? false;
   final messages = prefs.getBool(privateEraseMessagesKey) ?? false;
   if (!body && !messages) return;
