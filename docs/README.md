@@ -16,7 +16,7 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Designs](designs/) — approved specs for big features, reviewed with EGM
 - [Online coaching](designs/online_coaching.md) (approved 2026-12-18; C1 done, C2 in progress, handoff: [handoff/online_coaching.md](handoff/online_coaching.md): a coach with clients and no gym; invite link, plans, weekly check-ins, messages, fees; phases C1–C4)
 - [Real-time updates](designs/realtime.md) (a "something changed" signal over Supabase Realtime; server part: migration 0052)
-- **Next** (A and B approved 2026-12-25, health sync still a draft): [next features and how parallel sessions split them](handoff/next_features.md): [nutrition](designs/nutrition.md), [set effort](designs/set_effort.md), [health sync](designs/health_sync.md)
+- **Next** (A and B approved 2026-12-25, health sync still a draft): [next features and how parallel sessions split them](handoff/next_features.md): [nutrition](designs/nutrition.md), [set effort](designs/set_effort.md), [health sync](designs/health_sync.md), [health data out of phone backups](designs/private_phone_data.md) (draft)
 - [Cardio in the plan and the workout](designs/cardio_logging.md) (approved 2026-12-23; PRs 1-4: server, planning, logging and progress in the app behind `cardio`, the coach's web editor and member progress; migration 0067)
   ([getting started](getting_started.md) → "Design reviews")
 

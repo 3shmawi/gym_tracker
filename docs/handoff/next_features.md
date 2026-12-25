@@ -17,8 +17,9 @@ the store payment rules.
 ## Before any track goes live
 1. Legal review under law 151/2020: body photos, health data **and nutrition**.
 2. A nutritionist confirms the 1,200 kcal floor.
-3. `azm.db` leaves the phone's iCloud / Android backup (owner agreed; own PR, after
-   checking who would lose data by it).
+3. Health data leaves the phone's iCloud / Android backup:
+   [private_phone_data.md](../designs/private_phone_data.md) (draft, waits for the
+   owner). Its P1 merges **before N1b**.
 
 Building behind a flag can start before these. Turning a flag on for others can't.
 
