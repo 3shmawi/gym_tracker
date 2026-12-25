@@ -23,6 +23,7 @@ import type { CaptainInvitesRepository, MyCaptainInvite } from '../members/capta
 import type { CoachingRepository } from '../coaching/coaching';
 import type { FeesRepository } from '../coaching/fees';
 import type { MessagesRepository } from '../coaching/messages';
+import type { NutritionRepository } from '../coaching/nutrition';
 import type { MembersRepository } from '../members/members';
 import type { MediaRepository } from '../exercises/media';
 import type { GymSectionsRepository } from '../exercises/gymSections';
@@ -66,6 +67,8 @@ export interface AppServices {
   readonly messages: MessagesRepository;
   /** The coach's side of the fees clients pay (migration 0062). */
   readonly fees: FeesRepository;
+  /** The coach's side of nutrition (migration 0068); absent while the build switch `VITE_NUTRITION` is off. */
+  readonly nutrition?: NutritionRepository | undefined;
   /** The bitmap for the middle of the QR: the gym's logo, else the app icon. */
   readonly loadLogo: (logoPath: string | null) => Promise<ImageBitmap | null>;
   /** Exercise pictures and videos (D2). */
@@ -420,7 +423,7 @@ export function App({ services }: { readonly services: AppServices }) {
                 {route.name === 'members' && gym.kind === 'coach' && <ClientsPage key={gym.id} gym={gym} coaching={services.coaching} messages={services.messages} fees={services.fees} loadLogo={services.loadLogo} />}
                 {route.name === 'members' && gym.kind !== 'coach' && <MembersPage gym={gym} members={services.members} progress={services.progress} plans={services.plans} captainInvites={services.captainInvites} />}
                 {route.name === 'member' && (
-                  <MemberPage gym={gym} memberId={route.memberId} tab={route.tab} week={route.week} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} captainInvites={services.captainInvites} coaching={services.coaching} messages={services.messages} fees={services.fees} body={services.body} />
+                  <MemberPage gym={gym} memberId={route.memberId} tab={route.tab} week={route.week} members={services.members} loadLogo={services.loadLogo} progressDeps={{ progress: services.progress, plans: services.plans, media: services.media, cloudName: services.cloudName }} captainInvites={services.captainInvites} coaching={services.coaching} messages={services.messages} fees={services.fees} {...(services.nutrition ? { nutrition: services.nutrition } : {})} body={services.body} />
                 )}
                 {route.name === 'member_plan' && (
                   <PlanPage gym={gym} memberId={route.memberId} open={route.open} members={services.members} plans={services.plans} templates={services.templates} media={services.media} sections={services.gymSections} progress={services.progress} cloudName={services.cloudName} online={online} />

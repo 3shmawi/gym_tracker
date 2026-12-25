@@ -1637,6 +1637,35 @@ paid, outside Azm; the app sells nothing.
   `e2e/coach-fees.spec.ts` (desktop + phone, en + ar: fee → record → paid until moves → void, due list, chips, axe,
   offline, failed record with the same key).
 
+### Nutrition (N1c)
+The coach sets a client's daily targets and sees this week's answers. Server:
+[`nutrition.md`](nutrition.md) (migration `0068_nutrition.sql`).
+
+**Off until launch.** The tab exists only in a build with `VITE_NUTRITION=on`.
+No deploy sets it. Launch needs it on the production web build, together with
+the app flag `nutrition`. Only the Playwright web build sets it
+(`playwright.config.ts`).
+
+| Path | Page |
+|---|---|
+| `/g/<id>/members/<membership>/nutrition` | The client page, **Nutrition** tab (route `member`, `tab: 'nutrition'`) |
+
+- **Who sees it:** the owner of a coaching space, on an active client, under the same rule as Check-ins. Without the
+  switch there is no tab and the path shows the overview. Tabs: Overview / Nutrition / Check-ins / Messages / Payments.
+- **Daily targets:** protein, carbs, fat (grams), water (litres) and a note (up to 500). Calories are worked out,
+  never stored; the client sees them rounded to 10. Arabic and Persian digits work.
+- **Rules (same as the server):** protein and carbs 0 to 1,000, fat 0 to 400, water 0 to 10 L, 1,200 to 6,000 kcal.
+  Nothing bad is sent. A save keeps body keys this page does not know. An empty note or water removes it.
+- **Changed elsewhere:** `plan_changed` keeps the typed values until "Load the latest".
+- **This week:** Saturday to today (this browser's date), from the share's start day. Without a share it says so.
+  Missed and unlogged days are muted, never red.
+- **Refresh:** every 30 s and on the `nutrition` signal. Unsaved changes are never overwritten, and leaving asks first.
+- **Offline:** saving is disabled.
+- **Privacy:** plain text only; notes and numbers are never logged or kept in the browser.
+- **Files:** `src/coaching/nutrition.ts` (repository, parsing, rules), `NutritionTab.tsx` (data), `NutritionView.tsx`,
+  `nutritionText.ts`, `src/i18n/nutritionEn.ts` / `nutritionAr.ts`. Tests: `test/nutrition.test.ts`,
+  `test/nutrition-ui.test.tsx`, `e2e/coach-nutrition.spec.ts`.
+
 ## What's next
 All planned phases (D0–D6) are built. Open items are listed in each phase's
 "Open points" / "Needs a backend step" and in
