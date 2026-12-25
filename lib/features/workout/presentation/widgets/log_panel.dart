@@ -101,6 +101,7 @@ class LogPanel extends StatefulWidget {
     this.repsTop,
     this.partnerName,
     this.unit = ExerciseUnit.kg,
+    this.canMarkWarmup = false,
     super.key,
   });
 
@@ -117,7 +118,11 @@ class LogPanel extends StatefulWidget {
 
   /// Set inside a superset round: the next exercise, done without rest.
   final String? partnerName;
-  final void Function(double weight, int reps) onLog;
+  final void Function(double weight, int reps, {bool warmup}) onLog;
+
+  /// Offers the "Warm-up set" switch (not for holds). It is this panel's
+  /// state, so it is off again for the next set.
+  final bool canMarkWarmup;
 
   @override
   State<LogPanel> createState() => _LogPanelState();
@@ -126,11 +131,17 @@ class LogPanel extends StatefulWidget {
 class _LogPanelState extends State<LogPanel> {
   late double _weight = widget.weight;
   late int _reps = widget.reps;
+  bool _warmup = false;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = context.palette;
+    final offersWarmup =
+        widget.canMarkWarmup && widget.unit != ExerciseUnit.seconds;
+    final warmup = offersWarmup && _warmup;
+    // With large text the detail line would push the dock over the screen.
+    final largeText = MediaQuery.textScalerOf(context).scale(10) > 12;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppDimens.sm2,
@@ -139,21 +150,24 @@ class _LogPanelState extends State<LogPanel> {
           children: [
             Expanded(
               child: Text(
-                l10n.workoutSetOf(widget.setNumber, widget.totalSets),
+                warmup
+                    ? l10n.warmupSwitch
+                    : l10n.workoutSetOf(widget.setNumber, widget.totalSets),
                 style: AppTextStyles.title.copyWith(color: palette.textPrimary),
               ),
             ),
-            Text(
-              switch (widget.repsTop) {
-                final top? => l10n.workoutTargetRange(
-                  WorkoutFormat.ltr('${widget.targetReps}–$top'),
+            if (!warmup)
+              Text(
+                switch (widget.repsTop) {
+                  final top? => l10n.workoutTargetRange(
+                    WorkoutFormat.ltr('${widget.targetReps}–$top'),
+                  ),
+                  null => l10n.workoutTarget(widget.targetReps),
+                },
+                style: AppTextStyles.caption.copyWith(
+                  color: palette.textSecondary,
                 ),
-                null => l10n.workoutTarget(widget.targetReps),
-              },
-              style: AppTextStyles.caption.copyWith(
-                color: palette.textSecondary,
               ),
-            ),
           ],
         ),
         SetSteppers(
@@ -164,10 +178,21 @@ class _LogPanelState extends State<LogPanel> {
           onWeight: (w) => setState(() => _weight = w),
           onReps: (r) => setState(() => _reps = r),
         ),
+        if (offersWarmup)
+          AppSwitchRow(
+            key: const Key('warmup_switch'),
+            label: l10n.warmupSwitch,
+            detail: largeText ? null : l10n.warmupSwitchDetail,
+            value: _warmup,
+            onChanged: (v) => setState(() => _warmup = v),
+          ),
         AppPrimaryButton(
           key: const Key('log_set_button'),
           icon: Icons.check,
           label: switch (widget.unit) {
+            _ when warmup => l10n.warmupLog(
+              WorkoutFormat.weightTimesReps(_weight, _reps, widget.unit),
+            ),
             ExerciseUnit.reps => l10n.workoutLogReps(_reps),
             ExerciseUnit.seconds => l10n.workoutLogSeconds(_reps),
             // Cardio has its own dock (`CardioPanel`).
@@ -177,9 +202,9 @@ class _LogPanelState extends State<LogPanel> {
               WorkoutFormat.weightTimesReps(_weight, _reps, widget.unit),
             ),
           },
-          onPressed: () => widget.onLog(_weight, _reps),
+          onPressed: () => widget.onLog(_weight, _reps, warmup: warmup),
         ),
-        if (widget.partnerName != null)
+        if (widget.partnerName != null && !warmup)
           Text(
             l10n.workoutThenPartner(widget.partnerName!),
             textAlign: TextAlign.center,

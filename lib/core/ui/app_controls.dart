@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -393,11 +394,16 @@ class AppSetChip extends StatelessWidget {
     required this.state,
     required this.semanticLabel,
     this.onTap,
+    this.hasWords = false,
     super.key,
   });
 
   final String label;
   final AppSetState state;
+
+  /// The label has words ("Warm-up 60×5"): it follows the screen's direction
+  /// instead of left to right; the caller isolates its numbers.
+  final bool hasWords;
 
   /// Full sentence for screen readers, e.g. "Set 1, 52.5 kg, 12 reps,
   /// logged".
@@ -443,7 +449,9 @@ class AppSetChip extends StatelessWidget {
           ],
           Flexible(
             child: Directionality(
-              textDirection: TextDirection.ltr,
+              textDirection: hasWords
+                  ? Directionality.of(context)
+                  : TextDirection.ltr,
               child: Text(
                 label,
                 style: AppTextStyles.label.copyWith(
@@ -470,6 +478,83 @@ class AppSetChip extends StatelessWidget {
               minWidth: AppDimens.minTouchTarget,
             ),
             child: Center(widthFactor: 1, child: chip),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One choice in a row of equal cells (reps left: 0 to 5+): a 52-high button
+/// with a bold number. The cell is the tap target and touches its neighbours;
+/// the gap between buttons is padding inside it. Selected: brand outline and
+/// tint.
+class AppChoiceTile extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.semanticLabel,
+    super.key,
+  });
+
+  /// A number ("3", "5+"), left to right in both languages.
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  /// The full sentence a screen reader says.
+  final String semanticLabel;
+
+  /// The button's height; also at least [AppDimens.minTouchTarget].
+  static double get height => math.max(52, AppDimens.scaled(52));
+
+  /// The empty space on each side of the button, inside its cell.
+  static double get gap => AppDimens.xs / 2;
+
+  static TextStyle get textStyle =>
+      AppTextStyles.title.copyWith(fontWeight: FontWeight.w800);
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    void pick() {
+      unawaited(HapticFeedback.selectionClick());
+      onTap();
+    }
+
+    return Semantics(
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      selected: selected,
+      label: semanticLabel,
+      onTap: pick,
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: pick,
+          child: Padding(
+            padding: EdgeInsetsDirectional.symmetric(
+              horizontal: gap,
+              vertical: gap,
+            ),
+            child: Container(
+              height: height,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? palette.brandTint : palette.keyFill,
+                border: Border.all(
+                  color: selected ? palette.brand : palette.fillSubtle,
+                  width: 2,
+                ),
+                borderRadius: BorderRadius.circular(AppDimens.scaled(16)),
+              ),
+              child: Text(
+                label,
+                textDirection: TextDirection.ltr,
+                style: textStyle.copyWith(color: palette.textPrimary),
+              ),
+            ),
           ),
         ),
       ),

@@ -18,6 +18,7 @@ import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/move/presentation/move_check_controller.dart';
 import 'package:gym_tracker/features/settings/presentation/settings_controller.dart';
 import 'package:gym_tracker/features/settings/presentation/settings_view.dart';
+import 'package:gym_tracker/features/workout/presentation/set_effort_flag.dart';
 
 /// Whether gym accounts are on (the `gym_join` flag). Override in tests.
 final gymJoinEnabledProvider = FutureProvider<bool>(
@@ -34,6 +35,7 @@ class SettingsPage extends ConsumerWidget {
     final signedIn = ref.watch(accountSessionProvider).isSignedIn;
     final moveCheck = ref.watch(moveCheckAllowedProvider).value ?? false;
     final bodyOn = ref.watch(bodyEnabledProvider);
+    final effortOn = ref.watch(setEffortEnabledProvider);
     return GuideSpotlightScope(
       extra: guideExtraOf(context),
       child: SettingsView(
@@ -55,6 +57,9 @@ class SettingsPage extends ConsumerWidget {
             }),
           );
         },
+        askEffort: effortOn ? ref.watch(askEffortProvider) : null,
+        onAskEffortChanged: (on) =>
+            unawaited(ref.read(askEffortProvider.notifier).set(on: on)),
         bodyUnits: bodyOn ? ref.watch(bodyUnitsProvider) : null,
         onBodyUnitsChanged: (system) =>
             unawaited(ref.read(bodyUnitsProvider.notifier).set(system)),

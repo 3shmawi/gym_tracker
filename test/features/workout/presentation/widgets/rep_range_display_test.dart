@@ -41,7 +41,7 @@ void main() {
             weight: 35,
             reps: 8,
             weightStep: 2.5,
-            onLog: (_, _) {},
+            onLog: (_, _, {warmup = false}) {},
           ),
         ),
         locale: locale,
@@ -88,7 +88,7 @@ void main() {
           weight: 20,
           reps: 12,
           weightStep: 2.5,
-          onLog: (_, _) {},
+          onLog: (_, _, {warmup = false}) {},
         ),
       ),
     );

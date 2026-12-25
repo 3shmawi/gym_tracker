@@ -10,7 +10,7 @@ import '../../../../helpers/ui_check.dart';
 
 LogPanel panel(
   ExerciseUnit unit, {
-  void Function(double, int)? onLog,
+  void Function(double, int, {bool warmup})? onLog,
   double weight = 7,
   int reps = 12,
 }) => LogPanel(
@@ -21,7 +21,7 @@ LogPanel panel(
   reps: reps,
   weightStep: unit == ExerciseUnit.plate ? 1 : 2.5,
   unit: unit,
-  onLog: onLog ?? (_, _) {},
+  onLog: onLog ?? (_, _, {warmup = false}) {},
 );
 
 /// The log dock for a machine plate and for reps only, stacked.
@@ -48,7 +48,10 @@ void main() {
     final logs = <(double, int)>[];
     await tester.pumpApp(
       AppScaffold(
-        body: panel(ExerciseUnit.plate, onLog: (w, r) => logs.add((w, r))),
+        body: panel(
+          ExerciseUnit.plate,
+          onLog: (w, r, {warmup = false}) => logs.add((w, r)),
+        ),
       ),
     );
     expect(find.text('plate'), findsOneWidget);
@@ -68,7 +71,7 @@ void main() {
           ExerciseUnit.reps,
           weight: 0,
           reps: 20,
-          onLog: (w, r) => logs.add((w, r)),
+          onLog: (w, r, {warmup = false}) => logs.add((w, r)),
         ),
       ),
     );

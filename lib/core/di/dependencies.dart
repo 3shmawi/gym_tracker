@@ -110,8 +110,10 @@ import 'package:gym_tracker/features/settings/data/repositories/shared_prefs_set
 import 'package:gym_tracker/features/settings/domain/repositories/settings_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/open_workout_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/workout_database.dart';
+import 'package:gym_tracker/features/workout/data/prefs_effort_question_store.dart';
 import 'package:gym_tracker/features/workout/data/services/flame_rest_chime.dart';
 import 'package:gym_tracker/features/workout/data/services/notification_rest_alarm.dart';
+import 'package:gym_tracker/features/workout/domain/repositories/effort_question_store.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/restore_sink.dart';
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 import 'package:gym_tracker/features/workout/domain/services/rest_alarm.dart';
@@ -167,6 +169,10 @@ abstract final class Dependencies {
   static BodyQueue bodyQueue = const EmptyBodyQueue();
   static BodyRemote bodyRemote = const UnconfiguredBodyRemote();
   static BodyUnitsStore bodyUnitsStore = InMemoryBodyUnitsStore();
+
+  /// "Ask for reps left" in the workout.
+  static EffortQuestionStore effortQuestionStore =
+      InMemoryEffortQuestionStore();
 
   /// The progress photos' files and the "Back up progress photos" choice.
   static BodyPhotoFiles bodyPhotoFiles = InMemoryBodyPhotoFiles();
@@ -344,6 +350,7 @@ abstract final class Dependencies {
         ? const EmptyBodyQueue()
         : SqliteBodyQueue(private.database, prefs);
     bodyUnitsStore = PrefsBodyUnitsStore(prefs);
+    effortQuestionStore = PrefsEffortQuestionStore(prefs);
     bodyPhotoFiles = LocalBodyPhotoFiles();
     bodyPhotoPrefs = PrefsBodyPhotoPrefs(prefs);
     bodyShareAskedStore = PrefsBodyShareAskedStore(prefs);

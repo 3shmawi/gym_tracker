@@ -12,6 +12,7 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_session.dar
 import 'package:gym_tracker/features/workout/domain/repositories/workout_repository.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/get_next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/summarize_workout.dart';
+import 'package:gym_tracker/features/workout/domain/usecases/working_sets.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/workout_flow.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_analytics.dart';
@@ -46,10 +47,28 @@ class ActiveWorkout {
 
   int get plannedSets => day.totalSets;
 
+  /// The last set logged, when it can be asked how many reps were left: a
+  /// normal weight or rep set with reps, of an exercise still in the day.
+  LoggedSet? get effortSet {
+    final last = draft.sets.lastOrNull;
+    if (last == null || last.warmup || last.isCardio || last.reps <= 0) {
+      return null;
+    }
+    final exercise = day.exercises
+        .where((e) => e.id == last.exerciseId)
+        .firstOrNull;
+    if (exercise == null ||
+        exercise.unit == ExerciseUnit.seconds ||
+        exercise.unit == ExerciseUnit.cardio) {
+      return null;
+    }
+    return last;
+  }
+
   /// Exercises with all their planned sets logged.
   int get exercisesDone => [
     for (final e in day.exercises)
-      if (draft.setsFor(e.id).length >= e.targetSets) e,
+      if (draft.countedSetsFor(e.id).length >= e.targetSets) e,
   ].length;
 }
 
@@ -97,7 +116,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
         .firstOrNull;
     return exercise != null &&
             exercise.isCardio &&
-            draft.setsFor(exercise.id).length < exercise.targetSets
+            draft.countedSetsFor(exercise.id).length < exercise.targetSets
         ? draft
         : draft.copyWith(cardioTimer: () => null);
   }
@@ -143,21 +162,57 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
   /// Logs the current set. Inside a superset it moves to the partner that
   /// owes the round (even after a pick out of order) and starts no rest until
   /// the round is done; otherwise it starts the exercise's rest.
-  Future<void> logSet({required double weight, required int reps}) async {
+  ///
+  /// A [warmup] set is only added: the same set stays next, no rest starts
+  /// and a superset doesn't switch.
+  Future<void> logSet({
+    required double weight,
+    required int reps,
+    bool warmup = false,
+  }) async {
     final current = state.value;
     final cursor = current?.cursor;
     if (current == null || cursor == null) return;
     final exercise = current.day.exercises[cursor.exerciseIndex];
     if (exercise.isCardio) return;
-    await _append(
-      current,
-      cursor,
-      LoggedSet(
-        exerciseId: exercise.id,
-        weight: _cleanWeight(weight),
-        reps: reps.clamp(0, maxReps),
-      ),
+    final logged = LoggedSet(
+      exerciseId: exercise.id,
+      weight: _cleanWeight(weight),
+      reps: reps.clamp(0, maxReps),
+      warmup: warmup,
     );
+    if (warmup) {
+      await _save(
+        current.draft.copyWith(
+          sets: [...current.draft.sets, logged],
+          restEndsAt: () => null,
+        ),
+      );
+      return;
+    }
+    await _append(current, cursor, logged);
+  }
+
+  /// How many more reps the last set had left ([rir], 0 to
+  /// [LoggedSet.maxRir]); null clears it. Ignored when there is no set to
+  /// ask about ([ActiveWorkout.effortSet]) or the value is out of range.
+  Future<void> setEffort(int? rir) async {
+    final current = state.value;
+    final last = current?.effortSet;
+    if (current == null || last == null) return;
+    if (rir != null && (rir < 0 || rir > LoggedSet.maxRir)) return;
+    if (rir == last.rir) return;
+    final sets = [...current.draft.sets]
+      ..last = LoggedSet(
+        exerciseId: last.exerciseId,
+        weight: last.weight,
+        reps: last.reps,
+        rir: rir,
+      );
+    if (rir != null) {
+      unawaited(Analytics.capture('set_effort_logged', {'left': rir}));
+    }
+    await _save(current.draft.copyWith(sets: sets));
   }
 
   /// Logs the current cardio round: a time, a distance or both. Refused when
@@ -196,7 +251,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     final next = step.next;
     final focusDone =
         current.draft.focusId == exercise.id &&
-        sets.where((s) => s.exerciseId == exercise.id).length >=
+        countedSets(sets).where((s) => s.exerciseId == exercise.id).length >=
             exercise.targetSets;
     await _save(
       current.draft.copyWith(
@@ -314,7 +369,8 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
       return Future.value();
     }
     final exercise = current.day.exercises[index];
-    if (current.draft.setsFor(exercise.id).length >= exercise.targetSets ||
+    if (current.draft.countedSetsFor(exercise.id).length >=
+            exercise.targetSets ||
         current.cursor?.exerciseIndex == index) {
       return Future.value();
     }
@@ -390,7 +446,9 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
         WorkoutAnalytics.finished(
           day: current.day,
           dayNumber: current.dayIndex + 1,
-          sets: current.draft.sets.length,
+          sets: current.summary.sets,
+          warmupSets: current.draft.sets.where((s) => s.warmup).length,
+          effortSets: current.draft.sets.where((s) => s.rir != null).length,
           plannedSets: current.plannedSets,
           minutes: current.summary.duration.inMinutes,
           records: current.summary.records.length,
