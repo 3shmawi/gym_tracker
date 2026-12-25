@@ -258,12 +258,15 @@ class _Editor extends StatelessWidget {
               ),
             ),
           ),
-        if (e.coachNote != null || e.targetWeight != null) ...[
+        if (e.coachNote != null ||
+            e.targetWeight != null ||
+            e.targetRir != null) ...[
           SizedBox(height: AppDimens.sm),
           CoachCard(
             key: const Key('coach_card'),
             note: e.coachNote,
             targetWeight: e.targetWeight,
+            targetRir: e.targetRir,
             unit: e.unit,
             isCoachSpace: view.isCoachSpace,
           ),

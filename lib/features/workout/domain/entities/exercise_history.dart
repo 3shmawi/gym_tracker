@@ -12,12 +12,16 @@ class HistoryEntry {
     this.change,
     this.bestRound,
     this.cardioChange,
+    this.warmups = 0,
   });
 
   final DateTime date;
 
-  /// In the order done; never empty.
+  /// In the order done, without warm-ups; never empty.
   final List<LoggedSet> sets;
+
+  /// How many warm-up sets (with reps) the workout had.
+  final int warmups;
 
   /// Heaviest weight minus the previous entry's heaviest (kg); null for the
   /// first time, 0 when it stayed the same.

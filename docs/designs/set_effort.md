@@ -90,3 +90,10 @@ records; a plan saved by an old app keeps `target_rir`.
   among the sets at the heaviest weight, empty when none was answered.
 - The app drops a bad `rir`, `warmup` or `target_rir` instead of refusing the
   whole workout or plan.
+- E2: a warm-up starts no rest, keeps the same set next and doesn't switch a
+  superset. To turn a logged set into a warm-up, delete it and log it again.
+- E2: the question is only about the last logged set, so it needs no state of
+  its own and survives a restart. Two rows of three buttons when six would be
+  under 48 wide.
+- E2: a finished workout with only warm-ups still moves the plan on and counts
+  as a workout, because both count workouts, not sets.

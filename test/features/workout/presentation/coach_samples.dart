@@ -14,18 +14,20 @@ String _full(String phrase) {
 }
 
 /// [exercise] with the coach's fields, as a sync brings it.
-Exercise coached(Exercise exercise, {String? note, num? target}) =>
+Exercise coached(Exercise exercise, {String? note, num? target, int? rir}) =>
     Exercise.fromJson({
       ...exercise.toJson(),
       'coach_note': ?note,
       'target_weight': ?target,
+      'target_rir': ?rir,
     });
 
-/// The 5-day template with the coach's [note] and [target] on the exercises
-/// [ids].
+/// The 5-day template with the coach's [note], [target] and [rir] on the
+/// exercises [ids].
 WorkoutPlan coachedPlan({
-  required String note,
+  String? note,
   num? target = 100,
+  int? rir,
   Set<String> ids = const {
     'flat_db_press',
     'wide_lat_pulldown',
@@ -41,7 +43,7 @@ WorkoutPlan coachedPlan({
         exercises: [
           for (final e in d.exercises)
             if (ids.contains(e.id))
-              coached(e, note: note, target: target)
+              coached(e, note: note, target: target, rir: rir)
             else
               e,
         ],

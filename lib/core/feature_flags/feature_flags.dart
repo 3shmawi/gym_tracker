@@ -183,4 +183,11 @@ abstract final class Flags {
   /// editing targets never depend on it, so a coach's plan always works
   /// (docs/designs/cardio_logging.md).
   static const cardio = 'cardio';
+
+  /// Entering effort and warm-ups on the workout screen (the "reps left"
+  /// row, the "Warm-up set" switch and the "Ask for reps left" setting).
+  /// Off, and off when the flag service has no value: none of it shows.
+  /// Showing stored values never depends on it
+  /// (docs/designs/set_effort.md).
+  static const setEffort = 'set_effort';
 }

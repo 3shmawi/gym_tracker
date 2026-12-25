@@ -186,6 +186,12 @@ String planExerciseDetail(AppLocalizations l10n, Exercise e) {
   var target = WorkoutFormat.ltr(
     WorkoutFormat.target(e.targetSets, e.targetReps, e.repsTop),
   );
+  if (e.targetRir case final rir?) {
+    target = l10n.planTargetAndWeight(
+      target,
+      CardioFormat.isolate(effortShort(l10n, rir)),
+    );
+  }
   if (e.targetWeight case final weight?) {
     target = l10n.planTargetAndWeight(
       target,

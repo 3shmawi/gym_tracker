@@ -33,6 +33,9 @@ built to match. Code never invents its own look.
 More components (plan editor): `AppDangerButton`, `AppTextField` (label,
 helper/error, "n/40" counter, fixed direction), `AppSwitchRow` (adaptive
 switch, whole row toggles), `AppChoiceChip` (48×48, weight step choices),
+`AppChoiceTile` (a 52-high bold number in a row of equal cells that touch,
+reps left 0 to 5+; two rows of three when a cell would be under 48; chips with
+words pass `AppSetChip(hasWords:)` so they follow the screen's direction),
 and `EmptyView(detail:)` for a second line under an empty state's title.
 
 Gym account screens add `lib/core/ui/app_gym_controls.dart` (exported by

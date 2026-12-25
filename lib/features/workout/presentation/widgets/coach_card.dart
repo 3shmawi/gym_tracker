@@ -10,12 +10,13 @@ import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:intl/intl.dart' show Bidi;
 
 /// What the coach (or a gym's captain) wrote on an exercise: the target
-/// weight and the note, read-only. Its own label and icon set it apart from
-/// the member's own notes. Nothing when both are null.
+/// weight, the reps to leave and the note, read-only. Its own label and icon
+/// set it apart from the member's own notes. Nothing when all are null.
 class CoachCard extends StatelessWidget {
   const new({
     required this.note,
     required this.targetWeight,
+    required this.targetRir,
     required this.unit,
     required this.isCoachSpace,
     this.nested = false,
@@ -24,6 +25,9 @@ class CoachCard extends StatelessWidget {
 
   final String? note;
   final double? targetWeight;
+
+  /// Reps to leave at the end of each set; 5 means 5 or more.
+  final int? targetRir;
   final ExerciseUnit unit;
 
   /// A coach's space ("your coach"); false: a gym ("your captain").
@@ -34,7 +38,9 @@ class CoachCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (note == null && targetWeight == null) return const SizedBox.shrink();
+    if (note == null && targetWeight == null && targetRir == null) {
+      return const SizedBox.shrink();
+    }
     final content = _Content(this);
     return nested ? content : AppCard(child: content);
   }
@@ -50,7 +56,17 @@ class _Content extends StatelessWidget {
     final l10n = context.l10n;
     final palette = context.palette;
     final note = card.note;
-    final target = card.targetWeight;
+    final weight = card.targetWeight;
+    final amount = weight == null
+        ? null
+        : card.unit == ExerciseUnit.plate
+        ? l10n.weightPlate(WorkoutFormat.weight(weight))
+        : l10n.weightKg(WorkoutFormat.weight(weight));
+    final rir = card.targetRir;
+    final left = rir == null ? null : effortShort(l10n, rir);
+    final target = amount != null && left != null
+        ? l10n.effortJoin(amount, left)
+        : amount ?? left;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: AppDimens.xs,
@@ -83,11 +99,7 @@ class _Content extends StatelessWidget {
         ),
         if (target != null)
           Text(
-            l10n.coachTarget(
-              card.unit == ExerciseUnit.plate
-                  ? l10n.weightPlate(WorkoutFormat.weight(target))
-                  : l10n.weightKg(WorkoutFormat.weight(target)),
-            ),
+            l10n.coachTarget(target),
             style: AppTextStyles.body.copyWith(
               color: palette.textPrimary,
               fontWeight: FontWeight.w700,

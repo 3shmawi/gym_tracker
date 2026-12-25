@@ -220,6 +220,29 @@ void main() {
       expect(changes, [true, false]);
     });
 
+    testWidgets('"Ask for reps left" shows only when given, and reports', (
+      tester,
+    ) async {
+      final changes = <bool>[];
+      Widget settings({bool? ask}) => SettingsView(
+        settings: const AppSettings(),
+        onLocaleChanged: (_) {},
+        onThemeModeChanged: (_) {},
+        onOpenPlan: () {},
+        askEffort: ask,
+        onAskEffortChanged: changes.add,
+      );
+      await tester.pumpApp(settings());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings_ask_effort')), findsNothing);
+
+      await tester.pumpApp(settings(ask: true));
+      await tester.pumpAndSettle();
+      expect(find.text(l10nEn.settingsAskEffortDetail), findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings_ask_effort')));
+      expect(changes, [false]);
+    });
+
     testWidgets('the licenses row opens the licenses page', (tester) async {
       var opened = 0;
       await tester.pumpApp(
@@ -407,14 +430,22 @@ void main() {
     expect(opened, 1);
   });
 
-  screenUiTests(
-    'settings',
-    () => SettingsView(
+  screensUiTests({
+    'settings': () => SettingsView(
       settings: const AppSettings(),
       onLocaleChanged: (_) {},
       onThemeModeChanged: (_) {},
       onOpenPlan: () {},
       onOpenLicenses: () {},
     ),
-  );
+    'settings_ask_effort': () => SettingsView(
+      settings: const AppSettings(),
+      onLocaleChanged: (_) {},
+      onThemeModeChanged: (_) {},
+      onOpenPlan: () {},
+      onOpenLicenses: () {},
+      askEffort: true,
+      onAskEffortChanged: (_) {},
+    ),
+  });
 }
