@@ -459,7 +459,7 @@ same limits (typed, restored and imported values: `cardio_entry_test.dart`,
 - `member_exercise_progress` stays `security_invoker`.
 - pgTAP: `supabase/tests/cardio.test.sql`.
 
-### Set effort, warm-ups and the effort target (migration 0068)
+### Set effort, warm-ups and the effort target (migration 0069)
 Design: [`designs/set_effort.md`](designs/set_effort.md). No new table, grant
 or policy; both views stay `security_invoker`.
 - `sets_problem` checks `rir` (whole, 0–5) and `warmup` (only `true`), never

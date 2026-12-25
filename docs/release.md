@@ -266,10 +266,10 @@ three PRs, in this order:
 2. **App.**
 3. **The web editor**, after the app is in the stores.
 
-**Set effort and warm-ups** (0068, `rir`, `warmup` and `target_rir`;
+**Set effort and warm-ups** (0069, `rir`, `warmup` and `target_rir`;
 [`designs/set_effort.md`](designs/set_effort.md)) follow the same order. The
 server refuses unknown set keys, so an app that writes them merges only after
-the Supabase deploy of 0068 to prod has succeeded.
+the Supabase deploy of 0069 to prod has succeeded.
 
 ### Gym accounts (migrations 0005–0011, Edge Functions `redeem_invite` and `delete-account`)
 Facts checked 2026-11-02 against the Supabase docs on GitHub

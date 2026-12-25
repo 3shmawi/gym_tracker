@@ -1,4 +1,4 @@
--- 0068: effort per set, warm-up sets and a coach's effort target
+-- 0069: effort per set, warm-up sets and a coach's effort target
 -- (spec: docs/designs/set_effort.md).
 --
 -- A logged set gains two optional keys (missing = none, null refused):
@@ -60,7 +60,7 @@ begin
     v_ex_ids := '{}';
     for v_ex in select value from jsonb_array_elements(v_day -> 'exercises') loop
       -- 'unit' (0016), 'top' (0024), 'coach_note' and 'target_weight' (0066),
-      -- 'secs', 'meters' and 'dist' (0067) and 'target_rir' (0068) are
+      -- 'secs', 'meters' and 'dist' (0067) and 'target_rir' (0069) are
       -- optional; every other key is required, nothing else.
       if jsonb_typeof(v_ex) <> 'object'
          or (select array_agg(k order by k collate "C") from jsonb_object_keys(v_ex) k
@@ -96,7 +96,7 @@ begin
           return 'target weight out of range';
         end if;
       end if;
-      -- The coach's reps left after a set (0068): not for a hold or cardio.
+      -- The coach's reps left after a set (0069): not for a hold or cardio.
       if v_ex ? 'target_rir'
          and (not private.plan_int_ok(v_ex -> 'target_rir', 0, 5)
               or coalesce(v_ex ->> 'unit', 'kg') in ('seconds', 'cardio')) then
@@ -154,7 +154,7 @@ begin
   if jsonb_array_length(p_sets) > 500 then return 'too many sets'; end if;
   if octet_length(p_sets::text) > 65536 then return 'sets too large'; end if;
   for v_set in select value from jsonb_array_elements(p_sets) loop
-    -- 'secs' and 'meters' (0067), 'rir' and 'warmup' (0068) are optional.
+    -- 'secs' and 'meters' (0067), 'rir' and 'warmup' (0069) are optional.
     if jsonb_typeof(v_set) <> 'object'
        or (select array_agg(k order by k collate "C") from jsonb_object_keys(v_set) k
            where k not in ('secs', 'meters', 'rir', 'warmup'))
@@ -179,7 +179,7 @@ begin
             or (v_set ->> 'reps')::numeric <> 1) then
       return 'bad cardio result';
     end if;
-    -- Reps left, or a warm-up; never both, and neither on a cardio round (0068).
+    -- Reps left, or a warm-up; never both, and neither on a cardio round (0069).
     if v_set ?| array['rir', 'warmup']
        and ((v_set ? 'rir' and not private.plan_int_ok(v_set -> 'rir', 0, 5))
             or (v_set ? 'warmup' and v_set -> 'warmup' is distinct from 'true'::jsonb)

@@ -205,7 +205,7 @@ policy.
   `is_cardio`.
 - Tests: `supabase/tests/cardio.test.sql`.
 
-## Set effort and warm-ups (migration 0068)
+## Set effort and warm-ups (migration 0069)
 Design: [`../designs/set_effort.md`](../designs/set_effort.md). No new table,
 grant or policy. Nothing writes these keys until the app (PR E2, behind the
 flag `set_effort`) and the web editor (PR E4) do.

@@ -42,7 +42,7 @@ someone can test on real phones.
 ### Where they collide
 | Shared thing | Rule |
 |---|---|
-| Migration number (next is 0068) | Take the number just before merging, not at the start. Fetch `main`; if it is taken, rename yours and re-run pgTAP. Two sessions already collided at 0055 |
+| Migration number (next is 0070 once #329 merges) | Take the number just before merging, not at the start. Fetch `main`; if it is taken, rename yours and re-run pgTAP. Two sessions already collided at 0055 |
 | `create or replace` of a shared function (`plan_problem`, `save_plan`, `submit_checkin`, `schedule_maintenance`) | Copy the newest version from `main` right before merging, or the other session's change is lost **with no git conflict**. Only B edits plan functions; only A edits check-in functions |
 | `WorkoutDatabase.version` (4 today) | A adds tables, C adds columns. Second to merge takes the next number and tests both upgrades |
 | `app_en.arb` / `app_ar.arb`, `gen/` | Keep keys together under the track's prefix. On conflict keep both sides, then `flutter gen-l10n` |
@@ -64,7 +64,7 @@ and wait for green again.
 | Track | Working on | PR | Migration taken |
 |---|---|---|---|
 | A | N1a | | |
-| B | E1 | | |
+| B | E1 (server), then E2 | #329 | 0069 |
 | C | not started: backup change and real phones first | | |
 
 ### Start message for a session

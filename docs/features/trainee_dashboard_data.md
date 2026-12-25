@@ -36,7 +36,7 @@ are left out of every weight figure (table, chart, record counts, the kg
 "Last" line) and shown in their own section and in the plan editor's cardio
 "Last" line. Workout counts, sets and minutes include cardio.
 
-Warm-ups and effort (migration 0068, [design](../designs/set_effort.md)): a
+Warm-ups and effort (migration 0069, [design](../designs/set_effort.md)): a
 set marked `warmup` is in no figure (sets done or logged, exercises done, top
 weight, records), only in `warmup_sets`, which counts those with at least one
 rep. An exercise with only warm-ups is skipped and has no progress row.

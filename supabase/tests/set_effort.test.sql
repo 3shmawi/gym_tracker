@@ -1,4 +1,4 @@
--- Effort per set, warm-up sets and the coach's effort target (0068), pgTAP.
+-- Effort per set, warm-up sets and the coach's effort target (0069), pgTAP.
 -- Spec: docs/designs/set_effort.md. Run: supabase test db   (docs/security.md)
 begin;
 create extension if not exists pgtap with schema extensions;
