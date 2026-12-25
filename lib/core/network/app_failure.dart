@@ -391,6 +391,12 @@ final class BodyUnavailableFailure extends AppFailure {
   const new([super.cause]);
 }
 
+/// Nutrition can't be used: no store this start (the phone's database
+/// didn't open).
+final class NutritionUnavailableFailure extends AppFailure {
+  const new([super.cause]);
+}
+
 /// The phone holds the most live measurements it may (5,000).
 final class BodyLimitFailure extends AppFailure {
   const new([super.cause]);

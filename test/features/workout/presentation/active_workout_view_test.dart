@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
+import 'package:gym_tracker/core/theme/app_dimens.dart';
+import 'package:gym_tracker/core/theme/app_theme.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
 import 'package:gym_tracker/features/workout/domain/entities/chosen_day.dart';
@@ -14,6 +16,7 @@ import 'package:gym_tracker/features/workout/domain/usecases/workout_flow.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_view.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/cardio_value_sheet.dart';
+import 'package:gym_tracker/l10n/l10n.dart';
 
 import '../../../helpers/cardio_samples.dart';
 import '../../../helpers/pump_app.dart';
@@ -254,6 +257,44 @@ Widget view(
 );
 
 void main() {
+  // The notes sheet opens the keyboard over this screen. On the real (glass)
+  // scaffold the body shrank behind it and the dock ran off the screen.
+  testWidgets('a tall keyboard over the screen does not squeeze it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      AppScreenScale(
+        builder: (_) => MaterialApp(
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: view(AsyncData(logging())),
+        ),
+      ),
+    );
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(402, 874)
+      ..padding = const FakeViewPadding(top: 62, bottom: 34)
+      ..viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    addTearDown(tester.view.reset);
+    await tester.pump();
+    final before = tester.getTopLeft(find.byKey(const Key('log_set_button')));
+
+    tester.view
+      ..padding = const FakeViewPadding(top: 62)
+      ..viewInsets = const FakeViewPadding(bottom: 530);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(tester.takeException(), isNull);
+    // Only the home indicator's space goes; the dock doesn't jump up.
+    expect(
+      tester.getTopLeft(find.byKey(const Key('log_set_button'))).dy,
+      greaterThanOrEqualTo(before.dy),
+    );
+  });
+
   group('notes (notes flag)', () {
     testWidgets('off: no note buttons and no note line', (tester) async {
       await tester.pumpApp(view(AsyncData(logging())));

@@ -234,6 +234,7 @@ extension AppFailureMessage on AppFailure {
       NotesProblem.limitReached => l10n.notesLimitReached,
     },
     BodyUnavailableFailure() => l10n.bodyUnavailable,
+    NutritionUnavailableFailure() => l10n.nutritionUnavailable,
     BodyLimitFailure() => l10n.bodyLimitReached,
     BodyGymEntryFailure() => l10n.bodyGymEntryLocked,
     BodyPhotoInvalidFailure() => l10n.bodyPhotoInvalid,

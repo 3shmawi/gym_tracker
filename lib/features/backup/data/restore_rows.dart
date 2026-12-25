@@ -75,6 +75,7 @@ abstract final class RestoreRows {
         if ((secs != null || meters != null) && (weight != 0 || reps != 1)) {
           return null;
         }
+        final effort = LoggedSet.readEffort(raw);
         sets.add(
           LoggedSet(
             exerciseId: exercise,
@@ -82,6 +83,8 @@ abstract final class RestoreRows {
             reps: reps,
             secs: secs as int?,
             meters: meters as int?,
+            rir: effort.rir,
+            warmup: effort.warmup,
           ),
         );
       }

@@ -28,7 +28,10 @@ enum GymSignal {
   messages,
 
   /// The date the coach recorded as paid until changed.
-  fees;
+  fees,
+
+  /// A coach's nutrition plan, a share or the person's own targets changed.
+  nutrition;
 
   /// The signal for a `kind` from the wire; null for anything else (an
   /// unknown kind, another type, a string longer than any kind).

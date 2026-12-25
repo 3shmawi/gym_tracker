@@ -53,6 +53,8 @@ void main() {
       '/notes': '/',
       '/body': '/',
       '/body/photos': '/body',
+      '/nutrition': '/',
+      '/nutrition/targets': '/nutrition',
       '/plan': '/',
       '/plan/d1': '/plan',
       '/plan/d1/e1': '/plan/d1',

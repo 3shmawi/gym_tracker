@@ -205,6 +205,8 @@ void main() {
       AppRoutes.gymCard,
       AppRoutes.notes,
       AppRoutes.body,
+      AppRoutes.nutrition,
+      AppRoutes.nutritionTargets,
     ]) {
       await open(tester, location);
       // Gated pages redirect (to home or profile): whatever shows, the user

@@ -324,6 +324,188 @@ class _StepKeyState extends State<_StepKey> {
   }
 }
 
+/// A typed number with ± keys beside it (a daily target): [label] and
+/// [detail] at the start, or above the keys when the row is too narrow. The
+/// keys are those of [AppStepper]; [error] shows under the field in the error
+/// colour. The number is always left to right.
+class AppNumberStepper extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.controller,
+    required this.unit,
+    required this.onDecrement,
+    required this.onIncrement,
+    required this.decrementLabel,
+    required this.incrementLabel,
+    this.detail,
+    this.error,
+    this.decimal = false,
+    this.onChanged,
+    this.fieldKey,
+    super.key,
+  });
+
+  final String label;
+  final String? detail;
+  final TextEditingController controller;
+  final String unit;
+  final String? error;
+  final bool decimal;
+  final VoidCallback onDecrement;
+  final VoidCallback onIncrement;
+  final String decrementLabel;
+  final String incrementLabel;
+  final ValueChanged<String>? onChanged;
+  final Key? fieldKey;
+
+  static const _maxLength = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final scheme = Theme.of(context).colorScheme;
+    final hasError = error != null;
+    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppDimens.radiusMd + 4),
+      borderSide: BorderSide(color: color, width: width),
+    );
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: AppTextStyles.body.copyWith(
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
+            ),
+          ),
+        ),
+        if (detail != null)
+          Text(
+            detail!,
+            style: AppTextStyles.caption.copyWith(color: palette.textSecondary),
+          ),
+      ],
+    );
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppDimens.xs,
+      textDirection: Directionality.of(context),
+      children: [
+        _StepKey(
+          icon: AdaptiveIcons.minus(context),
+          label: decrementLabel,
+          onStep: onDecrement,
+        ),
+        SizedBox(
+          width: AppDimens.scaled(80),
+          child: Semantics(
+            label: '$label, $unit',
+            child: TextField(
+              key: fieldKey,
+              controller: controller,
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.ltr,
+              keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+              inputFormatters: [LengthLimitingTextInputFormatter(_maxLength)],
+              onChanged: onChanged,
+              style: AppTextStyles.title.copyWith(color: palette.textPrimary),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: palette.fillSubtle,
+                constraints: BoxConstraints(minHeight: AppDimens.targetLog),
+                contentPadding: EdgeInsetsDirectional.symmetric(
+                  horizontal: AppDimens.xs,
+                  vertical: AppDimens.md,
+                ),
+                enabledBorder: border(
+                  hasError ? palette.error : palette.fillSubtle,
+                  hasError ? 2 : 1,
+                ),
+                focusedBorder: border(
+                  hasError ? palette.error : scheme.primary,
+                  2,
+                ),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(
+          width: AppDimens.scaled(24),
+          child: ExcludeSemantics(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                unit,
+                style: AppTextStyles.body.copyWith(
+                  color: palette.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        ),
+        _StepKey(
+          icon: AdaptiveIcons.add(context),
+          label: incrementLabel,
+          onStep: onIncrement,
+        ),
+      ],
+    );
+    return Padding(
+      padding: EdgeInsetsDirectional.symmetric(vertical: AppDimens.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (context, box) {
+              final room =
+                  AppDimens.scaled(232) +
+                  AppDimens.scaled(96) *
+                      MediaQuery.textScalerOf(context).scale(1);
+              return box.maxWidth >= room
+                  ? Row(
+                      spacing: AppDimens.sm,
+                      children: [
+                        Expanded(child: name),
+                        controls,
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppDimens.xs,
+                      children: [
+                        name,
+                        Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: controls,
+                          ),
+                        ),
+                      ],
+                    );
+            },
+          ),
+          if (error != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error!,
+                textAlign: TextAlign.end,
+                style: AppTextStyles.caption.copyWith(
+                  color: palette.error,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Meaning carried by a badge. Never color alone: callers pass a word and
 /// usually an arrow too ("↑ Increase").
 enum AppTone { up, keep, down, fresh, neutral }

@@ -1,9 +1,9 @@
 # Feature: nutrition targets
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: the server is in (N1a, migration 0068; N2a, migration 0070).
-> Nothing is visible yet:** the app (N1b) and the coach's web (N1c) come behind
-> the flag `nutrition` (off).
+> **Status: server (N1a, N2a) and the N1 app and coach's web are built. Nothing
+> is visible yet:** the app is behind the PostHog flag `nutrition` (off) and the
+> coach's web behind `VITE_NUTRITION`.
 
 Spec: `docs/designs/nutrition.md` (approved 2026-12-25).
 
@@ -25,7 +25,7 @@ database that phone backups leave out.
 | PR | What | State |
 |---|---|---|
 | N1a | Server: tables, access rules, functions, tests | done |
-| N1b | App | next |
+| N1b | App: data, sync and screens | done, behind the flag `nutrition` |
 | N1c | Coach's web | done, hidden by the build switch `VITE_NUTRITION` |
 | N1d | Privacy, store forms | done; tick the Play health box before launch |
 | N2a | Server: meals, meal templates, the check-in result | done |
@@ -117,8 +117,79 @@ RLS is on and there are no write policies: every write is one of these functions
   while the person is a client. Deleting the account erases everything.
 - Real-time kind `nutrition` ([realtime](../designs/realtime.md)).
 
+## On the phone: data and sync
+`lib/features/nutrition/`. Targets, days and shares are in the private database
+(version 2: `nutrition_plans`, `nutrition_days`, `nutrition_shares`; the pull
+cursor and the settings are `meta` keys starting with `nutrition.`).
+
+`SyncNutrition` runs after the backup, on a `nutrition` signal and 2 s after a
+save (a run asked for while one is going follows it, once):
+0. Checks who is signed in. Another person than last time: the coach plans,
+   shares, cursor and "asked" marks of the previous one go. Own targets already
+   on the previous account are not copied into the new one, and give way to its
+   own. What was never sent stays with the phone and joins the new account's
+   backup, like workouts.
+1. Takes the coach plans and shares. A coach who is also a client gets only
+   their own: reads are filtered by person id and own trainee memberships.
+2. Own targets, sent only with backup on.
+3. Sends days. **Backup on:** every waiting day. **Backup off:** only days of a
+   coach with a share, from its `since` on. Own days never leave. The shares
+   are read again before each batch, so turning sharing off stops the rest; a
+   share list read before a change made on the phone doesn't undo it.
+4. Pulls the account's days: an unsent local edit wins, else the newest
+   `updated_at`. After a `newer` answer the pull starts from 0.
+
+| Action | What happens on the phone |
+|---|---|
+| Sign out, delete account | coach plans, shares, cursor and "asked" marks go; days and own targets stay |
+| Delete account with "erase", "Remove from this phone" | everything about nutrition goes |
+| Erase the backup | every day and the own targets wait to be sent again; shares go |
+
+At sign-out, "Remove it from this phone" is offered only when no nutrition day
+(a refused one included) or own target is still waiting to be sent.
+
+An erase asked for while the private file can't be opened is done at the next
+start (`private.erase_nutrition`).
+
+## Screens (flag `nutrition`)
+The flag is read like the others (the cached answer, then PostHog). Off: no
+card, no switch, and `/nutrition` links open home. Sync runs either way.
+
+| Where | What |
+|---|---|
+| Home card (`home_nutrition_card`), under the next workout | Today's answer and water, or "Set your daily targets" when training alone. No card for a gym's space, a coach with no plan yet, or without storage |
+| `/nutrition` | The last 7 days, the targets and the coach's note, "How did today go?", water (±250 ml), the footer on who sees it |
+| `/nutrition/targets` | Own targets: protein, carbs, fat, optional water, "I'm 18 or older". In a coach's space it opens `/nutrition` |
+| Options sheet | "Hide calories" (this phone only) and, for own targets, "Change my targets" |
+| Share question | After the first answer or water in a coach's space without a share. Swiped away, it asks again in the next run of the app |
+| Profile → coach's card | "Share nutrition with my coach" |
+
+The source follows the active workspace: an active coach's client space shows
+the coach's plan, anything else the person's own targets. States: loading,
+error with retry, no plan yet (with "Message {coach}" when messages are
+available), nothing set, "{coach} updated your plan" until "Got it". A first
+plan is marked seen silently.
+
+With **Hide calories** on, no calories, grams, macro bar or target numbers show
+(water keeps its amount and target); the editor of own targets still shows
+numbers.
+
+## Analytics
+No amounts, dates or notes.
+| Event | Properties |
+|---|---|
+| `nutrition_day_logged` | `followed`: `followed` / `partly` / `not_followed` / `cleared`; `has_meals`: false |
+| `nutrition_targets_saved` | `own`: true |
+| `nutrition_share_changed` | `on` |
+
 ## Decisions & edge cases
 Where the build is more exact than the spec:
+- **The strip is the last 7 days ending today** (rolling), not the Saturday to
+  Friday week of the board, so every day shown can be changed.
+- **A minus button takes 250 ml back**; it shows only when there is water.
+- **In a gym's space there is no home card**; the link shows own targets.
+- **No "discard changes?" question** on the targets editor: the app has no such
+  pattern yet.
 - **Water is optional** in the targets, as on board 4.
 - **`since` is the client's calendar date**, sent by the phone and kept within a
   day of the server's. The server's own date could show the coach the evening
@@ -133,9 +204,39 @@ Where the build is more exact than the spec:
   phone offline for longer, or a backup turned on later, keeps older days on the
   phone only.
 
+- **Known limit:** a day the server refused (older than 8 days) exists only on
+  the phone, so "Remove it from this phone" stays hidden at sign-out.
+- **Known limit:** when the private file can't be opened, the phone can't tell
+  what is unsent; "Remove" may show, and the erase runs at the next start.
+
 ## Tests
-`supabase/tests/nutrition_plans_rls.test.sql`, `personal_nutrition_rls.test.sql`,
+App: `test/features/nutrition/` (data, sync, controller, views with golden
+screenshots, flows through the router and Profile), the `/nutrition` cases in
+`test/security/deep_link_test.dart` and `test/core/router/`, and
+`integration_test/flows/nutrition_flow.dart`.
+
+Server: `supabase/tests/nutrition_plans_rls.test.sql`, `personal_nutrition_rls.test.sql`,
 `nutrition_days_rls.test.sql`, `nutrition_shares_rls.test.sql`,
 `nutrition_templates_rls.test.sql`, the check-in result in
 `coach_checkins.test.sql`, and the nightly demo wipe in
 `demo_coach_space.test.sql`.
+
+## Demo & post
+Demo: `integration_test/flows/nutrition_flow.dart` (add the `demo` label to the
+PR to record it).
+
+**Hook (first 2 seconds):** did you eat like you planned? One tap.
+
+**Scenario:** home → the Nutrition card → Set my targets → protein, carbs, fat,
+water → "I'm 18 or older" → Save → "Followed it" → two glasses of water.
+
+**Caption (EN):** Set your daily protein, carbs, fat and water, then just tap how
+the day went, even offline. With a coach, their targets show up in the app and
+they see your answers only if you say yes. #Azm #GymTracker #Nutrition
+#FitnessApp #Flutter #BuildInPublic
+
+**Caption (AR, Egyptian):** حدّد البروتين والكارب والدهون والمية، وبعدها دوسة
+واحدة تقول اليوم مشي إزاي، حتى من غير نت. ولو معاك كوتش، أهدافه بتظهر في
+التطبيق، ومش بيشوف إجاباتك غير لو وافقت. #عزم #جيم #تغذية #تمارين
+#BuildInPublic
+

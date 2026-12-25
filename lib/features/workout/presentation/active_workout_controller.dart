@@ -339,6 +339,8 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
       exerciseId: sets[index].exerciseId,
       weight: _cleanWeight(weight),
       reps: reps.clamp(0, maxReps),
+      rir: sets[index].rir,
+      warmup: sets[index].warmup,
     );
     return _save(draft.copyWith(sets: sets));
   }

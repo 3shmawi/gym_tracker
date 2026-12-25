@@ -146,6 +146,10 @@ String? validatePlan(WorkoutPlan plan) {
           when !Exercise.isValidTargetWeight(target, e.unit)) {
         return 'target weight out of range';
       }
+      if (e.targetRir case final rir?
+          when !Exercise.isValidTargetRir(rir, e.unit)) {
+        return 'target rir out of range';
+      }
       if (e.isCardio) {
         if (e.repsTop != null ||
             e.targetReps != 1 ||

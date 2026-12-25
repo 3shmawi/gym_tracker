@@ -46,6 +46,9 @@ class RouteAccess {
   /// Body progress (`body_progress`).
   Future<bool> get bodyOpen => isEnabled(Flags.bodyProgress);
 
+  /// Nutrition (`nutrition`).
+  Future<bool> get nutritionOpen => isEnabled(Flags.nutrition);
+
   /// Whether [route] opens now, counting every gate above it in the tree.
   Future<bool> allows(AppRouteName route) async => switch (route) {
     AppRouteName.welcome ||
@@ -66,6 +69,8 @@ class RouteAccess {
     AppRouteName.coachCheckin || AppRouteName.coachMessages => await coachOpen,
     AppRouteName.notes => await notesOpen,
     AppRouteName.body || AppRouteName.bodyPhotos => await bodyOpen,
+    AppRouteName.nutrition ||
+    AppRouteName.nutritionTargets => await nutritionOpen,
     AppRouteName.moveCheck ||
     AppRouteName.move ||
     AppRouteName.moveSetup ||

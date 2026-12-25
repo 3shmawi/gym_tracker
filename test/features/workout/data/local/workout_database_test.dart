@@ -674,6 +674,29 @@ void main() {
       await db.close();
     });
 
+    test('rir and warmup come back from the file', () async {
+      var db = await open(await prefsWith({}), path: path);
+      var r = LocalWorkoutRepository.stores(db.kv, db.sessions);
+      const sets = [
+        LoggedSet(exerciseId: 'a', weight: 20, reps: 8, rir: 0),
+        LoggedSet(exerciseId: 'a', weight: 10, reps: 8, warmup: true),
+      ];
+      ok(
+        await r.saveSession(
+          WorkoutSession(
+            dayId: 'day-1',
+            finishedAt: DateTime.utc(2026, 10, 2),
+            sets: sets,
+          ),
+        ),
+      );
+      await db.close();
+      db = await open(await prefsWith({}), path: path);
+      r = LocalWorkoutRepository.stores(db.kv, db.sessions);
+      expect(ok(await r.loadHistory()).single.sets, sets);
+      await db.close();
+    });
+
     test(
       'workouts are kept across a restart, oldest first by finish time',
       () async {

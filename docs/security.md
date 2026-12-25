@@ -459,6 +459,17 @@ same limits (typed, restored and imported values: `cardio_entry_test.dart`,
 - `member_exercise_progress` stays `security_invoker`.
 - pgTAP: `supabase/tests/cardio.test.sql`.
 
+### Set effort, warm-ups and the effort target (migration 0069)
+Design: [`designs/set_effort.md`](designs/set_effort.md). No new table, grant
+or policy; both views stay `security_invoker`.
+- `sets_problem` checks `rir` (whole, 0–5) and `warmup` (only `true`), never
+  both and never on cardio; `plan_problem` checks `target_rir` (whole, 0–5,
+  not for holds or cardio). Each type is checked before any cast.
+- Only a manager writes `target_rir`: a client's value is replaced by the
+  stored one (`keep_coach_fields`), and templates and ended memberships drop it.
+- In the app and the dashboard a hostile value reads as none.
+- pgTAP: `supabase/tests/set_effort.test.sql`.
+
 ### Gym settings and logo upload (dashboard D5)
 The dashboard writes `gyms` (`name`, `logo_path`, `history_after_end`) and
 `gym-logos/<gym_id>/logo.png|jpg` through the existing grants and policies

@@ -133,6 +133,8 @@ class ActiveWorkoutView extends StatelessWidget {
       ),
       // The dock pads itself, so its surface reaches the bottom edge.
       padBottom: !(state is AsyncData && workout != null),
+      // Only sheets over this screen have text fields.
+      resizeForKeyboard: false,
       actions: [
         if (workout != null)
           AppIconButton(
