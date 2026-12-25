@@ -398,7 +398,8 @@ two new reasons).
   grant, allowed only on a trainee row of a coaching space (`private.memberships_coach_only`).
 - `public.coach_checkins` (RLS, select only): one row per `(membership_id, week_start)`; `mood` 1–5, `energy`, `sleep`, `hunger`,
   `adherence` (0–100 step 10), `notes`, `entry_id`, `body` snapshot (≤ 4 KB), `photo_ids` (≤ 3), `coach_reply`, `replied_at`, `seen_by_coach_at`,
-  `submit_count`. Trigger on `body_photos` removes a tombstoned or deleted photo from `photo_ids`.
+  `submit_count`, `nutrition` (0070: day counts set by the server, only with a nutrition share;
+  [nutrition](nutrition.md)). Trigger on `body_photos` removes a tombstoned or deleted photo from `photo_ids`.
 - Helpers: `private.coach_zone`, `private.checkin_window(zone, weekday, at)`, `private.checkin_week(membership, at)`,
   `private.checkin_text_ok`, `private.coach_week_core`, `private.checkin_reminder_due(at, limit)`.
 - `private.can_see_body_object` also opens a photo listed in a check-in the caller may read.
