@@ -1434,6 +1434,29 @@ Body weight, body fat, InBody numbers, tape measurements and progress photos are
 - **Erasing:** turning backup off or erasing the backup removes the member's photo files through the Storage API first and aborts (nothing erased) if that fails.
 - **Weekly sweep:** the **Weekly sweeps** workflow (`.github/workflows/body-photos-sweep.yml`, job `sweep`, Mondays 03:47 UTC) calls `desk_api/admin_body_photo_sweep` with `DESK_ADMIN_TOKEN` (same gate as `admin_retention`: 404 without a 32+ character token, 401 for a wrong one, 403 with an Origin, JSON body `{}`). It lists the bucket's top-level folders (pages of 100, at most 50 pages), keeps names that are UUIDs, finds those with no `people` row in one `in` query, and removes `<uuid>.jpg` files of those folders through the Storage API (never SQL on `storage.objects`). The answer has counts only (`folders_checked`, `orphans`, `files_removed`). Tests: `body_sweep.test.ts`, `handler.test.ts`. Docs read 2026-12-19: Supabase Storage delete objects and list objects.
 
+## Nutrition (migration 0068)
+Docs read 2026-12-25 (PostgreSQL 16 CREATE POLICY). What someone eats is health
+data. Feature: [`features/nutrition.md`](features/nutrition.md).
+- **Tables:** `nutrition_plans`, `personal_nutrition`, `nutrition_days`,
+  `nutrition_shares`: RLS on, `select` only for `authenticated`, nothing for
+  `anon`, no write policy. Writes go through definer functions with an empty
+  `search_path`.
+- **The coach** writes the plan of an active client in their own space only, and
+  reads days only with that client's share, from its first day on. They never
+  read own targets, own-target days or another coach's days. Gym owners and
+  captains read nothing.
+- **The yes is the client's:** only they can turn sharing on. Off hides past days
+  at once; on again starts from today. It ends with the membership, and when
+  another account takes the membership over.
+- **Input:** unknown keys, wrong types, dates that don't exist, days outside the
+  window and direction controls in the note are refused.
+- **Erasing:** `delete_my_backup` and account deletion remove days, own targets
+  and shares; the coach's plan goes when the membership ends.
+- Real-time signals carry only `{kind}`. No numbers or notes in logs, errors,
+  push, analytics or the activity log.
+- **Tests:** `nutrition_plans_rls`, `personal_nutrition_rls`,
+  `nutrition_days_rls`, `nutrition_shares_rls` (`supabase/tests/`).
+
 ## In-app guide: AI backend (migration 0063, PR 2, 2026-12-21)
 Spec: `docs/designs/in_app_guide.md` §7, §10.
 - **Secret `GEMINI_API_KEY`**: a Google AI Studio key in a project with no
