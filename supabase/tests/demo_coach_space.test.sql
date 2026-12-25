@@ -3,7 +3,7 @@
 -- Run: supabase test db   (pgTAP; docs/security.md)
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(16);
 
 -- Fixture: a demo space and a real one, each made like the developer makes it.
 -- auth users b1..(reviewer 01, a real client 02).
@@ -86,6 +86,11 @@ insert into public.coach_fees (membership_id, gym_id, monthly_fee)
 insert into public.coach_payments (gym_id, membership_id, client_key, amount, method, paid_on, covers_months)
   select gym, member, gen_random_uuid(), 100, 'cash', date '2026-01-03', 1 from both_spaces;
 
+insert into public.nutrition_plans (membership_id, body) select member, '{"targets":{}}' from both_spaces;
+insert into public.nutrition_shares (membership_id, person_id, since) select member, person, date '2026-01-03' from both_spaces;
+insert into public.nutrition_days (person_id, membership_id, day, followed, updated_at)
+  select person, member, date '2026-01-03', 'followed', now() from both_spaces;
+
 create function pg_temp.coaching_rows(p_gym uuid) returns text language sql as $$
   select concat_ws(',',
     (select count(*) from public.coach_threads where gym_id = p_gym),
@@ -105,6 +110,11 @@ select results_eq(
   $$ values ('1', '2', '1', '2', '1', '1', '1') $$, 'the wipe counts what it removed');
 select is(pg_temp.coaching_rows((select demo_gym from ids)), '0,0,0,0,0,0,0', 'the demo space is clean');
 select is(pg_temp.coaching_rows((select real_gym from ids)), '1,1,1,1,1,1,1', 'a real space is untouched');
+select results_eq($$ select r ->> 'nutrition_plans', r ->> 'nutrition_days' from wiped $$, $$ values ('1', '1') $$, 'nutrition goes too');
+select is((select array[count(*) filter (where m.gym_id = i.demo_gym), count(*) filter (where m.gym_id = i.real_gym)]::int[]
+             from ids i, (select membership_id from public.nutrition_plans union all select membership_id from public.nutrition_days
+                          union all select membership_id from public.nutrition_shares) n join public.memberships m on m.id = n.membership_id),
+  array[0, 3], 'only in the demo space');
 select is((select count(*)::int from public.memberships m, reviewer r where m.id = r.id and m.status = 'active'), 1, 'the membership stays');
 
 select * from finish();

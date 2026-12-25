@@ -90,6 +90,9 @@ Anything malformed, null, longer than 80 characters or with an unknown prefix is
 | `body` | `body_entries` / `body_photos` insert/update with `source = 'gym'` (staff wrote it; photos: the entry's source) | `person:` of the member |
 | `body` | every `body_entries` / `body_photos` insert/update (also a member deleting a gym entry) | `gym:` of each active membership the person shared with |
 | `body` | `body_shares` insert/update/delete | `gym:` of the membership, `person:` of the sharer |
+| `nutrition` | `nutrition_plans`, `nutrition_shares` insert/update/delete | `gym:` and `person:` of the membership |
+| `nutrition` | `nutrition_days` insert/update, only a day the client shares | `gym:` of the membership |
+| `nutrition` | `personal_nutrition` insert/update/delete | `person:` |
 | `checkins` | `submit_checkin`, `stop_sharing_checkin` (RPC, not a trigger) | `gym:` of the coaching space |
 | `checkins` | `reply_checkin` | `person:` of the client, `gym:` of the space |
 | `messages` | `send_coach_message`, `delete_my_message` by the client; `mark_thread_read` by the coach (RPC, not a trigger) | `gym:` of the coaching space |
