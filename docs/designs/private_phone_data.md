@@ -1,6 +1,7 @@
 # Keep health data out of the phone's own backup
 
-*   **Status:** DRAFT 2026-12-25, waits for the owner. No code yet. The EGM
+*   **Status:** approved by the owner 2026-12-25 (both decisions); built.
+    The owner confirmed `training_backup` is on in prod. The EGM
     plugin wasn't loaded, so there was no goldfish review.
 *   **Replaces:** "`azm.db` leaves the phone's backups" (`nutrition.md`, decision 5).
 *   **Updates when built:** `never_lose_history.md` §1.
@@ -49,13 +50,17 @@ and not a file, because SQLite makes extra files beside the database (`-journal`
 **The move.** On start, before any screen or sync, if the old tables have rows:
 1. In one transaction on the private file: copy every row. The same id in both →
    the newest `updated_at` wins. Check that every id is there, then commit.
-2. Only then, delete the rows from `azm.db` with `secure_delete` on, and
-   checkpoint, so the old bytes don't stay in the file that is backed up.
+2. Only then, delete the rows from `azm.db` with `secure_delete` on, then
+   `VACUUM` and checkpoint, so the old bytes don't stay in the file that is
+   backed up. Measurements set aside as unreadable (`quarantine`, kind
+   `body`) move too.
 
 | Case | What happens |
 |---|---|
 | Killed between 1 and 2 | The next start repeats both; nothing doubles |
-| Private file can't be opened, or no space | The old rows are **not** touched. Body and messages show the error state with Retry; training works; tried again next start |
+| Private file can't be opened, or no space | The old rows are **not** touched. Body shows its error state; coach messages load from the server and are kept in memory for that run; training works; tried again next start |
+| The move can't finish | Everything stays in `azm.db` for that run, and nothing is written to the private file |
+| Sign-out or "erase this phone" while the private file can't be used | Remembered in the preferences; the next start erases both files **before** the move, so nothing comes back for the next person |
 | Private file damaged | Set aside **inside** `private/`, a new one is made, and the account's rows are pulled again |
 | Older app version installed again | The old tables stay, empty, so it doesn't crash. What it adds moves over on the next update |
 | A phone backup from before this change is restored | Its rows are in `azm.db`, so they move like the first time |
@@ -81,20 +86,22 @@ already made.
 - **The gym plan copy** (`gym.plan.<id>`, preferences) can hold a coach's note. It
   stays in; `docs/security.md` already says so.
 
-## PRs
-| PR | What |
-|---|---|
-| P1 | Private file, exclusion, the move, cursors, privacy page (en + ar), `security.md`, `never_lose_history.md`, `body_progress.md` (it wrongly says the photos are left out of device transfer on Android 12+) |
-| P2 | The "only on this phone" line on the Body screen (decision 2) |
+## PR
+One PR holds both parts (P1 and P2 were merged): the private file, the
+exclusion, the move, the cursors, the privacy page (en + ar), `security.md`,
+`never_lose_history.md`, `body_progress.md`, and the "only on this phone" line on
+the Body screen (decision 2). That line is hidden while `training_backup` is off
+(there is nothing to turn on) and while a gym share is on (the account has the
+body data then).
 
-**P1 merges before nutrition's app part (N1b)**, so nutrition's tables start in the
+**It merges before nutrition's app part (N1b)**, so nutrition's tables start in the
 private file and never need moving.
 
-**No flag for P1:** storage is chosen before flags load. Its safety is that nothing
+**No flag:** storage is chosen before flags load. Its safety is that nothing
 is deleted before the copy is checked.
 
-**Before P1 is released:** `training_backup` must be on in prod, or people have no
-way to save their measurements. Only the owner can check this in PostHog.
+**Before release:** `training_backup` had to be on in prod, or people have no way to
+save their measurements. The owner confirmed it on 2026-12-25.
 
 ## Tests
 - Move: 0, 1 and 5,000 rows; killed at each step; no space; run twice; the same id

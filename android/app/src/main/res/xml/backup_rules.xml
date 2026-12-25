@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older (android:fullBackupContent). Progress photos never
-     go to the cloud backup (developer.android.com/identity/data/autobackup,
-     checked 2026-12-19). -->
+<!-- Android 11 and older (android:fullBackupContent). Progress photos,
+     body measurements and coach messages (private/) never go to the cloud
+     backup (developer.android.com/identity/data/autobackup,
+     checked 2026-12-25). -->
 <full-backup-content>
   <exclude domain="file" path="body_photos/"/>
+  <exclude domain="file" path="private/"/>
 </full-backup-content>

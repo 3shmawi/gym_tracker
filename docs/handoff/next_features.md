@@ -17,9 +17,9 @@ the store payment rules.
 ## Before any track goes live
 1. Legal review under law 151/2020: body photos, health data **and nutrition**.
 2. A nutritionist confirms the 1,200 kcal floor.
-3. Health data leaves the phone's iCloud / Android backup:
-   [private_phone_data.md](../designs/private_phone_data.md) (draft, waits for the
-   owner). Its P1 merges **before N1b**.
+3. Health data leaves the phone's iCloud / Android backup: built,
+   [private_phone_data.md](../designs/private_phone_data.md). It merges **before
+   N1b**.
 
 Building behind a flag can start before these. Turning a flag on for others can't.
 
@@ -42,9 +42,9 @@ someone can test on real phones.
 ### Where they collide
 | Shared thing | Rule |
 |---|---|
-| Migration number (next is 0068) | Take the number just before merging, not at the start. Fetch `main`; if it is taken, rename yours and re-run pgTAP. Two sessions already collided at 0055 |
+| Migration number (next is 0069) | Take the number just before merging, not at the start. Fetch `main`; if it is taken, rename yours and re-run pgTAP. Two sessions already collided at 0055 |
 | `create or replace` of a shared function (`plan_problem`, `save_plan`, `submit_checkin`, `schedule_maintenance`) | Copy the newest version from `main` right before merging, or the other session's change is lost **with no git conflict**. Only B edits plan functions; only A edits check-in functions |
-| `WorkoutDatabase.version` (4 today) | A adds tables, C adds columns. Second to merge takes the next number and tests both upgrades |
+| `WorkoutDatabase.version` (4 today) | A adds tables, C adds columns. Second to merge takes the next number and tests both upgrades. Health data (nutrition) goes in `PrivateDatabase` (version 1 today), not `azm.db` |
 | `app_en.arb` / `app_ar.arb`, `gen/` | Keep keys together under the track's prefix. On conflict keep both sides, then `flutter gen-l10n` |
 | `feature_flags.dart`, `app_router.dart`, `dependencies.dart` | Add only; keep both sides |
 | Home and Progress screens | A owns the home card, C the steps card. Regenerate goldens after merging `main` |
@@ -63,9 +63,9 @@ and wait for green again.
 
 | Track | Working on | PR | Migration taken |
 |---|---|---|---|
-| A | N1a | | |
+| A | N1c | #331 | 0068 |
 | B | E1 | | |
-| C | not started: backup change and real phones first | | |
+| C | not started: real phones first | | |
 
 ### Start message for a session
 > Read CLAUDE.md, docs/handoff/next_features.md and docs/designs/<spec>.md. You

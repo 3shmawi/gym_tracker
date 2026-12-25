@@ -8,8 +8,9 @@ import 'package:gym_tracker/core/monitoring/monitoring.dart';
 /// Keeps a folder out of the phone's cloud backup. iOS: the folder gets
 /// `isExcludedFromBackup` (AppDelegate.swift, channel `azm/backup_exclusion`).
 /// Android needs no call: `data_extraction_rules.xml` and `backup_rules.xml`
-/// leave `body_photos/` out. Used for the progress photos
-/// (docs/designs/body_progress.md §3.4).
+/// leave `body_photos/` and `private/` out. Used for the progress photos
+/// (docs/designs/body_progress.md §3.4) and the private database
+/// (docs/designs/private_phone_data.md).
 abstract final class BackupExclusion {
   static const channel = MethodChannel('azm/backup_exclusion');
 

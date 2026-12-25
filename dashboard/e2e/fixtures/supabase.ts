@@ -81,6 +81,21 @@ export interface FakePayment {
   voided: boolean;
 }
 
+/** Migration 0068: one shared day of a client. */
+export interface FakeNutritionDay {
+  membership_id: string;
+  day: string;
+  followed: 'followed' | 'partly' | 'not_followed' | null;
+  water_ml: number | null;
+}
+
+export interface FakeNutrition {
+  plans: Record<string, { version: number; body: Record<string, unknown> }>;
+  /** membership id → the first day the coach may see. */
+  shares: Record<string, string>;
+  days: FakeNutritionDay[];
+}
+
 /** Migration 0058: one row of coach_checkins as the coach reads it. */
 export interface FakeCheckin {
   id: string;
@@ -825,6 +840,8 @@ export interface MockOptions {
     payments?: FakePayment[];
     /** `coach_payments_page` answers 500. */
     feesFail?: boolean;
+    /** Migration 0068: the targets, shares and days at the start (in memory: saves change the targets). */
+    nutrition?: Partial<FakeNutrition>;
   };
 }
 
@@ -894,7 +911,7 @@ export interface Mock {
   readonly body: Record<string, { shared: boolean; photos: boolean; entries: FakeBodyEntry[]; photoRows: NonNullable<FakeBody['photoRows']> }>;
   readonly bodySaves: Record<string, unknown>[];
   /** Migration 0054: the open join requests, the live link and the codes handed out (the codes are shown once, so the test needs them). */
-  readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean; checkins: FakeCheckin[]; clientDays: Record<string, number | null>; spaceDay: number | null; thread: { messages: FakeThreadMessage[]; muted: Record<string, boolean>; coachReadAt: Record<string, string | null>; clientReadAt: Record<string, string | null> }; fees: { monthly: Record<string, number>; payments: FakePayment[] } };
+  readonly coach: { requests: FakeCoachRequest[]; link: { created_at: string; paused: boolean } | null; codes: string[]; closed: boolean; checkins: FakeCheckin[]; clientDays: Record<string, number | null>; spaceDay: number | null; thread: { messages: FakeThreadMessage[]; muted: Record<string, boolean>; coachReadAt: Record<string, string | null>; clientReadAt: Record<string, string | null> }; fees: { monthly: Record<string, number>; payments: FakePayment[] }; nutrition: FakeNutrition };
   /** Changes failure options in the middle of a test. */
   set(change: Pick<MockOptions, 'answerInvite' | 'inviteCaptain' | 'setStaff' | 'failInsertAt' | 'createInvite' | 'patch' | 'logoFile' | 'savePictures' | 'pictureFunction' | 'saveVideo' | 'mediaFails' | 'savePlan' | 'plansFail' | 'progressFails' | 'gymSectionsFail'> & { markSeenFails?: boolean; decideFailsAt?: number | undefined; pushSubscribeFails?: boolean; pushUnsubscribeFails?: boolean; pushSetWeeklyFails?: boolean; pairing?: 'ok' | 'forbidden' | 'server_error' | 'bad_code'; revoke?: 'ok' | 'forbidden' | 'server_error' }): void;
   recover(): void;
@@ -1006,7 +1023,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     myInvites: options.myInvites ?? [],
     body: Object.fromEntries(Object.entries(options.body ?? {}).map(([id, b]) => [id, { shared: b.shared, photos: b.photos ?? false, entries: [...(b.entries ?? [])], photoRows: [...(b.photoRows ?? [])] }])),
     bodySaves: [],
-    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false, checkins: (options.coaching?.checkins ?? []).map((c) => ({ ...c })), clientDays: {}, spaceDay: null, thread: { messages: (options.coaching?.messages ?? []).map((m) => ({ ...m })), muted: Object.fromEntries((options.coaching?.muted ?? []).map((id) => [id, true])), coachReadAt: { ...options.coaching?.coachReadAt }, clientReadAt: {} }, fees: { monthly: { ...options.coaching?.fees }, payments: (options.coaching?.payments ?? []).map((p) => ({ ...p })) } },
+    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false, checkins: (options.coaching?.checkins ?? []).map((c) => ({ ...c })), clientDays: {}, spaceDay: null, thread: { messages: (options.coaching?.messages ?? []).map((m) => ({ ...m })), muted: Object.fromEntries((options.coaching?.muted ?? []).map((id) => [id, true])), coachReadAt: { ...options.coaching?.coachReadAt }, clientReadAt: {} }, fees: { monthly: { ...options.coaching?.fees }, payments: (options.coaching?.payments ?? []).map((p) => ({ ...p })) }, nutrition: { plans: { ...options.coaching?.nutrition?.plans }, shares: { ...options.coaching?.nutrition?.shares }, days: [...(options.coaching?.nutrition?.days ?? [])] } },
     uploads: [],
     removed: [],
     set: (change) => {
@@ -1588,6 +1605,24 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       row.replied_at = new Date().toISOString();
       row.seen_by_coach_at ??= row.replied_at;
       return json(route, 200, { ok: true });
+    }
+    // ---- Migration 0068: nutrition (the coach's side) ----
+    if (['/rest/v1/nutrition_plans', '/rest/v1/nutrition_shares', '/rest/v1/nutrition_days'].includes(path) && method === 'GET') {
+      const id = /^eq\.(.+)$/.exec(url.searchParams.get('membership_id') ?? '')?.[1] ?? '';
+      const { plans, shares, days } = mock.coach.nutrition;
+      if (path.endsWith('plans')) return json(route, 200, plans[id] ? [{ membership_id: id, ...plans[id] }] : []);
+      if (path.endsWith('shares')) return json(route, 200, shares[id] ? [{ membership_id: id, since: shares[id] }] : []);
+      const from = /^gte\.(.+)$/.exec(url.searchParams.get('day') ?? '')?.[1] ?? '';
+      const since = shares[id];
+      return json(route, 200, days.filter((d) => since !== undefined && d.membership_id === id && d.day >= from && d.day >= since).map((d) => ({ day: d.day, followed: d.followed, water_ml: d.water_ml })));
+    }
+    if (path === '/rest/v1/rpc/save_nutrition_plan') {
+      mock.rpcs.push({ name: 'save_nutrition_plan', body: record });
+      const id = String(record.p_membership);
+      const version = mock.coach.nutrition.plans[id]?.version ?? 0;
+      if (record.p_base_version !== version) return error(route, 400, 'P0001', 'plan_changed');
+      mock.coach.nutrition.plans[id] = { version: version + 1, body: record.p_body as Record<string, unknown> };
+      return json(route, 200, { version: version + 1, updated_at: new Date().toISOString() });
     }
     if (path === '/rest/v1/coach_checkins' && method === 'GET') {
       if (options.coaching?.checkinsFail) return error(route, 500, 'XX000', 'boom');

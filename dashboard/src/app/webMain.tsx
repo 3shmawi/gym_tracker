@@ -16,6 +16,7 @@ import { CaptainInvitesRepository } from '../members/captainInvites';
 import { CoachingRepository } from '../coaching/coaching';
 import { FeesRepository } from '../coaching/fees';
 import { MessagesRepository } from '../coaching/messages';
+import { NutritionRepository } from '../coaching/nutrition';
 import { MembersRepository } from '../members/members';
 import { PlansRepository } from '../plans/plans';
 import { TemplatesRepository } from '../plans/templates';
@@ -42,6 +43,8 @@ export function start(): void {
       coaching: new CoachingRepository(supabase),
       messages: new MessagesRepository(supabase),
       fees: new FeesRepository(supabase),
+      // Build switch: hidden until the production build sets VITE_NUTRITION=on (docs/features/dashboard.md).
+      nutrition: import.meta.env.VITE_NUTRITION === 'on' ? new NutritionRepository(supabase) : undefined,
       loadLogo: (logoPath: string | null) => loadLogo(supabase, logoPath),
       media: new MediaRepository(supabase),
       gymSections: new GymSectionsRepository(supabase),
