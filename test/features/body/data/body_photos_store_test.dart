@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/core/storage/private_database.dart';
 import 'package:gym_tracker/features/body/data/in_memory_body_photo_files.dart';
 import 'package:gym_tracker/features/body/data/local_body_photo_files.dart';
 import 'package:gym_tracker/features/body/data/prefs_body_photo_prefs.dart';
@@ -14,7 +15,6 @@ import 'package:gym_tracker/features/body/domain/repositories/body_repositories.
 import 'package:gym_tracker/features/body/domain/usecases/body_entry_usecases.dart';
 import 'package:gym_tracker/features/body/domain/usecases/body_photo_usecases.dart';
 import 'package:gym_tracker/features/body/domain/usecases/set_body_share.dart';
-import 'package:gym_tracker/features/workout/data/local/workout_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -143,7 +143,7 @@ void main() {
   });
 
   group('sqlite photos', () {
-    late WorkoutDatabase db;
+    late PrivateDatabase db;
     late SqliteBodyRepository repo;
     late SqliteBodyQueue queue;
     late SharedPreferences prefs;
@@ -151,10 +151,9 @@ void main() {
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       prefs = await SharedPreferences.getInstance();
-      db = await WorkoutDatabase.open(
+      db = await PrivateDatabase.open(
         factory: databaseFactoryFfi,
         path: inMemoryDatabasePath,
-        prefs: prefs,
       );
       var clock = DateTime.utc(2026, 12, 18, 10);
       DateTime now() => clock = clock.add(const Duration(minutes: 1));

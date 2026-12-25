@@ -998,6 +998,9 @@ The rows are the shared `AppMenuCard` / `AppMenuRow` (`core/ui`); the plan's
 Workouts, the plan, the draft, the chosen day and the best level live in a
 SQLite database (`azm.db`, `sqflite`) instead of one JSON list in
 SharedPreferences. Spec: `docs/designs/never_lose_history.md` §1.
+Body measurements and coach messages are not kept in it: they live in a second
+file left out of phone backups
+([private_phone_data.md](../designs/private_phone_data.md)).
 
 - **Tables:** `sessions` (a row per finished workout; the key is its content
   hash `sha256(day_id|finished_at|sets)`, so the same workout can never be

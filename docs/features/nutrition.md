@@ -20,8 +20,10 @@ legal review covers nutrition, and the store forms are updated (N1d).
 |---|---|---|
 | N1a | Server: tables, access rules, functions, tests | done |
 | N1b | App | next |
-| N1c | Coach's web | after N1a |
+| N1c | Coach's web | done, hidden by the build switch `VITE_NUTRITION` |
 | N1d | Privacy, store forms | after N1a |
+
+The coach's web part: [dashboard.md](dashboard.md) → "Nutrition (N1c)".
 
 ## Server (migration `0068_nutrition.sql`)
 | Table | Holds | Who reads |

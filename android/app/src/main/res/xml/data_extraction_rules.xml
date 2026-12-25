@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ (android:dataExtractionRules). Progress photos never go to
-     the cloud backup; no <device-transfer> section, so a move to the member's
-     own new phone still carries everything
-     (developer.android.com/identity/data/autobackup, checked 2026-12-19). -->
+<!-- Android 12+ (android:dataExtractionRules). Progress photos, body
+     measurements and coach messages (private/) never go to the cloud
+     backup; no <device-transfer> section, so a move to the member's own new
+     phone still carries everything
+     (developer.android.com/identity/data/autobackup, checked 2026-12-25). -->
 <data-extraction-rules>
   <cloud-backup>
     <exclude domain="file" path="body_photos/"/>
+    <exclude domain="file" path="private/"/>
   </cloud-backup>
 </data-extraction-rules>

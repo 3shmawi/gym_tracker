@@ -878,7 +878,7 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .pay-prev{margin:0;padding-inline-start:20px;overflow-wrap:anywhere}
 
 /* Weekly check-ins (C2b): This week counts, the client's Check-ins tab. */
-.seg a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;color:var(--t2);font-size:14px;font-weight:700;text-decoration:none}
+.seg a{white-space:nowrap;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;color:var(--t2);font-size:14px;font-weight:700;text-decoration:none}
 .seg a:hover{color:var(--t1)}
 .seg a.on{background:color-mix(in srgb,var(--p) 22%,var(--surface));color:var(--t1)}
 .seg a:focus-visible{outline:3px solid var(--p);outline-offset:2px}
@@ -934,6 +934,16 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .due-row .badge{align-self:flex-start}
 .stat b.stat-text{font-size:18px;line-height:1.3}
 .stat b.nowrap,.pay-amount.nowrap{white-space:nowrap}
+
+/* Coach nutrition (N1c): logical properties only. */
+.nut-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+.nut-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+.nut-days{list-style:none;margin:0;padding:0}
+.nut-days li{display:flex;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.nut-days li > b{min-inline-size:4.5em}
+.nut-muted{color:var(--t2)}
+.nut-water{margin-inline-start:auto}
+@media (max-width:900px){.nut-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* The help (guide/): the list in its dialog, and the outline that points at the control it opened. */
 .guide-list{list-style:none;margin:0;padding:0}

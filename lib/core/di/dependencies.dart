@@ -19,6 +19,8 @@ import 'package:gym_tracker/core/push/push_service.dart';
 import 'package:gym_tracker/core/push/supabase_push_token_remote.dart';
 import 'package:gym_tracker/core/screen_awake/screen_awake.dart';
 import 'package:gym_tracker/core/screen_brightness/screen_brightness_control.dart';
+import 'package:gym_tracker/core/storage/open_private_database.dart';
+import 'package:gym_tracker/core/storage/private_database.dart';
 import 'package:gym_tracker/features/announcements/data/prefs_announcements_seen.dart';
 import 'package:gym_tracker/features/announcements/data/supabase_announcements_repository.dart';
 import 'package:gym_tracker/features/announcements/domain/repositories/announcements_repository.dart';
@@ -139,6 +141,10 @@ abstract final class Dependencies {
   /// The database under [workoutRepository]; null when the preferences are
   /// used (it could not be opened).
   static WorkoutDatabase? workoutDatabase;
+
+  /// The phone's second database, left out of the phone's backup (null until
+  /// [init], and when it could not be used this start).
+  static PrivateDatabase? privateDatabase;
 
   /// Backing up the member's own training (docs/features/backup.md). With no
   /// database there is nothing to queue.
@@ -297,6 +303,8 @@ abstract final class Dependencies {
     moveVoice = FlutterTtsMoveVoice.new;
     // The phone's database; the preferences if it cannot be opened.
     await workoutDatabase?.close();
+    await privateDatabase?.close();
+    privateDatabase = null;
     final storage = await openWorkoutRepository(
       prefs,
       onEvent: (name, data) => unawaited(Analytics.capture(name, data)),
@@ -305,6 +313,16 @@ abstract final class Dependencies {
     );
     workoutRepository = storage.repository;
     workoutDatabase = storage.database;
+    // Body measurements and coach messages: the file left out of the
+    // phone's backup (docs/designs/private_phone_data.md).
+    final private = await openPrivateDatabase(
+      workout: storage.database,
+      prefs: prefs,
+      onEvent: (name, data) => unawaited(Analytics.capture(name, data)),
+      onError: (error, stack) =>
+          unawaited(Monitoring.captureException(error, stack)),
+    );
+    privateDatabase = private;
     backupSettings = PrefsBackupSettings(prefs);
     final db = storage.database;
     backupQueue = db == null
@@ -317,12 +335,14 @@ abstract final class Dependencies {
     notesQueue = db == null
         ? const EmptyNotesQueue()
         : SqliteNotesQueue(db.database);
-    bodyRepository = db == null
-        ? const UnavailableBodyRepository()
-        : SqliteBodyRepository(db.database);
-    bodyQueue = db == null
+    bodyRepository = private == null
+        ? UnavailableBodyRepository(
+            onClear: () => prefs.setBool(privateEraseBodyKey, true),
+          )
+        : SqliteBodyRepository(private.database);
+    bodyQueue = private == null
         ? const EmptyBodyQueue()
-        : SqliteBodyQueue(db.database, prefs);
+        : SqliteBodyQueue(private.database, prefs);
     bodyUnitsStore = PrefsBodyUnitsStore(prefs);
     bodyPhotoFiles = LocalBodyPhotoFiles();
     bodyPhotoPrefs = PrefsBodyPhotoPrefs(prefs);
@@ -336,11 +356,6 @@ abstract final class Dependencies {
     // run brings them back from the account (docs/designs/notes.md §2).
     if (db != null && db.report.repaired && backupSettings.enabled) {
       await backupSettings.setNotesRestoreCursor(RestoreNotes.fromStart);
-    }
-    // The body rows are gone too: pull everything again from the account.
-    if (db != null && db.report.repaired) {
-      await bodyQueue.setPullCursor(null);
-      await bodyQueue.setPhotoPullCursor(null);
     }
     restTimer = defaultTargetPlatform == TargetPlatform.android
         ? ChannelRestTimer()
@@ -359,9 +374,11 @@ abstract final class Dependencies {
     gymCardCache = PrefsGymCardCache(prefs, reminders: gymCardReminders);
     announcementsSeen = PrefsAnnouncementsSeen(prefs);
     gymLogoStore = FileGymLogoStore(prefs, getApplicationSupportDirectory);
-    coachMessageStore = db == null
-        ? InMemoryCoachMessageStore()
-        : SqliteCoachMessageStore(db.database);
+    coachMessageStore = private == null
+        ? InMemoryCoachMessageStore(
+            onClear: () => prefs.setBool(privateEraseMessagesKey, true),
+          )
+        : SqliteCoachMessageStore(private.database);
     gymLocalRepository = PrefsGymLocalRepository(
       prefs,
       logos: gymLogoStore,

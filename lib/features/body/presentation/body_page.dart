@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
+import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/presentation/body_controller.dart';
@@ -41,6 +43,12 @@ class BodyPage extends ConsumerWidget {
     final state = ref
         .watch(bodyControllerProvider)
         .whenData((d) => syncing ? d : d.copyWith(pendingCount: 0));
+    // Nothing else holds these numbers: backup is offered but off, and no
+    // gym is shared with (a shared body is on the account already).
+    final onlyOnPhone =
+        ref.watch(trainingBackupEnabledProvider) &&
+        ref.watch(backupStatusProvider).state == BackupState.off &&
+        (state.value?.shares.isEmpty ?? false);
 
     Future<void> add(BodyData data) => showAppSheet<void>(
       context: context,
@@ -111,6 +119,12 @@ class BodyPage extends ConsumerWidget {
       onShare: (id, {required on, photos = false}) =>
           changeBodyShare(context, ref, id, on: on, photos: photos),
       onOpenPhotos: () => unawaited(context.push<void>(AppRoutes.bodyPhotos)),
+      onBackUp: onlyOnPhone
+          ? () {
+              unawaited(Analytics.capture('body_backup_tapped'));
+              unawaited(context.push<void>(AppRoutes.backup));
+            }
+          : null,
     );
   }
 }

@@ -8,8 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// [BodyQueue] on the `body_entries` table: rows with `synced_at` empty and
-/// no `sync_problem`. The pull cursor and the cached shares live in the
-/// preferences (keys `body.*`). Errors carry no values ([BodyStoreError]).
+/// no `sync_problem`. The pull cursors are in the same file's `meta` table, so
+/// they are kept or lost together with the rows (the preferences come back
+/// with a phone restore, the private file doesn't). The cached shares, photo
+/// problems and file retries live in the preferences (keys `body.*`). Errors
+/// carry no values ([BodyStoreError]).
 class SqliteBodyQueue implements BodyQueue {
   new(this._db, this._prefs, {DateTime Function()? now})
     : _now = now ?? DateTime.now;
@@ -108,7 +111,7 @@ class SqliteBodyQueue implements BodyQueue {
       'sync_problem': null,
       'server_seq': null,
     });
-    await _prefs.remove(cursorKey);
+    await _setCursor(cursorKey, null);
     // The account erased the photos too: the files that are on this phone
     // wait to be sent again; pictures that only the account had are gone.
     await _db.delete('body_photos', where: 'deleted = 1 OR local_path IS NULL');
@@ -117,22 +120,35 @@ class SqliteBodyQueue implements BodyQueue {
       'uploaded_at': null,
       'server_seq': null,
     });
-    await _prefs.remove(photoCursorKey);
+    await _setCursor(photoCursorKey, null);
     await _prefs.remove(photoProblemsKey);
     await _prefs.remove(fileRetriesKey);
   });
 
-  @override
-  Future<int> pullCursor() async => _prefs.getInt(cursorKey) ?? 0;
+  /// Bad or missing text reads as 0: everything is pulled again.
+  Future<int> _cursor(String key) => _step('cursor', () async {
+    final rows = await _db.query('meta', where: 'key = ?', whereArgs: [key]);
+    if (rows.isEmpty) return 0;
+    return int.tryParse('${rows.first['value']}') ?? 0;
+  });
+
+  Future<void> _setCursor(String key, int? value) =>
+      _step('set_cursor', () async {
+        if (value == null) {
+          await _db.delete('meta', where: 'key = ?', whereArgs: [key]);
+        } else {
+          await _db.insert('meta', {
+            'key': key,
+            'value': '$value',
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      });
 
   @override
-  Future<void> setPullCursor(int? value) async {
-    if (value == null) {
-      await _prefs.remove(cursorKey);
-    } else {
-      await _prefs.setInt(cursorKey, value);
-    }
-  }
+  Future<int> pullCursor() => _cursor(cursorKey);
+
+  @override
+  Future<void> setPullCursor(int? value) => _setCursor(cursorKey, value);
 
   @override
   Future<List<BodyShare>> cachedShares() async {
@@ -168,16 +184,11 @@ class SqliteBodyQueue implements BodyQueue {
   }
 
   @override
-  Future<int> photoPullCursor() async => _prefs.getInt(photoCursorKey) ?? 0;
+  Future<int> photoPullCursor() => _cursor(photoCursorKey);
 
   @override
-  Future<void> setPhotoPullCursor(int? value) async {
-    if (value == null) {
-      await _prefs.remove(photoCursorKey);
-    } else {
-      await _prefs.setInt(photoCursorKey, value);
-    }
-  }
+  Future<void> setPhotoPullCursor(int? value) =>
+      _setCursor(photoCursorKey, value);
 
   Set<String> _ids(String key) => {...?_prefs.getStringList(key)};
 

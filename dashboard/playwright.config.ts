@@ -46,7 +46,8 @@ export default defineConfig({
       url: 'http://localhost:4173',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
-      env,
+      // The coach's Nutrition tab is behind a build switch; only this test build turns it on.
+      env: { ...env, VITE_NUTRITION: 'on' },
     },
     {
       command: 'npm run build:desk && npx vite preview --mode desk --outDir dist-desk --port 4174 --strictPort',
