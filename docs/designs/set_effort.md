@@ -1,0 +1,82 @@
+# Design: effort per set, warm-up sets and estimated best single
+
+*   **Status:** DRAFT, waiting for the project owner. No code before approval.
+*   **Date:** 2026-12-25 (code read at `a3ae4f4`)
+*   **Boards:** [Azm nutrition and set effort](https://claude.ai/artifact/Qdq4q6HLu75TVHC2i5nxA7), boards 11–12
+*   **Not reviewed with EGM yet:** the plugin was not loaded in this session.
+
+## Overview
+After logging a set, the lifter can tap how many more reps they had left
+(0 to 5+). They can mark a set as a warm-up, and see an estimated best single
+over time. The coach can set a target such as "2 left". Coaches call this RIR
+(reps in reserve); the app says "left" in plain words.
+
+## Goals
+1. Logging a set stays one tap. Effort is optional and asked **after** Log.
+2. Warm-ups never count in sets done, volume, records or weight suggestions.
+3. Old app versions still open every plan and workout.
+
+## Non-goals
+RPE as a second scale, tempo, drop sets, changing the suggested weight from
+effort, percentage-based plans, effort on cardio or timed holds.
+
+## Data
+| Where | Key | Rule |
+|---|---|---|
+| a logged set | `rir` | whole number 0–5; 5 means "5 or more"; missing = not answered |
+| a logged set | `warmup` | only `true`; missing = a normal set; never together with `rir` |
+| a plan exercise | `target_rir` | 0–5, written by a coach or captain only |
+
+- `private.sets_problem` refuses unknown keys today, so **the server ships
+  first**. An upload from a new app to an old server would be refused.
+- `target_rir` follows `coach_note`: a client can't write it, the server puts it
+  back when an old app saves (`keep_coach_fields`), and copies, templates and
+  ended memberships drop it.
+- `LoggedSet` already ignores unknown keys, so an old app shows a warm-up as a
+  normal set. Accepted: on that phone only, its volume is a little higher.
+
+## Every place that must skip warm-ups
+- App: `workingSets`, `SuggestWeight`, `SummarizeWorkout`, records, set counter,
+  and the pre-fill (the first working set must not start at the warm-up weight).
+- Server: `sets_done` / `done_ids` and top weight in the member progress views
+  (0012, last changed in 0067). An exercise with only warm-ups is not done.
+- Web: progress tables and charts, which show warm-ups as a count.
+
+Today `workingSets` treats sets lighter than the heaviest as not working sets.
+That stays for old data; `warmup` is the clear signal for new data.
+
+## Estimated best single
+- Epley: **weight × (1 + reps ÷ 30)**, and the weight itself for 1 rep.
+- Best normal set of a workout with 1–10 reps, kg exercises only.
+- Always labelled "estimated", with the formula on screen. It is not a record
+  and gets no badge or push. Computed when shown, never stored.
+- Effort isn't used in it: two people judge "2 left" differently.
+
+## Screens
+- **Workout:** a six-button row appears under the logged set and goes away on the
+  next Log. A "Warm-up set" switch sits in the dock and turns off after each set.
+- **Plan:** the coach's target reads "2 left" beside sets and reps.
+- **Exercise history:** the estimate chart, then workouts with their effort.
+- **Coach's web:** a target field in the plan editor; effort in member progress.
+- Screen readers hear "2 reps left", and every button is at least 48 high.
+
+Flag `set_effort` hides **entering** it in the app. Showing stored values never
+depends on the flag, as for cardio.
+
+## Delivery: one PR each
+| PR | What | Needs |
+|---|---|---|
+| E1 | Server: keys, views, keep and strip rules, pgTAP; app reads and keeps them | approval |
+| E2 | App: effort row, warm-up switch, all skip rules | E1 live |
+| E3 | App: estimated best single | E2 |
+| E4 | Web: target, progress | E1 live |
+
+E2 may only be released after E1 is deployed to prod.
+Must-have tests: a 60 kg warm-up doesn't change the 100 kg suggestion, volume or
+records; a plan saved by an old app keeps `target_rir`.
+
+## Decisions for the owner
+1. Say "reps left" instead of RPE or RIR? *Recommended: yes.*
+2. Ask after every normal set, with skipping free? *Recommended: yes, plus a
+   switch in Settings to stop asking.*
+3. Show the estimate to everyone or only to coached clients? *Recommended: everyone.*

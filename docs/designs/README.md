@@ -8,3 +8,5 @@ reviewed with `/egm:egm-review` and approved before any code is written
 Keep a spec as the record of what was decided and why. When the feature
 changes later, update its `docs/features/<feature>.md`; run
 `/egm:egm-drift-report` to find docs that no longer match the code.
+
+A spec whose status says **DRAFT** is not approved yet: don't build from it.
