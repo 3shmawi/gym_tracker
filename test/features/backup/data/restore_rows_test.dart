@@ -47,6 +47,31 @@ void main() {
       expect((set.secs, set.meters), (600, 1500));
     });
 
+    test('rir and warmup are kept; a bad one drops the value only', () {
+      final sets = RestoreRows.session(
+        row(
+          sets: [
+            for (final extra in <Map<String, Object?>>[
+              {'rir': 2},
+              {'warmup': true},
+              {'rir': 9, 'warmup': 'true'},
+            ])
+              {'exercise': 'squat', 'weight': 40, 'reps': 10, ...extra},
+          ],
+        ),
+        _now,
+      )!.sets;
+      expect(
+        [for (final s in sets) (s.rir, s.warmup)],
+        [(2, false), (null, true), (null, false)],
+      );
+      final run = RestoreRows.session(
+        cardio({'secs': 600, 'rir': 1, 'warmup': true}),
+        _now,
+      )!.sets.single;
+      expect((run.rir, run.warmup), (null, false));
+    });
+
     test('a cardio value outside the rules skips the workout', () {
       for (final bad in <Map<String, Object?>>[
         {'secs': 0},

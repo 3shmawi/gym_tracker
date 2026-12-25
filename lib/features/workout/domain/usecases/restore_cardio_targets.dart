@@ -4,7 +4,8 @@ import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 /// them (docs/designs/cardio_logging.md, "The phone after the update"): an
 /// exercise that is cardio in [account] and not on the [phone], with the same
 /// day and exercise id, gets the unit and targets. Its sets, rest, name, order
-/// and superset stay; the rep range and the target weight go. Everything else
+/// and superset stay; the rep range, target weight and target reps left go.
+/// Everything else
 /// is left alone; [phone] itself is returned when nothing changes.
 WorkoutPlan restoreCardioTargets(WorkoutPlan phone, WorkoutPlan account) {
   var changed = false;

@@ -166,7 +166,8 @@ export interface Targets {
 /**
  * Changes the targets given; numbers are clamped, a weight step outside (0, 50] is refused.
  * A rep range stays valid: its top is never below the reps. A new unit drops
- * the coach's target weight; the note stays. An exercise never changes between
+ * the coach's target weight; the note stays, and so do the
+ * target reps left (except on seconds). An exercise never changes between
  * cardio and strength (the server tells an old app apart by that); a cardio
  * exercise keeps 1 rep and never gets a range.
  */
@@ -179,7 +180,7 @@ export function setTargets(plan: Plan, dayId: string, exerciseId: string, t: Tar
     const unit = t.unit ?? e.unit;
     if ((unit === 'cardio') !== isCardio || (t.cardio !== undefined && !isCardio)) return 'kind_changed';
     // Taken out and put back so the keys keep one order (the page compares drafts as JSON).
-    const { top: oldTop, coachNote, targetWeight, secs, meters, inMeters, ...rest } = e;
+    const { top: oldTop, coachNote, targetWeight, targetRir, secs, meters, inMeters, ...rest } = e;
     const reps = t.reps === undefined || isCardio ? e.reps : clamp(t.reps, LIMITS.minReps, LIMITS.maxReps);
     const wanted = isCardio ? undefined : t.top === undefined ? oldTop : t.top;
     const top = wanted === null || wanted === undefined ? {} : { top: clamp(Math.max(wanted, reps), LIMITS.minReps, LIMITS.maxReps) };
@@ -192,6 +193,7 @@ export function setTargets(plan: Plan, dayId: string, exerciseId: string, t: Tar
       unit,
       ...(coachNote === undefined ? {} : { coachNote }),
       ...(targetWeight === undefined || unit !== e.unit ? {} : { targetWeight }),
+      ...(targetRir === undefined || unit === 'seconds' || unit === 'cardio' ? {} : { targetRir }),
       ...top,
       ...cardioKeys(t.cardio ?? { secs, meters, inMeters }),
     };
@@ -216,7 +218,7 @@ export interface CoachValues {
 /** The coach's note and target weight; a value the server would refuse is refused here. */
 export function setCoachFields(plan: Plan, dayId: string, exerciseId: string, values: CoachValues): EditResult {
   return updateExercise(plan, dayId, exerciseId, (e) => {
-    const { coachNote, targetWeight, top, secs, meters, inMeters, ...rest } = e;
+    const { coachNote, targetWeight, targetRir, top, secs, meters, inMeters, ...rest } = e;
     const note = values.note === undefined ? coachNote : values.note;
     const weight = values.weight === undefined ? targetWeight : values.weight;
     if (typeof values.note === 'string' && !coachNoteOk(values.note)) return 'invalid_coach_field';
@@ -225,6 +227,7 @@ export function setCoachFields(plan: Plan, dayId: string, exerciseId: string, va
       ...rest,
       ...(note === undefined || note === null ? {} : { coachNote: note }),
       ...(weight === undefined || weight === null ? {} : { targetWeight: weight }),
+      ...(targetRir === undefined ? {} : { targetRir }),
       ...(top === undefined ? {} : { top }),
       ...cardioKeys({ secs, meters, inMeters }),
     };

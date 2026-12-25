@@ -210,6 +210,17 @@ migration 0025; the captain's dashboard shows and keeps it but doesn't
 offer it. Older apps read it as kg. The library's **Plank** uses it, and
 Move games' plank rounds save to it.
 
+## Keyboard over the workout
+The workout screen has no text field, only sheets over it do (notes, cardio
+values), so it doesn't resize for the keyboard
+(`AppScaffold(resizeForKeyboard: false)`). It used to shrink behind the sheet,
+and a tall keyboard pushed the dock off the screen.
+
+## Set effort and warm-ups
+Design: [designs/set_effort.md](../designs/set_effort.md). PR E1 of 4: the app
+reads, keeps, uploads and restores `rir` and `warmup` on a set and `target_rir`
+on a plan exercise. Nothing shows or enters them yet (PR E2, flag `set_effort`).
+
 ## Cardio (time and distance)
 Design: [designs/cardio_logging.md](../designs/cardio_logging.md). PR 3 of 4:
 planning, logging and progress in the app (the coach's web is PR 4).

@@ -78,6 +78,7 @@ class Exercise {
     this.repsTop,
     this.coachNote,
     this.targetWeight,
+    this.targetRir,
     this.targetSecs,
     this.targetMeters,
     this.inMeters = false,
@@ -88,6 +89,7 @@ class Exercise {
     // a hint must not make a plan unreadable.
     final note = json['coach_note'];
     final weight = json['target_weight'];
+    final rir = json['target_rir'];
     // The cardio keys are read only on a cardio exercise. A wrong type throws:
     // a target is not a hint (docs/designs/cardio_logging.md).
     final cardio = unit == ExerciseUnit.cardio;
@@ -103,6 +105,7 @@ class Exercise {
       targetWeight: weight is num && isValidTargetWeight(weight, unit)
           ? weight.toDouble()
           : null,
+      targetRir: rir is int && isValidTargetRir(rir, unit) ? rir : null,
       id: json['id']! as String,
       name: LocalizedName.fromJson(json['name']! as Map<String, Object?>),
       targetSets: json['sets']! as int,
@@ -121,6 +124,9 @@ class Exercise {
 
   /// Heaviest [targetWeight], in the exercise's unit.
   static const maxTargetWeight = 1000.0;
+
+  /// Highest [targetRir].
+  static const maxTargetRir = 5;
 
   /// The server's rule for a coach's note: plain text of 1 to [maxCoachNote]
   /// characters, neither starting nor ending with white space (`trim` also
@@ -144,6 +150,14 @@ class Exercise {
         return false;
     }
   }
+
+  /// The server's rule for a target of reps in reserve: 0 to [maxTargetRir],
+  /// none for seconds or cardio.
+  static bool isValidTargetRir(int rir, ExerciseUnit unit) =>
+      rir >= 0 &&
+      rir <= maxTargetRir &&
+      unit != ExerciseUnit.seconds &&
+      unit != ExerciseUnit.cardio;
 
   /// Stable id, used to find this exercise's history. Never reused for
   /// another exercise.
@@ -175,6 +189,9 @@ class Exercise {
   /// The weight (kg) or plate the coach set for every set; it takes the
   /// place of the app's suggestion. Null: none.
   final double? targetWeight;
+
+  /// The reps the coach wants left in reserve after each set. Null: none.
+  final int? targetRir;
 
   /// Cardio only: the target time (with [targetMeters], the time limit).
   final int? targetSecs;
@@ -218,6 +235,10 @@ class Exercise {
     coachNote: coachNote,
     // A target is in the old unit: it goes when the unit really changes.
     targetWeight: unit != null && unit != this.unit ? null : targetWeight,
+    // Reps in reserve mean the same by weight, plate or reps.
+    targetRir: unit == ExerciseUnit.seconds || unit == ExerciseUnit.cardio
+        ? null
+        : targetRir,
     targetSecs: targetSecs,
     targetMeters: targetMeters,
     inMeters: inMeters,
@@ -237,6 +258,7 @@ class Exercise {
     repsTop: top,
     coachNote: coachNote,
     targetWeight: targetWeight,
+    targetRir: targetRir,
     targetSecs: targetSecs,
     targetMeters: targetMeters,
     inMeters: inMeters,
@@ -256,6 +278,7 @@ class Exercise {
     repsTop: repsTop,
     coachNote: coachNote,
     targetWeight: targetWeight,
+    targetRir: targetRir,
     targetSecs: target.secs,
     targetMeters: target.meters,
     inMeters: target.inMeters,
@@ -276,6 +299,7 @@ class Exercise {
     // Only when the coach set them (0066).
     'coach_note': ?coachNote,
     'target_weight': ?targetWeight,
+    'target_rir': ?targetRir,
     // Only for cardio (0067).
     if (isCardio) ...{
       'secs': ?targetSecs,
@@ -298,6 +322,7 @@ class Exercise {
       other.repsTop == repsTop &&
       other.coachNote == coachNote &&
       other.targetWeight == targetWeight &&
+      other.targetRir == targetRir &&
       other.targetSecs == targetSecs &&
       other.targetMeters == targetMeters &&
       other.inMeters == inMeters;
@@ -315,6 +340,7 @@ class Exercise {
     repsTop,
     coachNote,
     targetWeight,
+    targetRir,
     targetSecs,
     targetMeters,
     inMeters,

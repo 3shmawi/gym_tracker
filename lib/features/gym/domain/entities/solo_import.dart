@@ -79,6 +79,11 @@ class ImportSession {
       if (!_id.hasMatch(set.exerciseId)) return 'bad exercise id';
       if (!(set.weight >= 0 && set.weight <= 1000)) return 'weight';
       if (set.reps < 0 || set.reps > 1000) return 'reps';
+      if (set.rir case final rir?
+          when rir < 0 || rir > LoggedSet.maxRir || set.warmup) {
+        return 'effort';
+      }
+      if (set.isCardio && (set.rir != null || set.warmup)) return 'effort';
       if (set.isCardio) {
         final secs = set.secs;
         final meters = set.meters;

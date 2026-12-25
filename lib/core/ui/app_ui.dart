@@ -143,6 +143,7 @@ class AppScaffold extends StatelessWidget {
     this.actions = const [],
     this.background,
     this.padBottom = true,
+    this.resizeForKeyboard = true,
     super.key,
   });
 
@@ -166,6 +167,10 @@ class AppScaffold extends StatelessWidget {
   /// surface reaches the bottom edge instead of stopping above a strip of
   /// background, or in a list that pads its end with `context.bottomInset`.
   final bool padBottom;
+
+  /// Lifts the body over the keyboard. Pass false on a screen that has no
+  /// text field of its own: a sheet's keyboard would squeeze it from behind.
+  final bool resizeForKeyboard;
 
   /// The glass bar's height: room for the 48-pt buttons (design: `.ib`).
   static const barHeight = 56.0;
@@ -228,6 +233,7 @@ class AppScaffold extends StatelessWidget {
       // spacer for the bar, so their top row (e.g. "change day") was under
       // the glass bar and could not be tapped.
       extendBody: false,
+      resizeToAvoidBottomInset: resizeForKeyboard,
       appBar: hasBar
           ? GlassAppBar(
               toolbarHeight: AppScaffold.barHeight,

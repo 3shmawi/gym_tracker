@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { diffPlans } from '../src/plans/diff';
 import * as edit from '../src/plans/edit';
-import { bodyBytes, cleanPlanName, coachNoteOk, LIMITS, nameFrom, nameProblem, newPlanId, parsePlan, parseTargetWeight, planIds, planProblem, targetWeightOk, toBody, withoutCoachFields, type Plan, type PlanExercise } from '../src/plans/model';
+import { bodyBytes, cleanPlanName, coachNoteOk, LIMITS, nameFrom, nameProblem, newPlanId, parsePlan, parseTargetWeight, planIds, planProblem, targetRirOk, targetWeightOk, toBody, withoutCoachFields, type Plan, type PlanExercise } from '../src/plans/model';
 import { PlansRepository, toStoredPlan } from '../src/plans/plans';
 import { cardioTarget, changeLine, editErrorKey, planFailureKey } from '../src/plans/text';
 import { makeI18n } from '../src/i18n';
@@ -328,6 +328,51 @@ describe('coach note and target weight (migration 0066)', () => {
     expect(await new PlansRepository(client).replace(M, coached())).toMatchObject({ ok: true });
     expect(calls.find((c) => c.rpc)?.args).toMatchObject({ p_body: toBody(withoutCoachFields(coached())) });
     expect(JSON.stringify(calls.find((c) => c.rpc)?.args)).not.toMatch(/coach_note|target_weight/);
+  });
+});
+
+describe('target reps left (rir)', () => {
+  const rirPlan = (over: Partial<PlanExercise> = {}) => coached({ targetRir: 2, ...over });
+  const set = (p: Plan, t: edit.Targets) => first(ok(edit.setTargets(p, 'day-1', 'flat_db_press', t)));
+
+  it('round-trips after target_weight; written only when set', () => {
+    const p = rirPlan({ top: 14 });
+    expect(JSON.stringify(toBody(p))).toContain('"target_weight":72.55,"target_rir":2,"top":14}');
+    expect(JSON.stringify(parsePlan(toBody(p)))).toBe(JSON.stringify(p));
+    expect(JSON.stringify(toBody(plan()))).not.toContain('target_rir');
+  });
+
+  it('a malformed value is dropped; the units with none', () => {
+    for (const v of [null, '2', 2.5, -1, 6, true, {}]) {
+      const body = toBody(rirPlan()) as any;
+      body.days[0].exercises[0].target_rir = v;
+      const parsed = parsePlan(body);
+      if (!parsed) throw new Error('unreadable');
+      expect(first(parsed), JSON.stringify(v)).not.toHaveProperty('targetRir');
+    }
+    for (const unit of ['kg', 'plate', 'reps'] as const) for (const v of [0, 5]) expect(targetRirOk(v, unit), `${unit} ${String(v)}`).toBe(true);
+    for (const unit of ['seconds', 'cardio'] as const) expect(targetRirOk(2, unit), unit).toBe(false);
+    expect(planProblem(rirPlan({ targetRir: 6 }))).toBe('target rir out of range');
+    expect(planProblem({ days: [{ ...day0(plan()), exercises: [ex('flat_db_press', { unit: 'seconds', targetRir: 2 })] }] })).toBe('target rir out of range');
+  });
+
+  it('stays through unit changes and coach edits, goes for seconds and copies', () => {
+    expect(set(rirPlan(), { unit: 'plate' })?.targetRir).toBe(2);
+    expect(set(rirPlan(), { unit: 'reps' })?.targetRir).toBe(2);
+    expect(set(rirPlan(), { unit: 'seconds' })).not.toHaveProperty('targetRir');
+    const p = rirPlan({ top: 14 });
+    const back = ok(edit.setTargets(ok(edit.setTargets(p, 'day-1', 'flat_db_press', { sets: 4 })), 'day-1', 'flat_db_press', { sets: 3 }));
+    expect(JSON.stringify(back)).toBe(JSON.stringify(p));
+    const coachedAgain = ok(edit.setCoachFields(p, 'day-1', 'flat_db_press', { note: 'Knees out\npause 1 s' }));
+    expect(JSON.stringify(coachedAgain)).toBe(JSON.stringify(p));
+    expect(first(withoutCoachFields(p))).not.toHaveProperty('targetRir');
+  });
+
+  it('the change list names it', () => {
+    const [change] = diffPlans(coached(), rirPlan());
+    if (!change) throw new Error('no change');
+    expect(changeLine(makeI18n('en'), change)).toBe('Chest: Ex flat_db_press: reps left');
+    expect(changeLine(makeI18n('ar'), change)).toBe('صدر: ت flat_db_press: العدات الباقية');
   });
 });
 

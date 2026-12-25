@@ -91,6 +91,11 @@ cardio there and not here get their unit and targets back
 (`restoreCardioTargets`). This is the only time a backup changes the phone.
 See [the design](../designs/cardio_logging.md).
 
+## Effort and warm-ups
+Workout rows also carry `rir` (0-5) or `warmup` (`true`). A bad value is left
+out and the workout is still restored. Like the cardio keys they are not in the
+workout's id. See [the design](../designs/set_effort.md).
+
 ## Sign in and the Settings card (PR 3b)
 Behind the `training_backup` flag (PostHog, **off**): the route `/backup`, the
 Settings card and the sign-in. With the flag off `/backup` opens home. Someone

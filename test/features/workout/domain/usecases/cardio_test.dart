@@ -159,6 +159,53 @@ void main() {
     });
   });
 
+  group('LoggedSet effort (rir, warmup)', () {
+    const plain = {'exercise': 'squat', 'weight': 60.0, 'reps': 8};
+    LoggedSet read(Map<String, Object?> extra) =>
+        LoggedSet.fromJson({...plain, ...extra});
+
+    test('round trip; a plain set is written as before', () {
+      for (final s in const [
+        LoggedSet(exerciseId: 'squat', weight: 60, reps: 8, rir: 0),
+        LoggedSet(exerciseId: 'squat', weight: 60, reps: 8, rir: 5),
+        LoggedSet(exerciseId: 'squat', weight: 60, reps: 8, warmup: true),
+      ]) {
+        expect(LoggedSet.fromJson(s.toJson()), s);
+        expect(LoggedSet.fromJson(s.toJson()).hashCode, s.hashCode);
+        expect(s, isNot(read({})));
+      }
+      expect(read({}).toJson(), plain);
+    });
+
+    test('a hostile value is dropped, never thrown on', () {
+      for (final bad in <Object?>['2', 2.5, -1, 6, null, true, <int>[]]) {
+        expect(read({'rir': bad}).rir, isNull, reason: '$bad');
+      }
+      for (final bad in <Object?>['true', 1, false, null]) {
+        expect(read({'warmup': bad}).warmup, isFalse, reason: '$bad');
+      }
+      final both = read({'rir': 2, 'warmup': true});
+      expect((both.rir, both.warmup), (null, true));
+      for (final cardio in <Map<String, Object?>>[
+        {'secs': 60},
+        {'meters': 100},
+      ]) {
+        final s = read({...cardio, 'rir': 2, 'warmup': true});
+        expect((s.rir, s.warmup), (null, false), reason: '$cardio');
+      }
+    });
+
+    test('the workout id ignores them', () {
+      String id(Map<String, Object?> extra) => WorkoutSession(
+        dayId: 'day-1',
+        finishedAt: DateTime.utc(2026, 10, 2),
+        sets: [read(extra)],
+      ).clientId;
+      expect(id({'rir': 2}), id({}));
+      expect(id({'warmup': true}), id({}));
+    });
+  });
+
   group('CardioTimer', () {
     final start = DateTime.utc(2026, 11, 2, 18);
 
