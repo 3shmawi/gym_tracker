@@ -53,6 +53,9 @@ class SqliteNutritionRepository implements NutritionRepository {
   static const adultKey = '${metaPrefix}adult';
   static const askedPrefix = '${metaPrefix}asked.';
 
+  /// Whose account data this phone holds.
+  static const personKey = '${metaPrefix}person';
+
   static Future<void> createTables(DatabaseExecutor db) async {
     await db.execute('''
 CREATE TABLE IF NOT EXISTS $plansTable(
@@ -89,6 +92,18 @@ CREATE TABLE IF NOT EXISTS $sharesTable(
     await db.delete(daysTable);
     await db.delete(sharesTable);
     await db.delete('meta', where: "key LIKE '$metaPrefix%'");
+  }
+
+  /// What belongs to the account: coach plans, shares, the pull cursor and
+  /// the asked marks. Needs the `meta` table.
+  static Future<void> eraseAccountData(DatabaseExecutor db) async {
+    await db.delete(plansTable, where: "source <> ''");
+    await db.delete(sharesTable);
+    await db.delete(
+      'meta',
+      where: "key IN (?, ?) OR key LIKE '$askedPrefix%'",
+      whereArgs: [cursorKey, personKey],
+    );
   }
 
   static String sourceOf(String? membershipId) => membershipId ?? '';
@@ -351,15 +366,7 @@ CREATE TABLE IF NOT EXISTS $sharesTable(
   @override
   Future<Result<void>> clearAccountData() => _guard('clear_account', () async {
     await _db.rawQuery('PRAGMA secure_delete = ON');
-    await _db.transaction((txn) async {
-      await txn.delete(plansTable, where: "source <> ''");
-      await txn.delete(sharesTable);
-      await txn.delete(
-        'meta',
-        where: "key = ? OR key LIKE '$askedPrefix%'",
-        whereArgs: [cursorKey],
-      );
-    });
+    await _db.transaction(eraseAccountData);
     notifyChanged();
   });
 }
@@ -373,7 +380,7 @@ class UnavailableNutritionRepository implements NutritionRepository {
   final Future<void> Function()? onClear;
 
   static const _no = Failed<Never>(
-    UnknownFailure(NutritionStoreError('unavailable')),
+    NutritionUnavailableFailure(NutritionStoreError('unavailable')),
   );
 
   @override

@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_tracker/core/analytics/analytics.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
@@ -21,7 +22,9 @@ import 'package:gym_tracker/features/gym/presentation/checkin_analytics.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_page.dart';
 import 'package:gym_tracker/features/gym/presentation/coach_messages_page.dart';
 import 'package:gym_tracker/features/gym/presentation/coach_request_sent_page.dart';
+import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/delete_account_page.dart';
+import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/join_page.dart';
 import 'package:gym_tracker/features/gym/presentation/joined_page.dart';
 import 'package:gym_tracker/features/gym/presentation/message_analytics.dart';
@@ -41,6 +44,8 @@ import 'package:gym_tracker/features/move/presentation/move_check_page.dart';
 import 'package:gym_tracker/features/move/presentation/move_pages.dart';
 import 'package:gym_tracker/features/move/presentation/move_providers.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_page.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_page.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_targets_page.dart';
 import 'package:gym_tracker/features/settings/presentation/settings_page.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_page.dart';
 import 'package:gym_tracker/features/workout/presentation/exercise_history_page.dart';
@@ -131,6 +136,32 @@ Future<String?> _notesGate(BuildContext context, GoRouterState state) async =>
 /// opens home.
 Future<String?> _bodyGate(BuildContext context, GoRouterState state) async =>
     await appRouteAccess.bodyOpen ? null : AppRoutes.home;
+
+/// Nutrition is behind the `nutrition` flag: off, every /nutrition link
+/// opens home.
+Future<String?> _nutritionGate(
+  BuildContext context,
+  GoRouterState state,
+) async => await appRouteAccess.nutritionOpen ? null : AppRoutes.home;
+
+/// Own targets are for a person on their own: in a coach's space the coach
+/// sets them, so the link opens the nutrition screen.
+Future<String?> _nutritionTargetsGate(
+  BuildContext context,
+  GoRouterState state,
+) async {
+  final gate = await _nutritionGate(context, state);
+  if (gate != null || !context.mounted) return gate;
+  final container = ProviderScope.containerOf(context, listen: false);
+  try {
+    await container.read(gymControllerProvider.future);
+  } on Object {
+    // No gyms could be read: the person is on their own.
+  }
+  return container.read(activeCoachMembershipProvider) == null
+      ? null
+      : AppRoutes.nutrition;
+}
 
 /// An exercise Move games know; anything else (a crafted link) goes to the
 /// hub.
@@ -332,6 +363,20 @@ final appRouter = GoRouter(
           name: AppRouteName.bodyPhotos.id,
           redirect: _bodyGate,
           builder: (context, state) => const BodyPhotosPage(),
+        ),
+      ],
+    ),
+    GoRoute(
+      path: AppRoutes.nutrition,
+      name: AppRouteName.nutrition.id,
+      redirect: _nutritionGate,
+      builder: (context, state) => const NutritionPage(),
+      routes: [
+        GoRoute(
+          path: 'targets',
+          name: AppRouteName.nutritionTargets.id,
+          redirect: _nutritionTargetsGate,
+          builder: (context, state) => const NutritionTargetsPage(),
         ),
       ],
     ),

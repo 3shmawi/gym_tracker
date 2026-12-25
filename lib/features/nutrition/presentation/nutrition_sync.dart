@@ -34,6 +34,7 @@ class NutritionSync {
   Timer? _nudge;
   int _failures = 0;
   bool _running = false;
+  bool _again = false;
 
   /// A write waits this long for more writes before one run.
   static const nudgeDelay = Duration(seconds: 2);
@@ -49,14 +50,20 @@ class NutritionSync {
     _nudge = Timer(nudgeDelay, () => unawaited(run()));
   }
 
+  /// Asked while a run is going, one more run follows it.
   Future<void> run() async {
-    if (_running || !_ref.mounted) return;
+    if (!_ref.mounted) return;
+    if (_running) {
+      _again = true;
+      return;
+    }
     if (_ref.read(nutritionRepositoryProvider)
         is UnavailableNutritionRepository) {
       return;
     }
     if (!_ref.read(accountSessionProvider).isSignedIn) return;
     _running = true;
+    _again = false;
     try {
       final outcome = await SyncNutrition(
         remote: _ref.read(nutritionRemoteProvider),
@@ -77,6 +84,10 @@ class NutritionSync {
       unawaited(Monitoring.captureException(error, stack));
     } finally {
       _running = false;
+    }
+    if (_again) {
+      _again = false;
+      await run();
     }
   }
 }

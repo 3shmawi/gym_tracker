@@ -88,6 +88,9 @@ class SupabaseNutritionRemote implements NutritionRemote {
     for (final r in rows) Map<String, Object?>.from(r),
   ];
 
+  @override
+  Future<Result<String>> personId() => guard(_me, retries: retries);
+
   // --- The coach's plans ---
 
   @override
@@ -380,6 +383,9 @@ class UnconfiguredNutritionRemote implements NutritionRemote {
   const new();
 
   static const _no = Failed<Never>(UnauthorizedFailure());
+
+  @override
+  Future<Result<String>> personId() async => _no;
 
   @override
   Future<Result<List<RemoteCoachPlan>>> coachPlans() async => _no;

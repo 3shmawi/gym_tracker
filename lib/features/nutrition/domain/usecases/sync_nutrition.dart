@@ -41,15 +41,23 @@ class SyncNutrition {
   static const maxPages = 200;
 
   Future<NutritionSyncOutcome> call() async {
+    final person = await _remote.personId();
+    switch (person) {
+      case Failed(:final failure):
+        return _outcome(failure);
+      case Success(:final value):
+        await _queue.startFor(value);
+    }
     final plans = await _remote.coachPlans();
     if (plans case Failed(:final failure)) return _outcome(failure);
+    final revision = _queue.shareRevision;
     final shared = await _remote.myShares();
     if (shared case Failed(:final failure)) return _outcome(failure);
     final shares = (shared as Success<List<NutritionShare>>).value;
     await _queue.replaceCoachPlans(
       (plans as Success<List<RemoteCoachPlan>>).value,
     );
-    await _queue.replaceShares(shares);
+    await _queue.replaceShares(shares, revision: revision);
 
     // Own targets the account can't take don't hold the days back.
     final own = await _ownTargets();
@@ -141,10 +149,14 @@ class SyncNutrition {
     ];
     var readAgain = false;
     for (var i = 0; i < allowed.length; i += uploadChunk) {
-      // Asked again right before sending: backup may have been turned off.
+      // Asked again right before sending: backup or a share may have been
+      // turned off.
+      final now = {
+        for (final s in await _queue.shares()) s.membershipId: s.since,
+      };
       final batch = [
         for (final day in allowed.skip(i).take(uploadChunk))
-          if (_mayLeave(day, since)) day,
+          if (_mayLeave(day, since) && _mayLeave(day, now)) day,
       ];
       if (batch.isEmpty) continue;
       switch (await _remote.saveDays(batch)) {

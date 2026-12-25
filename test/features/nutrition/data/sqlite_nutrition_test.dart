@@ -330,7 +330,10 @@ void main() {
   test('unavailable: reads fail, clear is remembered', () async {
     var erases = 0;
     final none = UnavailableNutritionRepository(onClear: () async => erases++);
-    expect(await none.plan(null), isA<Failed<Object?>>());
+    expect(
+      (await none.plan(null) as Failed<Object?>).failure,
+      isA<NutritionUnavailableFailure>(),
+    );
     expect(await none.saveDay(day('2026-12-20')), isA<Failed<void>>());
     expect(await none.clearAccountData(), isA<Failed<void>>());
     expect(await none.clear(), isA<Success<void>>());
@@ -343,5 +346,76 @@ void main() {
     expect(await queue.pending(), isEmpty);
     expect(await queue.pullCursor(), 0);
     expect(await queue.ownTargets(), isNull);
+  });
+
+  test('another person on the phone: the account data goes', () async {
+    await everything();
+    await store.queue.startFor('me');
+    expect(ok(await repo().plan(coachA)), isNotNull);
+    expect(await store.queue.pullCursor(), isNot(0));
+    await store.queue.startFor('me');
+    expect(ok(await repo().plan(coachA)), isNotNull);
+    await store.queue.startFor('someone else');
+    expect(ok(await repo().plan(coachA)), isNull);
+    expect(ok(await repo().share(coachA)), isNull);
+    expect(ok(await repo().shareAsked(coachA)), isFalse);
+    expect(await store.queue.pullCursor(), 0);
+    expect(ok(await repo().plan(null)), isNotNull);
+    expect(await store.db.query('nutrition_days'), hasLength(2));
+  });
+
+  test("saved own targets are not taken for another person's", () async {
+    await store.queue.startFor('me');
+    await repo().saveOwnTargets(targets);
+    final mine = (await store.queue.ownTargets())!;
+    await store.queue.markOwnSynced(mine.editedAt, 3);
+    await store.queue.startFor('me');
+    expect((await store.queue.ownTargets())!.version, 3);
+    await store.queue.startFor('someone else');
+    final own = (await store.queue.ownTargets())!;
+    expect(own.version, 0);
+    expect(own.pending, isFalse);
+  });
+
+  test('clear and clearAccountData forget the person', () async {
+    for (final erase in [repo().clear, repo().clearAccountData]) {
+      await store.queue.startFor('me');
+      await erase();
+      expect(
+        await store.db.query('meta', where: "key = 'nutrition.person'"),
+        isEmpty,
+      );
+    }
+  });
+
+  test('hasUnsent: waiting and refused days, pending own targets', () async {
+    expect(await store.queue.hasUnsent(), isFalse);
+    await repo().saveDay(day('2026-12-20'));
+    expect(await store.queue.hasUnsent(), isTrue);
+    final sent = (await store.queue.pending()).single;
+    await store.queue.markProblem(null, sent.day, sent.updatedAt, 'refused');
+    expect(await store.queue.pending(), isEmpty);
+    expect(await store.queue.hasUnsent(), isTrue);
+    await store.queue.markSynced(null, sent.day, sent.updatedAt);
+    expect(await store.queue.hasUnsent(), isFalse);
+    await repo().saveOwnTargets(targets);
+    expect(await store.queue.hasUnsent(), isTrue);
+    final own = (await store.queue.ownTargets())!;
+    await store.queue.markOwnSynced(own.editedAt, 1);
+    expect(await store.queue.hasUnsent(), isFalse);
+  });
+
+  test('replaceShares read before a local change is skipped', () async {
+    final before = store.queue.shareRevision;
+    await store.queue.putShare(
+      const NutritionShare(membershipId: coachA, since: '2026-12-20'),
+    );
+    await store.queue.replaceShares(const [], revision: before);
+    expect(await store.queue.shares(), hasLength(1));
+    await store.queue.replaceShares(
+      const [],
+      revision: store.queue.shareRevision,
+    );
+    expect(await store.queue.shares(), isEmpty);
   });
 }

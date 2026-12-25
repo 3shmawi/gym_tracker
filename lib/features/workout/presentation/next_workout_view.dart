@@ -44,6 +44,7 @@ class NextWorkoutView extends StatelessWidget {
     this.onOpenAccount,
     this.accountUnread = false,
     this.onOpenMove,
+    this.nutritionCard,
     this.onOpenNotes,
     this.onOpenHelp,
     this.helpDot = false,
@@ -62,6 +63,9 @@ class NextWorkoutView extends StatelessWidget {
   /// Pull down to ask the gym for the plan again (members of a gym). Null:
   /// no pull-to-refresh.
   final Future<void> Function()? onRefresh;
+
+  /// Nutrition's card under the next workout; null hides it.
+  final Widget? nutritionCard;
 
   /// Each exercise's newest note (by id), one line under it.
   final Map<String, String> latestNotes;
@@ -267,6 +271,7 @@ class NextWorkoutView extends StatelessWidget {
           onOpenMove: inProgress || onOpenMove == null
               ? null
               : () => onOpenMove!(fromCard: true),
+          nutritionCard: nutritionCard,
           covers: covers,
           latestNotes: latestNotes,
           onRefresh: onRefresh,
@@ -323,6 +328,7 @@ class _Workout extends StatelessWidget {
     this.onEditDay,
     this.onNoteExercise,
     this.onOpenMove,
+    this.nutritionCard,
     this.covers = const {},
     this.latestNotes = const {},
     this.onRefresh,
@@ -335,6 +341,7 @@ class _Workout extends StatelessWidget {
 
   /// The Move card (null: flag off, or a workout in progress).
   final VoidCallback? onOpenMove;
+  final Widget? nutritionCard;
   final Map<String, String> latestNotes;
   final Map<String, ImageProvider> covers;
   final ValueChanged<String>? onEditDay;
@@ -564,6 +571,10 @@ class _Workout extends StatelessWidget {
                       ],
                     ),
                   ),
+                if (nutritionCard != null) ...[
+                  SizedBox(height: AppDimens.md),
+                  nutritionCard!,
+                ],
                 if (onOpenMove != null) ...[
                   SizedBox(height: AppDimens.md),
                   _MoveCard(onTap: onOpenMove!),

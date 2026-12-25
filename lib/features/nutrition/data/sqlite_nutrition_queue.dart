@@ -27,6 +27,9 @@ class SqliteNutritionQueue implements NutritionQueue {
   static const String _cursor = SqliteNutritionRepository.cursorKey;
 
   static const _waiting = 'synced_at IS NULL AND sync_problem IS NULL';
+  static const String _person = SqliteNutritionRepository.personKey;
+
+  int _shareRevision = 0;
   static const _sameEdit = 'source = ? AND day = ? AND updated_at = ?';
 
   static List<Object> _edit(String? membershipId, String day, DateTime at) => [
@@ -58,6 +61,63 @@ class SqliteNutritionQueue implements NutritionQueue {
     }
     return days;
   });
+
+  @override
+  Future<void> startFor(String person) => nutritionStep('person', () async {
+    var changed = false;
+    await _db.transaction((txn) async {
+      final rows = await txn.query(
+        'meta',
+        where: 'key = ?',
+        whereArgs: [_person],
+      );
+      final stored = rows.isEmpty ? null : rows.first['value'];
+      if (stored == person) return;
+      if (stored != null) {
+        await SqliteNutritionRepository.eraseAccountData(txn);
+        // The old account's version says nothing about this one: its own
+        // targets replace these, and these are not copied into it.
+        await txn.update(_plans, {'version': 0}, where: "source = ''");
+        changed = true;
+      }
+      await txn.insert('meta', {
+        'key': _person,
+        'value': person,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+    if (changed) _onChanged();
+  });
+
+  @override
+  Future<bool> hasUnsent() => nutritionStep('unsent', () async {
+    final days = await _db.query(
+      _days,
+      columns: ['day'],
+      where: 'synced_at IS NULL',
+      limit: 1,
+    );
+    if (days.isNotEmpty) return true;
+    final own = await _db.query(
+      _plans,
+      columns: ['source'],
+      where: "source = '' AND pending = 1",
+    );
+    return own.isNotEmpty;
+  });
+
+  @override
+  Future<List<NutritionShare>> shares() =>
+      nutritionStep('shares_read', () async {
+        return [for (final row in await _db.query(_shares)) _share(row)];
+      });
+
+  static NutritionShare _share(Map<String, Object?> row) => NutritionShare(
+    membershipId: row['membership_id']! as String,
+    since: row['since']! as String,
+  );
+
+  @override
+  int get shareRevision => _shareRevision;
 
   @override
   Future<void> markSynced(
@@ -198,17 +258,12 @@ class SqliteNutritionQueue implements NutritionQueue {
   );
 
   @override
-  Future<void> replaceShares(List<NutritionShare> shares) =>
+  Future<void> replaceShares(List<NutritionShare> shares, {int? revision}) =>
       nutritionStep('shares', () async {
         var changed = false;
         await _db.transaction((txn) async {
-          final old = {
-            for (final row in await txn.query(_shares))
-              NutritionShare(
-                membershipId: row['membership_id']! as String,
-                since: row['since']! as String,
-              ),
-          };
+          if (revision != null && revision != _shareRevision) return;
+          final old = {for (final row in await txn.query(_shares)) _share(row)};
           final next = shares.toSet();
           if (old.length == next.length && old.containsAll(next)) return;
           await txn.delete(_shares);
@@ -229,6 +284,7 @@ class SqliteNutritionQueue implements NutritionQueue {
   @override
   Future<void> putShare(NutritionShare share) =>
       nutritionStep('share_put', () async {
+        _shareRevision++;
         await _insertShare(_db, share);
         _onChanged();
       });
@@ -236,6 +292,7 @@ class SqliteNutritionQueue implements NutritionQueue {
   @override
   Future<void> removeShare(String membershipId) =>
       nutritionStep('share_remove', () async {
+        _shareRevision++;
         await _db.delete(
           _shares,
           where: 'membership_id = ?',

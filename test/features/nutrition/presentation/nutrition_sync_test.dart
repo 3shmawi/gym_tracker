@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -94,5 +96,23 @@ void main() {
     remote.failWith = null;
     await store.db.execute('DROP TABLE nutrition_days');
     await c.read(nutritionSyncProvider).run();
+  });
+
+  test('asked while running: one more run, and only one', () async {
+    final c = app();
+    final gate = Completer<void>();
+    var reads = 0;
+    remote.onMyShares = () async {
+      reads++;
+      if (reads == 1) await gate.future;
+    };
+    final sync = c.read(nutritionSyncProvider);
+    final first = sync.run();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await sync.run();
+    await sync.run();
+    gate.complete();
+    await first;
+    expect(reads, 2);
   });
 }

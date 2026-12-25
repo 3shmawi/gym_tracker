@@ -320,4 +320,55 @@ void main() {
       expect(remote.sentKeys, ['$coachA 2026-12-20']);
     });
   });
+
+  group('during a run', () {
+    Future<void> waiting(int count, {String? source = coachA}) async {
+      for (var i = 0; i < count; i++) {
+        final at = DateTime.utc(2026).add(Duration(days: i));
+        await store.repo.saveDay(
+          day(at.toIso8601String().substring(0, 10), membershipId: source),
+        );
+      }
+    }
+
+    test('sharing turned off stops the next batch', () async {
+      backup = false;
+      remote.shares = [share(coachA, '2026-01-01')];
+      await waiting(150);
+      remote.onSaveDays = () => store.queue.removeShare(coachA);
+      await sync();
+      expect(remote.savedDays, hasLength(1));
+      expect(remote.savedDays.single, hasLength(100));
+    });
+
+    test('with backup on a removed share changes nothing', () async {
+      remote.shares = [share(coachA, '2026-01-01')];
+      await waiting(150);
+      remote.onSaveDays = () => store.queue.removeShare(coachA);
+      await sync();
+      expect(remote.sentKeys, hasLength(150));
+    });
+
+    test('a share list read before the change does not undo it', () async {
+      backup = false;
+      await store.queue.putShare(share(coachA, '2026-01-01'));
+      remote
+        ..shares = [share(coachA, '2026-01-01')]
+        ..onMyShares = () => store.queue.removeShare(coachA);
+      await waiting(1);
+      await sync();
+      expect(await store.queue.shares(), isEmpty);
+      expect(remote.savedDays, isEmpty);
+    });
+
+    test('another person: their coach data goes before anything', () async {
+      await sync();
+      await store.queue.putShare(share(coachB));
+      await store.queue.setPullCursor(9);
+      remote.person = 'person-2';
+      await sync();
+      expect(await store.queue.shares(), isEmpty);
+      expect(remote.pulls.last, 0);
+    });
+  });
 }

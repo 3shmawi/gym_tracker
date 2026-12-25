@@ -76,7 +76,15 @@ T ok<T>(Result<T> r) => switch (r) {
 
 /// The account in memory. It records what it was sent.
 class MemoryNutritionRemote implements NutritionRemote {
+  /// Who the account says is signed in.
+  String person = 'person-1';
   List<RemoteCoachPlan> plans = [];
+
+  /// Runs while the shares are being read.
+  Future<void> Function()? onMyShares;
+
+  /// Runs after each batch is taken.
+  Future<void> Function()? onSaveDays;
   List<NutritionShare> shares = [];
   RemoteOwnTargets? account;
 
@@ -112,8 +120,15 @@ class MemoryNutritionRemote implements NutritionRemote {
       failWith == null ? Success(plans) : Failed(failWith!);
 
   @override
-  Future<Result<List<NutritionShare>>> myShares() async =>
-      failWith == null ? Success(shares) : Failed(failWith!);
+  Future<Result<List<NutritionShare>>> myShares() async {
+    final read = [...shares];
+    await onMyShares?.call();
+    return failWith == null ? Success(read) : Failed(failWith!);
+  }
+
+  @override
+  Future<Result<String>> personId() async =>
+      failWith == null ? Success(person) : Failed(failWith!);
 
   @override
   Future<Result<List<NutritionDaySaved>>> saveDays(
@@ -121,6 +136,7 @@ class MemoryNutritionRemote implements NutritionRemote {
   ) async {
     if (failWith ?? saveDaysFailure case final f?) return Failed(f);
     savedDays.add(days);
+    await onSaveDays?.call();
     final all = [
       for (final d in days)
         answer?.call(d) ?? const NutritionDaySaved(NutritionDayResult.stored),

@@ -133,6 +133,16 @@ void main() {
     }
   });
 
+  test('nutrition screens need nutrition', () async {
+    for (final route in [
+      AppRouteName.nutrition,
+      AppRouteName.nutritionTargets,
+    ]) {
+      expect(await allows(route), isFalse);
+      expect(await allows(route, on: {Flags.nutrition}), isTrue);
+    }
+  });
+
   test('the move tree needs move_games', () async {
     for (final route in [
       AppRouteName.move,

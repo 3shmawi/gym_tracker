@@ -168,6 +168,19 @@ abstract interface class NutritionQueue {
   /// Days not on the account yet and not refused, oldest change first.
   Future<List<NutritionDay>> pending();
 
+  /// The sync runs for [person] now. When another one's data is stored, what
+  /// belongs to that account leaves the phone (as `clearAccountData`).
+  Future<void> startFor(String person);
+
+  /// Days or own targets that are not on the account (refused days too).
+  Future<bool> hasUnsent();
+
+  /// The cached shares.
+  Future<List<NutritionShare>> shares();
+
+  /// Counts the share changes made here ([putShare], [removeShare]).
+  int get shareRevision;
+
   /// The account has the day as it was at [updatedAt]. A newer edit since
   /// then stays queued.
   Future<void> markSynced(String? membershipId, String day, DateTime updatedAt);
@@ -195,8 +208,10 @@ abstract interface class NutritionQueue {
   /// The coach plans are exactly [plans] now.
   Future<void> replaceCoachPlans(List<RemoteCoachPlan> plans);
 
-  /// The shares are exactly [shares] now.
-  Future<void> replaceShares(List<NutritionShare> shares);
+  /// The shares are exactly [shares] now. With [revision], only when
+  /// [shareRevision] is still that: a share changed here after the account
+  /// was read is not undone.
+  Future<void> replaceShares(List<NutritionShare> shares, {int? revision});
   Future<void> putShare(NutritionShare share);
   Future<void> removeShare(String membershipId);
 
@@ -217,6 +232,9 @@ abstract interface class NutritionQueue {
 
 /// The account's side (migration 0068).
 abstract interface class NutritionRemote {
+  /// The caller's own person id.
+  Future<Result<String>> personId();
+
   /// The plans of the person's own active coaching memberships.
   Future<Result<List<RemoteCoachPlan>>> coachPlans();
 
@@ -254,6 +272,18 @@ class EmptyNutritionQueue implements NutritionQueue {
   Future<List<NutritionDay>> pending() async => const [];
 
   @override
+  Future<void> startFor(String person) async {}
+
+  @override
+  Future<bool> hasUnsent() async => false;
+
+  @override
+  Future<List<NutritionShare>> shares() async => const [];
+
+  @override
+  int get shareRevision => 0;
+
+  @override
   Future<void> markSynced(
     String? membershipId,
     String day,
@@ -284,7 +314,10 @@ class EmptyNutritionQueue implements NutritionQueue {
   Future<void> replaceCoachPlans(List<RemoteCoachPlan> plans) async {}
 
   @override
-  Future<void> replaceShares(List<NutritionShare> shares) async {}
+  Future<void> replaceShares(
+    List<NutritionShare> shares, {
+    int? revision,
+  }) async {}
 
   @override
   Future<void> putShare(NutritionShare share) async {}

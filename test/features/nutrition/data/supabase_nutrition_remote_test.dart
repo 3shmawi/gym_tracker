@@ -302,8 +302,14 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  test('personId is the own person', () async {
+    expect(ok(await remote().personId()), me);
+    expect(await remote(user: null).personId(), isA<Failed<String>>());
+  });
+
   test('unconfigured: everything is unauthorized', () async {
     const r = UnconfiguredNutritionRemote();
+    expect(await r.personId(), isA<Failed<String>>());
     expect(await r.coachPlans(), isA<Failed<Object>>());
     expect(await r.pullDays(0), isA<Failed<Object>>());
     expect(
