@@ -30,7 +30,7 @@ const planRun = (target: Partial<PlanExercise>): PlanExercise => ({
   ...target,
 });
 const planOf = (...exercises: PlanExercise[]): Plan => ({ days: [{ id: 'day-1', name: { ar: 'يوم', en: 'Day' }, exercises }] });
-const point = (over: Partial<ExercisePoint> = {}): ExercisePoint => ({ sessionId: 's1', exerciseId: 'ex-run', finishedAt: new Date('2026-12-12T10:00:00Z'), topWeight: 0, repsAtTop: 1, isRecord: false, cardioSecs: 1780, cardioMeters: 5000, isCardio: true, rounds: 1, ...over });
+const point = (over: Partial<ExercisePoint> = {}): ExercisePoint => ({ sessionId: 's1', exerciseId: 'ex-run', finishedAt: new Date('2026-12-12T10:00:00Z'), topWeight: 0, repsAtTop: 1, isRecord: false, cardioSecs: 1780, cardioMeters: 5000, isCardio: true, rounds: 1, rirAtTop: null, warmupSets: 0, ...over });
 const media = { load: vi.fn(() => Promise.resolve(ok({ pictures: new Map(), videos: new Map(), steps: new Set() }))), customExercises: vi.fn(() => Promise.resolve(ok([]))), describe: vi.fn() } as unknown as MediaRepository;
 
 let host: HTMLElement;

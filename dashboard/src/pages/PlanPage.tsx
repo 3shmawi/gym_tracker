@@ -331,7 +331,8 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
       if (before && after && before.unit !== after.unit) {
         const key = coachKey(dayOfId, exId);
         setRaw(key, 'weight', undefined);
-        if (before.targetWeight !== undefined && after.targetWeight === undefined) setNotice(key, true);
+        const lost = (field: 'targetWeight' | 'targetRir') => before[field] !== undefined && after[field] === undefined;
+        if (lost('targetWeight') || lost('targetRir')) setNotice(key, true);
       }
     }
     apply(result);
@@ -356,6 +357,12 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
     const ex = draft ? exerciseIn(draft, dayOfId, exId) : undefined;
     const key = coachKey(dayOfId, exId);
     if (ex && !coachProblems(coachRaw.get(key), ex.unit)[field]) setRaw(key, field, undefined);
+  };
+
+  const onCoachRir = (dayOfId: string, exId: string, rir: number | null) => {
+    if (!draft) return;
+    setNotice(coachKey(dayOfId, exId), false);
+    apply(edit.setCoachFields(draft, dayOfId, exId, { rir }));
   };
 
   const undo = () => {
@@ -665,7 +672,7 @@ function PlanEditor({ open, gym, member, everyone, stored, lastSets, plans, temp
           onTargets={(exId, targets) => { applyTargets(day.id, exId, edit.setTargets(draft, day.id, exId, targets)); }}
           onSuperset={(exId, on) => apply(edit.setSuperset(draft, day.id, exId, on))}
           differs={dayDiffs}
-          coach={{ editable, disabled: saving, raw: coachRaw, unitDropped, last: lastSets, onInput: onCoachInput, onBlur: onCoachBlur }}
+          coach={{ editable, disabled: saving, raw: coachRaw, unitDropped, last: lastSets, onInput: onCoachInput, onBlur: onCoachBlur, onRir: onCoachRir }}
           cardio={{ editable, disabled: saving, raw: cardioRaw, onRaw: (dayOfId, exId, raw) => { setCardio(coachKey(dayOfId, exId), raw); }, last: lastSets }}
           onReset={(exId) => {
             const d = dayDiffs.get(exId);
