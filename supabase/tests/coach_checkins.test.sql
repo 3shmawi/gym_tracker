@@ -126,7 +126,7 @@ returns void language sql security definer set search_path = '' as $f$
   insert into pg_temp.rt_sent values (p_topic, p_kind)
 $f$;
 
-select plan(260);
+select plan(302);
 
 -- 1. The window: private.checkin_window (weeks run Saturday..Friday) -------------------------
 -- 2026-12-19 is a Saturday. UTC and Asia/Riyadh do not change their offset.
@@ -605,6 +605,110 @@ select lives_ok($$ select private.delete_body_data((select person_id from public
 select is((select count(*)::int from public.coach_checkins c join public.memberships m on m.id = pg_temp.m(3)
   where c.person_id = m.person_id and (c.body is not null or c.entry_id is not null or cardinality(c.photo_ids) > 0)), 0, 'no snapshot or photo id is left in the person''s check-ins');
 select is((select mood from public.coach_checkins where membership_id = pg_temp.m(3) and week_start = '2020-01-04'), 3::smallint, 'the answers stay');
+
+
+-- 11. The nutrition result (0070): client 05 is in space A (m5) and in space B (m15) ---------------------------------
+delete from public.coach_checkins;
+update public.memberships set checkin_weekday = pg_temp.dow() where id in (pg_temp.m(5), pg_temp.m(15));
+create function pg_temp.due() returns date language sql stable security definer as
+  $$ select due from private.checkin_week(pg_temp.m(5), now()) $$;
+create function pg_temp.nut() returns jsonb language sql stable security definer as
+  $$ select nutrition from public.coach_checkins where membership_id = pg_temp.m(5) $$;
+create function pg_temp.counts() returns text language sql stable security definer as
+  $$ select concat_ws(' ', (pg_temp.nut()->>'from')::date - pg_temp.due(), (pg_temp.nut()->>'to')::date - pg_temp.due(),
+       pg_temp.nut()->>'followed', pg_temp.nut()->>'partly', pg_temp.nut()->>'not_followed', pg_temp.nut()->>'not_logged') $$;
+create function pg_temp.send5() returns text language plpgsql as $$
+declare v text;
+begin
+  perform pg_temp.login(5);
+  v := pg_temp.err(5, '{"mood":4}');
+  perform pg_temp.back();
+  return v;
+end;
+$$;
+create function pg_temp.stop5(p_what text, p_who int default 5) returns text language plpgsql as $$
+declare v jsonb; v_id uuid := pg_temp.ci(5);
+begin
+  perform pg_temp.login(p_who);
+  v := public.stop_sharing_checkin(v_id, p_what);
+  perform pg_temp.back();
+  return coalesce(v->>'error', 'ok');
+end;
+$$;
+create function pg_temp.add_day(p_m int, p_d int, p_followed text) returns void language sql as $$
+  insert into public.nutrition_days (person_id, membership_id, day, followed, water_ml, updated_at)
+  values ('c9000000-0000-4000-8000-000000000005', case when p_m is not null then pg_temp.m(p_m) end,
+          pg_temp.due() + p_d, p_followed, 500, now())
+$$;
+
+select is(pg_temp.send5(), 'ok', 'the payload of an older app still works');
+select is(pg_temp.nut(), null, 'no share: no nutrition result');
+insert into public.nutrition_shares (membership_id, person_id, since) values (pg_temp.m(5), 'c9000000-0000-4000-8000-000000000005', pg_temp.due() - 10);
+select pg_temp.add_day(5, -3, null) \gset
+select is(pg_temp.send5(), 'ok', 'sent with a share');
+select is(pg_temp.nut(), null, 'but no plan and only water: still nothing');
+insert into public.nutrition_plans (membership_id, body) values (pg_temp.m(5), '{"targets":{}}');
+select is(pg_temp.send5(), 'ok', 'sent with a plan');
+select is(pg_temp.counts(), '-7 -1 0 0 0 7', 'a plan and nothing answered: seven days not logged');
+select count(pg_temp.add_day(m, d, f)::text) as added from (values
+  (5, -8, 'followed'), (5, -7, 'followed'), (5, -6, 'followed'), (5, -5, 'partly'), (5, -4, 'not_followed'),
+  (5, -1, 'followed'), (5, 0, 'followed'), (15, -2, 'followed'), (15, -6, 'partly'), (null, -2, 'followed')) v (m, d, f) \gset
+select is(pg_temp.send5(), 'ok', 're-sent');
+select is(pg_temp.counts(), '-7 -1 3 1 1 2', 'the 7 days before the check-in day, of this coaching only; water alone is not logged');
+select is((select array_agg(k order by k) from jsonb_object_keys(pg_temp.nut()) k),
+  array['followed', 'from', 'not_followed', 'not_logged', 'partly', 'to', 'v'], 'counts and dates only');
+select pg_temp.login(1);
+select is((select nutrition->>'followed' from public.coach_checkins where membership_id = pg_temp.m(5)), '3', 'the coach reads it');
+select throws_ok($$ select * from private.checkin_nutrition_removed $$, '42501', null, 'but not who took one back');
+select pg_temp.back();
+update public.nutrition_shares set since = pg_temp.due() - 3 where membership_id = pg_temp.m(5);
+select is(pg_temp.send5(), 'ok', 're-sent after sharing mid-week');
+select is(pg_temp.counts(), '-3 -1 1 0 0 2', 'the period starts at the share''s first day');
+update public.nutrition_shares set since = pg_temp.due() where membership_id = pg_temp.m(5);
+select is(pg_temp.send5(), 'ok', 're-sent after sharing today');
+select is(pg_temp.nut(), null, 'an empty period: nothing');
+update public.nutrition_shares set since = pg_temp.due() - 10 where membership_id = pg_temp.m(5);
+select is(pg_temp.send5(), 'ok', 'and back');
+
+select is(pg_temp.stop5('nutrition', 3), 'not_found', 'another client cannot take it back');
+select is(pg_temp.stop5('nutrition', 1), 'not_found', 'nor the coach');
+select is(pg_temp.counts(), '-7 -1 3 1 1 2', 'it is still there');
+select is(pg_temp.stop5('nutrition'), 'ok', 'the client takes it back');
+select is(pg_temp.nut(), null, 'it is gone');
+select is(pg_temp.send5(), 'ok', 'a re-send');
+select is(pg_temp.nut(), null, 'does not bring it back');
+delete from public.coach_checkins;
+select is((select count(*)::int from private.checkin_nutrition_removed), 0, 'the note goes with the check-in');
+select is(pg_temp.send5(), 'ok', 'a new check-in');
+select ok(pg_temp.nut() is not null, 'has it again');
+select is(pg_temp.stop5('all'), 'ok', 'all is taken back');
+select is(pg_temp.nut(), null, 'with the nutrition result');
+select is(pg_temp.send5(), 'ok', 'a re-send');
+select is(pg_temp.nut(), null, 'stays without it');
+
+delete from public.coach_checkins;
+select is(pg_temp.send5(), 'ok', 'sent while sharing');
+select ok(pg_temp.nut() is not null, 'with a result');
+select pg_temp.login(5);
+select public.set_nutrition_share(pg_temp.m(5), false, current_date) \gset
+select pg_temp.back();
+select is(pg_temp.nut(), null, 'turning sharing off takes back the counts already sent');
+select is(pg_temp.send5(), 'ok', 'a re-send without a share');
+select is(pg_temp.nut(), null, 'sends none');
+insert into public.nutrition_shares (membership_id, person_id, since)
+  select id, person_id, pg_temp.due() - 10 from public.memberships where id = pg_temp.m(5);
+select is(pg_temp.send5(), 'ok', 'sharing again');
+
+delete from public.coach_checkins;
+select is(pg_temp.send5(), 'ok', 'once more');
+select ok(pg_temp.nut() is not null, 'with a result');
+select pg_temp.login(5);
+select public.delete_my_backup() \gset
+select pg_temp.back();
+select is(pg_temp.nut(), null, 'erasing the backup removes it');
+select is((select mood from public.coach_checkins where membership_id = pg_temp.m(5)), 4::smallint, 'the check-in stays');
+select is(pg_temp.send5(), 'ok', 'a re-send after erasing');
+select is(pg_temp.nut(), null, 'has nothing to count');
 
 select * from finish();
 rollback;
