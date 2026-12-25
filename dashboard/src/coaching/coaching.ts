@@ -124,7 +124,11 @@ export interface CheckinDays {
 const isWeekday = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 6;
 
 export class CoachingRepository {
-  constructor(private readonly supabase: SupabaseClient) {}
+  /** `nutrition`: the build switch `VITE_NUTRITION`; only then is the check-in's nutrition result read. */
+  constructor(
+    private readonly supabase: SupabaseClient,
+    private readonly nutrition = false,
+  ) {}
 
   /** The open join requests, oldest first (at most 100). */
   async requests(gymId: string): Promise<Result<readonly JoinRequest[]>> {
@@ -254,7 +258,7 @@ export class CoachingRepository {
     if (!isGymId(membershipId)) return failed({ kind: 'not_found' });
     const count = Number.isInteger(limit) ? Math.min(Math.max(limit, 1), 52) : 12;
     return guard(async () => {
-      const data: unknown = unwrap(await this.supabase.from('coach_checkins').select(CHECKIN_COLUMNS).eq('membership_id', membershipId).order('week_start', { ascending: false }).limit(count));
+      const data: unknown = unwrap(await this.supabase.from('coach_checkins').select(this.nutrition ? `${CHECKIN_COLUMNS}, nutrition` : CHECKIN_COLUMNS).eq('membership_id', membershipId).order('week_start', { ascending: false }).limit(count));
       return rows(data).flatMap((row) => {
         const checkin = toCheckin(row);
         return checkin && checkin.membershipId === membershipId ? [checkin] : [];

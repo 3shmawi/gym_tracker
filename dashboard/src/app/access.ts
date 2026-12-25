@@ -19,8 +19,10 @@ export function routeAllowed(route: Route, gym: GymAccess): boolean {
   if (coach && DESK_ONLY.has(route.name)) return false;
   if (coach && route.name === 'add_members' && route.role === 'captain') return false;
   switch (route.name) {
-    // The weekly "who didn't train" page: the coach (owner) of a coaching space only.
+    // The weekly "who didn't train" page and the meal templates (N2c; the build switch is checked where the page is
+    // opened): the coach (owner) of a coaching space only.
     case 'coach_week':
+    case 'meal_templates':
       return coach && gym.role === 'owner';
     case 'members':
     case 'member':

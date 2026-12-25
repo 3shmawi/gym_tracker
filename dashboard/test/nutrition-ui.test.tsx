@@ -95,7 +95,7 @@ describe('NutritionView: targets', () => {
     await fill('note', '');
     await click(id('save'));
     expect(onSave).toHaveBeenCalledWith(2, { targets: { protein_g: 160, carbs_g: 200, fat_g: 60, water_ml: 2500 }, meals: ['kept'] });
-    expect(id('notice')?.textContent).toBe('Targets saved. Mona Ali sees them the next time their app syncs.');
+    expect(id('notice')?.textContent).toBe('Plan saved. Mona Ali sees it the next time their app syncs.');
     expect(value('protein')).toBe('160');
     expect(disabled('save')).toBe(true);
   });
@@ -137,7 +137,7 @@ describe('NutritionView: targets', () => {
     await view({ onSave, onLoadLatest: vi.fn(() => Promise.resolve(latest)) });
     await fill('protein', '170');
     await click(id('save'));
-    expect(id('conflict')?.textContent).toContain('These targets changed somewhere else.');
+    expect(id('conflict')?.textContent).toContain('This plan changed somewhere else.');
     expect(value('protein')).toBe('170');
     await click(id('latest'));
     expect(value('protein')).toBe('120');
@@ -230,6 +230,23 @@ describe('NutritionTab', () => {
     await click(id('save'));
     // The base version is the one the coach started from.
     expect(repo.save).toHaveBeenCalledWith(MEMBER, 3, expect.anything());
+  });
+  it('a reload under an open meal dialog keeps the base it was opened on', async () => {
+    const meals = [{ id: 'm1', name: 'Lunch', options: [{ id: 'o1', name: 'Rice' }] }];
+    const at = (version: number, name: string) => nutrition({ plan: { version, body: { targets: { protein_g: 150, carbs_g: 200, fat_g: 60 }, meals: [{ ...meals[0], name }] } } });
+    const repo = fakeRepo(at(2, 'Lunch'));
+    await mount(tab(repo));
+    await click(id('option-edit'));
+    vi.mocked(repo.load).mockResolvedValueOnce(ok(at(3, 'Dinner')));
+    await refresh();
+    await act(() => {
+      const el = q('[data-testid=meal-name]') as HTMLInputElement;
+      el.value = 'Brunch';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(q('[data-testid=meal-done]'));
+    await click(id('save'));
+    expect(repo.save).toHaveBeenCalledWith(MEMBER, 2, expect.anything());
   });
   it('keeps the screen when a quiet reload fails', async () => {
     const repo = fakeRepo();

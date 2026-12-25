@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import type { Load } from './ClientsView';
 import { coachingFailureText } from './coachingText';
 import { weekStartOf, type NutritionRepository } from './nutrition';
+import type { Failure } from '../core/failure';
 import { NutritionView, type NutritionData } from './NutritionView';
 
 /** This browser's date. */
@@ -59,16 +60,32 @@ export function NutritionTab({ gym, membershipId, clientName, nutrition }: { rea
     { gymId: gym.id, kinds: ['nutrition'] },
   );
 
+  const failureText = (failure: Failure) => coachingFailureText(t, failure);
+
   return (
     <NutritionView
       online={online}
       clientName={clientName}
       data={data}
+      templates={{
+        list: async () => {
+          const result = await nutrition.listTemplates(gym.id);
+          return result.ok ? result.value : failureText(result.failure);
+        },
+        create: async (name, body) => {
+          const result = await nutrition.saveTemplate(gym.id, null, 0, name, body);
+          if (!result.ok) return failureText(result.failure);
+          if (result.value.ok) return null;
+          return t(result.value.error === 'too_many_templates' ? 'nutrition.tpl.tooMany' : 'nutrition.err.meals');
+        },
+      }}
       onRetry={() => void load(false)}
       onSave={async (baseVersion, body) => {
         const result = await nutrition.save(membershipId, baseVersion, body);
-        if (!result.ok) return { ok: false, changed: false, message: coachingFailureText(t, result.failure) };
-        if (!result.value.ok) return { ok: false, changed: true, message: '' };
+        if (!result.ok) return { ok: false, changed: false, message: failureText(result.failure) };
+        if (!result.value.ok) {
+          return result.value.error === 'plan_changed' ? { ok: false, changed: true, message: '' } : { ok: false, changed: false, message: t('nutrition.err.meals') };
+        }
         // Also drops the answer of a load that started before the save.
         void load(true);
         return { ok: true, version: result.value.version };

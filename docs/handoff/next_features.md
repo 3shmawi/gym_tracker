@@ -63,7 +63,7 @@ and wait for green again.
 
 | Track | Working on | PR | Migration taken |
 |---|---|---|---|
-| A | N2b (app: meals) | #337 | 0068, 0070 |
+| A | N2c (coach's web: meals) | open | 0068, 0070 |
 | B | E4 (coach's web), the last part; E1 to E3 merged in #329, #334, #336 | | 0069 |
 | C | not started: real phones first | | |
 

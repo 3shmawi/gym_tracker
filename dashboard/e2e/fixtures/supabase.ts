@@ -87,9 +87,22 @@ export interface FakeNutritionDay {
   day: string;
   followed: 'followed' | 'partly' | 'not_followed' | null;
   water_ml: number | null;
+  /** Migration 0070: the ticks, {meal id: option id}, and how many meals there were. */
+  meals?: Record<string, string>;
+  meals_total?: number;
+}
+
+/** Migration 0070: a meal template of a coaching space. */
+export interface FakeMealTemplate {
+  id: string;
+  gym_id: string;
+  name: string;
+  body: Record<string, unknown>;
+  version: number;
 }
 
 export interface FakeNutrition {
+  templates?: FakeMealTemplate[];
   plans: Record<string, { version: number; body: Record<string, unknown> }>;
   /** membership id → the first day the coach may see. */
   shares: Record<string, string>;
@@ -98,6 +111,8 @@ export interface FakeNutrition {
 
 /** Migration 0058: one row of coach_checkins as the coach reads it. */
 export interface FakeCheckin {
+  /** Migration 0070: the week's day counts. */
+  nutrition?: unknown;
   id: string;
   gym_id: string;
   membership_id: string;
@@ -1023,7 +1038,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
     myInvites: options.myInvites ?? [],
     body: Object.fromEntries(Object.entries(options.body ?? {}).map(([id, b]) => [id, { shared: b.shared, photos: b.photos ?? false, entries: [...(b.entries ?? [])], photoRows: [...(b.photoRows ?? [])] }])),
     bodySaves: [],
-    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false, checkins: (options.coaching?.checkins ?? []).map((c) => ({ ...c })), clientDays: {}, spaceDay: null, thread: { messages: (options.coaching?.messages ?? []).map((m) => ({ ...m })), muted: Object.fromEntries((options.coaching?.muted ?? []).map((id) => [id, true])), coachReadAt: { ...options.coaching?.coachReadAt }, clientReadAt: {} }, fees: { monthly: { ...options.coaching?.fees }, payments: (options.coaching?.payments ?? []).map((p) => ({ ...p })) }, nutrition: { plans: { ...options.coaching?.nutrition?.plans }, shares: { ...options.coaching?.nutrition?.shares }, days: [...(options.coaching?.nutrition?.days ?? [])] } },
+    coach: { requests: options.coaching?.requests ?? [], link: options.coaching?.link ? { created_at: options.coaching.link.created_at, paused: options.coaching.link.paused ?? false } : null, codes: [], closed: false, checkins: (options.coaching?.checkins ?? []).map((c) => ({ ...c })), clientDays: {}, spaceDay: null, thread: { messages: (options.coaching?.messages ?? []).map((m) => ({ ...m })), muted: Object.fromEntries((options.coaching?.muted ?? []).map((id) => [id, true])), coachReadAt: { ...options.coaching?.coachReadAt }, clientReadAt: {} }, fees: { monthly: { ...options.coaching?.fees }, payments: (options.coaching?.payments ?? []).map((p) => ({ ...p })) }, nutrition: { plans: { ...options.coaching?.nutrition?.plans }, shares: { ...options.coaching?.nutrition?.shares }, days: [...(options.coaching?.nutrition?.days ?? [])], templates: (options.coaching?.nutrition?.templates ?? []).map((t) => ({ ...t })) } },
     uploads: [],
     removed: [],
     set: (change) => {
@@ -1614,7 +1629,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (path.endsWith('shares')) return json(route, 200, shares[id] ? [{ membership_id: id, since: shares[id] }] : []);
       const from = /^gte\.(.+)$/.exec(url.searchParams.get('day') ?? '')?.[1] ?? '';
       const since = shares[id];
-      return json(route, 200, days.filter((d) => since !== undefined && d.membership_id === id && d.day >= from && d.day >= since).map((d) => ({ day: d.day, followed: d.followed, water_ml: d.water_ml })));
+      return json(route, 200, days.filter((d) => since !== undefined && d.membership_id === id && d.day >= from && d.day >= since).map((d) => ({ day: d.day, followed: d.followed, water_ml: d.water_ml, meals: d.meals ?? null, meals_total: d.meals_total ?? null })));
     }
     if (path === '/rest/v1/rpc/save_nutrition_plan') {
       mock.rpcs.push({ name: 'save_nutrition_plan', body: record });
@@ -1623,6 +1638,34 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       if (record.p_base_version !== version) return error(route, 400, 'P0001', 'plan_changed');
       mock.coach.nutrition.plans[id] = { version: version + 1, body: record.p_body as Record<string, unknown> };
       return json(route, 200, { version: version + 1, updated_at: new Date().toISOString() });
+    }
+    // ---- Migration 0070: meal templates of a coaching space ----
+    if (path === '/rest/v1/nutrition_templates' && method === 'GET') {
+      const gym = /^eq\.(.+)$/.exec(url.searchParams.get('gym_id') ?? '')?.[1] ?? '';
+      return json(route, 200, (mock.coach.nutrition.templates ?? []).filter((t) => t.gym_id === gym && mine(t.gym_id)?.role === 'owner'));
+    }
+    if (path === '/rest/v1/rpc/save_nutrition_template') {
+      mock.rpcs.push({ name: 'save_nutrition_template', body: record });
+      const templates = (mock.coach.nutrition.templates ??= []);
+      if (mine(String(record.p_gym))?.role !== 'owner') return error(route, 403, '42501', 'forbidden');
+      const row = record.p_id === null ? undefined : templates.find((t) => t.id === record.p_id);
+      if (record.p_id !== null && !row) return error(route, 403, '42501', 'forbidden');
+      if (record.p_base_version !== (row?.version ?? 0)) return error(route, 400, 'P0001', 'template_changed');
+      if (!row && templates.length >= 50) return error(route, 400, 'P0001', 'too_many_templates');
+      const saved = row ?? { id: `99999999-0000-4000-8000-${String(templates.length + 1).padStart(12, '0')}`, gym_id: String(record.p_gym), name: '', body: {}, version: 0 };
+      saved.name = String(record.p_name);
+      saved.body = record.p_body as Record<string, unknown>;
+      saved.version += 1;
+      if (!row) templates.push(saved);
+      return json(route, 200, { id: saved.id, version: saved.version, updated_at: new Date().toISOString() });
+    }
+    if (path === '/rest/v1/rpc/delete_nutrition_template') {
+      mock.rpcs.push({ name: 'delete_nutrition_template', body: record });
+      const templates = mock.coach.nutrition.templates ?? [];
+      const at = templates.findIndex((t) => t.id === record.p_id);
+      if (at < 0) return error(route, 403, '42501', 'forbidden');
+      templates.splice(at, 1);
+      return json(route, 200, true);
     }
     if (path === '/rest/v1/coach_checkins' && method === 'GET') {
       if (options.coaching?.checkinsFail) return error(route, 500, 'XX000', 'boom');

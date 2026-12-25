@@ -36,6 +36,7 @@ import { ActivityPage } from '../pages/ActivityPage';
 import { ClientsPage } from '../pages/ClientsPage';
 import { CoachWeekPage } from '../pages/CoachWeekPage';
 import { SettingsPage } from '../pages/SettingsPage';
+import { MealTemplatesPage } from '../pages/MealTemplatesPage';
 import { TemplatesPage } from '../pages/TemplatesPage';
 import { PlanPage } from '../pages/PlanPage';
 import { AddCaptainPage } from '../pages/AddCaptainPage';
@@ -239,6 +240,7 @@ export function App({ services }: { readonly services: AppServices }) {
 
   const shellBase: Omit<ShellProps, 'children' | 'gym' | 'gyms' | 'nav'> = {
     requestsOpen: openRequests,
+    mealTemplates: services.nutrition !== undefined,
     prefs,
     onPrefs: setPrefs,
     online,
@@ -310,6 +312,7 @@ export function App({ services }: { readonly services: AppServices }) {
       case 'requests':
       case 'coach_week':
       case 'templates':
+      case 'meal_templates':
       case 'exercises':
       case 'exerciseSections':
       case 'exercise': {
@@ -329,7 +332,7 @@ export function App({ services }: { readonly services: AppServices }) {
             </Shell>
           );
         }
-        if (!routeAllowed(route, gym)) {
+        if (!routeAllowed(route, gym) || (route.name === 'meal_templates' && !services.nutrition)) {
           return (
             <Shell {...shellBase} gyms={list} gym={gym} nav="none">
               <NotFoundView onHome={() => { navigate(landingRoute(gym)); }} />
@@ -403,6 +406,12 @@ export function App({ services }: { readonly services: AppServices }) {
                 <TemplatesPage gym={gym} templates={services.templates} online={online} />
               </Shell>
             );
+          case 'meal_templates':
+            return services.nutrition ? (
+              <Shell {...shellBase} gyms={list} gym={gym} nav="meal_templates">
+                <MealTemplatesPage key={gym.id} gym={gym} nutrition={services.nutrition} online={online} />
+              </Shell>
+            ) : null;
           case 'exercises':
           case 'exerciseSections':
           case 'exercise':

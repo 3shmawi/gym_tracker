@@ -7,6 +7,8 @@ import type { Lang } from '../core/prefs';
 export const PLURALS: Record<Lang, Readonly<Record<string, string>>> = {
   en: {
   'prog.warmups_one': '1 warm-up set, not counted',
+  'nutrition.tpl.meals_one': '1 meal',
+  'nutrition.tpl.options_one': '1 option',
   'up.usedBy_one': 'Used by 1 exercise',
   'up.deleteBodyUsed_one': 'Used by 1 exercise. It disappears from it and from members\' apps. This can\'t be undone.',
   'coach.msg.newCount_one': '1 new message',
@@ -30,6 +32,12 @@ export const PLURALS: Record<Lang, Readonly<Record<string, string>>> = {
   'prog.warmups_one': 'مجموعة تسخين واحدة، مش محسوبة',
   'prog.warmups_two': 'مجموعتين تسخين، مش محسوبين',
   'prog.warmups_few': '{n} مجموعات تسخين، مش محسوبة',
+  'nutrition.tpl.meals_one': 'وجبة واحدة',
+  'nutrition.tpl.meals_two': 'وجبتين',
+  'nutrition.tpl.meals_few': '{n} وجبات',
+  'nutrition.tpl.options_one': 'اختيار واحد',
+  'nutrition.tpl.options_two': 'اختيارين',
+  'nutrition.tpl.options_few': '{n} اختيارات',
   'up.usedBy_one': 'مستخدمة في تمرين واحد',
   'up.usedBy_two': 'مستخدمة في تمرينين',
   'up.usedBy_few': 'مستخدمة في {n} تمارين',

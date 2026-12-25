@@ -29,6 +29,16 @@ export interface BodySnapshot {
   readonly values: Values;
 }
 
+/** Day counts of the 7 days before the check-in day (coach_checkins.nutrition, migration 0070). */
+export interface CheckinNutrition {
+  readonly from: string;
+  readonly to: string;
+  readonly followed: number;
+  readonly partly: number;
+  readonly notFollowed: number;
+  readonly notLogged: number;
+}
+
 export interface Checkin {
   readonly id: string;
   readonly personId: string;
@@ -47,6 +57,8 @@ export interface Checkin {
   readonly reply: string | null;
   readonly repliedAt: Date | null;
   readonly seenAt: Date | null;
+  /** Absent: not shared, taken back, not asked for, or not readable. */
+  readonly nutrition?: CheckinNutrition;
 }
 
 /** The columns read from coach_checkins: named, never `*`. */
@@ -117,6 +129,18 @@ function text(value: unknown): string | null {
   return clean.trim() === '' ? null : clean;
 }
 
+export function toCheckinNutrition(raw: unknown): CheckinNutrition | null {
+  const row = asRecord(raw);
+  const from = dateOnly(row.from);
+  const to = dateOnly(row.to);
+  const counts = [row.followed, row.partly, row.not_followed, row.not_logged].map((n) => scale(n, 0, 7));
+  const [followed, partly, notFollowed, notLogged] = counts;
+  if (row.v !== 1 || !from || !to || from > to) return null;
+  if (followed === null || followed === undefined || partly === null || partly === undefined || notFollowed === null || notFollowed === undefined || notLogged === null || notLogged === undefined) return null;
+  if (followed + partly + notFollowed + notLogged > 7) return null;
+  return { from, to, followed, partly, notFollowed, notLogged };
+}
+
 export function toCheckin(raw: unknown): Checkin | null {
   const row = asRecord(raw);
   const id = uuid(row.id);
@@ -133,7 +157,9 @@ export function toCheckin(raw: unknown): Checkin | null {
       if (photo && !photoIds.includes(photo) && photoIds.length < 3) photoIds.push(photo);
     }
   }
+  const nutrition = toCheckinNutrition(row.nutrition);
   return {
+    ...(nutrition ? { nutrition } : {}),
     id,
     personId,
     membershipId,
