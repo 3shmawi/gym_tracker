@@ -205,6 +205,20 @@ policy.
   `is_cardio`.
 - Tests: `supabase/tests/cardio.test.sql`.
 
+## Set effort and warm-ups (migration 0068)
+Design: [`../designs/set_effort.md`](../designs/set_effort.md). No new table,
+grant or policy. Nothing writes these keys until the app (PR E2, behind the
+flag `set_effort`) and the web editor (PR E4) do.
+- `sets_problem` takes `rir` (0–5 reps left, 5 = 5 or more) or `warmup`
+  (only `true`) on a set, never both and never on a cardio round.
+- `plan_problem` takes `target_rir` (0–5) on kg, plate and reps exercises.
+  It follows `coach_note`: `keep_coach_fields` puts the stored one back into a
+  client's save, and `strip_coach_fields` drops it from templates and ended
+  memberships. It goes when the unit becomes seconds or cardio.
+- `member_session_stats` and `member_exercise_progress` leave warm-ups out of
+  every figure and end with `warmup_sets`; the second also has `rir_at_top`.
+- Tests: `supabase/tests/set_effort.test.sql`.
+
 ## Plan templates (migration 0019, dashboard D4)
 Design: [`../designs/plan_templates.md`](../designs/plan_templates.md).
 Backward compatible: a new table, two nullable columns on `plans`, one new

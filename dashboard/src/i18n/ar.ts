@@ -577,6 +577,7 @@ const base = {
   'diff.f.superset': 'السوبر سِت',
   'diff.f.coachNote': 'ملاحظة الكوتش',
   'diff.f.targetWeight': 'الوزن المستهدف',
+  'diff.f.targetRir': 'العدات الباقية',
   'diff.f.secs': 'الوقت',
   'diff.f.meters': 'المسافة',
   'cardio.min': '{n} دقيقة',

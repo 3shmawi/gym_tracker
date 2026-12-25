@@ -14,9 +14,9 @@ knows it from the workout in progress), for duration.
 
 | View | One row per | Gives |
 |---|---|---|
-| `member_session_stats` | gym workout | `week_start`, `duration_seconds`, `sets_done`, `sets_logged`, `planned_sets`, `planned_exercises`, `skipped_exercises`, `skipped_exercise_ids` |
+| `member_session_stats` | gym workout | `week_start`, `duration_seconds`, `sets_done`, `sets_logged`, `planned_sets`, `planned_exercises`, `skipped_exercises`, `skipped_exercise_ids`, `warmup_sets` |
 | `member_weekly_attendance` | member + gym week | `workouts`, `training_days`, `sets_done`, `planned_sets`, `minutes`, `active_week` (≥ 3) |
-| `member_exercise_progress` | workout + exercise | `top_weight`, `reps_at_top`, `is_record` (weight progress = this ordered by `finished_at`), `cardio_secs`, `cardio_meters`, `is_cardio` |
+| `member_exercise_progress` | workout + exercise | `top_weight`, `reps_at_top`, `is_record` (weight progress = this ordered by `finished_at`), `cardio_secs`, `cardio_meters`, `is_cardio`, `rir_at_top`, `warmup_sets` |
 | `member_progress_summary` | active membership | `level`, `best_level`, `streak_weeks`, `comeback`, `weeks_to_next`, `workouts_total`, first/last workout |
 
 Rules: the gym week is Saturday–Friday in `Africa/Cairo`, numbered like the
@@ -35,6 +35,13 @@ dashboard reads the three columns and `sets_done` (the rounds). Cardio rows
 are left out of every weight figure (table, chart, record counts, the kg
 "Last" line) and shown in their own section and in the plan editor's cardio
 "Last" line. Workout counts, sets and minutes include cardio.
+
+Warm-ups and effort (migration 0068, [design](../designs/set_effort.md)): a
+set marked `warmup` is in no figure (sets done or logged, exercises done, top
+weight, records), only in `warmup_sets`, which counts those with at least one
+rep. An exercise with only warm-ups is skipped and has no progress row.
+`rir_at_top` is the fewest reps left among the sets at the workout's heaviest
+weight (5 = 5 or more); null when none of them was answered.
 
 ## Who can read (and cannot)
 The trainee: their own gym rows. Owner: all members'. Captain: trainees' only.

@@ -89,6 +89,35 @@ void main() {
       expect(sent.toString(), allOf(contains('secs'), contains('meters')));
     });
 
+    test('rir and warmup: checked like the server, sent, not hashed', () {
+      String? p(LoggedSet set) =>
+          ImportSession.problemWith(session(sets: [set]), now: now);
+      const rir = LoggedSet(exerciseId: 'bench', weight: 50, reps: 12, rir: 2);
+      const warm = LoggedSet(
+        exerciseId: 'bench',
+        weight: 50,
+        reps: 12,
+        warmup: true,
+      );
+      expect((p(rir), p(warm)), (null, null));
+      for (final bad in const [
+        LoggedSet(exerciseId: 'a', weight: 1, reps: 1, rir: -1),
+        LoggedSet(exerciseId: 'a', weight: 1, reps: 1, rir: 6),
+        LoggedSet(exerciseId: 'a', weight: 1, reps: 1, rir: 1, warmup: true),
+        LoggedSet(exerciseId: 'a', weight: 0, reps: 1, secs: 60, rir: 1),
+        LoggedSet(exerciseId: 'a', weight: 0, reps: 1, secs: 60, warmup: true),
+      ]) {
+        expect(p(bad), 'effort', reason: '${bad.toJson()}');
+      }
+      final sent = ImportSession.fromSession(session(sets: const [rir, warm]));
+      expect(sent.sets.first['rir'], 2);
+      expect(sent.sets.last['warmup'], isTrue);
+      expect(
+        ImportSession.fromSession(session(sets: const [rir])).clientId,
+        ImportSession.fromSession(session()).clientId,
+      );
+    });
+
     test('mirrors what the server refuses', () {
       String? p(WorkoutSession s) => ImportSession.problemWith(s, now: now);
       expect(p(session()), isNull);

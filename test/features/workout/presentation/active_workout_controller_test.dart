@@ -206,6 +206,32 @@ void main() {
     expect(state(c).cursor!.setNumber, 1);
   });
 
+  test("an edit keeps the set's rir and warmup", () async {
+    await repo.saveDraft(
+      WorkoutDraft(
+        dayId: legacyDayId(0),
+        startedAt: now,
+        sets: const [
+          LoggedSet(exerciseId: 'a', weight: 20, reps: 12, rir: 2),
+          LoggedSet(exerciseId: 'a', weight: 10, reps: 12, warmup: true),
+        ],
+      ),
+    );
+    final c = ProviderContainer(
+      overrides: [
+        workoutRepositoryProvider.overrideWithValue(repo),
+        clockProvider.overrideWithValue(() => now),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(activeWorkoutControllerProvider.future);
+    await ctl(c).editSet(0, weight: 25, reps: 10);
+    await ctl(c).editSet(1, weight: 15, reps: 10);
+    final sets = state(c).draft.sets;
+    expect((sets[0].weight, sets[0].rir), (25, 2));
+    expect((sets[1].weight, sets[1].warmup), (15, true));
+  });
+
   test('out-of-range edits and deletes are ignored', () async {
     final c = await start(0);
     await ctl(c).logSet(weight: 20, reps: 12);

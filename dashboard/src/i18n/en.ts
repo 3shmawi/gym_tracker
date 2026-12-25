@@ -577,6 +577,7 @@ const base = {
   'diff.f.superset': 'superset',
   'diff.f.coachNote': 'coach note',
   'diff.f.targetWeight': 'target weight',
+  'diff.f.targetRir': 'reps left',
   'diff.f.secs': 'time',
   'diff.f.meters': 'distance',
   'cardio.min': '{n} min',
