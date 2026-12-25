@@ -9,6 +9,7 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/router/app_router.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/splash/animated_splash.dart';
+import 'package:gym_tracker/core/storage/private_database.dart';
 import 'package:gym_tracker/core/theme/app_colors.dart';
 import 'package:gym_tracker/core/theme/app_palette.dart';
 import 'package:gym_tracker/core/theme/brand_color_rule.dart';
@@ -39,6 +40,7 @@ import 'package:gym_tracker/features/workout/presentation/widgets/exercise_previ
 import 'package:gym_tracker/features/workout/presentation/widgets/level_card.dart';
 import 'package:gym_tracker/main.dart' as app;
 import 'package:integration_test/integration_test.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -1252,6 +1254,12 @@ Future<void> freshInstall(WidgetTester tester, {bool agreed = true}) async {
   Dependencies.workoutDatabase = null;
   await deleteDatabase(
     '${await getDatabasesPath()}/${WorkoutDatabase.fileName}',
+  );
+  await Dependencies.privateDatabase?.close();
+  Dependencies.privateDatabase = null;
+  final support = await getApplicationSupportDirectory();
+  await deleteDatabase(
+    '${support.path}/${PrivateDatabase.folderName}/${PrivateDatabase.fileName}',
   );
   if (agreed) {
     await prefs.setString(PrefsConsentStore.key, ConsentStore.current);

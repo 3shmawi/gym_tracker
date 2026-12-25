@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/ui/app_toast.dart';
+import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
+import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/body/data/body_share_asked_store.dart';
 import 'package:gym_tracker/features/body/data/prefs_body_units_store.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/domain/entities/body_share.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/body/presentation/body_sync.dart';
@@ -34,6 +38,20 @@ class _On extends BodyFlag {
 class _Off extends BodyFlag {
   @override
   bool build() => false;
+}
+
+class _BackupFlag extends TrainingBackupFlag {
+  new({required this.on});
+
+  final bool on;
+
+  @override
+  bool build() => on;
+}
+
+class _BackupOff extends BackupStatusController {
+  @override
+  BackupStatus build() => BackupStatus.off;
 }
 
 void main() {
@@ -100,6 +118,51 @@ void main() {
       await app.pump(tester, overrides: overrides(), at: '/body');
       expect(find.byType(BodyView), findsOneWidget);
       expect(find.text(l10nEn.bodyEmptyTitle), findsOneWidget);
+    });
+  });
+
+  group('only on this phone', () {
+    const banner = Key('body_only_phone_banner');
+
+    Future<void> openBody(WidgetTester tester, {bool flag = true}) async {
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      weigh(1, 81);
+      final app = GymApp();
+      await app.pump(
+        tester,
+        overrides: [
+          ...overrides(),
+          trainingBackupEnabledProvider.overrideWith(
+            () => _BackupFlag(on: flag),
+          ),
+          backupStatusProvider.overrideWith(_BackupOff.new),
+        ],
+        at: '/body',
+      );
+    }
+
+    testWidgets('backup off: offered, and gone once it is on', (tester) async {
+      await openBody(tester);
+      expect(find.byKey(banner), findsOneWidget);
+      ProviderScope.containerOf(tester.element(find.byType(BodyView)))
+          .read(backupStatusProvider.notifier)
+          .update(const BackupStatus(state: BackupState.upToDate));
+      await tester.pumpAndSettle();
+      expect(find.byKey(banner), findsNothing);
+    });
+
+    testWidgets('no backup to offer: nothing', (tester) async {
+      await openBody(tester, flag: false);
+      expect(find.byKey(banner), findsNothing);
+    });
+
+    testWidgets('shared with a gym: the account has them', (tester) async {
+      const share = BodyShare(membershipId: 'm1', photos: false);
+      queue.shares = [share];
+      remote.shares.add(share);
+      await openBody(tester);
+      expect(find.byType(BodyView), findsOneWidget);
+      expect(find.byKey(banner), findsNothing);
     });
   });
 

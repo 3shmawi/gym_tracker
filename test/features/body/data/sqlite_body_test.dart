@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/core/storage/private_database.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_queue.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_repository.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
@@ -8,7 +9,6 @@ import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_share.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/body/domain/usecases/body_entry_usecases.dart';
-import 'package:gym_tracker/features/workout/data/local/workout_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -16,7 +16,7 @@ import '../helpers.dart';
 
 void main() {
   sqfliteFfiInit();
-  late WorkoutDatabase db;
+  late PrivateDatabase db;
   late SqliteBodyRepository repo;
   late SqliteBodyQueue queue;
   late SharedPreferences prefs;
@@ -25,10 +25,9 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
-    db = await WorkoutDatabase.open(
+    db = await PrivateDatabase.open(
       factory: databaseFactoryFfi,
       path: inMemoryDatabasePath,
-      prefs: prefs,
     );
     clock = DateTime.utc(2026, 12, 18, 10);
     DateTime now() => clock = clock.add(const Duration(minutes: 1));
@@ -322,21 +321,30 @@ void main() {
       },
     );
 
-    test('cursor and cached shares live in the preferences', () async {
-      expect(await queue.pullCursor(), 0);
-      await queue.setPullCursor(42);
-      expect(prefs.getInt('body.pull_cursor'), 42);
-      expect(await queue.pullCursor(), 42);
-      await queue.setPullCursor(null);
-      expect(await queue.pullCursor(), 0);
-      const s = BodyShare(membershipId: 'm1', photos: true);
-      await queue.setCachedShares([s]);
-      expect(await queue.cachedShares(), [s]);
-      await queue.setCachedShares(const []);
-      expect(await queue.cachedShares(), isEmpty);
-      await prefs.setString('body.shares', 'not json');
-      expect(await queue.cachedShares(), isEmpty);
-    });
+    test(
+      'cursors live in the database, cached shares in the preferences',
+      () async {
+        expect(await queue.pullCursor(), 0);
+        await queue.setPullCursor(42);
+        expect(await db.getMeta('body.pull_cursor'), '42');
+        expect(prefs.containsKey('body.pull_cursor'), isFalse);
+        expect(await queue.pullCursor(), 42);
+        await queue.setPullCursor(null);
+        expect(await queue.pullCursor(), 0);
+        await queue.setPhotoPullCursor(9);
+        expect(await db.getMeta('body.photo_pull_cursor'), '9');
+        expect(await queue.photoPullCursor(), 9);
+        await db.setMeta('body.pull_cursor', 'not a number');
+        expect(await queue.pullCursor(), 0);
+        const s = BodyShare(membershipId: 'm1', photos: true);
+        await queue.setCachedShares([s]);
+        expect(await queue.cachedShares(), [s]);
+        await queue.setCachedShares(const []);
+        expect(await queue.cachedShares(), isEmpty);
+        await prefs.setString('body.shares', 'not json');
+        expect(await queue.cachedShares(), isEmpty);
+      },
+    );
   });
 
   group('use cases on a real database', () {

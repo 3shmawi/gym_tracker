@@ -1,11 +1,18 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/gym/domain/entities/coach_message.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../../features/body/helpers.dart';
 
 void main() {
   test(
@@ -40,5 +47,45 @@ void main() {
     await Dependencies.gymLocalRepository.saveOnboardingDone();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('gym.onboarding_done'), isTrue);
+  });
+
+  // Last: it gives the process a working database.
+  test('body and messages are kept in the private database', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    sqfliteFfiInit();
+    final root = await Directory.systemTemp.createTemp('azm_di_test');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          ..setMockMethodCallHandler(paths, (_) async => root.path);
+    databaseFactory = databaseFactoryFfi;
+    await databaseFactory.setDatabasesPath(root.path);
+    addTearDown(() async {
+      await Dependencies.workoutDatabase?.close();
+      await Dependencies.privateDatabase?.close();
+      Dependencies.workoutDatabase = null;
+      Dependencies.privateDatabase = null;
+      databaseFactory = null;
+      messenger.setMockMethodCallHandler(paths, null);
+      await root.delete(recursive: true);
+    });
+
+    await Dependencies.init();
+    final private = Dependencies.privateDatabase!.database;
+    await Dependencies.bodyRepository.upsert(entry(1));
+    await Dependencies.coachMessageStore.enqueue(
+      OutboxMessage(
+        clientId: 'c1',
+        membershipId: 'm1',
+        body: 'hi',
+        createdAt: DateTime.utc(2026),
+      ),
+    );
+    final old = Dependencies.workoutDatabase!.database;
+    for (final table in ['body_entries', 'coach_message_outbox']) {
+      expect(await private.query(table), hasLength(1), reason: table);
+      expect(await old.query(table), isEmpty, reason: table);
+    }
   });
 }

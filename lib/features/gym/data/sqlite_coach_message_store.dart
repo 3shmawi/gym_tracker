@@ -3,11 +3,10 @@ import 'package:gym_tracker/features/gym/domain/entities/coach_message.dart';
 import 'package:gym_tracker/features/gym/domain/repositories/coach_messages_repository.dart';
 import 'package:sqflite/sqflite.dart';
 
-/// [CoachMessageStore] on the phone's database (`coach_message_cache` and
-/// `coach_message_outbox`, schema version 4). These rows hold message text:
-/// the file is the app's private one (not in a backup folder), the rows go on
-/// sign-out and on account deletion ([clearAll]), and no error says what is in
-/// them.
+/// [CoachMessageStore] on `PrivateDatabase` (`coach_message_cache` and
+/// `coach_message_outbox`). These rows hold message text: the file is in the
+/// folder left out of the phone's backup, the rows go on sign-out and on
+/// account deletion ([clearAll]), and no error says what is in them.
 class SqliteCoachMessageStore implements CoachMessageStore {
   const new(this._db);
 
@@ -17,7 +16,7 @@ class SqliteCoachMessageStore implements CoachMessageStore {
   static const cacheTable = 'coach_message_cache';
   static const outboxTable = 'coach_message_outbox';
 
-  /// Creates both tables; safe to run again (the schema step and a new file).
+  /// Creates both tables; safe to run again (a schema step and a new file).
   static Future<void> createTables(DatabaseExecutor db) async {
     await db.execute('''
 CREATE TABLE IF NOT EXISTS $cacheTable(

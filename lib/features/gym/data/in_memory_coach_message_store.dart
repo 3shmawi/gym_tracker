@@ -5,6 +5,12 @@ import 'package:gym_tracker/features/gym/domain/repositories/coach_messages_repo
 /// [CoachMessageStore] in memory: tests, and a start where the phone's
 /// database did not open (messages then wait only until the app closes).
 class InMemoryCoachMessageStore implements CoachMessageStore {
+  new({this.onClear});
+
+  /// Remembers an erase for the next start: older messages may still be on
+  /// the phone.
+  final Future<void> Function()? onClear;
+
   final Map<String, List<CoachMessage>> _cache = {};
   final List<OutboxMessage> _outbox = [];
 
@@ -60,5 +66,6 @@ class InMemoryCoachMessageStore implements CoachMessageStore {
   Future<void> clearAll() async {
     _cache.clear();
     _outbox.clear();
+    await onClear?.call();
   }
 }

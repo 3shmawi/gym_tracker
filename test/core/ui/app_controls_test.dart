@@ -302,5 +302,50 @@ void main() {
     });
   });
 
+  group(AppBanner, () {
+    testWidgets('an action under the text, in both directions', (tester) async {
+      for (final locale in ['en', 'ar']) {
+        var tapped = 0;
+        await tester.pumpApp(
+          Center(
+            child: AppBanner(
+              icon: Icons.info_outline,
+              text: 'A long enough line of text to set the width',
+              actionLabel: 'Do it',
+              actionKey: const Key('act'),
+              onAction: () => tapped++,
+            ),
+          ),
+          locale: Locale(locale),
+        );
+        final action = tester.getRect(find.byKey(const Key('act')));
+        final text = tester.getRect(find.textContaining('A long enough'));
+        expect(action.height, greaterThanOrEqualTo(48));
+        expect(action.width, greaterThanOrEqualTo(48));
+        expect(action.top, greaterThanOrEqualTo(text.bottom));
+        expect(
+          locale == 'ar' ? action.right : action.left,
+          locale == 'ar' ? text.right : text.left,
+        );
+        await tester.tap(find.byKey(const Key('act')));
+        expect(tapped, 1);
+      }
+    });
+
+    testWidgets('without one: no button', (tester) async {
+      await tester.pumpApp(
+        const AppBanner(icon: Icons.info_outline, text: 'x'),
+      );
+      expect(find.byType(TextButton), findsNothing);
+    });
+
+    test('a label and a callback go together', () {
+      expect(
+        () => AppBanner(icon: Icons.info_outline, text: 'x', actionLabel: 'y'),
+        throwsAssertionError,
+      );
+    });
+  });
+
   screenUiTests('log_dock', () => const _LogDockShowcase());
 }
