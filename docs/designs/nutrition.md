@@ -90,7 +90,8 @@ Names are proposals; the builder checks them against the newest migration.
 - RLS on every table; writes only through functions (`save_nutrition_plan`,
   `save_nutrition_days`, `set_nutrition_share`, template functions). Reuse
   `private.i_own_coach` and `private.coach_can_read`.
-- Turning sharing off hides past days too. Turning it on again starts from today.
+- Turning sharing off hides past days too, and clears the day counts already sent
+  in check-ins (N2a). Turning it on again starts from today.
 - When a membership ends, a trigger deletes the plan body and the share. The
   client's days stay theirs.
 - Deleting the account, or erasing the backup, deletes all of it; "Remove from
@@ -118,7 +119,7 @@ are being edited.
 
 ## Check-in (N2)
 The server adds `nutrition` (followed, partly, not followed and not-logged day
-counts) in `submit_checkin`, only with a share. The phone sends nothing new, so
+counts of the 7 days before the check-in day) in `submit_checkin`, only with a share. The phone sends nothing new, so
 old app versions keep working. The client can remove it later:
 `stop_sharing_checkin` gets a new value, `nutrition`, and its `all` covers it too. The 0–100 % slider stays.
 

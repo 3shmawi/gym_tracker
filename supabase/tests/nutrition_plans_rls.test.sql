@@ -64,7 +64,7 @@ $$ select string_agg(coalesce(e ->> 'reason', e ->> 'result'), ',' order by ord)
 grant execute on function pg_temp.login(int), pg_temp.anon(), pg_temp.back(), pg_temp.m(text, int), pg_temp.d(int),
   pg_temp.body(int, int, int), pg_temp.day(int, uuid, text, int, int), pg_temp.send(jsonb[]) to public;
 
-select plan(50);
+select plan(65);
 
 select is((select relrowsecurity from pg_class where oid = 'public.nutrition_plans'::regclass), true, 'RLS is on');
 select ok(not has_table_privilege('anon', 'public.nutrition_plans', 'select')
@@ -125,7 +125,7 @@ select is(private.nutrition_problem('{"targets":{"protein_g":"160","carbs_g":210
 select is(private.nutrition_problem('{"targets":{"protein_g":160,"carbs_g":210}}', false), 'fat out of range', 'all three are needed');
 select is(private.nutrition_problem('{"targets":{"protein_g":160,"carbs_g":210,"fat_g":69,"kcal":5}}', false), 'bad targets', 'calories are never sent');
 select is(private.nutrition_problem('{"targets":[]}', false), 'bad targets', 'targets are an object');
-select is(private.nutrition_problem(pg_temp.body(160, 210, 69) || '{"meals":[]}', false), 'bad shape', 'meals come with N2');
+select is(private.nutrition_problem(pg_temp.body(160, 210, 69) || '{"meals":[]}', false), 'bad meals', 'an empty list of meals is refused');
 select is(private.nutrition_problem('[]', false), 'not an object', 'an array is not a plan');
 select is(private.nutrition_problem(null, false), 'not an object', 'nor is null');
 select is(private.nutrition_problem(pg_temp.body(160, 210, 69) || jsonb_build_object('note', repeat('x', 500)), false), null, 'a note of 500 is fine');
@@ -137,6 +137,83 @@ select is(private.nutrition_problem(pg_temp.body(160, 210, 69) || '{"note":5}', 
 select is(private.nutrition_problem(pg_temp.body(160, 210, 69) || '{"note":"''; drop table people; --"}', false), null, 'SQL in a note is only text');
 select pg_temp.login(1);
 select throws_ok($$ select public.save_nutrition_plan(pg_temp.m('a', 3), 2, pg_temp.body(100, 193, 3)) $$, '22023', 'invalid_nutrition: calories too low', 'the save says why it refused');
+
+
+-- ---- meals (N2a) -------------------------------------------------------------
+select pg_temp.back();
+-- One option, one meal, a plan with the given meals.
+create function pg_temp.opt(p_id text, p_extra jsonb default '{}') returns jsonb language sql immutable as
+$$ select jsonb_build_object('id', p_id, 'name', 'Koshary') || p_extra $$;
+create function pg_temp.meal(p_id text, p_options jsonb default null) returns jsonb language sql immutable as
+$$ select jsonb_build_object('id', p_id, 'name', 'Lunch',
+     'options', coalesce(p_options, jsonb_build_array(pg_temp.opt('o1')))) $$;
+create function pg_temp.plan_with(p_meals jsonb) returns jsonb language sql immutable as
+$$ select pg_temp.body(160, 210, 69) || jsonb_build_object('meals', p_meals) $$;
+create function pg_temp.n_meals(p int) returns jsonb language sql immutable as
+$$ select jsonb_agg(pg_temp.meal('m' || n)) from generate_series(1, p) n $$;
+create function pg_temp.n_options(p int) returns jsonb language sql immutable as
+$$ select jsonb_agg(pg_temp.opt('o' || n)) from generate_series(1, p) n $$;
+-- The plan's verdict on one bad option, and on one bad meal.
+create function pg_temp.bad_option(p jsonb) returns text language sql immutable as
+$$ select private.nutrition_problem(pg_temp.plan_with(jsonb_build_array(pg_temp.meal('m1', jsonb_build_array(p)))), false) $$;
+create function pg_temp.bad_meal(p jsonb) returns text language sql immutable as
+$$ select private.nutrition_problem(pg_temp.plan_with(jsonb_build_array(p)), false) $$;
+
+select is(private.nutrition_problem(pg_temp.plan_with(jsonb_build_array(pg_temp.meal('m1', jsonb_build_array(
+    pg_temp.opt('o1', '{"foods":"Rice 200 g\nلحمة 150 g","protein_g":55,"carbs_g":72,"fat_g":23}'),
+    pg_temp.opt('o2'))))), false), null, 'a meal with options, with and without foods and macros');
+select is(private.nutrition_problem(pg_temp.plan_with(pg_temp.n_meals(8)), false), null, '8 meals are fine');
+select is(private.nutrition_problem(pg_temp.plan_with(pg_temp.n_meals(9)), false), 'bad meals', '9 are not');
+select is(pg_temp.bad_meal(pg_temp.meal('m1', pg_temp.n_options(6))), null, '6 options are fine');
+select is(pg_temp.bad_meal(pg_temp.meal('m1', pg_temp.n_options(7))), 'bad meals', '7 are not');
+select is(array(select private.nutrition_problem(pg_temp.plan_with(v), false) from unnest(array[
+    'null', '5', '"x"', '{}', 'true', '[null]', '[5]', '["x"]', '[[]]', '[{}]']::jsonb[]) v),
+  array_fill('bad meals'::text, array[10]), 'meals that are not a list of meals');
+select is(array(select pg_temp.bad_meal(v) from unnest(array[
+    pg_temp.meal('m1') - 'id', pg_temp.meal('m1') - 'name', pg_temp.meal('m1') - 'options',
+    pg_temp.meal('m1') || '{"kcal":5}', pg_temp.meal('m1') || '{"id":1}', pg_temp.meal('m1') || '{"id":null}',
+    pg_temp.meal(''), pg_temp.meal('M1'), pg_temp.meal(repeat('a', 17)), pg_temp.meal(E'm1\n'), pg_temp.meal('m-1'),
+    pg_temp.meal('m1') || '{"name":5}', pg_temp.meal('m1') || '{"name":""}', pg_temp.meal('m1') || '{"name":" x"}',
+    pg_temp.meal('m1') || '{"name":"a\nb"}', pg_temp.meal('m1') || jsonb_build_object('name', repeat('x', 61)),
+    pg_temp.meal('m1') || jsonb_build_object('name', 'a' || U&'\202E' || 'b'),
+    pg_temp.meal('m1') || jsonb_build_object('name', 'a' || U&'\2028' || 'b'),
+    pg_temp.meal('m1') || '{"name":"a\tb"}',
+    pg_temp.meal('m1') || '{"options":{}}', pg_temp.meal('m1') || '{"options":"x"}',
+    pg_temp.meal('m1') || '{"options":[]}', pg_temp.meal('m1') || '{"options":[5]}',
+    pg_temp.meal('m1') || '{"options":[null]}',
+    pg_temp.meal('m1', jsonb_build_array(pg_temp.opt('o1'), pg_temp.opt('o1')))]) v),
+  array_fill('bad meals'::text, array[25]), 'hostile meals are refused, none raises');
+select is(private.nutrition_problem(pg_temp.plan_with(jsonb_build_array(pg_temp.meal('m1'), pg_temp.meal('m1'))), false), 'bad meals', 'meal ids are unique');
+select is(private.nutrition_problem(pg_temp.plan_with(jsonb_build_array(pg_temp.meal('m1'), pg_temp.meal('m2'))), false), null, 'option ids only within their meal');
+select is(array(select pg_temp.bad_option(v) from unnest(array[
+    pg_temp.opt('o1') - 'id', pg_temp.opt('o1') - 'name', pg_temp.opt('O1'), pg_temp.opt('o1', '{"id":[]}'),
+    pg_temp.opt('o1', '{"kcal":5}'), pg_temp.opt('o1', '{"name":{}}'),
+    pg_temp.opt('o1', '{"foods":5}'), pg_temp.opt('o1', '{"foods":null}'), pg_temp.opt('o1', '{"foods":""}'),
+    pg_temp.opt('o1', '{"foods":"x "}'), pg_temp.opt('o1', jsonb_build_object('foods', repeat('x', 301))),
+    pg_temp.opt('o1', jsonb_build_object('foods', 'a' || U&'\2066' || 'b')),
+    pg_temp.opt('o1', jsonb_build_object('foods', 'a' || U&'\2029' || 'b')),
+    pg_temp.opt('o1', '{"protein_g":1}'), pg_temp.opt('o1', '{"protein_g":1,"carbs_g":2}'),
+    pg_temp.opt('o1', '{"protein_g":null,"carbs_g":null,"fat_g":null}'),
+    pg_temp.opt('o1', '{"protein_g":"1","carbs_g":2,"fat_g":3}'),
+    pg_temp.opt('o1', '{"protein_g":1.5,"carbs_g":2,"fat_g":3}'),
+    pg_temp.opt('o1', '{"protein_g":-1,"carbs_g":2,"fat_g":3}'),
+    pg_temp.opt('o1', '{"protein_g":1001,"carbs_g":2,"fat_g":3}'),
+    pg_temp.opt('o1', '{"protein_g":1,"carbs_g":1001,"fat_g":3}'),
+    pg_temp.opt('o1', '{"protein_g":1,"carbs_g":2,"fat_g":401}'),
+    pg_temp.opt('o1', '{"protein_g":1e400,"carbs_g":2,"fat_g":3}'),
+    pg_temp.opt('o1', '{"protein_g":true,"carbs_g":[],"fat_g":{}}')]) v),
+  array_fill('bad meals'::text, array[24]), 'hostile options are refused, none raises');
+select is(pg_temp.bad_option(pg_temp.opt('o1', jsonb_build_object('foods', repeat('ف', 300), 'name', repeat('x', 60)))), null, 'names of 60 and foods of 300 are fine');
+select is(private.nutrition_problem(pg_temp.plan_with(pg_temp.n_meals(1)), true), 'bad shape', 'own targets have no meals');
+select pg_temp.login(8);
+select throws_ok($$ select public.save_personal_nutrition(0, pg_temp.plan_with(pg_temp.n_meals(1))) $$, '22023', 'invalid_nutrition: bad shape', 'and saving them says so');
+select pg_temp.back();
+select pg_temp.login(1);
+select is(public.save_nutrition_plan(pg_temp.m('a', 4), 0, pg_temp.plan_with(pg_temp.n_meals(2))) ->> 'version', '1', 'the coach saves a plan with meals');
+select throws_ok($$ select public.save_nutrition_plan(pg_temp.m('a', 4), 1, pg_temp.plan_with(pg_temp.n_meals(9))) $$, '22023', 'invalid_nutrition: bad meals', 'and is told when they are wrong');
+select pg_temp.back();
+delete from public.nutrition_plans where membership_id = pg_temp.m('a', 4);
+select pg_temp.login(1);
 
 -- ---- removing, leaving -------------------------------------------------------
 select is(public.save_nutrition_plan(pg_temp.m('a', 3), 2, null) ->> 'version', '0', 'the coach can remove the plan');
