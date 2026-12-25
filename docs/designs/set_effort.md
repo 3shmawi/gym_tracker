@@ -80,3 +80,13 @@ records; a plan saved by an old app keeps `target_rir`.
 2. It asks after every normal set, skipping is free, and a switch in Settings
    stops the question.
 3. Everyone sees the estimate, coached or not.
+
+## Added while building
+- Neither `rir` nor `warmup` is allowed on a cardio round, and `target_rir` is
+  only for `kg`, `plate` and `reps` exercises. It goes away when the unit changes
+  to seconds or cardio.
+- `save_plan` didn't need a change: its helpers do the work.
+- The progress views add `warmup_sets` and `rir_at_top`: the fewest reps left
+  among the sets at the heaviest weight, empty when none was answered.
+- The app drops a bad `rir`, `warmup` or `target_rir` instead of refusing the
+  whole workout or plan.

@@ -32,6 +32,8 @@ export interface PlanExercise {
   readonly coachNote?: string;
   /** The coach's target weight, in `unit` (kg or plate only). */
   readonly targetWeight?: number;
+  /** The reps the coach wants left in reserve after each set (not for seconds or cardio). */
+  readonly targetRir?: number;
   /**
    * Top of a rep range (`reps` is then its bottom); absent = a fixed target.
    * Set by the member in the app (docs/designs/rep_ranges.md); the dashboard
@@ -73,6 +75,7 @@ export const LIMITS = {
   maxWeightStep: 50,
   maxCoachNote: 200,
   maxTargetWeight: 1000,
+  maxTargetRir: 5,
   maxCardioSecs: 36_000,
   maxCardioMeters: 300_000,
   newSets: 3,
@@ -145,6 +148,10 @@ export function targetWeightOk(value: number, unit: Unit): boolean {
   return unit === 'kg' && Number(value.toFixed(2)) === value;
 }
 
+export function targetRirOk(value: number, unit: Unit): boolean {
+  return Number.isInteger(value) && value >= 0 && value <= LIMITS.maxTargetRir && unit !== 'seconds' && unit !== 'cardio';
+}
+
 /** A typed note as it is stored: only line endings and the edges change. */
 export const cleanCoachNote = (raw: string): string => raw.replace(/\r\n?/g, '\n').trim();
 
@@ -156,12 +163,12 @@ export function parseTargetWeight(text: string, unit: Unit): number | null {
   return targetWeightOk(value, unit) ? value : null;
 }
 
-/** The plan without the coach's notes and target weights: they belong to one client. */
+/** The plan without the coach's notes and targets (weight, reps left): they belong to one client. */
 export function withoutCoachFields(plan: Plan): Plan {
   return {
     days: plan.days.map((d) => ({
       ...d,
-      exercises: d.exercises.map((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'coachNote' && k !== 'targetWeight')) as unknown as PlanExercise),
+      exercises: d.exercises.map((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'coachNote' && k !== 'targetWeight' && k !== 'targetRir')) as unknown as PlanExercise),
     })),
   };
 }
@@ -214,7 +221,7 @@ export function parsePlan(body: unknown): Plan | null {
     const exercises: PlanExercise[] = [];
     for (const e of d.exercises as unknown[]) {
       if (!isObject(e)) return null;
-      const keys = Object.keys(e).filter((k) => k !== 'unit' && k !== 'top' && k !== 'coach_note' && k !== 'target_weight' && k !== 'secs' && k !== 'meters' && k !== 'dist');
+      const keys = Object.keys(e).filter((k) => k !== 'unit' && k !== 'top' && k !== 'coach_note' && k !== 'target_weight' && k !== 'target_rir' && k !== 'secs' && k !== 'meters' && k !== 'dist');
       if (!sameKeys(Object.fromEntries(keys.map((k) => [k, 1])), ['id', 'name', 'reps', 'rest', 'sets', 'step', 'superset'])) return null;
       const exName = readName(e.name);
       if (!exName || typeof e.id !== 'string' || !isInt(e.sets) || !isInt(e.reps) || !isInt(e.rest)) return null;
@@ -224,6 +231,7 @@ export function parsePlan(body: unknown): Plan | null {
       // A malformed hint is dropped: it must never make a plan unreadable.
       const coachNote = typeof e.coach_note === 'string' && coachNoteOk(e.coach_note) ? { coachNote: e.coach_note } : {};
       const targetWeight = typeof e.target_weight === 'number' && targetWeightOk(e.target_weight, unit) ? { targetWeight: e.target_weight } : {};
+      const targetRir = typeof e.target_rir === 'number' && targetRirOk(e.target_rir, unit) ? { targetRir: e.target_rir } : {};
       if ('top' in e && !isInt(e.top)) return null;
       const top = isInt(e.top) ? { top: e.top } : {};
       // A cardio target is not a hint: a bad one makes the plan unreadable.
@@ -233,7 +241,7 @@ export function parsePlan(body: unknown): Plan | null {
         ...(isInt(e.meters) ? { meters: e.meters } : {}),
         ...(e.dist === 'm' ? { inMeters: true as const } : {}),
       };
-      exercises.push({ id: e.id, name: exName, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, superset: e.superset, unit, ...coachNote, ...targetWeight, ...top, ...cardio });
+      exercises.push({ id: e.id, name: exName, sets: e.sets, reps: e.reps, rest: e.rest, step: e.step, superset: e.superset, unit, ...coachNote, ...targetWeight, ...targetRir, ...top, ...cardio });
     }
     days.push({ id: d.id, name, exercises });
   }
@@ -258,6 +266,7 @@ export function toBody(plan: Plan): { days: unknown[] } {
         ...(e.unit === 'kg' ? {} : { unit: e.unit }),
         ...(e.coachNote === undefined ? {} : { coach_note: e.coachNote }),
         ...(e.targetWeight === undefined ? {} : { target_weight: e.targetWeight }),
+        ...(e.targetRir === undefined ? {} : { target_rir: e.targetRir }),
         ...(e.top === undefined ? {} : { top: e.top }),
         ...(e.secs === undefined ? {} : { secs: e.secs }),
         ...(e.meters === undefined ? {} : { meters: e.meters }),
@@ -301,6 +310,7 @@ export function planProblem(plan: Plan): string | null {
       exIds.add(e.id);
       if (e.coachNote !== undefined && !coachNoteOk(e.coachNote)) return 'bad coach note';
       if (e.targetWeight !== undefined && !targetWeightOk(e.targetWeight, e.unit)) return 'target weight out of range';
+      if (e.targetRir !== undefined && !targetRirOk(e.targetRir, e.unit)) return 'target rir out of range';
       if (!isValidName(e.name)) return 'bad exercise name';
       if (!isInt(e.sets) || e.sets < LIMITS.minSets || e.sets > LIMITS.maxSets) return 'sets out of range';
       if (!isInt(e.reps) || e.reps < LIMITS.minReps || e.reps > LIMITS.maxReps) return 'reps out of range';

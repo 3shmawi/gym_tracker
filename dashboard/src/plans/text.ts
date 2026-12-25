@@ -57,6 +57,7 @@ const FIELD_KEY: Record<TargetField, MessageKey> = {
   superset: 'diff.f.superset',
   coachNote: 'diff.f.coachNote',
   targetWeight: 'diff.f.targetWeight',
+  targetRir: 'diff.f.targetRir',
   secs: 'diff.f.secs',
   meters: 'diff.f.meters',
   // Written in km or m: the same word as the distance.

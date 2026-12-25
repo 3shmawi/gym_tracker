@@ -13,21 +13,48 @@ class LoggedSet {
     required this.reps,
     this.secs,
     this.meters,
+    this.rir,
+    this.warmup = false,
   });
 
   /// One round of cardio: weight 0 and 1 rep, neutral for every reader
   /// (docs/designs/cardio_logging.md).
   const new cardio({required this.exerciseId, this.secs, this.meters})
     : weight = 0,
-      reps = 1;
+      reps = 1,
+      rir = null,
+      warmup = false;
 
-  factory fromJson(Map<String, Object?> json) => LoggedSet(
-    exerciseId: json['exercise']! as String,
-    weight: (json['weight']! as num).toDouble(),
-    reps: json['reps']! as int,
-    secs: json['secs'] as int?,
-    meters: json['meters'] as int?,
-  );
+  factory fromJson(Map<String, Object?> json) {
+    final effort = readEffort(json);
+    return LoggedSet(
+      exerciseId: json['exercise']! as String,
+      weight: (json['weight']! as num).toDouble(),
+      reps: json['reps']! as int,
+      secs: json['secs'] as int?,
+      meters: json['meters'] as int?,
+      rir: effort.rir,
+      warmup: effort.warmup,
+    );
+  }
+
+  /// Highest [rir]; it means "this many or more".
+  static const maxRir = 5;
+
+  /// The `rir` and `warmup` of a stored set. A bad value is dropped, never
+  /// thrown on: a hint must not make a workout unreadable. A warm-up has no
+  /// [rir], a cardio set has neither.
+  static ({int? rir, bool warmup}) readEffort(Map<String, Object?> json) {
+    if (json['secs'] != null || json['meters'] != null) {
+      return (rir: null, warmup: false);
+    }
+    if (json['warmup'] == true) return (rir: null, warmup: true);
+    final rir = json['rir'];
+    return (
+      rir: rir is int && rir >= 0 && rir <= maxRir ? rir : null,
+      warmup: false,
+    );
+  }
 
   final String exerciseId;
 
@@ -41,6 +68,12 @@ class LoggedSet {
   /// Cardio only: the distance of the round, metres.
   final int? meters;
 
+  /// Reps left in reserve, 0 to [maxRir]; null = not said.
+  final int? rir;
+
+  /// A warm-up set.
+  final bool warmup;
+
   /// A set with a time or a distance, whatever the plan says.
   bool get isCardio => secs != null || meters != null;
 
@@ -50,6 +83,8 @@ class LoggedSet {
     'reps': reps,
     'secs': ?secs,
     'meters': ?meters,
+    'rir': ?rir,
+    if (warmup) 'warmup': true,
   };
 
   @override
@@ -59,10 +94,13 @@ class LoggedSet {
       other.weight == weight &&
       other.reps == reps &&
       other.secs == secs &&
-      other.meters == meters;
+      other.meters == meters &&
+      other.rir == rir &&
+      other.warmup == warmup;
 
   @override
-  int get hashCode => Object.hash(exerciseId, weight, reps, secs, meters);
+  int get hashCode =>
+      Object.hash(exerciseId, weight, reps, secs, meters, rir, warmup);
 }
 
 /// A finished workout: which plan day, when, and every set.
@@ -115,8 +153,8 @@ class WorkoutSession {
   /// A workout has no id of its own: this is `sha256(day_id|finished_at|sets)`
   /// (hex, 64 characters; `finished_at` UTC ISO-8601, `sets` the JSON of the
   /// list with only `exercise`, `weight` and `reps`: an old app drops the
-  /// cardio keys and must compute the same id), so the same workout always
-  /// has the same id. It is the server's
+  /// cardio keys, `rir` and `warmup`, and must compute the same id), so the
+  /// same workout always has the same id. It is the server's
   /// `client_id` and the key of the phone's database: saving, uploading or
   /// restoring a workout twice is a no-op (decision doc §17).
   String get clientId {

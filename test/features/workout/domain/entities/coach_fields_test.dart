@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
@@ -115,6 +116,57 @@ void main() {
       expect(read('plate', 1001), isNull);
       expect(read('reps', 10), isNull);
       expect(read('seconds', 10), isNull);
+    });
+  });
+
+  group('target_rir', () {
+    Exercise read(Object? rir, [String unit = 'kg']) =>
+        Exercise.fromJson(json({'unit': unit, 'target_rir': rir}));
+
+    test('round trip, written only when set', () {
+      final e = read(2);
+      expect(e.targetRir, 2);
+      expect(Exercise.fromJson(e.toJson()), e);
+      expect(Exercise.fromJson(e.toJson()).hashCode, e.hashCode);
+      expect(e, isNot(Exercise.fromJson(json())));
+      expect(Exercise.fromJson(json()).toJson(), isNot(contains('target_rir')));
+    });
+
+    test('a hostile value reads as none, never throws', () {
+      for (final bad in <Object?>[null, '2', 2.5, -1, 6, true, <int>[]]) {
+        expect(read(bad).targetRir, isNull, reason: '$bad');
+      }
+      for (final unit in ['kg', 'plate', 'reps']) {
+        expect(read(0, unit).targetRir, 0);
+        expect(read(5, unit).targetRir, 5);
+      }
+      expect(read(2, 'seconds').targetRir, isNull);
+      expect(read(2, 'cardio').targetRir, isNull);
+    });
+
+    test('copies keep it; a unit that has none drops it', () {
+      final e = read(2);
+      expect(e.copyWith(targetSets: 4).targetRir, 2);
+      expect(e.copyWith(unit: ExerciseUnit.plate).targetRir, 2);
+      expect(e.copyWith(unit: ExerciseUnit.reps).targetRir, 2);
+      expect(e.copyWith(unit: ExerciseUnit.seconds).targetRir, isNull);
+      expect(e.copyWith(unit: ExerciseUnit.cardio).targetRir, isNull);
+      expect(e.withRange(8).targetRir, 2);
+      expect(e.withCardio(const CardioTarget(secs: 60)).targetRir, 2);
+    });
+
+    test('plan rules', () {
+      Exercise e(int rir, [ExerciseUnit unit = ExerciseUnit.kg]) => Exercise(
+        id: 'e',
+        name: const LocalizedName(ar: 'ا', en: 'E'),
+        unit: unit,
+        targetRir: rir,
+      );
+      expect(validatePlan(planOf(e(0))), isNull);
+      expect(validatePlan(planOf(e(5, ExerciseUnit.reps))), isNull);
+      for (final bad in [e(-1), e(6), e(1, ExerciseUnit.seconds)]) {
+        expect(validatePlan(planOf(bad)), 'target rir out of range');
+      }
     });
   });
 
