@@ -27,7 +27,7 @@ export type Route =
   | { readonly name: 'sign_in' }
   | { readonly name: 'gyms' }
   | { readonly name: 'members'; readonly gymId: string }
-  | { readonly name: 'member'; readonly gymId: string; readonly memberId: string; readonly tab?: 'checkins' | 'messages' | 'payments' | undefined; readonly week?: string | undefined }
+  | { readonly name: 'member'; readonly gymId: string; readonly memberId: string; readonly tab?: 'nutrition' | 'checkins' | 'messages' | 'payments' | undefined; readonly week?: string | undefined }
   | { readonly name: 'member_plan'; readonly gymId: string; readonly memberId: string; readonly open?: PlanAction | undefined }
   | { readonly name: 'add_members'; readonly gymId: string; readonly role: 'trainee' | 'captain' }
   | { readonly name: 'exercises'; readonly gymId: string }
@@ -61,6 +61,9 @@ export function parsePath(pathname: string, search = ''): Route {
     const open = plan[3] ? ACTION_OF[plan[3]] : undefined;
     return open ? { name: 'member_plan', gymId: plan[1], memberId: plan[2], open } : { name: 'member_plan', gymId: plan[1], memberId: plan[2] };
   }
+  // The Nutrition tab of a coach's client page (N1c).
+  const nutrition = /^\/g\/([^/]+)\/members\/([^/]+)\/nutrition$/.exec(path);
+  if (nutrition?.[1] && nutrition[2] && isGymId(nutrition[1]) && isGymId(nutrition[2])) return { name: 'member', gymId: nutrition[1], memberId: nutrition[2], tab: 'nutrition' };
   // The Messages tab of a coach's client page (C3b).
   const messages = /^\/g\/([^/]+)\/members\/([^/]+)\/messages$/.exec(path);
   if (messages?.[1] && messages[2] && isGymId(messages[1]) && isGymId(messages[2])) return { name: 'member', gymId: messages[1], memberId: messages[2], tab: 'messages' };
@@ -126,7 +129,7 @@ export function pathOf(route: Route): string {
     case 'members':
       return `/g/${route.gymId}/members`;
     case 'member':
-      return `/g/${route.gymId}/members/${route.memberId}${route.tab === 'checkins' ? `/checkins${route.week && dateOnly(route.week) ? `/${route.week}` : ''}` : route.tab === 'messages' ? '/messages' : route.tab === 'payments' ? '/payments' : ''}`;
+      return `/g/${route.gymId}/members/${route.memberId}${route.tab === 'checkins' ? `/checkins${route.week && dateOnly(route.week) ? `/${route.week}` : ''}` : route.tab === 'messages' ? '/messages' : route.tab === 'payments' ? '/payments' : route.tab === 'nutrition' ? '/nutrition' : ''}`;
     case 'member_plan':
       return `/g/${route.gymId}/members/${route.memberId}/plan${route.open ? `/${ACTION_PATH[route.open]}` : ''}`;
     case 'add_members':
