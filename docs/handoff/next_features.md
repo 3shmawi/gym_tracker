@@ -65,7 +65,7 @@ and wait for green again.
 |---|---|---|---|
 | A | N1a | | |
 | B | E1 | | |
-| C | not started: backup change and real phones first | | |
+| C | not started: real phones first | | |
 
 ### Start message for a session
 > Read CLAUDE.md, docs/handoff/next_features.md and docs/designs/<spec>.md. You
