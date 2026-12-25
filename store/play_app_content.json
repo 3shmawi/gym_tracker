@@ -227,7 +227,7 @@
         {
           "q": "Health and fitness → Health info",
           "q_ar": "الصحة واللياقة البدنية ← المعلومات الصحية",
-          "a": "Collected · not shared · not ephemeral · optional · App functionality (notes and body measurements, only with backup or a gym share on)",
+          "a": "Collected · not shared · not ephemeral · optional · App functionality (notes and body measurements, only with backup or a gym share on; with online coaching: check-ins, nutrition targets, daily answers and water)",
           "choice": true
         },
         {
@@ -288,6 +288,7 @@
         "Paid-until date (online coaching C4a3, docs/features/online_coaching.md, checked 2026-12-20): the coach records on their web page the date a client has paid until; the client's app only shows that one date (\"Paid until 15 Jan\" or \"Due since 3 days\") on the coach card. The app collects no financial information from the user, shows no price or amount, takes no payment and has no pay button or link, and nothing is unlocked by it, so \"Financial features\" stays \"none\" and no new Data safety row is added for the app. Coaches bill their clients outside the app.",
         "Typed cardio time and distance (docs/designs/cardio_logging.md, checked 2026-12-23): no new data type; they are part of the workout logs already declared as Fitness info. No location and no health platform is read.",
         "Coach note and target weight (docs/designs/coach_exercise_notes.md, checked 2026-12-22): no new data type. The app receives them from the captain or coach as part of the plan; a plan save or backup can carry them back under types already declared (Fitness info, Health info, Other user-generated content).",
+        "Nutrition targets (N1, docs/designs/nutrition.md, checked 2026-12-25): targets, daily answers and water are Health info, already declared; Google's definitions don't name food or diet, so this is the careful reading. Optional; the answers leave the phone only with backup or a share with the member's own coach; not shared with anyone else, App functionality, deleted with the backup, the coach space (targets) or the account. No amounts in analytics or error reports, no new SDK.",
         "Health info and Other user-generated content: the notes a member writes (free text, may mention how they felt or an injury), sent only when the member turns backup on, never seen by a gym. Google's definitions (Data safety help, read 2026-12-03): Other user-generated content names \"notes\" as an example; Health info covers symptoms.",
         "Before submitting: PostHog → Project settings → Discard client IP data, and Sentry → Security & Privacy → Prevent storing of IP addresses. If either stays off, also declare Location → Approximate location (Analytics).",
         "Gym card (checked 2026-12-14, the app side of docs/features/gym_card.md): no answer changes. The card's name and card number are the Name and User IDs already declared for gym members; a check-in is the gym's attendance record, covered by Fitness info. The offline copy of the card and the 10:00 reminders stay on the phone and are never sent. No location, no new SDK that sends data (barcode_widget and screen_brightness run on the phone only).",
@@ -334,10 +335,17 @@
           "q_ar": "الميزات الصحية",
           "a": "Activity and fitness",
           "choice": true
+        },
+        {
+          "q": "Health features: also tick this before the nutrition flag goes on, not earlier",
+          "q_ar": "الميزات الصحية: اختر هذه أيضًا قبل تفعيل ميزة التغذية، وليس قبل ذلك",
+          "a": "Nutrition and Weight Management",
+          "choice": true
         }
       ],
       "notes": [
-        "Workout logging and rep counting only: not a medical device, no health records, no disease management."
+        "Nutrition targets (N1, docs/designs/nutrition.md, checked 2026-12-25 on the Health apps declaration page): Play asks to declare every health feature the app offers to its users, one or more. Nutrition is behind the flag nutrition, off for everyone today, so its box is ticked just before the flag goes on. The app shows daily protein, carbs, fat and water targets and one answer a day; it gives no medical advice.",
+        "Today: workout logging and rep counting only: not a medical device, no health records, no disease management."
       ]
     },
     {

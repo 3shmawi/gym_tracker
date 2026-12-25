@@ -27,6 +27,8 @@ Definitions used (read 2026-11-04):
 | Phone number of a coach's client | **only when a coach saves it** for the client in their coach space (online coaching); the client sees it in Profile | Supabase | until the coach space ends or the account is deleted | yes |
 | Name typed on a join request to a coach (optional, up to 40 characters) and the request time | the member sends a coach request | Supabase | 90 days after the request is answered | yes |
 | Weekly check-in to a coach: how the week felt, energy, sleep, hunger, plan adherence, a note (up to 1000 characters) and, only if the member turns it on, one body measurement from the last 10 days | the member sends a check-in (online coaching C2c) | Supabase | until the coach space ends or the account is deleted | yes |
+| Nutrition targets a coach sets (protein, carbs, fat, water) and a note (up to 500 characters) | a coach sets them for a client (behind the flag `nutrition`) | Supabase (`nutrition_plans`) | until the coaching ends or the account is deleted | yes |
+| Daily nutrition answers (followed, partly, not today) and water, and the member's own targets | the answers: only with **backup** on or a **share** with the coach on; own targets: only with backup on (behind the flag `nutrition`); a coach sees answers only with the share, from its first day on | Supabase (`nutrition_days`, `personal_nutrition`, `nutrition_shares`) | until the backup is erased or the account is deleted | yes |
 | Messages with the coach (text up to 2000 characters, sender, time, read time) and, for a reported message, a copy with the reason | a client and their coach write to each other (online coaching C3c); the member presses Report | Supabase | while the member trains with the coach; read-only 30 days after, then deleted; a report copy 90 days; or until the account is deleted | yes |
 | Email | only if the member adds one | Supabase Auth | while the account exists | yes |
 | Manager email (captain dashboard, web) | an owner or captain signs in at `azmm-dash.pages.dev` | Supabase Auth (sign-in code email), Cloudflare (hosting) | while the account exists | yes |
@@ -140,7 +142,7 @@ processing on our behalf).
 | Personal info → **Phone number** | yes | no | no | optional (only when a coach saves it for a client) | App functionality |
 | Personal info → **User IDs** | yes | no | no | optional (gym members) | App functionality, Account management |
 | Health and fitness → **Fitness info** | yes | no | no | optional (gym members; body measurements: weight, body fat, tape, InBody, only with backup or a gym share on; weekly check-ins and a shared body measurement to a coach) | App functionality |
-| Health and fitness → **Health info** | yes | no | no | optional (notes, only with backup on; body measurements, only with backup or a gym share on; weekly check-ins to a coach) | App functionality |
+| Health and fitness → **Health info** | yes | no | no | optional (notes, only with backup on; body measurements, only with backup or a gym share on; weekly check-ins to a coach; nutrition targets, daily answers and water) | App functionality |
 | Photos and videos → **Photos** | yes | no | no | optional (progress photos, only when "Back up progress photos" and backup are on, or a gym share includes photos) | App functionality |
 | Messages → **Other in-app messages** | yes | no | no | optional (only with an online coach) | App functionality |
 | App activity → **Other user-generated content** | yes | **yes** (the AI guide question goes to Google Gemini; on the free tier Google may use it for its own products, so Google is not only a processor here) | no (notes are kept with backup; the AI question itself is processed in memory and not stored by us) | optional (notes, only with backup on; the AI question, only when signed in and after Allow) | App functionality |
@@ -151,6 +153,17 @@ processing on our behalf).
 | Device or other IDs → **Device or other IDs** | yes | no | no | required | App functionality, Analytics, Fraud prevention, security, and compliance |
 
 Notes for the form:
+- Nutrition targets (N1, docs/designs/nutrition.md, checked 2026-12-25): targets,
+  daily answers and water are declared as **Health info** (Apple: **Health**),
+  already declared, so no new row. Neither Google's nor Apple's definitions
+  name food or diet; Health is the careful reading. The coach's note is written
+  by the coach. Optional, only the member's own coach sees the answers and only
+  with the share on, App functionality, not used for ads or tracking. No new
+  SDK, and no amounts or notes in analytics or crash reports.
+  **Before the flag `nutrition` goes on:** in Play Console → Health apps, also
+  tick **Nutrition and Weight Management** ("Tools for tracking dietary intake,
+  planning meals, managing diets…"; Play asks to declare every health feature
+  the app offers, one or more).
 - Weekly check-ins (online coaching C2c, checked 2026-12-19): the answers and
   the optional shared body measurement go only to the member's own coach, are
   optional, App functionality, and are deleted with the coach space or the
@@ -206,7 +219,7 @@ Notes for the form:
   on) or shares photos with a gym; only staff of a gym the member shared with
   can see them, never other members. Optional, not shared (the gym is the
   service the member chose, as for workouts), not ephemeral, App
-  functionality. **Health apps** stays "Activity and fitness" (Play's wording:
+  functionality. **Health apps** stays "Activity and fitness" for this feature (Play's wording:
   workout and activity tracking; Azm gives no medical advice). Photos stay out
   of Android and iOS cloud device backups.
 - Not declared, because the app doesn't collect them: location, contacts,
@@ -243,7 +256,7 @@ Notes for the form:
 | Contact Info → **Email Address** | App Functionality |
 | Identifiers → **User ID** (account id, install id) | App Functionality |
 | Health & Fitness → **Fitness** (logged workouts, body measurements; body progress shared in a check-in to a coach) | App Functionality |
-| Health & Fitness → **Health** (notes may mention an injury or how the member felt; body measurements: weight, body fat, tape, InBody; only with backup or a gym share on; weekly check-ins to a coach) | App Functionality |
+| Health & Fitness → **Health** (notes may mention an injury or how the member felt; body measurements: weight, body fat, tape, InBody; only with backup or a gym share on; weekly check-ins to a coach; nutrition targets, daily answers and water) | App Functionality |
 | User Content → **Photos or Videos** (progress photos; only with "Back up progress photos" and backup on, or a gym share that includes photos) | App Functionality |
 | User Content → **Other User Content** (notes: free text, only with backup on; messages with an online coach) | App Functionality |
 

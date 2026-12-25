@@ -19,7 +19,8 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-12-23 (cardio time and distance
+    // The privacy policy last changed 2026-12-25 (nutrition targets and
+    // daily answers; before that, 2026-12-23, cardio time and distance
     // among the backed-up workout data; before that, 2026-12-22, a captain's
     // or coach's note and target weight in the plan; 2026-12-21, pictures a gym
     // uploads; the AI guide in Help:
@@ -33,7 +34,7 @@ void main() {
     // terms: 2026-12-21 (pictures a gym uploads; before that messages with
     // your coach and the online coaching section).
     for (final (name, date) in [
-      ('privacy.html', '2026-12-23'),
+      ('privacy.html', '2026-12-25'),
       ('terms.html', '2026-12-21'),
     ]) {
       expect(RegExp(date).allMatches(page(name)).length, 2, reason: name);
@@ -47,6 +48,38 @@ void main() {
       2,
       reason: 'bump ConsentStore.current with the policy date',
     );
+  });
+
+  test('nutrition is described in the privacy and delete pages, in both '
+      'languages', () {
+    final privacy = page('privacy.html');
+    final delete = page('delete-account.html');
+    for (final phrase in [
+      'Nutrition targets',
+      'only after you say yes',
+      'not even the earlier ones',
+      'only if you turn on backup or share them with your coach',
+      'aged 18 or over',
+      'not medical advice',
+      'Never used for ads',
+    ]) {
+      expect(section(privacy, 'en'), contains(phrase), reason: phrase);
+    }
+    for (final phrase in [
+      'أهداف التغذية',
+      'بعد ما توافق',
+      'ولا حتى الأيام القديمة',
+      'فعّلت النسخ الاحتياطي أو شاركتها مع مدرّبك',
+      '18 سنة أو أكتر',
+      'مش نصيحة طبية',
+      'مش بتُستخدم في إعلانات أبداً',
+    ]) {
+      expect(section(privacy, 'ar'), contains(phrase), reason: phrase);
+    }
+    expect(section(delete, 'en'), contains('daily nutrition answers'));
+    expect(section(delete, 'en'), contains('nutrition targets they set'));
+    expect(section(delete, 'ar'), contains('إجاباتك اليومية عن التغذية'));
+    expect(section(delete, 'ar'), contains('أهداف التغذية اللي حددها'));
   });
 
   test('online coaching is described in both pages, in both languages', () {
