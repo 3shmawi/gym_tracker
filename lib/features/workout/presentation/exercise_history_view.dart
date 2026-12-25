@@ -12,6 +12,7 @@ import 'package:gym_tracker/features/notes/domain/entities/note.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
+import 'package:gym_tracker/features/workout/domain/usecases/estimate_best_single.dart';
 import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_format.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
@@ -31,6 +32,7 @@ class ExerciseHistoryView extends StatelessWidget {
     this.notes,
     this.onAddNote,
     this.onSeeAllNotes,
+    this.showEstimate = false,
     super.key,
   });
 
@@ -39,6 +41,10 @@ class ExerciseHistoryView extends StatelessWidget {
   final List<Note>? notes;
   final VoidCallback? onAddNote;
   final VoidCallback? onSeeAllNotes;
+
+  /// The estimated best single cards (the `set_effort` flag). Warm-ups and
+  /// reps left in the rows always show.
+  final bool showEstimate;
 
   /// null value: the exercise isn't in the plan.
   final AsyncValue<ExerciseHistory?> state;
@@ -72,6 +78,7 @@ class ExerciseHistoryView extends StatelessWidget {
           notes: notes,
           onAddNote: onAddNote,
           onSeeAllNotes: onSeeAllNotes,
+          showEstimate: showEstimate,
         ),
         AsyncError(:final error) => ErrorView(
           failure: error is AppFailure ? error : UnknownFailure(error),
@@ -172,6 +179,7 @@ class _History extends StatelessWidget {
   const new({
     required this.history,
     required this.now,
+    required this.showEstimate,
     this.onHowTo,
     this.cover,
     this.notes,
@@ -179,6 +187,7 @@ class _History extends StatelessWidget {
     this.onSeeAllNotes,
   });
 
+  final bool showEstimate;
   final ExerciseHistory history;
   final DateTime now;
   final VoidCallback? onHowTo;
@@ -248,13 +257,24 @@ class _History extends StatelessWidget {
         : p.best == null
         ? null
         : _cardioSummary(context, p, secondary);
+    final estimate = showEstimate
+        ? const EstimateBestSingle()(history, now)
+        : null;
     final entries = history.entries;
+    // Reps left show once any workout of this exercise has an answer.
+    final anyEffort = entries.any((e) => e.effort != null);
     // One small card per workout, built as it scrolls in: a single glass card
     // as tall as the whole list used too much memory (GYM_TRACKER-12).
     final header = <Widget>[
       ...top,
       SizedBox(height: AppDimens.md),
       if (summary != null) ...[summary, SizedBox(height: AppDimens.md)],
+      if (estimate != null) ...[
+        _EstimateCard(estimate: estimate),
+        SizedBox(height: AppDimens.md),
+        const _EstimateHowCard(),
+        SizedBox(height: AppDimens.md),
+      ],
       AppSectionLabel(l10n.progressHistory),
       SizedBox(height: AppDimens.sm),
     ];
@@ -277,7 +297,12 @@ class _History extends StatelessWidget {
               horizontal: AppDimens.md,
               vertical: AppDimens.xs,
             ),
-            child: _EntryRow(entry: e, now: now, exercise: history.exercise),
+            child: _EntryRow(
+              entry: e,
+              now: now,
+              exercise: history.exercise,
+              anyEffort: anyEffort,
+            ),
           ),
         );
       },
@@ -420,6 +445,120 @@ class _History extends StatelessWidget {
   }
 }
 
+/// The estimated best single: the latest workout's, how it moved in 3
+/// months, and the line. Always called an estimate.
+class _EstimateCard extends StatelessWidget {
+  const new({required this.estimate});
+
+  final BestSingleEstimate estimate;
+
+  static double _rounded(double value) => (value * 10).round() / 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final points = estimate.points;
+    final latest = _rounded(estimate.latest);
+    final first = _rounded(points.first.value);
+    String kg(double v) => l10n.weightKg(WorkoutFormat.weight(v));
+    // Compared as shown, so "116.7" twice is never a change.
+    final change = estimate.change == null ? null : _rounded(latest - first);
+    return AppCard(
+      key: const Key('estimate_card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDimens.sm,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: AppDimens.sm2,
+            runSpacing: AppDimens.xs,
+            children: [
+              Text.rich(
+                key: const Key('estimate_latest'),
+                style: AppTextStyles.numXL.copyWith(color: palette.textPrimary),
+                TextSpan(
+                  text: latest.toStringAsFixed(1),
+                  children: [
+                    TextSpan(
+                      text: ' ${l10n.unitKg}',
+                      style: AppTextStyles.body.copyWith(
+                        color: palette.textSecondary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Never a good-or-bad colour: it is only an estimate.
+              if (change != null)
+                Text(
+                  change > 0
+                      ? l10n.estimateUp(kg(change))
+                      : change < 0
+                      ? l10n.estimateDown(kg(-change))
+                      : l10n.estimateNoChange,
+                  key: const Key('estimate_change'),
+                  style: AppTextStyles.label.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+          Text(
+            l10n.estimateCaption,
+            style: AppTextStyles.caption.copyWith(color: palette.textSecondary),
+          ),
+          AppLineChart(
+            key: const Key('estimate_chart'),
+            points: [for (final p in points) AppChartPoint(p.date, p.value)],
+            semanticsLabel: points.length > 1
+                ? l10n.estimateChart(WorkoutFormat.weight(first), kg(latest))
+                : l10n.estimateChartSingle(kg(latest)),
+            formatValue: (v) => l10n.weightKg(v.toStringAsFixed(1)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The formula behind the estimate, in words.
+class _EstimateHowCard extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    return AppCard(
+      key: const Key('estimate_how'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppDimens.sm,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.estimateHowTitle,
+              style: AppTextStyles.body.copyWith(
+                color: palette.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Text(
+            l10n.estimateHowBody,
+            style: AppTextStyles.body.copyWith(color: palette.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// "Chest & Back · Days 1, 4". Arabic uses the Arabic comma, so the numbers
 /// read in order right to left.
 String _dayLabel(AppLocalizations l10n, String name, List<int> numbers) {
@@ -438,7 +577,15 @@ Map<LocalizedName, List<int>> _byName(List<PlanDayRef> days) {
 }
 
 class _EntryRow extends StatelessWidget {
-  const new({required this.entry, required this.now, required this.exercise});
+  const new({
+    required this.entry,
+    required this.now,
+    required this.exercise,
+    required this.anyEffort,
+  });
+
+  /// Some workout of this exercise has reps left.
+  final bool anyEffort;
 
   final HistoryEntry entry;
   final DateTime now;
@@ -460,6 +607,23 @@ class _EntryRow extends StatelessWidget {
             rounds,
             inMeters: exercise.inMeters,
           );
+    var date = ProgressFormat.date(l10n, entry.date, now);
+    if (!cardio && entry.warmups > 0) {
+      date = l10n.historyDateWarmups(date, entry.warmups);
+    }
+    final rir = entry.effort;
+    final effortStyle = AppTextStyles.caption.copyWith(
+      color: palette.textSecondary,
+    );
+    final effort = cardio || !anyEffort
+        ? null
+        : rir == null
+        ? Text(l10n.historyEffortNone, style: effortStyle)
+        : Text(
+            effortShort(l10n, rir),
+            semanticsLabel: effortSpoken(l10n, rir),
+            style: effortStyle,
+          );
     return MergeSemantics(
       child: Padding(
         padding: EdgeInsetsDirectional.symmetric(vertical: AppDimens.sm2),
@@ -472,7 +636,7 @@ class _EntryRow extends StatelessWidget {
                 spacing: 2,
                 children: [
                   Text(
-                    ProgressFormat.date(l10n, entry.date, now),
+                    date,
                     style: AppTextStyles.body.copyWith(
                       fontWeight: FontWeight.w700,
                       color: palette.textPrimary,
@@ -516,7 +680,16 @@ class _EntryRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (badge != null) AppBadge(label: badge.$1, tone: badge.$2),
+            if (badge != null || effort != null)
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: AppDimens.xs,
+                children: [
+                  if (badge != null) AppBadge(label: badge.$1, tone: badge.$2),
+                  ?effort,
+                ],
+              ),
             if (cardioBadge != null)
               Semantics(
                 label: cardioBadge.spoken,

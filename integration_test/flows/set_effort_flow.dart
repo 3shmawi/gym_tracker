@@ -5,8 +5,9 @@ import '../helpers/demo.dart';
 
 /// Warm-ups and reps left (docs/designs/set_effort.md), with the `set_effort`
 /// flag on: a day with 2×8 on the barbell bench, a 20×10 warm-up, then two
-/// sets at 40 answered "2 left" and "1 left", finish. Starts on "No plan
-/// yet"; ends on Today. Shared by the device demo
+/// sets at 40 answered "2 left" and "1 left", finish, then the bench's history
+/// with its estimated best single. Starts on "No plan yet"; ends on that
+/// history. Shared by the device demo
 /// (integration_test/app_test.dart) and the device-free run
 /// (test/features/workout/set_effort_e2e_test.dart).
 Future<void> setEffortFlow(WidgetTester tester) async {
@@ -75,4 +76,16 @@ Future<void> setEffortFlow(WidgetTester tester) async {
   // The warm-up is not one of the sets.
   expect(find.text('2/2'), findsOneWidget);
   await tapAndSettle(find.byKey(const Key('finish_confirm')), 1500);
+
+  // The bench's history: the estimated best single from today's sets.
+  await tapAndSettle(find.byKey(const Key('home_menu_button')));
+  await tapAndSettle(find.byKey(const Key('home_progress_button')));
+  await tapAndSettle(
+    find.byKey(const Key('progress_flat_barbell_press')),
+    1500,
+  );
+  expect(find.byKey(const Key('estimate_card')), findsOneWidget);
+  await tester.ensureVisible(find.byKey(const Key('estimate_card')));
+  await tester.pumpAndSettle();
+  await beat(tester, 2000);
 }
