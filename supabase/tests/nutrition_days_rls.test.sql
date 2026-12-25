@@ -64,7 +64,7 @@ $$ select string_agg(coalesce(e ->> 'reason', e ->> 'result'), ',' order by ord)
 grant execute on function pg_temp.login(int), pg_temp.anon(), pg_temp.back(), pg_temp.m(text, int), pg_temp.d(int),
   pg_temp.body(int, int, int), pg_temp.day(int, uuid, text, int, int), pg_temp.send(jsonb[]) to public;
 
-select plan(44);
+select plan(62);
 
 select is((select relrowsecurity from pg_class where oid = 'public.nutrition_days'::regclass), true, 'RLS is on');
 select ok(not has_table_privilege('anon', 'public.nutrition_days', 'select')
@@ -177,6 +177,53 @@ select pg_temp.back();
 select is(pg_temp.sees(1), '-', 'the former coach reads nothing');
 update public.memberships set status = 'active', joined_at = now(), ended_at = null where id = pg_temp.m('a', 3);
 select is(pg_temp.sees(1), '-', 'coming back does not bring the share back');
+
+
+-- ---- meal ticks (N2a) --------------------------------------------------------
+-- Client 04's day p_d with the ticks p_meals out of p_total meals.
+create function pg_temp.tick(p_d int, p_meals jsonb, p_total int, p_followed text default null, p_ago int default 1) returns jsonb language sql stable as
+$$ select pg_temp.day(p_d, pg_temp.m('a', 4), p_followed, 500, p_ago) || jsonb_build_object('meals', p_meals, 'meals_total', p_total) $$;
+create function pg_temp.row4(p_d int) returns text language sql stable as
+$$ select concat_ws(' ', coalesce(followed, '-'), coalesce(meals::text, '-'), coalesce(meals_total::text, '-'))
+     from public.nutrition_days where membership_id = pg_temp.m('a', 4) and day = pg_temp.d(p_d) $$;
+grant execute on function pg_temp.tick(int, jsonb, int, text, int), pg_temp.row4(int) to public;
+
+select pg_temp.login(4);
+select is(pg_temp.send(pg_temp.tick(-1, '{"m1":"o2","m2":"o1"}', 2, 'partly'),
+                       pg_temp.tick(-2, '{"m1":"o2"}', 3, 'followed'),
+                       pg_temp.tick(-3, '{}', 3, 'followed'),
+                       pg_temp.tick(-4, '{"m1":"o1"}', 3, 'not_followed')), 'stored,stored,stored,stored', 'ticks are stored');
+select is(pg_temp.row4(-1), 'followed {"m1": "o2", "m2": "o1"} 2', 'all ticked is followed, whatever was sent');
+select is(pg_temp.row4(-2), 'partly {"m1": "o2"} 3', 'some is partly');
+select is(pg_temp.row4(-3), '- {} 3', 'none is not logged');
+select is(pg_temp.row4(-4), 'not_followed {"m1": "o1"} 3', 'not today is the client''s own choice');
+create temp table tick_seq as select server_seq from public.nutrition_days where membership_id = pg_temp.m('a', 4) and day = pg_temp.d(-1);
+select is(pg_temp.send(pg_temp.tick(-1, '{"m1":"o2","m2":"o1"}', 2)), 'stored', 'the same ticks again');
+select is((select d.server_seq from public.nutrition_days d where d.membership_id = pg_temp.m('a', 4) and d.day = pg_temp.d(-1)),
+  (select server_seq from tick_seq), 'move no cursor');
+select is(pg_temp.send(pg_temp.tick(-1, '{"m1":"o3","m2":"o1"}', 2)), 'stored', 'another option');
+select ok((select d.server_seq > s.server_seq from public.nutrition_days d, tick_seq s where d.membership_id = pg_temp.m('a', 4) and d.day = pg_temp.d(-1)), 'moves it');
+select is(pg_temp.send(pg_temp.day(-1, pg_temp.m('a', 4), 'partly', 900, 0)), 'stored', 'an older app, which knows no ticks');
+select is(pg_temp.row4(-1), 'partly {"m1": "o3", "m2": "o1"} 2', 'leaves them alone');
+select is(pg_temp.send(pg_temp.day(-1, pg_temp.m('a', 4), null, 900, 0) || '{"meals":null,"meals_total":null}'), 'stored', 'explicit nulls read like missing keys');
+select is(pg_temp.row4(-1), '- {"m1": "o3", "m2": "o1"} 2', 'and leave them alone too');
+select is(pg_temp.send(pg_temp.tick(-1, '{}', 2, null, 0)), 'stored', 'unticking everything');
+select is(pg_temp.row4(-1), '- {} 2', 'clears them');
+select is(pg_temp.send(pg_temp.tick(-1, '{"m1":"o1"}', 2, null, 5)), 'newer', 'a late tick does not overwrite');
+select is(pg_temp.send(
+    pg_temp.tick(0, '{"m1":"o1"}', 1) - 'meals_total', pg_temp.tick(0, '{"m1":"o1"}', 1) - 'meals',
+    pg_temp.tick(0, '{"m1":"o1","m2":"o1"}', 1), pg_temp.tick(0, '{}', 0), pg_temp.tick(0, '{}', 9),
+    pg_temp.tick(0, '{}', 1) || '{"meals_total":"1"}', pg_temp.tick(0, '{}', 1) || '{"meals_total":1.5}',
+    pg_temp.tick(0, '{}', 1) || '{"meals_total":1e400}', pg_temp.tick(0, '[]', 1), pg_temp.tick(0, '"m1"', 1),
+    pg_temp.tick(0, '5', 1), pg_temp.tick(0, '{"M1":"o1"}', 1), pg_temp.tick(0, '{"m1":"O1"}', 1),
+    pg_temp.tick(0, '{"m1":1}', 1), pg_temp.tick(0, '{"m1":null}', 1), pg_temp.tick(0, '{"m1":{"a":null}}', 1),
+    pg_temp.tick(0, '{"m1":""}', 1), pg_temp.tick(0, jsonb_build_object(repeat('a', 17), 'o1'), 1),
+    pg_temp.tick(0, '{"m1'' or 1=1":"o1"}', 1),
+    pg_temp.tick(0, '{}', 1, 'yes')),
+  (select string_agg('invalid_day', ',') from generate_series(1, 20)), 'hostile ticks are refused one by one');
+select is(pg_temp.send(pg_temp.day(0, null, 'followed', 1) || '{"meals":{"m1":"o1"},"meals_total":1}'), 'invalid_day', 'own targets have no meals');
+select pg_temp.back();
+delete from public.nutrition_days where membership_id = pg_temp.m('a', 4);
 
 -- ---- deleting the account ----------------------------------------------------
 delete from auth.users where id = 'a7000000-0000-4000-8000-000000000003';

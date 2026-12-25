@@ -144,7 +144,9 @@ The flag `online_coaching` stays off until the lawyer review (spec Q13). Server 
 - **Window**: the due day (`set_checkin_day` per client, `set_space_checkin_day` default, Friday) and the two days after it, in the coach's zone (Saturday–Friday weeks).
 - **Client RPCs**: `my_checkin_state(membership)` (due, opens, closes, open, submitted), `submit_checkin(membership, payload)`
   (`mood` 1–5 required; `energy`, `sleep`, `hunger` 1–5; `adherence` 0–100 step 10; `notes` ≤ 1000; `entry_id`; `photo_ids` ≤ 3; any other key or a wrong type is `invalid`),
-  `stop_sharing_checkin(checkin, 'body'|'photo'|'all', photo)`.
+  `stop_sharing_checkin(checkin, 'body'|'photo'|'nutrition'|'all', photo)`.
+- **Nutrition result** (migration 0070): the server adds day counts to a check-in when the client shares nutrition
+  with this coach; `'all'` also takes it back. Details: [nutrition](nutrition.md).
 - **Coach RPCs** (owner of the space): `coach_week_checkins(gym)`, `reply_checkin(checkin, text)`, `mark_checkin_seen(checkin)`,
   `set_checkin_day(membership, weekday|null)`, `set_space_checkin_day(gym, weekday)`. A coach reads rows with the normal select policy.
 - **Body numbers and photos**: one entry of the client (live, measured in the last 10 days); the server copies its numbers (a snapshot, no note). The coach opens only the photos named in a check-in (Storage signed URL, only while the client is active); see `docs/security.md`.

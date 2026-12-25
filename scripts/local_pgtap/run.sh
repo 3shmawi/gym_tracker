@@ -43,10 +43,10 @@ echo "migrations ok"
 set +e
 fail=0
 for t in "$@"; do
-  out=$(as_pg "psql -X -q -t -A -d azm_test -f '$t'" 2>&1)  # like pg_prove: no headers, no alignment
+  out=$(as_pg "psql -X -q -t -A -v ON_ERROR_STOP=1 -d azm_test -f '$t'" 2>&1)  # like pg_prove: no headers, no alignment
   nok=$(grep -cE '^\s*not ok' <<<"$out")
   ok=$(grep -cE '^\s*ok ' <<<"$out")
-  err=$(grep -E 'ERROR|Looks like' <<<"$out" | head -5)
+  err=$(grep -E 'ERROR|error:|Looks like' <<<"$out" | head -5)
   # pg_prove (CI) also reads a bare query row that starts with "ok" as a test
   # line, which breaks the numbering: "Tests out of sequence".
   seq=$(awk '/^[[:space:]]*(not )?ok/{n++; if ($0 !~ "^[[:space:]]*(not )?ok "n"( |$)") {print "out of sequence at test " n ": " $0; exit}}' <<<"$out")
