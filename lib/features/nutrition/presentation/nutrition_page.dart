@@ -12,6 +12,7 @@ import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/nutrition/presentation/nutrition_controller.dart';
 import 'package:gym_tracker/features/nutrition/presentation/nutrition_format.dart';
 import 'package:gym_tracker/features/nutrition/presentation/nutrition_view.dart';
+import 'package:gym_tracker/features/nutrition/presentation/widgets/nutrition_meals.dart';
 import 'package:gym_tracker/features/nutrition/presentation/widgets/nutrition_sheets.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
@@ -88,6 +89,26 @@ class _NutritionPageState extends ConsumerState<NutritionPage> {
     }
   }
 
+  Future<void> _mealOptions(String mealId) async {
+    final data = ref.read(nutritionControllerProvider).value;
+    final meal = data?.meals.where((m) => m.id == mealId).firstOrNull;
+    final gym = data?.coachGym;
+    if (data == null || meal == null || gym == null) return;
+    final controller = ref.read(nutritionControllerProvider.notifier);
+    final picked = await showAppSheet<String>(
+      context: context,
+      builder: (_) => NutritionOptionSheet(
+        meal: meal,
+        selected: data.optionOf(meal).id,
+        coach: NutritionFormat.coach(context.l10n, gym),
+        hideCalories: data.hideCalories,
+      ),
+    );
+    if (picked != null && mounted) {
+      await _wrote(controller.pickOption(mealId, picked));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = ref.read(nutritionControllerProvider.notifier);
@@ -101,6 +122,9 @@ class _NutritionPageState extends ConsumerState<NutritionPage> {
       onSelectDay: controller.selectDay,
       onAnswer: (answer) => unawaited(_wrote(controller.answer(answer))),
       onWater: (delta) => unawaited(_wrote(controller.addWater(delta))),
+      onTickMeal: (id) => unawaited(_wrote(controller.toggleMeal(id))),
+      onMealOptions: (id) => unawaited(_mealOptions(id)),
+      onNotFollowed: () => unawaited(_wrote(controller.toggleNotFollowed())),
       onGotIt: () => unawaited(controller.gotIt()),
       onOptions: data == null ? null : () => unawaited(_options(data)),
       onSetTargets: () =>

@@ -172,11 +172,14 @@ class FakeNutritionSync extends NutritionSync {
 
   static int nudges = 0;
 
+  /// Runs in place of a sync.
+  static Future<void> Function()? onRun;
+
   @override
   void nudge() => nudges++;
 
   @override
-  Future<void> run() async {}
+  Future<void> run() async => await onRun?.call();
 }
 
 /// The fakes of one test.

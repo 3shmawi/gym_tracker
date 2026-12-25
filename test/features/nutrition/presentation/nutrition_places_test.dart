@@ -189,6 +189,14 @@ void main() {
     'nutrition_options_sheet': optionsSheet,
     'nutrition_home': () => home(logged),
     'nutrition_home_card': () => card(logged),
+    'nutrition_home_meals': () => card(
+      const NutritionHome(
+        hasTargets: true,
+        waterMl: 1500,
+        mealsDone: 2,
+        mealsTotal: 4,
+      ),
+    ),
     'nutrition_coach_card': coachCard,
   });
 }

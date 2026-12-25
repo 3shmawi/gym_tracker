@@ -18,12 +18,15 @@ import 'package:gym_tracker/features/gym/domain/entities/workspace.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_view.dart';
 import 'package:gym_tracker/features/gym/presentation/profile_view.dart';
+import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_day.dart';
+import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_share.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_page.dart';
 
 import '../../../helpers/gym_app.dart';
 import '../../../helpers/gym_fakes.dart';
 import '../../../helpers/memory_body.dart';
+import '../../../helpers/memory_nutrition.dart';
 import '../../../helpers/pump_app.dart';
 
 class _BodyOn extends BodyFlag {
@@ -92,6 +95,36 @@ void main() {
     await tester.tap(find.byKey(key));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('nutrition on and shared: the week shows while filling', (
+    tester,
+  ) async {
+    final nutrition = NutritionFakes();
+    nutrition.repo.shared['cm1'] = const NutritionShare(
+      membershipId: 'cm1',
+      since: '2026-12-01',
+    );
+    await nutrition.repo.saveDay(
+      NutritionDay(
+        membershipId: 'cm1',
+        day: '2026-12-15',
+        answer: NutritionAnswer.followed,
+        updatedAt: DateTime.utc(2026, 12, 15),
+      ),
+    );
+    FeatureFlags.overrides[Flags.nutrition] = true;
+    await app.pump(
+      tester,
+      overrides: [...overrides(), ...nutrition.overrides()],
+      at: AppRoutes.coachCheckin('cm1'),
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('checkin_nutrition_card')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text(l10nEn.checkinNutritionTitle), findsOneWidget);
+  });
 
   group('opening it', () {
     testWidgets('from the coach card row', (tester) async {

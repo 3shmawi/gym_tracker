@@ -18,6 +18,8 @@ import 'package:gym_tracker/features/gym/presentation/checkin_analytics.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_view.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_week.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
@@ -84,9 +86,30 @@ class _CheckinPageState extends ConsumerState<CheckinPage> {
     final controller = ref.read(provider.notifier);
     final photos = ref.read(bodyPhotosControllerProvider.notifier);
     final online = ref.watch(checkinOnlineProvider).value ?? true;
+    final data = ref.watch(provider);
+    final due = data.value?.state.due;
+    final nutrition = ref.watch(nutritionEnabledProvider);
     return CheckinView(
+      nutrition: nutrition && due != null
+          ? ref
+                .watch(
+                  nutritionCheckinWeekProvider((membershipId: id, due: due)),
+                )
+                .value
+          : null,
+      onRemoveNutrition: nutrition
+          ? (checkin) async {
+              final failure = await controller.removeNutrition(checkin.id);
+              if (failure != null && context.mounted) {
+                AppToast.show(
+                  failure.message(context.l10n),
+                  direction: Directionality.of(context),
+                );
+              }
+            }
+          : null,
       coachName: membership.gym.name,
-      data: ref.watch(provider),
+      data: data,
       now: ref.watch(clockProvider)(),
       units: BodyUnits(ref.watch(bodyUnitsProvider)),
       offline: !online,

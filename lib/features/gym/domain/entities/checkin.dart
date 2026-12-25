@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:gym_tracker/core/text/plain_text.dart';
+import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_week.dart';
 import 'package:meta/meta.dart';
 
 /// Where the person stands with this week's check-in
@@ -137,6 +138,7 @@ class Checkin {
     this.photoIds = const [],
     this.coachReply,
     this.repliedAt,
+    this.nutrition,
   });
 
   /// A row of `coach_checkins` (own rows only; explicit columns). A row with
@@ -173,6 +175,7 @@ class Checkin {
       photoIds: photoIds,
       coachReply: reply is String ? CheckinText.display(reply) : null,
       repliedAt: _instant(json['replied_at']),
+      nutrition: NutritionWeekCounts.tryFromJson(json['nutrition']),
     );
   }
 
@@ -198,6 +201,9 @@ class Checkin {
 
   bool get hasReply => coachReply != null;
 
+  /// The nutrition day counts the server added (`coach_checkins.nutrition`).
+  final NutritionWeekCounts? nutrition;
+
   @override
   bool operator ==(Object other) =>
       other is Checkin &&
@@ -213,7 +219,8 @@ class Checkin {
       other.bodyShared == bodyShared &&
       listEquals(other.photoIds, photoIds) &&
       other.coachReply == coachReply &&
-      other.repliedAt == repliedAt;
+      other.repliedAt == repliedAt &&
+      other.nutrition == nutrition;
 
   @override
   int get hashCode => Object.hash(
@@ -230,6 +237,7 @@ class Checkin {
     Object.hashAll(photoIds),
     coachReply,
     repliedAt,
+    nutrition,
   );
 
   /// Nothing the person wrote or measured.

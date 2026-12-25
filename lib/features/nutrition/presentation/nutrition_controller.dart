@@ -9,10 +9,12 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/gym/presentation/coaching_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_day.dart';
+import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_meal.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_plan.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_share.dart';
 import 'package:gym_tracker/features/nutrition/domain/repositories/nutrition_repositories.dart';
 import 'package:gym_tracker/features/nutrition/domain/usecases/nutrition_dates.dart';
+import 'package:gym_tracker/features/nutrition/domain/usecases/nutrition_meals.dart';
 import 'package:gym_tracker/features/nutrition/presentation/nutrition_providers.dart';
 import 'package:gym_tracker/features/nutrition/presentation/nutrition_sync.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
@@ -32,6 +34,7 @@ class NutritionData {
     this.byDay = const {},
     this.share,
     this.hideCalories = false,
+    this.picks = const {},
   });
 
   /// The coach's client space; null: the person's own targets.
@@ -48,6 +51,23 @@ class NutritionData {
   final NutritionShare? share;
   final bool hideCalories;
 
+  /// The options picked while this screen is open, by [pickKey]: a meal
+  /// unticked and ticked again keeps its option.
+  final Map<String, String> picks;
+
+  static String pickKey(String day, String mealId) => '$day|$mealId';
+
+  /// The plan's meals; empty: the day is answered with one tap.
+  List<NutritionMeal> get meals => plan?.meals ?? const [];
+
+  /// The shown day's ticks of meals in the current plan.
+  Map<String, String> get ticks => ticksInPlan(day?.meals, meals);
+
+  /// The option the row of [meal] shows: ticked, else picked before on this
+  /// day, else the first.
+  NutritionOption optionOf(NutritionMeal meal) =>
+      meal.optionFor(ticks[meal.id] ?? picks[pickKey(selected, meal.id)]);
+
   bool get fromCoach => membershipId != null;
   String get today => days.last;
   bool get isToday => selected == today;
@@ -60,6 +80,7 @@ class NutritionData {
   NutritionData copyWith({
     String? selected,
     Map<String, NutritionDay>? byDay,
+    Map<String, String>? picks,
   }) => NutritionData(
     membershipId: membershipId,
     coachGym: coachGym,
@@ -69,6 +90,7 @@ class NutritionData {
     selected: selected ?? this.selected,
     share: share,
     hideCalories: hideCalories,
+    picks: picks ?? this.picks,
   );
 }
 
@@ -87,6 +109,7 @@ nutritionControllerProvider =
 
 class NutritionController extends AsyncNotifier<NutritionData> {
   int _reads = 0;
+  final _picks = <String, String>{};
 
   NutritionRepository get _repo => ref.read(nutritionRepositoryProvider);
   DateTime get _now => ref.read(clockProvider)();
@@ -151,6 +174,7 @@ class NutritionController extends AsyncNotifier<NutritionData> {
       selected: days.contains(selected) ? selected! : days.last,
       share: share,
       hideCalories: hide,
+      picks: {..._picks},
     );
   }
 
@@ -188,10 +212,14 @@ class NutritionController extends AsyncNotifier<NutritionData> {
     state = AsyncData(current.copyWith(selected: day));
   }
 
-  /// The answer of the shown day; the picked one again clears it.
+  /// The answer of the shown day; the picked one again clears it. For a plan
+  /// without meals.
   Future<NutritionWrite> answer(NutritionAnswer answer) => _write(
-    (old) =>
-        (answer: old?.answer == answer ? null : answer, water: old?.waterMl),
+    (old) => (
+      answer: old?.answer == answer ? null : answer,
+      water: old?.waterMl,
+      meals: old?.meals,
+    ),
   );
 
   /// Adds [delta] millilitres to the shown day, never below 0.
@@ -200,27 +228,130 @@ class NutritionController extends AsyncNotifier<NutritionData> {
       math.max((old?.waterMl ?? 0) + delta, 0),
       NutritionDay.maxWaterMl,
     );
-    return (answer: old?.answer, water: next == 0 ? null : next);
-  });
+    return (
+      answer: old?.answer,
+      water: next == 0 ? null : next,
+      meals: old?.meals,
+    );
+  }, waterOnly: true);
+
+  /// "I didn't follow it": clears the ticks; again clears the answer.
+  Future<NutritionWrite> toggleNotFollowed() => _write(
+    (old) => (
+      answer: old?.answer == NutritionAnswer.notFollowed
+          ? null
+          : NutritionAnswer.notFollowed,
+      water: old?.waterMl,
+      meals: const {},
+    ),
+  );
+
+  /// Ticks the meal with the option its row shows, or takes the tick away.
+  Future<NutritionWrite> toggleMeal(String mealId) async {
+    final current = state.value;
+    final meal = current?.meals.where((m) => m.id == mealId).firstOrNull;
+    if (current == null || meal == null) return _nothing;
+    final option = current.optionOf(meal).id;
+    final ticked = current.ticks.containsKey(mealId);
+    _pick(mealId, option);
+    return await _write((old) {
+      final ticks = {...?old?.meals};
+      if (ticked) {
+        ticks.remove(mealId);
+      } else {
+        ticks[mealId] = option;
+      }
+      return (
+        answer: _fromTicks(current, ticks),
+        water: old?.waterMl,
+        meals: ticks,
+      );
+    });
+  }
+
+  /// Ticks the meal with [optionId].
+  Future<NutritionWrite> pickOption(String mealId, String optionId) async {
+    final current = state.value;
+    final meal = current?.meals.where((m) => m.id == mealId).firstOrNull;
+    if (current == null ||
+        meal == null ||
+        !meal.options.any((o) => o.id == optionId)) {
+      return _nothing;
+    }
+    final changed = current.optionOf(meal).id != optionId;
+    _pick(mealId, optionId);
+    final result = await _write((old) {
+      final ticks = {...?old?.meals, mealId: optionId};
+      return (
+        answer: _fromTicks(current, ticks),
+        water: old?.waterMl,
+        meals: ticks,
+      );
+    });
+    if (changed && result.failure == null) {
+      unawaited(Analytics.capture('nutrition_option_changed'));
+    }
+    return result;
+  }
+
+  static NutritionAnswer? _fromTicks(
+    NutritionData data,
+    Map<String, String> ticks,
+  ) =>
+      answerFromTicks(ticksInPlan(ticks, data.meals).length, data.meals.length);
+
+  void _pick(String mealId, String optionId) {
+    final current = state.value;
+    if (current == null) return;
+    _picks[NutritionData.pickKey(current.selected, mealId)] = optionId;
+    state = AsyncData(current.copyWith(picks: {..._picks}));
+  }
+
+  static const NutritionWrite _nothing = (failure: null, askShare: false);
 
   Future<NutritionWrite> _write(
-    ({NutritionAnswer? answer, int? water}) Function(NutritionDay? old) change,
-  ) async {
-    const nothing = (failure: null, askShare: false);
+    ({NutritionAnswer? answer, int? water, Map<String, String>? meals})
+    Function(NutritionDay? old)
+    change, {
+    bool waterOnly = false,
+  }) async {
     final current = state.value;
-    if (current == null) return nothing;
+    if (current == null) return _nothing;
     final old = current.day;
-    final next = change(old);
-    if (next.answer == old?.answer && next.water == old?.waterMl) {
-      return nothing;
+    var (:answer, :water, :meals) = change(old);
+    // Only meals of the current plan are kept: the server refuses more ticks
+    // than the day says there were meals. With ticks, they give the answer.
+    int? total;
+    if (waterOnly) {
+      // Water says nothing about the food: the day keeps its answer, its
+      // ticks and the plan they were made against.
+      total = old?.mealsTotal;
+    } else if (current.meals.isEmpty) {
+      meals = null;
+    } else if (meals != null) {
+      meals = ticksInPlan(meals, current.meals);
+      total = current.meals.length;
+      if (answer != NutritionAnswer.notFollowed) {
+        answer = answerFromTicks(meals.length, total);
+      }
+    }
+    if (answer == old?.answer &&
+        water == old?.waterMl &&
+        mapEquals(meals, old?.meals) &&
+        total == old?.mealsTotal) {
+      return _nothing;
     }
     final version = current.plan?.version ?? 0;
     final day = NutritionDay(
       membershipId: current.membershipId,
       day: current.selected,
-      answer: next.answer,
-      waterMl: next.water,
-      planVersion: version > 0 ? version : null,
+      answer: answer,
+      waterMl: water,
+      meals: meals,
+      mealsTotal: total,
+      planVersion: waterOnly && old?.answer != null
+          ? old?.planVersion
+          : (version > 0 ? version : null),
       updatedAt: _now.toUtc(),
     );
     // On screen at once: a second quick tap counts from here.
@@ -233,15 +364,15 @@ class NutritionController extends AsyncNotifier<NutritionData> {
       if (ref.mounted) await _reload();
       return (failure: failure, askShare: false);
     }
-    if (next.answer != old?.answer) {
+    if (answer != old?.answer) {
       unawaited(
         Analytics.capture('nutrition_day_logged', {
-          'followed': next.answer?.wire ?? 'cleared',
-          'has_meals': false,
+          'followed': answer?.wire ?? 'cleared',
+          'has_meals': current.meals.isNotEmpty,
         }),
       );
     }
-    if (!ref.mounted) return nothing;
+    if (!ref.mounted) return _nothing;
     ref.read(nutritionSyncProvider).nudge();
     return (failure: null, askShare: await _shareDue(current, day));
   }

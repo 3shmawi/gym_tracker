@@ -72,6 +72,16 @@ class StopSharingCheckin {
       _gyms.stopSharingCheckin(checkinId, withPhotos: withPhotos);
 }
 
+/// Takes the week's nutrition counts back out of a sent check-in.
+class RemoveCheckinNutrition {
+  const new(this._gyms);
+
+  final GymRepository _gyms;
+
+  Future<Result<void>> call(String checkinId) =>
+      _gyms.removeCheckinNutrition(checkinId);
+}
+
 /// The date the coach recorded as paid until, for the coach card's line.
 class LoadCoachFee {
   const new(this._gyms);

@@ -245,7 +245,7 @@ class SupabaseGymRepository implements GymRepository {
   /// (`body`) never do at all.
   static const _checkinColumns =
       'id, week_start, submitted_at, mood, energy, sleep, hunger, adherence, '
-      'notes, entry_id, photo_ids, coach_reply, replied_at';
+      'notes, entry_id, photo_ids, coach_reply, replied_at, nutrition';
 
   @override
   Future<Result<CheckinState>> loadCheckinState(String membershipId) =>
@@ -307,6 +307,17 @@ class SupabaseGymRepository implements GymRepository {
     }
     return CheckinReceipt(id: id);
   }, retries: retries);
+
+  @override
+  Future<Result<void>> removeCheckinNutrition(String checkinId) =>
+      guard(() async {
+        _checkinAnswer(
+          await _call('stop_sharing_checkin', {
+            'p_checkin': checkinId,
+            'p_what': 'nutrition',
+          }),
+        );
+      }, retries: retries);
 
   @override
   Future<Result<void>> stopSharingCheckin(

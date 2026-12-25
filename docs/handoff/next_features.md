@@ -63,7 +63,7 @@ and wait for green again.
 
 | Track | Working on | PR | Migration taken |
 |---|---|---|---|
-| A | N2a (server: meals) | #335 | 0068, 0070 |
+| A | N2b (app: meals) | open | 0068, 0070 |
 | B | E1 | | |
 | C | not started: real phones first | | |
 

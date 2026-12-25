@@ -17,6 +17,8 @@ import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/domain/usecases/checkin_usecases.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_analytics.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_sync.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:meta/meta.dart';
 
@@ -436,6 +438,15 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
     final draft = form.toDraft(entryId: entry?.id);
     if (!draft.isValid) return;
     state = AsyncData(data.copyWith(submit: const CheckinSending()));
+    if (ref.read(nutritionEnabledProvider)) {
+      // The server counts the nutrition days it has: send the waiting ones
+      // first. Best effort, it never holds the check-in back for long.
+      await ref
+          .read(nutritionSyncProvider)
+          .run()
+          .timeout(const Duration(seconds: 3), onTimeout: () {});
+      if (!ref.mounted) return;
+    }
     final result = await SubmitCheckin(
       ref.read(gymRepositoryProvider),
       syncBody: ref.read(checkinBodySyncProvider),
@@ -489,6 +500,22 @@ class CheckinPageController extends AsyncNotifier<CheckinPageData> {
     );
     // The coach card shows "Sent" too.
     ref.invalidate(checkinStateControllerProvider(membershipId));
+  }
+
+  /// Takes the nutrition counts back out of a sent check-in. Null on success,
+  /// else the failure to show.
+  Future<AppFailure?> removeNutrition(String checkinId) async {
+    final result = await RemoveCheckinNutrition(
+      ref.read(gymRepositoryProvider),
+    )(checkinId);
+    if (!ref.mounted) return null;
+    switch (result) {
+      case Success():
+        await refresh();
+        return null;
+      case Failed(:final failure):
+        return failure;
+    }
   }
 
   /// Takes the measurement (and its photos, when the check-in has some) back

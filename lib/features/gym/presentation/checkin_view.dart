@@ -17,6 +17,7 @@ import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_format.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_providers.dart';
 import 'package:gym_tracker/features/gym/presentation/widgets/checkin_widgets.dart';
+import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_week.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// The weekly check-in: how the week was, a few optional scores, notes, the
@@ -47,6 +48,8 @@ class CheckinView extends StatefulWidget {
     this.units = BodyUnits.metric,
     this.offline = false,
     this.onAddMeasurement,
+    this.nutrition,
+    this.onRemoveNutrition,
     super.key,
   });
 
@@ -85,6 +88,14 @@ class CheckinView extends StatefulWidget {
 
   /// Opens the body screen; null hides the link.
   final VoidCallback? onAddMeasurement;
+
+  /// The week's nutrition counts from this phone, shown until the check-in is
+  /// sent; null hides the card.
+  final NutritionWeekCounts? nutrition;
+
+  /// Runs after the person confirmed; null (nutrition off) hides the counts
+  /// of sent check-ins.
+  final ValueChanged<Checkin>? onRemoveNutrition;
 
   @override
   State<CheckinView> createState() => _CheckinViewState();
@@ -293,6 +304,7 @@ class _CheckinViewState extends State<CheckinView> {
           ],
         ),
       ),
+      ..._nutrition(data),
       AppCard(
         key: const Key('checkin_more_card'),
         child: Column(
@@ -414,6 +426,25 @@ class _CheckinViewState extends State<CheckinView> {
     ];
   }
 
+  /// Before the check-in is sent: the phone's counts. After: what the server
+  /// stored, which can be removed; a sent check-in without them shows none.
+  List<Widget> _nutrition(CheckinPageData data) {
+    final sent = data.sent;
+    final counts = data.state.submitted ? sent?.nutrition : widget.nutrition;
+    final remove = widget.onRemoveNutrition;
+    if (counts == null || (sent != null && remove == null)) return const [];
+    return [
+      AppCard(
+        key: const Key('checkin_nutrition_card'),
+        child: CheckinNutritionWeek(
+          counts: counts,
+          coachName: widget.coachName,
+          onRemove: sent == null || remove == null ? null : () => remove(sent),
+        ),
+      ),
+    ];
+  }
+
   /// The photos of the shared measurement, to pick up to 3 for the coach.
   Widget _photos(BuildContext context, CheckinPageData data) {
     final l10n = context.l10n;
@@ -498,6 +529,13 @@ class _CheckinViewState extends State<CheckinView> {
                         coachName: widget.coachName,
                         divider: i < past.length - 1,
                         onStopSharing: widget.onStopSharing,
+                        // This week's are on the form while it is open.
+                        onRemoveNutrition:
+                            data.state.phaseAt(widget.now) ==
+                                    CheckinPhase.open &&
+                                c.id == data.sent?.id
+                            ? null
+                            : widget.onRemoveNutrition,
                       ),
                   ],
                 ),

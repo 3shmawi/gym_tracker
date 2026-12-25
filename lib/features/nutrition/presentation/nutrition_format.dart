@@ -1,7 +1,9 @@
+import 'dart:ui' show TextDirection;
+
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_day.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 
 /// Words and numbers of the nutrition screens. Numbers use Western digits,
 /// like every number in the app, and stay left to right inside Arabic text.
@@ -15,6 +17,13 @@ abstract final class NutritionFormat {
       (ml / 1000).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
   static String litres(int ml) => WorkoutFormat.ltr(litresText(ml));
+
+  /// The direction of the coach's own words, whatever the screen's.
+  static TextDirection? directionOf(String text) => Bidi.startsWithRtl(text)
+      ? TextDirection.rtl
+      : Bidi.startsWithLtr(text)
+      ? TextDirection.ltr
+      : null;
 
   /// The coach's name as the app shows it, kept in its own direction.
   static String coach(AppLocalizations l10n, String gymName) =>

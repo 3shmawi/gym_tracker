@@ -896,6 +896,15 @@ void main() {
       },
     );
 
+    test("stop_sharing_checkin takes the week's nutrition alone", () async {
+      answer = {'ok': true};
+      expect(
+        await repo(rpc: rpc()).removeCheckinNutrition('c1'),
+        isA<Success<void>>(),
+      );
+      expect(calls.single.$2, {'p_checkin': 'c1', 'p_what': 'nutrition'});
+    });
+
     test('offline is a network failure', () async {
       final result = await repo(
         rpc: (fn, params) async => throw const SocketException('x'),
