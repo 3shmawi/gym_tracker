@@ -39,6 +39,7 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Backup and restore of your training](features/backup.md) (the whole history on the phone, backing up to your account, restoring on a new phone; built in five steps)
 - [Notes](features/notes.md) (quick notes and per-exercise notes, written offline first; spec: [designs/notes.md](designs/notes.md))
 - [Body progress](features/body_progress.md) (weight, body fat, InBody, tape measurements and progress photos; shared with the gym only when the member agrees; server part, the phone's data layer + sync and the phone screens done, PRs 1–3 of 5; spec: [designs/body_progress.md](designs/body_progress.md))
+- [Nutrition targets](features/nutrition.md) (daily targets from a coach or your own, one answer a day, shared with the coach only when the client agrees; N1a = server, migration 0068; flag `nutrition`, off)
 - Azm Desk guides (Arabic): [install and set up (owner)](guides/desk_install_ar.md), [pilot checklist for the reception PC](guides/desk_pilot_checklist_ar.md)
 - [Gym card](features/gym_card.md) (link the gym card with a desk code, show the barcode, check in at the door, local reminders; W6b; spec: [designs/gym_desk.md](designs/gym_desk.md) §6.14)
 - [Move games](features/move_games.md) (camera rep games: on-device push-up counting, the diagnostic screen; spec: [designs/move_games.md](designs/move_games.md), plank: [designs/plank_hold.md](designs/plank_hold.md))
