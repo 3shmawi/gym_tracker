@@ -16,9 +16,11 @@ import 'package:gym_tracker/features/workout/domain/usecases/workout_flow.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_view.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/cardio_value_sheet.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/effort_card.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 import '../../../helpers/cardio_samples.dart';
+import '../../../helpers/menu_alignment.dart';
 import '../../../helpers/pump_app.dart';
 import '../../../helpers/ui_check.dart';
 import 'coach_samples.dart';
@@ -119,6 +121,41 @@ ActiveWorkout allDone() {
   ]);
 }
 
+LoggedSet warm(String id, double w, int r) =>
+    LoggedSet(exerciseId: id, weight: w, reps: r, warmup: true);
+
+LoggedSet rated(String id, double w, int r, int rir) =>
+    LoggedSet(exerciseId: id, weight: w, reps: r, rir: rir);
+
+/// Set 3 of the pulldown after two warm-ups and two sets with reps left; the
+/// coach asks for 2 left. [rest]: still resting after set 2.
+ActiveWorkout effortLogging({bool rest = false}) => workout(
+  0,
+  [
+    ...press3,
+    warm('wide_lat_pulldown', 30, 10),
+    rated('wide_lat_pulldown', 52.5, 12, 3),
+    warm('wide_lat_pulldown', 40, 5),
+    rated('wide_lat_pulldown', 52.5, 11, 2),
+  ],
+  plan: coachedPlan(target: 60, rir: 2),
+  restEndsAt: rest ? _now.add(const Duration(seconds: 72)) : null,
+);
+
+/// Turns the dock's warm-up switch on, after the first frame.
+void _warmupOn(BuildContext context) {
+  void visit(Element element) {
+    final widget = element.widget;
+    if (widget is AppSwitchRow && widget.key == const Key('warmup_switch')) {
+      widget.onChanged!(true);
+    } else {
+      element.visitChildren(visit);
+    }
+  }
+
+  (context as Element).visitChildren(visit);
+}
+
 /// Set 1 of the pulldown, with a coach's note and target.
 ActiveWorkout coachLogging(String note) =>
     workout(0, press3, plan: coachedPlan(note: note));
@@ -205,6 +242,8 @@ class Calls {
   final picks = <int>[];
   final edits = <(int, double, int)>[];
   final deletes = <int>[];
+  final warmupLogs = <(double, int)>[];
+  final efforts = <int?>[];
   int add15 = 0;
   int endRest = 0;
   int finish = 0;
@@ -215,7 +254,11 @@ class Calls {
   bool notesOn = false;
 
   ActiveWorkoutActions get actions => ActiveWorkoutActions(
-    onLog: (w, r) => logs.add((w, r)),
+    onLog: (w, r, {warmup = false}) {
+      logs.add((w, r));
+      if (warmup) warmupLogs.add((w, r));
+    },
+    onEffort: efforts.add,
     onLogCardio: (secs, meters) => cardioLogs.add((secs, meters)),
     onEditCardio: (i, secs, meters) => cardioEdits.add((i, secs, meters)),
     onTimerStart: () => timerStarts++,
@@ -248,9 +291,12 @@ Widget view(
   DateTime Function()? now,
   Map<String, String> latestNotes = const {},
   bool isCoachSpace = true,
+  bool effort = false,
 }) => ActiveWorkoutView(
   state: state,
   isCoachSpace: isCoachSpace,
+  canMarkWarmup: effort,
+  asksEffort: effort,
   actions: (calls ?? Calls()).actions,
   now: now ?? () => _now,
   latestNotes: latestNotes,
@@ -377,7 +423,7 @@ void main() {
         ActiveWorkoutView(
           state: AsyncData(logging()),
           actions: ActiveWorkoutActions(
-            onLog: (_, _) {},
+            onLog: (_, _, {warmup = false}) {},
             onPick: (_) {},
             onEditSet: (_, _, _) {},
             onDeleteSet: (_) {},
@@ -871,7 +917,275 @@ void main() {
     });
   });
 
+  group('effort and warm-ups (set_effort)', () {
+    const pulldown = 'wide_lat_pulldown';
+    const card = Key('effort_card');
+
+    Widget on(ActiveWorkout w, {Calls? calls}) =>
+        view(AsyncData(w), calls: calls, effort: true);
+
+    testWidgets('flag off: no question, no switch', (tester) async {
+      await tester.pumpApp(view(AsyncData(effortLogging())));
+      expect(find.byKey(card, skipOffstage: false), findsNothing);
+      expect(find.byKey(const Key('warmup_switch')), findsNothing);
+      // What is stored still shows.
+      expect(
+        find.byKey(const Key('warmup_chip_${pulldown}_1')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('2 left'), findsWidgets);
+      expect(find.textContaining('Target: 60 kg, 2 left'), findsOneWidget);
+    });
+
+    testWidgets('chips: warm-ups apart, sets numbered without them', (
+      tester,
+    ) async {
+      final calls = Calls();
+      final handle = tester.ensureSemantics();
+      await tester.pumpApp(on(effortLogging(), calls: calls));
+      await tester.pumpAndSettle();
+      Finder chip(String key) => find.byKey(Key(key));
+      expect(
+        tester.widget<AppSetChip>(chip('warmup_chip_${pulldown}_1')).label,
+        'Warm-up \u206630×10\u2069',
+      );
+      expect(
+        tester.widget<AppSetChip>(chip('set_chip_${pulldown}_1')).label,
+        '\u206652.5×12\u2069, 3 left',
+      );
+      expect(chip('set_chip_${pulldown}_3'), findsNothing);
+      expect(
+        find.bySemanticsLabel(
+          'Warm-up set, 30 kg, 10 reps, logged. Tap to edit',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(
+          'Set 1, 52.5 kg, 12 reps, logged. Tap to edit, 3 reps left',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        await _show(tester, const Key('warmup_chip_${pulldown}_1')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit warm-up set'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('edit_save')));
+      await tester.pumpAndSettle();
+      expect(calls.edits.single.$1, 3);
+      await tester.tap(
+        await _show(tester, const Key('set_chip_${pulldown}_2')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit set 2'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('the question: title, choices, tap and clear', (tester) async {
+      final calls = Calls();
+      final handle = tester.ensureSemantics();
+      await tester.pumpApp(on(effortLogging(), calls: calls));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Set 2 logged. How many more could you do?'),
+        findsOneWidget,
+      );
+      for (var i = 0; i <= 5; i++) {
+        final size = tester.getSize(find.byKey(Key('effort_$i')));
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
+      // One row, 0 first, no gap between the targets.
+      expect(
+        tester.getRect(find.byKey(const Key('effort_0'))).right,
+        moreOrLessEquals(
+          tester.getRect(find.byKey(const Key('effort_1'))).left,
+        ),
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('effort_5'))).dy,
+        tester.getTopLeft(find.byKey(const Key('effort_0'))).dy,
+      );
+      expect(find.text('5+'), findsOneWidget);
+      expect(find.bySemanticsLabel('5 or more reps left'), findsOneWidget);
+      // Set 2 was answered "2": selected, and tapping it clears it.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('2 reps left')),
+        isSemantics(isButton: true, isSelected: true),
+      );
+      await tester.tap(find.byKey(const Key('effort_2')));
+      await tester.tap(find.byKey(const Key('effort_4')));
+      expect(calls.efforts, [null, 4]);
+      handle.dispose();
+    });
+
+    testWidgets('it sits under the current exercise and names another one', (
+      tester,
+    ) async {
+      final w = workout(0, [...press3]);
+      await tester.pumpApp(on(w));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Flat Dumbbell Press, set 3 logged. How many more could you do?',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(find.byKey(card)).dy,
+        greaterThan(tester.getTopLeft(find.text('Wide Lat Pulldown').first).dy),
+      );
+    });
+
+    testWidgets('with every set logged it sits under the last one', (
+      tester,
+    ) async {
+      final w = allDone();
+      await tester.pumpApp(on(w));
+      await tester.pumpAndSettle();
+      expect(find.byKey(card), findsOneWidget);
+      expect(w.cursor, isNull);
+    });
+
+    testWidgets('no question after a warm-up', (tester) async {
+      await tester.pumpApp(on(workout(0, [...press3, warm(pulldown, 30, 10)])));
+      expect(find.byKey(card, skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('Arabic: 0 starts at the right, "5+" stays "5+"', (
+      tester,
+    ) async {
+      await tester.pumpApp(on(effortLogging()), locale: const Locale('ar'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(find.byKey(const Key('effort_0'))).dx,
+        greaterThan(tester.getCenter(find.byKey(const Key('effort_5'))).dx),
+      );
+      expect(
+        tester.widget<Text>(find.text('5+')).textDirection,
+        TextDirection.ltr,
+      );
+    });
+
+    testWidgets('a narrow screen or large text: two rows of three', (
+      tester,
+    ) async {
+      for (final (width, scale) in [(320.0, 1.0), (375.0, 3.0)]) {
+        tester.view
+          ..physicalSize = Size(width * 3, 900 * 3)
+          ..devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          AppUi.testWrap(
+            AppScreenScale(
+              builder: (context) => MaterialApp(
+                theme: AppTheme.light,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: withTextScale(
+                  scale,
+                  Scaffold(
+                    body: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: EffortCard(
+                        title: 'Set 1',
+                        selected: null,
+                        onEffort: (_) {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(find.byKey(const Key('effort_3'))).dy,
+          greaterThan(tester.getTopLeft(find.byKey(const Key('effort_0'))).dy),
+          reason: '$width @ $scale',
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('the warm-up switch changes the header and the button', (
+      tester,
+    ) async {
+      final calls = Calls();
+      await tester.pumpApp(on(logging(), calls: calls));
+      await tester.pumpAndSettle();
+      expect(find.text('Set 2 of 3'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('warmup_switch')));
+      await tester.pumpAndSettle();
+      expect(find.text('Set 2 of 3'), findsNothing);
+      expect(find.text('Warm-up set'), findsWidgets);
+      expect(find.textContaining('Log warm-up'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('log_set_button')));
+      expect(calls.warmupLogs, hasLength(1));
+    });
+
+    testWidgets('the dock fits the smallest phone with huge text', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(320 * 3, 568 * 3)
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        AppUi.testWrap(
+          AppScreenScale(
+            builder: (context) => MaterialApp(
+              theme: AppTheme.light,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: on(logging()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text(l10nEn.warmupSwitchDetail), findsNothing);
+    });
+
+    testWidgets('a new set scrolls the question into view', (tester) async {
+      tester.view
+        ..physicalSize = const Size(320 * 3, 568 * 3)
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      Widget screen(ActiveWorkout w) => AppUi.testWrap(
+        AppScreenScale(
+          builder: (context) => MaterialApp(
+            theme: AppTheme.light,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: on(w),
+          ),
+        ),
+      );
+      await tester.pumpWidget(screen(workout(0, const [])));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(screen(logging()));
+      await tester.pumpAndSettle();
+      final list = tester.getRect(find.byType(ListView));
+      expect(
+        tester.getRect(find.byKey(card)).bottom,
+        lessThanOrEqualTo(list.bottom + 1),
+      );
+    });
+  });
+
   screensUiTests({
+    'active_workout_effort': () =>
+        view(AsyncData(effortLogging(rest: true)), effort: true),
+    'active_workout_warmup': () => SheetHost(
+      background: view(AsyncData(logging()), effort: true),
+      open: _warmupOn,
+    ),
     'active_workout_cardio': () => view(AsyncData(cardio())),
     'active_workout_cardio_running': () => view(
       AsyncData(

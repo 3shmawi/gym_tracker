@@ -2,12 +2,13 @@ import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
+import 'package:gym_tracker/features/workout/domain/usecases/working_sets.dart';
 
 /// The member's progress per exercise, from their finished workouts.
 ///
 /// History is matched by exercise id, so an exercise that is on two plan
 /// days (or was renamed) keeps one history. Sets with 0 reps (logged by
-/// mistake) are left out.
+/// mistake) and warm-ups are left out.
 class GetExerciseHistory {
   const new();
 
@@ -67,7 +68,9 @@ class GetExerciseHistory {
           if (seen.add(e.id)) e,
       for (final e in extra)
         if (!seen.contains(e.id) &&
-            history.any((s) => s.setsFor(e.id).any((set) => set.reps > 0)) &&
+            history.any(
+              (s) => countedSets(s.setsFor(e.id)).any((set) => set.reps > 0),
+            ) &&
             seen.add(e.id))
           e,
     ];
@@ -86,17 +89,22 @@ class GetExerciseHistory {
     LoggedSet? previousRound;
     for (final s in sessions) {
       final sets = [
-        for (final set in s.setsFor(exerciseId))
+        for (final set in countedSets(s.setsFor(exerciseId)))
           if (set.reps > 0) set,
       ];
       if (sets.isEmpty) continue;
       final previous = entries.isEmpty ? null : entries.last;
+      final warmups = s
+          .setsFor(exerciseId)
+          .where((set) => set.warmup && set.reps > 0)
+          .length;
       final entry = HistoryEntry(date: s.finishedAt, sets: sets);
       final round = cardio ? Cardio.bestRound(sets) : null;
       entries.add(
         HistoryEntry(
           date: entry.date,
           sets: sets,
+          warmups: warmups,
           change: previous == null || cardio
               ? null
               : entry.topWeight - previous.topWeight,

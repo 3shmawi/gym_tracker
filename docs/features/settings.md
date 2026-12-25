@@ -11,7 +11,9 @@ an `AppMenuCard`, under an `AppGroupHeader`; the start is a 40-px tile, the
 middle is the label with at most one detail line (it wraps), the end is a
 chevron (or nothing). Sections, in order:
 1. **Workout**: *Your plan* (detail "Days, exercises and targets", `/plan`, see
-   workout.md → Plan editor).
+   workout.md → Plan editor) and, when the `set_effort` flag is on, the switch
+   *Ask for reps left* (on by default, kept on the phone; workout.md → Set
+   effort and warm-ups).
 2. **Backup** (the `BackupCard`, its own feature, when offered).
 3. **Appearance**: *Language* and *Theme* (the detail is the current choice;
    the row opens a sheet, `showSettingsChoice` / `AppChoiceRow`; closing it

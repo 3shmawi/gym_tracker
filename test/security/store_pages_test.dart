@@ -19,8 +19,10 @@ void main() {
   }
 
   test('every page carries its last change date, in both languages', () {
-    // The privacy policy last changed 2026-12-25 (nutrition targets and
-    // daily answers; before that, 2026-12-23, cardio time and distance
+    // The privacy policy last changed 2026-12-26 (the meals a client
+    // ticks and the week's day counts a coach sees; before that, 2026-12-25,
+    // nutrition targets and daily answers;
+    // before that, 2026-12-23, cardio time and distance
     // among the backed-up workout data; before that, 2026-12-22, a captain's
     // or coach's note and target weight in the plan; 2026-12-21, pictures a gym
     // uploads; the AI guide in Help:
@@ -34,7 +36,7 @@ void main() {
     // terms: 2026-12-21 (pictures a gym uploads; before that messages with
     // your coach and the online coaching section).
     for (final (name, date) in [
-      ('privacy.html', '2026-12-25'),
+      ('privacy.html', '2026-12-26'),
       ('terms.html', '2026-12-21'),
     ]) {
       expect(RegExp(date).allMatches(page(name)).length, 2, reason: name);

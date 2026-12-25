@@ -273,6 +273,8 @@ void main() {
       'coach_notes',
       'coach_targets',
       'cardio_rounds',
+      'warmup_sets',
+      'effort_sets',
     });
     expect((properties['coach_notes'], properties['coach_targets']), (1, 1));
     expect(properties.values.every((v) => v is int), isTrue);

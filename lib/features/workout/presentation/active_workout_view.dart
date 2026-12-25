@@ -17,12 +17,14 @@ import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/summarize_workout.dart';
+import 'package:gym_tracker/features/workout/domain/usecases/working_sets.dart';
 import 'package:gym_tracker/features/workout/presentation/active_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/cardio_format.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/cardio_panel.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/cardio_tiles.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/cardio_value_sheet.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/coach_card.dart';
+import 'package:gym_tracker/features/workout/presentation/widgets/effort_card.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/log_panel.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/rest_panel.dart';
 import 'package:gym_tracker/features/workout/presentation/workout_format.dart';
@@ -47,9 +49,13 @@ class ActiveWorkoutActions {
     this.onTimerStart,
     this.onTimerStop,
     this.onTimerReset,
+    this.onEffort,
   });
 
-  final void Function(double weight, int reps) onLog;
+  final void Function(double weight, int reps, {bool warmup}) onLog;
+
+  /// Reps left on the last logged set; null clears the answer.
+  final ValueChanged<int?>? onEffort;
 
   /// Logs the current cardio round.
   final void Function(int? secs, int? meters)? onLogCardio;
@@ -94,8 +100,16 @@ class ActiveWorkoutView extends StatelessWidget {
     this.covers = const {},
     this.latestNotes = const {},
     this.isCoachSpace = true,
+    this.canMarkWarmup = false,
+    this.asksEffort = false,
     super.key,
   });
+
+  /// Offers the dock's "Warm-up set" switch (the `set_effort` flag).
+  final bool canMarkWarmup;
+
+  /// Asks how many reps were left after a set (the flag and the setting).
+  final bool asksEffort;
 
   /// The gym's picture of each exercise (by id); the others show their
   /// bundled drawing.
@@ -154,6 +168,8 @@ class ActiveWorkoutView extends StatelessWidget {
           covers: covers,
           latestNotes: latestNotes,
           isCoachSpace: isCoachSpace,
+          canMarkWarmup: canMarkWarmup,
+          asksEffort: asksEffort,
         ),
         AsyncData() => EmptyView(
           icon: Icons.fitness_center,
@@ -192,8 +208,12 @@ class _Workout extends StatefulWidget {
     this.covers = const {},
     this.latestNotes = const {},
     this.isCoachSpace = true,
+    this.canMarkWarmup = false,
+    this.asksEffort = false,
   });
 
+  final bool canMarkWarmup;
+  final bool asksEffort;
   final bool isCoachSpace;
   final Map<String, String> latestNotes;
   final Map<String, ImageProvider> covers;
@@ -211,11 +231,15 @@ class _Workout extends StatefulWidget {
 /// finished ones scroll away, so a superset's A and B are both in view.
 class _WorkoutState extends State<_Workout> {
   final GlobalKey _currentKey = GlobalKey();
+  final GlobalKey _effortKey = GlobalKey();
 
   ActiveWorkout get workout => widget.workout;
   ActiveWorkoutActions get actions => widget.actions;
   DateTime Function() get now => widget.now;
   VoidCallback get onFinish => widget.onFinish;
+
+  /// The set the effort card asks about; null when it isn't shown.
+  LoggedSet? get _effortSet => widget.asksEffort ? workout.effortSet : null;
 
   @override
   void initState() {
@@ -226,24 +250,70 @@ class _WorkoutState extends State<_Workout> {
   @override
   void didUpdateWidget(_Workout old) {
     super.didUpdateWidget(old);
-    if (old.workout.cursor?.exerciseIndex != workout.cursor?.exerciseIndex) {
+    final asked =
+        _effortSet != null &&
+        workout.draft.sets.length > old.workout.draft.sets.length;
+    if (old.workout.cursor?.exerciseIndex != workout.cursor?.exerciseIndex ||
+        asked) {
       _scrollToCurrent(animate: true);
     }
   }
 
   void _scrollToCurrent({required bool animate}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _currentKey.currentContext;
-      if (!mounted || target == null) return;
-      final reduceMotion = MediaQuery.disableAnimationsOf(context);
-      Scrollable.ensureVisible(
-        target,
-        duration: animate && !reduceMotion
-            ? const Duration(milliseconds: 260)
-            : Duration.zero,
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final duration = animate && !MediaQuery.disableAnimationsOf(context)
+          ? const Duration(milliseconds: 260)
+          : Duration.zero;
+      final current = _currentKey.currentContext;
+      if (current != null) {
+        await Scrollable.ensureVisible(
+          current,
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+        );
+      }
+      // Then the question under it, if it is below the fold.
+      final effort = _effortKey.currentContext;
+      if (!mounted || effort == null || !effort.mounted) return;
+      await Scrollable.ensureVisible(
+        effort,
+        duration: duration,
         curve: Curves.easeInOutCubic,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       );
     });
+  }
+
+  /// The effort card and where it goes: under the exercise being done, or,
+  /// with every set logged, under the line of the one just logged.
+  (int, Widget)? _effort(BuildContext context) {
+    final set = _effortSet;
+    if (set == null) return null;
+    final exercises = workout.day.exercises;
+    final logged = exercises.indexWhere((e) => e.id == set.exerciseId);
+    final current = workout.cursor?.exerciseIndex;
+    final number = workout.draft.countedSetsFor(set.exerciseId).length;
+    final l10n = context.l10n;
+    return (
+      current ?? logged,
+      Padding(
+        key: _effortKey,
+        padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm),
+        child: EffortCard(
+          title: current == logged
+              ? l10n.effortTitle(number)
+              : l10n.effortTitleOther(
+                  exercises[logged].name.of(
+                    Localizations.localeOf(context).languageCode,
+                  ),
+                  number,
+                ),
+          selected: set.rir,
+          onEffort: (rir) => actions.onEffort?.call(rir),
+        ),
+      ),
+    );
   }
 
   @override
@@ -254,8 +324,9 @@ class _WorkoutState extends State<_Workout> {
     final exercises = workout.day.exercises;
     final current = cursor?.exerciseIndex;
     final partner = cursor?.supersetPartner;
+    final effort = _effort(context);
 
-    return Column(
+    Widget screen(double maxDockHeight) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -293,7 +364,7 @@ class _WorkoutState extends State<_Workout> {
                     ),
                   ),
                 ),
-              for (final (i, preview) in workout.previews.indexed)
+              for (final (i, preview) in workout.previews.indexed) ...[
                 Padding(
                   key: i == current ? _currentKey : null,
                   padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm),
@@ -318,7 +389,9 @@ class _WorkoutState extends State<_Workout> {
                           key: Key('exercise_line_${preview.exercise.id}'),
                           number: i + 1,
                           preview: preview,
-                          logged: workout.draft.setsFor(preview.exercise.id),
+                          logged: workout.draft.countedSetsFor(
+                            preview.exercise.id,
+                          ),
                           cover: widget.covers[preview.exercise.id],
                           onPick: _done(preview)
                               ? null
@@ -328,6 +401,8 @@ class _WorkoutState extends State<_Workout> {
                               : () => actions.onHowTo!(preview.exercise.id),
                         ),
                 ),
+                if (effort != null && effort.$1 == i) effort.$2,
+              ],
             ],
           ),
         ),
@@ -344,9 +419,12 @@ class _WorkoutState extends State<_Workout> {
               top: false,
               child: Padding(
                 padding: EdgeInsets.all(AppDimens.md),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: _dock(context),
+                child: _scrollable(
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: _dock(context),
+                  ),
+                  maxDockHeight,
                 ),
               ),
             ),
@@ -354,10 +432,25 @@ class _WorkoutState extends State<_Workout> {
         ),
       ],
     );
+
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          screen(constraints.maxHeight - AppDimens.scaled(96)),
+    );
   }
 
+  /// With the warm-up switch the dock is taller: with huge text on a small
+  /// phone it scrolls instead of running off the screen.
+  Widget _scrollable(Widget dock, double maxHeight) => widget.canMarkWarmup
+      ? ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: SingleChildScrollView(child: dock),
+        )
+      : dock;
+
   bool _done(ExercisePreview p) =>
-      workout.draft.setsFor(p.exercise.id).length >= p.exercise.targetSets;
+      workout.draft.countedSetsFor(p.exercise.id).length >=
+      p.exercise.targetSets;
 
   Widget _dock(BuildContext context) {
     final l10n = context.l10n;
@@ -460,6 +553,7 @@ class _WorkoutState extends State<_Workout> {
       unit: exercise.unit,
       partnerName: partnerName,
       onLog: actions.onLog,
+      canMarkWarmup: widget.canMarkWarmup,
     );
   }
 
@@ -472,8 +566,7 @@ class _WorkoutState extends State<_Workout> {
     // The exercise was deleted from the plan mid-workout: its sets stay in
     // the draft (and are saved) but there is no row to fix them from.
     if (exercise == null) return;
-    final number = workout.draft.sets
-        .take(index + 1)
+    final number = countedSets(workout.draft.sets.take(index + 1))
         .where((s) => s.exerciseId == set.exerciseId)
         .length;
     if (exercise.isCardio) {
@@ -500,6 +593,7 @@ class _WorkoutState extends State<_Workout> {
       context: context,
       builder: (_) => _EditSetSheet(
         setNumber: number,
+        warmup: set.warmup,
         weight: set.weight,
         reps: set.reps,
         weightStep: exercise.step,
@@ -728,9 +822,13 @@ class _CurrentExercise extends StatelessWidget {
       for (final (i, s) in workout.draft.sets.indexed)
         if (s.exerciseId == exercise.id) i,
     ];
-    final total = indexes.length > exercise.targetSets
-        ? indexes.length
-        : exercise.targetSets;
+    // Warm-ups have no number: the sets and rounds are numbered without them.
+    final warmups = [
+      for (final i in indexes)
+        if (workout.draft.sets[i].warmup) i,
+    ];
+    final counted = indexes.length - warmups.length;
+    final total = counted > exercise.targetSets ? counted : exercise.targetSets;
     final nowSet = isNow ? workout.cursor?.setNumber : null;
 
     return AppCard(
@@ -847,11 +945,14 @@ class _CurrentExercise extends StatelessWidget {
               ),
             ),
           // The coach's part comes before the member's own note.
-          if (exercise.coachNote != null || exercise.targetWeight != null)
+          if (exercise.coachNote != null ||
+              exercise.targetWeight != null ||
+              exercise.targetRir != null)
             CoachCard(
               key: Key('coach_block_${exercise.id}'),
               note: exercise.coachNote,
               targetWeight: exercise.targetWeight,
+              targetRir: exercise.targetRir,
               unit: exercise.unit,
               isCoachSpace: isCoachSpace,
               nested: true,
@@ -860,60 +961,7 @@ class _CurrentExercise extends StatelessWidget {
             NoteLine(key: Key('note_line_${exercise.id}'), text: latestNote!),
           Wrap(
             spacing: AppDimens.xs + 2,
-            children: [
-              for (var n = 1; n <= total; n++)
-                if (exercise.isCardio)
-                  _roundChip(
-                    l10n,
-                    exercise,
-                    n,
-                    index: n <= indexes.length ? indexes[n - 1] : null,
-                    isNow: n == nowSet,
-                  )
-                else if (n <= indexes.length)
-                  () {
-                    final set = workout.draft.sets[indexes[n - 1]];
-                    final w = WorkoutFormat.weight(set.weight);
-                    return AppSetChip(
-                      key: Key('set_chip_${exercise.id}_$n'),
-                      label: WorkoutFormat.set(
-                        set.weight,
-                        set.reps,
-                        exercise.unit,
-                      ),
-                      state: AppSetState.done,
-                      semanticLabel: switch (exercise.unit) {
-                        ExerciseUnit.kg => l10n.workoutSetDoneLabel(
-                          n,
-                          w,
-                          set.reps,
-                        ),
-                        ExerciseUnit.plate => l10n.workoutSetDonePlateLabel(
-                          n,
-                          w,
-                          set.reps,
-                        ),
-                        ExerciseUnit.reps => l10n.workoutSetDoneRepsLabel(
-                          n,
-                          set.reps,
-                        ),
-                        ExerciseUnit.seconds || ExerciseUnit.cardio =>
-                          l10n.workoutSetDoneSecondsLabel(n, set.reps),
-                      },
-                      onTap: () => onEditSet(indexes[n - 1]),
-                    );
-                  }()
-                else
-                  AppSetChip(
-                    label: n == nowSet ? l10n.workoutSetChip(n) : '$n',
-                    state: n == nowSet
-                        ? AppSetState.current
-                        : AppSetState.pending,
-                    semanticLabel: n == nowSet
-                        ? l10n.workoutSetNowLabel(n)
-                        : l10n.workoutSetLaterLabel(n),
-                  ),
-            ],
+            children: _chips(l10n, exercise, indexes, total, nowSet),
           ),
           // The full button on the exercise being done; its superset
           // partner keeps it small, so both cards stay in view.
@@ -948,6 +996,103 @@ class _CurrentExercise extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+
+  /// The logged sets in the order done (warm-ups look pending and are not
+  /// numbered), then the sets to do, up to [total].
+  List<Widget> _chips(
+    AppLocalizations l10n,
+    Exercise exercise,
+    List<int> indexes,
+    int total,
+    int? nowSet,
+  ) {
+    final chips = <Widget>[];
+    var n = 0;
+    var warmups = 0;
+    for (final index in indexes) {
+      final set = workout.draft.sets[index];
+      if (set.warmup) {
+        chips.add(_warmupChip(l10n, exercise, ++warmups, index));
+      } else {
+        n++;
+        chips.add(
+          exercise.isCardio
+              ? _roundChip(l10n, exercise, n, index: index, isNow: false)
+              : _setChip(l10n, exercise, n, index),
+        );
+      }
+    }
+    for (n++; n <= total; n++) {
+      final isNow = n == nowSet;
+      chips.add(
+        exercise.isCardio
+            ? _roundChip(l10n, exercise, n, index: null, isNow: isNow)
+            : AppSetChip(
+                label: isNow ? l10n.workoutSetChip(n) : '$n',
+                state: isNow ? AppSetState.current : AppSetState.pending,
+                semanticLabel: isNow
+                    ? l10n.workoutSetNowLabel(n)
+                    : l10n.workoutSetLaterLabel(n),
+              ),
+      );
+    }
+    return chips;
+  }
+
+  /// A logged set: "100×5", or "100×5, 3 left".
+  Widget _setChip(AppLocalizations l10n, Exercise exercise, int n, int index) {
+    final set = workout.draft.sets[index];
+    final w = WorkoutFormat.weight(set.weight);
+    final value = WorkoutFormat.set(set.weight, set.reps, exercise.unit);
+    final spoken = switch (exercise.unit) {
+      ExerciseUnit.kg => l10n.workoutSetDoneLabel(n, w, set.reps),
+      ExerciseUnit.plate => l10n.workoutSetDonePlateLabel(n, w, set.reps),
+      ExerciseUnit.reps => l10n.workoutSetDoneRepsLabel(n, set.reps),
+      ExerciseUnit.seconds ||
+      ExerciseUnit.cardio => l10n.workoutSetDoneSecondsLabel(n, set.reps),
+    };
+    final rir = set.rir;
+    return AppSetChip(
+      key: Key('set_chip_${exercise.id}_$n'),
+      label: rir == null
+          ? value
+          : l10n.effortJoin(WorkoutFormat.ltr(value), effortShort(l10n, rir)),
+      hasWords: rir != null,
+      state: AppSetState.done,
+      semanticLabel: rir == null
+          ? spoken
+          : l10n.effortJoin(spoken, effortSpoken(l10n, rir)),
+      onTap: () => onEditSet(index),
+    );
+  }
+
+  Widget _warmupChip(
+    AppLocalizations l10n,
+    Exercise exercise,
+    int n,
+    int index,
+  ) {
+    final set = workout.draft.sets[index];
+    final w = WorkoutFormat.weight(set.weight);
+    return AppSetChip(
+      key: Key('warmup_chip_${exercise.id}_$n'),
+      label: l10n.warmupChip(
+        WorkoutFormat.ltr(
+          WorkoutFormat.set(set.weight, set.reps, exercise.unit),
+        ),
+      ),
+      hasWords: true,
+      state: AppSetState.pending,
+      semanticLabel: switch (exercise.unit) {
+        ExerciseUnit.plate => l10n.warmupDonePlateLabel(w, set.reps),
+        ExerciseUnit.reps => l10n.warmupDoneRepsLabel(set.reps),
+        ExerciseUnit.seconds => l10n.warmupDoneSecondsLabel(set.reps),
+        ExerciseUnit.kg ||
+        ExerciseUnit.cardio => l10n.warmupDoneLabel(w, set.reps),
+      },
+      onTap: () => onEditSet(index),
     );
   }
 
@@ -1101,11 +1246,15 @@ class _EditResult {
 class _EditSetSheet extends StatefulWidget {
   const new({
     required this.setNumber,
+    required this.warmup,
     required this.weight,
     required this.reps,
     required this.weightStep,
     required this.unit,
   });
+
+  /// A warm-up has no set number.
+  final bool warmup;
 
   final int setNumber;
   final double weight;
@@ -1140,7 +1289,9 @@ class _EditSetSheetState extends State<_EditSetSheet> {
           Semantics(
             header: true,
             child: Text(
-              l10n.workoutEditSet(widget.setNumber),
+              widget.warmup
+                  ? l10n.warmupEdit
+                  : l10n.workoutEditSet(widget.setNumber),
               style: AppTextStyles.title.copyWith(color: palette.textPrimary),
             ),
           ),

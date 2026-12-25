@@ -1,5 +1,6 @@
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
+import 'package:gym_tracker/l10n/l10n.dart';
 
 /// Number formats for weights and sets. Western digits in both languages,
 /// as on gym plates and machines.
@@ -86,3 +87,11 @@ abstract final class WorkoutFormat {
   static String target(int sets, int reps, [int? top]) =>
       top == null ? '$sets×$reps' : '$sets×$reps–$top';
 }
+
+/// Reps left, short: "2 left", "5+ left" (chips and the coach's target).
+String effortShort(AppLocalizations l10n, int rir) =>
+    rir >= LoggedSet.maxRir ? l10n.effortLeftMax : l10n.effortLeft(rir);
+
+/// Reps left as a screen reader says it: "2 reps left".
+String effortSpoken(AppLocalizations l10n, int rir) =>
+    rir >= LoggedSet.maxRir ? l10n.effortSpokenMax : l10n.effortSpoken(rir);

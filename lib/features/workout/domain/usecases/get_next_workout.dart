@@ -4,6 +4,7 @@ import 'package:gym_tracker/features/workout/domain/entities/next_workout.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/suggest_weight.dart';
+import 'package:gym_tracker/features/workout/domain/usecases/working_sets.dart';
 
 /// Works out the next workout from the plan and finished sessions.
 ///
@@ -105,13 +106,13 @@ class GetNextWorkout {
     for (final s in sorted.reversed) {
       if (s.isMove || !_sameDay(s.finishedAt, now)) continue;
       final ids = <String>[];
-      for (final set in s.sets) {
+      for (final set in countedSets(s.sets)) {
         if (!ids.contains(set.exerciseId)) ids.add(set.exerciseId);
       }
       final exercises = [
         for (final id in ids)
           if (byId[id] != null)
-            DoneExercise(exercise: byId[id]!, sets: s.setsFor(id)),
+            DoneExercise(exercise: byId[id]!, sets: countedSets(s.setsFor(id))),
       ];
       if (exercises.isEmpty) continue;
       done.add(
@@ -131,7 +132,8 @@ class GetNextWorkout {
   /// this workspace's sessions first, then in all of them.
   ///
   /// A cardio exercise counts only the cardio sets (a bare set of an old app
-  /// isn't "last time"), any other unit only the others.
+  /// isn't "last time"), any other unit only the others. Warm-ups are left
+  /// out, so a workout with only warm-ups for it is passed over.
   List<LoggedSet> _lastSetsFor(
     Exercise exercise,
     List<WorkoutSession> mine,
@@ -140,7 +142,7 @@ class GetNextWorkout {
     for (final from in [mine, all]) {
       for (final session in from.reversed) {
         final sets = [
-          for (final s in session.setsFor(exercise.id))
+          for (final s in countedSets(session.setsFor(exercise.id)))
             if (s.isCardio == exercise.isCardio) s,
         ];
         if (sets.isNotEmpty) return sets;

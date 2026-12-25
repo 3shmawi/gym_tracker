@@ -217,9 +217,40 @@ values), so it doesn't resize for the keyboard
 and a tall keyboard pushed the dock off the screen.
 
 ## Set effort and warm-ups
-Design: [designs/set_effort.md](../designs/set_effort.md). PR E1 of 4: the app
-reads, keeps, uploads and restores `rir` and `warmup` on a set and `target_rir`
-on a plan exercise. Nothing shows or enters them yet (PR E2, flag `set_effort`).
+Design: [designs/set_effort.md](../designs/set_effort.md). PR E1 (server, and
+the app reading and keeping `rir`, `warmup` and `target_rir`) then PR E2 (this:
+entering them, and skipping warm-ups). E2 may only be released after E1 is
+deployed to prod. The app says "reps left", never RIR or RPE.
+
+- **Flag `set_effort`** (off, and off with no value) only guards *entering*.
+  Stored warm-ups and reps left always show, and warm-ups are always skipped.
+  `setEffortEnabledProvider` remembers the last answer on the phone.
+- **Setting "Ask for reps left"** (Settings → Workout, shown with the flag, on
+  by default, kept on the phone as `workout.ask_effort`): stops the question.
+  It does not hide the warm-up switch.
+- **Warm-up.** The dock's "Warm-up set" switch, then Log (still one tap for a
+  normal set). On: the header reads "Warm-up set" and the button "Log warm-up
+  60 × 5". It turns off after each set. Not offered for holds or cardio. A
+  warm-up **starts no rest**, keeps the same set number and doesn't switch a
+  superset. Its chip is grey, unnumbered ("Warm-up 60×5"); tapping it edits it.
+- **Warm-ups never count** in sets done, volume, records, weight suggestions,
+  pre-fills, "last time", "Done today" or history (`countedSets`,
+  `working_sets.dart`). A workout with only warm-ups for an exercise is passed
+  over for "last time" and is not a history entry
+  (`HistoryEntry.warmups` counts them for later).
+- **The question** (`EffortCard`): after a normal weight or rep set with reps,
+  six choices 0 to 5+ under the current exercise (under the last exercise's
+  line when every set is logged). Tapping the chosen one clears it. It is
+  derived from the last set in the draft, so it stays during the rest and after
+  a restart and goes away on the next Log. Two rows of three when a sixth of
+  the width is under 48 or "5+" doesn't fit. The answer shows on the set's chip
+  ("100×5, 3 left").
+- **The coach's target** reads "Target: 60 kg, 2 left" (or "Target: 2 left")
+  on the coach card, and "3×5 · 2 left" in the plan.
+- **Limits:** to turn a logged set into a warm-up, delete it and log it again.
+  Effort can only be given for the last set. An app before E2 shows a warm-up
+  as a normal set. On a very small phone with large text the dock scrolls, and
+  the question's title can be above the fold while the log dock is open.
 
 ## Cardio (time and distance)
 Design: [designs/cardio_logging.md](../designs/cardio_logging.md). PR 3 of 4:
@@ -767,7 +798,9 @@ plugin README.
 | `next_day_chosen` | Member picks the next day | `day` (1-based) |
 | `workout_left` | A workout in progress was left by picking another day | `sets` (logged sets dropped) |
 | `workout_started` | A new workout starts | `day` (1-based) |
-| `workout_finished` | Finish confirmed | `day`, `sets`, `planned_sets`, `minutes`, `records`, `cardio_rounds` (a count; never a time or distance), `coach_notes`, `coach_targets` (counts of the day's exercises with a note / a target; never the text or the weight) |
+| `workout_finished` | Finish confirmed | `day`, `sets`, `planned_sets`, `minutes`, `records`, `cardio_rounds` (a count; never a time or distance), `warmup_sets`, `effort_sets` (sets with reps left said; `sets` leaves warm-ups out), `coach_notes`, `coach_targets` (counts of the day's exercises with a note / a target; never the text or the weight) |
+| `set_effort_logged` | Reps left chosen after a set (not when cleared) | `left` (0–5; 5 = 5 or more; no weights) |
+| `effort_question_changed` | "Ask for reps left" switched in Settings | `on` |
 | `workout_exercise_picked` | An exercise is picked out of the planned order | `position` (1-based), `exercises` |
 | `progress_opened` | Progress screen opened | none |
 | `exercise_history_opened` | An exercise's history opened | none (the id comes from a link) |
@@ -799,7 +832,8 @@ Every event also carries `app` (`gym_tracker`) and `environment`
 No names, ids or values typed by the member are sent.
 
 ## Feature flags
-`cardio` (off): adding cardio exercises (above). (`active_workout` was removed
+`cardio` (off): adding cardio exercises (above). `set_effort` (off): entering
+reps left and warm-ups (above). (`active_workout` was removed
 when the workout screen shipped.)
 
 ## Tests
@@ -972,6 +1006,15 @@ sheet shows the new record → the run's history: "1:20 faster".
 **Caption (English):** Time it or type it: cardio sits in your plan next to your lifts, with your pace, your progress and a record when you beat yourself.
 **Caption (Egyptian Arabic):** عِدّ الوقت أو اكتبه: الكارديو بقى في خطتك جنب تمارين الحديد، ومعاه سرعتك وتقدّمك ورقم جديد لما تكسر رقمك.
 **Hashtags:** #flutter #buildinpublic #gym #cardio
+
+**Warm-ups and reps left** (`set_effort_flow.dart`, flag on; not for posting
+while the flag is off): a bench day, 2×8 → a 20×10 warm-up with the switch (no
+rest, still set 1) → 40×8, tap "2" → rest → one tap for set 2, tap "1" →
+finish: 2 of 2 sets, the warm-up isn't one.
+**Hook:** How many more could you have done?
+**Caption (English):** Mark your warm-ups so they never inflate your numbers, and tap how many reps you had left. Logging a set is still one tap.
+**Caption (Egyptian Arabic):** علّم مجموعات التسخين عشان متدخلش في أرقامك، ودوس على عدد العدات اللي كانت فاضلة. تسجيل المجموعة لسه بدوسة واحدة.
+**Hashtags:** #flutter #buildinpublic #gym #fitness
 
 ## Home menu (UX pass)
 The home bar has one button, **Menu** (`home_menu_button`). It opens a sheet

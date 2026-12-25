@@ -22,7 +22,7 @@ abstract interface class ConsentStore {
   Future<void> accept(String version);
 
   /// The policies' "Last updated" date; agreeing to an older one asks again.
-  static const current = '2026-12-25';
+  static const current = '2026-12-26';
 }
 
 /// On the phone (shared preferences).

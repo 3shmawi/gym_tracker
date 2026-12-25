@@ -30,6 +30,8 @@ class SettingsView extends StatelessWidget {
     this.onOpenMoveCheck,
     this.bodyUnits,
     this.onBodyUnitsChanged,
+    this.askEffort,
+    this.onAskEffortChanged,
     super.key,
   });
 
@@ -37,6 +39,11 @@ class SettingsView extends StatelessWidget {
   /// units row is hidden while null.
   final BodyUnitSystem? bodyUnits;
   final ValueChanged<BodyUnitSystem>? onBodyUnitsChanged;
+
+  /// Whether the workout asks how many reps were left; the switch row (in the
+  /// Workout card) is hidden while null (the `set_effort` flag is off).
+  final bool? askEffort;
+  final ValueChanged<bool>? onAskEffortChanged;
 
   final AppSettings settings;
   final ValueChanged<Locale?> onLocaleChanged;
@@ -137,6 +144,14 @@ class SettingsView extends StatelessWidget {
                   icon: AdaptiveIcons.planList(context),
                   onTap: onOpenPlan,
                 ),
+                if (askEffort != null)
+                  AppSwitchRow(
+                    key: const Key('settings_ask_effort'),
+                    label: l10n.settingsAskEffort,
+                    detail: l10n.settingsAskEffortDetail,
+                    value: askEffort!,
+                    onChanged: onAskEffortChanged,
+                  ),
               ],
             ),
           ],

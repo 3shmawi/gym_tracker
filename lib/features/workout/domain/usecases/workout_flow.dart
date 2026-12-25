@@ -85,10 +85,10 @@ class WorkoutFlow {
 
   /// The first set's weight today from last time's sets: the second set
   /// (15, 20, 25 → 20), or the only one; 0 with none. Sets with 0 reps
-  /// (logged by mistake) don't count.
+  /// (logged by mistake) and warm-ups don't count.
   static double startWeight(List<LoggedSet> lastSets) {
     final done = [
-      for (final s in lastSets)
+      for (final s in countedSets(lastSets))
         if (s.reps > 0) s,
     ];
     if (done.isEmpty) return 0;
@@ -132,8 +132,9 @@ class WorkoutFlow {
     String? focus,
     Map<String, WeightSuggestion> suggestions = const {},
   }) {
+    final counted = countedSets(logged);
     final count = <String, int>{};
-    for (final s in logged) {
+    for (final s in counted) {
       count[s.exerciseId] = (count[s.exerciseId] ?? 0) + 1;
     }
     final allGroups = groups(day);
@@ -152,7 +153,7 @@ class WorkoutFlow {
         (i) => day.exercises[i].targetSets >= setNumber,
       );
       final today = [
-        for (final s in logged)
+        for (final s in counted)
           if (s.exerciseId == exercise.id) s,
       ];
       final last = lastTime[exercise.id] ?? const <LoggedSet>[];
@@ -217,7 +218,9 @@ class WorkoutFlow {
       return (next: null, restSeconds: exercises[index].restSeconds);
     }
     int done(int i) =>
-        logged.where((s) => s.exerciseId == exercises[i].id).length;
+        countedSets(logged)
+            .where((s) => s.exerciseId == exercises[i].id)
+            .length;
     bool hasLeft(int i) => done(i) < exercises[i].targetSets;
     final round = done(index);
     for (final i in group) {

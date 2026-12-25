@@ -67,6 +67,7 @@ import 'flows/notes_flow.dart';
 import 'flows/nutrition_flow.dart';
 import 'flows/plank_flow.dart';
 import 'flows/rep_range_flow.dart';
+import 'flows/set_effort_flow.dart';
 import 'helpers/demo.dart';
 
 /// The home bar's one menu button, then the row.
@@ -195,6 +196,19 @@ void main() {
     await beat(tester, 1500);
 
     await repRangeFlow(tester);
+    await beat(tester, 2000);
+  });
+
+  testWidgets('a warm-up, then two sets with the reps left', (tester) async {
+    FeatureFlags.overrides[Flags.setEffort] = true;
+    addTearDown(FeatureFlags.overrides.clear);
+    await freshInstall(tester);
+    await app.main();
+    useFakeRestAlarm();
+    await tester.pumpAndSettle();
+    await beat(tester, 1500);
+
+    await setEffortFlow(tester);
     await beat(tester, 2000);
   });
 

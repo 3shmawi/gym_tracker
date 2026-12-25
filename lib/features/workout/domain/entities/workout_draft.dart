@@ -1,5 +1,6 @@
 import 'package:gym_tracker/features/workout/domain/entities/cardio.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
+import 'package:gym_tracker/features/workout/domain/usecases/working_sets.dart';
 import 'package:meta/meta.dart';
 
 /// The cardio stopwatch: the time collected before the last Start and the
@@ -116,6 +117,10 @@ class WorkoutDraft {
     for (final s in sets)
       if (s.exerciseId == exerciseId) s,
   ];
+
+  /// [setsFor] without the warm-ups.
+  List<LoggedSet> countedSetsFor(String exerciseId) =>
+      countedSets(setsFor(exerciseId));
 
   WorkoutDraft copyWith({
     List<LoggedSet>? sets,

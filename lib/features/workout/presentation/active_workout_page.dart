@@ -15,6 +15,7 @@ import 'package:gym_tracker/features/workout/presentation/active_workout_control
 import 'package:gym_tracker/features/workout/presentation/active_workout_view.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/rest_alarm_sync.dart';
+import 'package:gym_tracker/features/workout/presentation/set_effort_flag.dart';
 import 'package:gym_tracker/features/workout/presentation/widgets/rest_alerts_sheet.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
@@ -82,6 +83,7 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage>
 
     final controller = ref.read(activeWorkoutControllerProvider.notifier);
     final notesOn = ref.watch(notesEnabledProvider);
+    final effortOn = ref.watch(setEffortEnabledProvider);
     final workout = ref.watch(activeWorkoutControllerProvider).value;
     void home() =>
         context.canPop() ? context.pop() : context.go(AppRoutes.home);
@@ -96,8 +98,12 @@ class _ActiveWorkoutPageState extends ConsumerState<ActiveWorkoutPage>
       },
       now: ref.watch(clockProvider),
       onDockHeight: ref.reserveBottom,
+      canMarkWarmup: effortOn,
+      asksEffort: effortOn && ref.watch(askEffortProvider),
       actions: ActiveWorkoutActions(
-        onLog: (w, r) => unawaited(controller.logSet(weight: w, reps: r)),
+        onLog: (w, r, {warmup = false}) =>
+            unawaited(controller.logSet(weight: w, reps: r, warmup: warmup)),
+        onEffort: (rir) => unawaited(controller.setEffort(rir)),
         onPick: (i) => unawaited(controller.pick(i)),
         onLogCardio: (secs, meters) =>
             unawaited(controller.logCardio(secs: secs, meters: meters)),
