@@ -650,7 +650,7 @@ select is(pg_temp.nut(), null, 'but no plan and only water: still nothing');
 insert into public.nutrition_plans (membership_id, body) values (pg_temp.m(5), '{"targets":{}}');
 select is(pg_temp.send5(), 'ok', 'sent with a plan');
 select is(pg_temp.counts(), '-7 -1 0 0 0 7', 'a plan and nothing answered: seven days not logged');
-select pg_temp.add_day(m, d, f) from (values
+select count(pg_temp.add_day(m, d, f)::text) as added from (values
   (5, -8, 'followed'), (5, -7, 'followed'), (5, -6, 'followed'), (5, -5, 'partly'), (5, -4, 'not_followed'),
   (5, -1, 'followed'), (5, 0, 'followed'), (15, -2, 'followed'), (15, -6, 'partly'), (null, -2, 'followed')) v (m, d, f) \gset
 select is(pg_temp.send5(), 'ok', 're-sent');
