@@ -52,6 +52,9 @@ It has not been looked at by a person yet.
   databases (up to 25 MB, about nightly, only if the user has backup on).
   The session lives in Keychain / Keystore and is not restored. This helps
   some users today but is not something to rely on.
+  *(2026-12-25: body measurements and coach messages are now left out of phone
+  backups; training stays in. See
+  [private_phone_data.md](private_phone_data.md).)*
 - **Packages:** `sqflite` 2.4.5 is already in the lock file (through
   `flutter_cache_manager`); latest is 2.4.6.
 

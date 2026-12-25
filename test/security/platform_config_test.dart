@@ -39,14 +39,20 @@ void main() {
       ).readAsStringSync();
       final full = File('android/app/src/main/res/xml/backup_rules.xml')
           .readAsStringSync();
-      const exclude = '<exclude domain="file" path="body_photos/"/>';
-      expect(
-        RegExp('<cloud-backup[^>]*>[^]*${RegExp.escape(exclude)}')
-            .hasMatch(extraction),
-        isTrue,
-      );
       expect(full, contains('<full-backup-content>'));
-      expect(full, contains(exclude));
+      // Progress photos, and the private database's folder.
+      for (final folder in ['body_photos/', 'private/']) {
+        final exclude = '<exclude domain="file" path="$folder"/>';
+        expect(
+          RegExp(
+            '<cloud-backup[^>]*>(?:(?!</cloud-backup>)[^])*'
+            '${RegExp.escape(exclude)}',
+          ).hasMatch(extraction),
+          isTrue,
+          reason: folder,
+        );
+        expect(full, contains(exclude));
+      }
     });
 
     test('the azm:// scheme and only azmm.pages.dev/join/ open the app', () {

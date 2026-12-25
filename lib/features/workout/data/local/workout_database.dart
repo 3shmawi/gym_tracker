@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:gym_tracker/core/storage/set_aside_database.dart';
 import 'package:gym_tracker/features/gym/data/sqlite_coach_message_store.dart';
 import 'package:gym_tracker/features/workout/data/local/stored_json.dart';
 import 'package:gym_tracker/features/workout/data/local/workout_stores.dart';
@@ -70,6 +70,11 @@ class DatabaseUpgradeException implements Exception {
 /// §3.6) and `coach_message_cache` + `coach_message_outbox` (version 4,
 /// docs/designs/online_coaching.md §10: the newest messages with a coach and
 /// the messages waiting to be sent).
+///
+/// The body and coach tables are the old place: what they hold now lives in
+/// `PrivateDatabase` (docs/designs/private_phone_data.md). They are still
+/// made, and left empty by `movePrivateRows`, so an older app version keeps
+/// working.
 /// Design: docs/designs/never_lose_history.md §1.
 class WorkoutDatabase {
   new _(this.database, this.kv, this.sessions, this.report);
@@ -119,7 +124,7 @@ class WorkoutDatabase {
       // fine and must not be set aside (it holds workouts and notes the
       // preferences don't have).
       if (path == inMemoryDatabasePath) rethrow;
-      await _setAside(factory, path, now());
+      await setAsideDatabaseFiles(path, now());
       repaired = true;
       db = await _open(factory, path);
     }
@@ -279,18 +284,6 @@ CREATE TABLE quarantine(
     await createNotesTable(db);
     await createBodyTables(db);
     await SqliteCoachMessageStore.createTables(db);
-  }
-
-  static Future<void> _setAside(
-    DatabaseFactory factory,
-    String path,
-    DateTime now,
-  ) async {
-    final stamp = now.millisecondsSinceEpoch;
-    for (final suffix in ['', '-journal', '-wal', '-shm']) {
-      final file = File('$path$suffix');
-      if (file.existsSync()) await file.rename('$path.corrupt-$stamp$suffix');
-    }
   }
 
   /// Moves what the preferences hold that the database does not have yet.

@@ -93,8 +93,10 @@ Widget view(
   List<BodyShareGym> gyms = const [],
   Future<bool> Function(String id, {required bool on, bool photos})? onShare,
   VoidCallback? onOpenPhotos,
+  VoidCallback? onBackUp,
 }) => BodyView(
   onOpenPhotos: onOpenPhotos,
+  onBackUp: onBackUp,
   state: state,
   onAdd: onAdd ?? () {},
   onRetry: onRetry ?? () {},
@@ -233,6 +235,25 @@ void main() {
       );
       await tester.pumpApp(view(AsyncData(_data())));
       expect(find.byKey(const Key('body_pending_banner')), findsNothing);
+    });
+
+    testWidgets('only on this phone: a banner that offers backup', (
+      tester,
+    ) async {
+      var tapped = 0;
+      await tester.pumpApp(view(AsyncData(_data()), onBackUp: () => tapped++));
+      expect(find.text(l10nEn.bodyOnlyOnPhone), findsOneWidget);
+      final action = find.byKey(const Key('body_only_phone_action'));
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+      await tester.tap(action);
+      expect(tapped, 1);
+      await tester.pumpApp(view(AsyncData(_data())));
+      expect(find.byKey(const Key('body_only_phone_banner')), findsNothing);
+    });
+
+    testWidgets('no backup banner with nothing to lose', (tester) async {
+      await tester.pumpApp(view(AsyncData(_empty()), onBackUp: () {}));
+      expect(find.byKey(const Key('body_only_phone_banner')), findsNothing);
     });
 
     testWidgets('a range with no points says so', (tester) async {
@@ -465,6 +486,8 @@ void main() {
       ],
       onShare: (id, {required on, photos = false}) async => true,
     ),
+    'body_data_only_phone': () =>
+        view(AsyncData(_data()), onOpenPhotos: () {}, onBackUp: () {}),
     'body_empty': () => view(AsyncData(_empty())),
     'body_error': () =>
         view(const AsyncError(BodyUnavailableFailure(), StackTrace.empty)),

@@ -31,6 +31,7 @@ class BodyView extends StatelessWidget {
     this.gyms = const [],
     this.onShare,
     this.onOpenPhotos,
+    this.onBackUp,
     super.key,
   });
 
@@ -56,6 +57,10 @@ class BodyView extends StatelessWidget {
 
   /// The app bar's Photos button; null hides it.
   final VoidCallback? onOpenPhotos;
+
+  /// Set when the measurements are only on this phone: a banner over them
+  /// offers backup.
+  final VoidCallback? onBackUp;
 
   List<Widget> _shareCards() => [
     for (final g in gyms)
@@ -142,6 +147,7 @@ class BodyView extends StatelessWidget {
                 onPickMetric: onPickMetric,
                 onPickRange: onPickRange,
                 shareCards: _shareCards(),
+                onBackUp: onBackUp,
               ),
             ),
             // The dock: the button pads itself above the home indicator.
@@ -177,6 +183,7 @@ class _Content extends StatelessWidget {
     required this.onPickMetric,
     required this.onPickRange,
     required this.shareCards,
+    required this.onBackUp,
   });
 
   final BodyData data;
@@ -184,12 +191,25 @@ class _Content extends StatelessWidget {
   final ValueChanged<BodyMetric> onPickMetric;
   final ValueChanged<BodyRange> onPickRange;
   final List<Widget> shareCards;
+  final VoidCallback? onBackUp;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final metric = data.metric!;
     final header = <Widget>[
+      if (onBackUp != null)
+        Padding(
+          padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm2),
+          child: AppBanner(
+            key: const Key('body_only_phone_banner'),
+            icon: AdaptiveIcons.cloudUpload(context),
+            text: l10n.bodyOnlyOnPhone,
+            actionLabel: l10n.bodyOnlyOnPhoneAction,
+            onAction: onBackUp,
+            actionKey: const Key('body_only_phone_action'),
+          ),
+        ),
       if (data.pendingCount > 0)
         Padding(
           padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm2),

@@ -1987,6 +1987,8 @@
   "bodyEntriesLabel": "Entries",
   "bodyEmptyTitle": "Add your first measurement",
   "bodyEmptyDetail": "Weigh in once a week, same time of day, to see a clear trend.",
+  "bodyOnlyOnPhone": "These numbers are only on this phone. Turn on backup to keep them if you change phones.",
+  "bodyOnlyOnPhoneAction": "Turn on backup",
   "bodyPendingBanner": "{count, plural, =1{1 entry is saved on this phone. It will sync when you are online.} other{{count} entries are saved on this phone. They will sync when you are online.}}",
   "@bodyPendingBanner": {"placeholders": {"count": {"type": "int"}}},
   "bodyRange1m": "1M",

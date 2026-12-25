@@ -362,12 +362,23 @@ class AppBanner extends StatelessWidget {
     required this.icon,
     required this.text,
     this.tone = AppBannerTone.info,
+    this.actionLabel,
+    this.onAction,
+    this.actionKey,
     super.key,
-  });
+  }) : assert(
+         (actionLabel == null) == (onAction == null),
+         'actionLabel and onAction go together',
+       );
 
   final IconData icon;
   final String text;
   final AppBannerTone tone;
+
+  /// An optional text button under the text.
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final Key? actionKey;
 
   @override
   Widget build(BuildContext context) {
@@ -397,18 +408,45 @@ class AppBanner extends StatelessWidget {
                 color: palette.textPrimary,
               ),
             ),
-            Expanded(
-              child: Text(
-                text,
-                style: AppTextStyles.body.copyWith(
-                  color: palette.textPrimary,
-                  fontSize: AppDimens.scaled(13.5),
-                ),
-              ),
-            ),
+            Expanded(child: _message(palette)),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _message(AppPalette palette) {
+    final message = Text(
+      text,
+      style: AppTextStyles.body.copyWith(
+        color: palette.textPrimary,
+        fontSize: AppDimens.scaled(13.5),
+      ),
+    );
+    final label = actionLabel;
+    if (label == null) return message;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        message,
+        TextButton(
+          key: actionKey,
+          onPressed: onAction,
+          style: TextButton.styleFrom(
+            foregroundColor: palette.textPrimary,
+            minimumSize: const Size(
+              AppDimens.minTouchTarget,
+              AppDimens.minTouchTarget,
+            ),
+            padding: EdgeInsets.zero,
+            alignment: AlignmentDirectional.centerStart,
+            textStyle: AppTextStyles.label.copyWith(
+              decoration: TextDecoration.underline,
+            ),
+          ),
+          child: Text(label),
+        ),
+      ],
     );
   }
 }

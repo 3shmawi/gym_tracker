@@ -100,7 +100,9 @@ Names are proposals; the builder checks them against the newest migration.
 - `lib/features/nutrition/`, layered. Routes `/nutrition` and
   `/nutrition/targets`. Flag `nutrition`: off hides everything; sync of what is
   already on the phone keeps running.
-- SQLite tables for days and the queue; same upgrade rules as notes and body.
+- SQLite tables for days and the queue, and the pull cursor, in the private file
+  (`PrivateDatabase`, [private_phone_data.md](private_phone_data.md)); same
+  upgrade rules as notes.
 - Sync copies the body pattern: queue, `server_seq` pull, unsent local edit
   wins, otherwise the newest `updated_at`.
 - Real-time kind `nutrition` tells the phone or the coach's page to reload.
@@ -137,11 +139,10 @@ old app versions keep working. The client can remove it later:
   gives medical apps closer review and asks apps to remind users to check with a
   doctor; 5.1.3 bans using health data for ads and says apps "may not store
   personal health information in iCloud".
-- **Open risk, already there today:** `azm.db` is in the phone's iCloud /
-  Android backup (`docs/security.md`), and it holds body measurements. Nutrition
-  adds to it. We can't say from the text whether a device backup counts.
-  Recommended: exclude it before launch, after checking the account backup covers
-  people who would lose data by it.
+- **Phone backups:** we can't say from the text whether a device backup counts,
+  so health data is left out of them
+  ([private_phone_data.md](private_phone_data.md)). Nutrition's data goes in the
+  same private file.
 - **Egyptian law 151/2020:** add nutrition to the legal review already open for
   body photos and health data. The share question must match its consent wording.
 - Update `website/privacy.html`, `delete-account.html`, `store/privacy_forms.md`,
@@ -179,5 +180,6 @@ a late send doesn't overwrite a newer day; old check-in clients still submit.
 2. Sharing is a question on the first tick, never automatic.
 3. 1,200 kcal floor with no coach override. **Open:** a nutritionist confirms it.
 4. A "Hide calories" switch, in N1b (board 14).
-5. `azm.db` leaves the phone's backups, in its own PR, after checking who would
-   lose data by it. Not part of N1 or N2.
+5. Health data leaves the phone's backups, in its own PR: replaced by
+   [private_phone_data.md](private_phone_data.md) (a second file; `azm.db` stays
+   in). Not part of N1 or N2.

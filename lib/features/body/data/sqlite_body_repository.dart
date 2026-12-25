@@ -21,8 +21,8 @@ class BodyStoreError implements Exception {
   String toString() => 'BodyStoreError($step)';
 }
 
-/// The measurements in the phone's database (`body_entries`, schema version
-/// 3). Times are microseconds since the epoch, UTC. `server_seq` is null for a
+/// The measurements in `PrivateDatabase` (`body_entries`). Times are
+/// microseconds since the epoch, UTC. `server_seq` is null for a
 /// row the account has never had, 0 for one it has (position not read yet).
 class SqliteBodyRepository implements BodyRepository {
   new(this._db, {DateTime Function()? now}) : _now = now ?? DateTime.now;
@@ -509,7 +509,11 @@ ORDER BY p.created_at, p.id'''),
 /// No body store this start (the phone's database didn't open). Every call
 /// says so; nothing is written.
 class UnavailableBodyRepository implements BodyRepository {
-  const new();
+  const new({this.onClear});
+
+  /// Remembers an erase for the next start: the rows may still be on the
+  /// phone.
+  final Future<void> Function()? onClear;
 
   static const _no = Failed<Never>(BodyUnavailableFailure());
 
@@ -535,7 +539,10 @@ class UnavailableBodyRepository implements BodyRepository {
   Future<Result<int>> countLive() async => _no;
 
   @override
-  Future<Result<void>> clear() async => const Success(null);
+  Future<Result<void>> clear() async {
+    await onClear?.call();
+    return const Success(null);
+  }
 
   @override
   Future<Result<void>> addPhoto(BodyPhoto photo) async => _no;
