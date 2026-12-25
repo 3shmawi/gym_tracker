@@ -369,6 +369,21 @@ abstract final class AdaptiveIcons {
   static IconData camera(BuildContext context) =>
       context.isCupertino ? CupertinoIcons.camera : Icons.photo_camera_outlined;
 
+  /// Nutrition (fork and knife; SF has none among the bundled icons).
+  static IconData nutrition(BuildContext context) => Icons.restaurant_outlined;
+
+  /// Water (SF `drop`).
+  static IconData water(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.drop : Icons.water_drop_outlined;
+
+  /// Take away (SF `minus`).
+  static IconData minus(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.minus : Icons.remove;
+
+  /// A screen's options (SF `ellipsis`).
+  static IconData more(BuildContext context) =>
+      context.isCupertino ? CupertinoIcons.ellipsis : Icons.more_horiz;
+
   /// Messages with a coach (SF `bubble.left`).
   static IconData chat(BuildContext context) => context.isCupertino
       ? CupertinoIcons.chat_bubble_2

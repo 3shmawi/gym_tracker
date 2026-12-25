@@ -243,6 +243,7 @@ class CoachCard extends StatelessWidget {
     this.onMessages,
     this.coachFee,
     this.now,
+    this.nutritionShare,
     super.key,
   });
 
@@ -269,6 +270,9 @@ class CoachCard extends StatelessWidget {
 
   /// The phone's clock, to tell before, inside and after the window.
   final DateTime? now;
+
+  /// "Share nutrition with my coach" (null: the `nutrition` flag is off).
+  final Widget? nutritionShare;
 
   /// null disables the switch (while it is being saved).
   final ValueChanged<bool>? onSharing;
@@ -353,6 +357,7 @@ class CoachCard extends StatelessWidget {
               ),
               _ => const _BusyRow(key: Key('coach_card_loading')),
             },
+            ?nutritionShare,
             AppMenuRow(
               key: const Key('coach_leave'),
               icon: AdaptiveIcons.logout(context),

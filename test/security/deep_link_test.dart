@@ -52,6 +52,8 @@ import 'package:gym_tracker/features/move/presentation/move_check_page.dart';
 import 'package:gym_tracker/features/move/presentation/move_pages.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_page.dart';
 import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_page.dart';
+import 'package:gym_tracker/features/nutrition/presentation/nutrition_targets_page.dart';
 import 'package:gym_tracker/features/settings/data/repositories/shared_prefs_settings_repository.dart';
 import 'package:gym_tracker/features/settings/presentation/settings_controller.dart';
 import 'package:gym_tracker/features/workout/data/repositories/local_workout_repository.dart';
@@ -79,6 +81,7 @@ import '../helpers/gym_app.dart';
 import '../helpers/gym_fakes.dart' show anonymousSession, coachMember, member;
 import '../helpers/memory_body.dart';
 import '../helpers/memory_notes.dart';
+import '../helpers/memory_nutrition.dart';
 import '../helpers/message_fakes.dart';
 import '../helpers/pump_app.dart' show l10nEn;
 
@@ -830,6 +833,68 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: path);
         expect(find.byType(BodyPage), findsNothing, reason: path);
+      }
+    });
+  });
+
+  group('/nutrition', () {
+    tearDown(() => FeatureFlags.overrides.remove(Flags.nutrition));
+    final hostile = [
+      for (final path in ['/nutrition', '/nutrition/targets']) ...[
+        path,
+        '$path?x=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+        "$path?day=x'%3B%20DROP%20TABLE%20nutrition_days%3B--",
+        '$path?protein=999999&carbs=-1&save=true',
+        '$path?redirect=https://evil.example.com',
+        '$path?${'a=b&' * 500}',
+      ],
+    ];
+
+    testWidgets('flag off (the default): every link opens home', (
+      tester,
+    ) async {
+      await pumpRouter(tester);
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NextWorkoutPage), findsOneWidget, reason: path);
+        expect(find.byType(NutritionPage), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('flag on: a link fills and saves nothing', (tester) async {
+      FeatureFlags.overrides[Flags.nutrition] = true;
+      final fakes = NutritionFakes();
+      await pumpRouter(tester, extraOverrides: fakes.overrides());
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(
+          path.startsWith('/nutrition/targets')
+              ? find.byType(NutritionTargetsPage)
+              : find.byType(NutritionPage),
+          findsOneWidget,
+          reason: path,
+        );
+      }
+      expect(fakes.repo.plans, isEmpty);
+      expect(fakes.repo.stored, isEmpty);
+    });
+
+    testWidgets('look-alike paths are not found', (tester) async {
+      FeatureFlags.overrides[Flags.nutrition] = true;
+      await pumpRouter(tester);
+      for (final path in [
+        '/nutrition/x',
+        '/nutritionx',
+        '/nutrition/targets/x',
+      ]) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NotFoundPage), findsOneWidget, reason: path);
       }
     });
   });

@@ -130,6 +130,14 @@ abstract final class AppRoutes {
   /// `azm://body/photos`.
   static const bodyPhotos = '/body/photos';
 
+  /// Daily nutrition targets and answers (`nutrition` flag; off: opens the
+  /// home screen). Deep link `azm://nutrition`.
+  static const nutrition = '/nutrition';
+
+  /// The person's own targets (same flag). In a coach's space it opens
+  /// [nutrition]: the coach sets them. Deep link `azm://nutrition/targets`.
+  static const nutritionTargets = '/nutrition/targets';
+
   /// One exercise's history. [exerciseId] is encoded, so any id is safe.
   static String exerciseHistory(String exerciseId) =>
       '$progress/${Uri.encodeComponent(exerciseId)}';

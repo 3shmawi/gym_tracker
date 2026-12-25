@@ -25,6 +25,8 @@ enum AppRouteName {
   notes('notes'),
   body('body'),
   bodyPhotos('body_photos'),
+  nutrition('nutrition'),
+  nutritionTargets('nutrition_targets'),
   plan('plan'),
   planDay('plan_day'),
   planExercise('plan_exercise'),

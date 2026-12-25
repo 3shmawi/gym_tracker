@@ -63,7 +63,7 @@ and wait for green again.
 
 | Track | Working on | PR | Migration taken |
 |---|---|---|---|
-| A | N1d, then N1b | #332 | 0068 |
+| A | N1b (app) | #333 | 0068 |
 | B | E1 | | |
 | C | not started: real phones first | | |
 

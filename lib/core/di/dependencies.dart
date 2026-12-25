@@ -106,6 +106,10 @@ import 'package:gym_tracker/features/notes/data/sqlite_notes_queue.dart';
 import 'package:gym_tracker/features/notes/data/sqlite_notes_repository.dart';
 import 'package:gym_tracker/features/notes/domain/repositories/notes_queue.dart';
 import 'package:gym_tracker/features/notes/domain/repositories/notes_repository.dart';
+import 'package:gym_tracker/features/nutrition/data/sqlite_nutrition_queue.dart';
+import 'package:gym_tracker/features/nutrition/data/sqlite_nutrition_repository.dart';
+import 'package:gym_tracker/features/nutrition/data/supabase_nutrition_remote.dart';
+import 'package:gym_tracker/features/nutrition/domain/repositories/nutrition_repositories.dart';
 import 'package:gym_tracker/features/settings/data/repositories/shared_prefs_settings_repository.dart';
 import 'package:gym_tracker/features/settings/domain/repositories/settings_repository.dart';
 import 'package:gym_tracker/features/workout/data/local/open_workout_repository.dart';
@@ -166,6 +170,13 @@ abstract final class Dependencies {
   static BodyRepository bodyRepository = const UnavailableBodyRepository();
   static BodyQueue bodyQueue = const EmptyBodyQueue();
   static BodyRemote bodyRemote = const UnconfiguredBodyRemote();
+
+  /// Nutrition on the phone (the private database), what waits to be sent,
+  /// and the account's side (docs/features/nutrition.md).
+  static NutritionRepository nutritionRepository =
+      const UnavailableNutritionRepository();
+  static NutritionQueue nutritionQueue = const EmptyNutritionQueue();
+  static NutritionRemote nutritionRemote = const UnconfiguredNutritionRemote();
   static BodyUnitsStore bodyUnitsStore = InMemoryBodyUnitsStore();
 
   /// The progress photos' files and the "Back up progress photos" choice.
@@ -343,6 +354,20 @@ abstract final class Dependencies {
     bodyQueue = private == null
         ? const EmptyBodyQueue()
         : SqliteBodyQueue(private.database, prefs);
+    final nutrition = private == null
+        ? null
+        : SqliteNutritionRepository(private.database);
+    nutritionRepository =
+        nutrition ??
+        UnavailableNutritionRepository(
+          onClear: () => prefs.setBool(privateEraseNutritionKey, true),
+        );
+    nutritionQueue = private == null
+        ? const EmptyNutritionQueue()
+        : SqliteNutritionQueue(
+            private.database,
+            onChanged: nutrition!.notifyChanged,
+          );
     bodyUnitsStore = PrefsBodyUnitsStore(prefs);
     bodyPhotoFiles = LocalBodyPhotoFiles();
     bodyPhotoPrefs = PrefsBodyPhotoPrefs(prefs);
@@ -435,6 +460,7 @@ abstract final class Dependencies {
       signalSource = SupabaseSignalSource.on(Backend.client);
       backupRemote = SupabaseBackupRemote(Backend.client);
       bodyRemote = SupabaseBodyRemote(Backend.client);
+      nutritionRemote = SupabaseNutritionRemote(Backend.client);
       gymMediaRepository = SupabaseGymMediaRepository(Backend.client);
       gymCatalogRepository = SupabaseGymCatalogRepository(Backend.client);
       gymLogoRepository = SupabaseGymLogoRepository(Backend.client);
@@ -455,6 +481,7 @@ abstract final class Dependencies {
       signalSource = const NoSignalSource();
       backupRemote = const UnconfiguredBackupRemote();
       bodyRemote = const UnconfiguredBodyRemote();
+      nutritionRemote = const UnconfiguredNutritionRemote();
       gymMediaRepository = const UnconfiguredGymMediaRepository();
       gymCatalogRepository = const UnconfiguredGymCatalogRepository();
       gymLogoRepository = const UnconfiguredGymLogoRepository();

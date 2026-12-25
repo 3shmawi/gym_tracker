@@ -144,6 +144,13 @@ abstract final class Flags {
   /// (docs/designs/body_progress.md §3.10).
   static const bodyProgress = 'body_progress';
 
+  /// Nutrition targets: the card on the home screen, the `/nutrition` screens
+  /// and the share switch on the coach's card. Off, and off when the flag
+  /// service has no value: none of it shows and the links open the home
+  /// screen. Syncing what is already on the phone keeps running
+  /// (docs/designs/nutrition.md).
+  static const nutrition = 'nutrition';
+
   /// Online coaching on the phone: an 8-letter coach link sends a join
   /// request, Profile shows "My coaches", and a coach space is a workspace
   /// ("Coach NAME") with the coach card. Off, and off when the flag

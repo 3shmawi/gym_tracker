@@ -40,6 +40,7 @@ class ProfileView extends StatelessWidget {
     this.onGymNews,
     this.onHome,
     this.bodyShare,
+    this.nutritionShare,
     this.gymNewsUnread = false,
     this.logos = const {},
     this.colors = const {},
@@ -102,6 +103,9 @@ class ProfileView extends StatelessWidget {
   /// The "share body measurements" cards (`body_progress` flag on); null
   /// hides them.
   final Widget? bodyShare;
+
+  /// The nutrition share switch on the coach's card (null: flag off).
+  final Widget? nutritionShare;
 
   final AccountSession session;
   final AsyncValue<GymSnapshot> state;
@@ -169,6 +173,7 @@ class ProfileView extends StatelessWidget {
           logos: logos,
           colors: colors,
           bodyShare: bodyShare,
+          nutritionShare: nutritionShare,
           coachRequests: coachRequests,
           onCancelCoachRequest: onCancelCoachRequest,
           onRetryCoachRequests: onRetryCoachRequests,
@@ -216,6 +221,7 @@ class _Content extends StatelessWidget {
     required this.logos,
     required this.colors,
     required this.bodyShare,
+    required this.nutritionShare,
     required this.coachRequests,
     required this.onCancelCoachRequest,
     required this.onRetryCoachRequests,
@@ -249,6 +255,7 @@ class _Content extends StatelessWidget {
   final DateTime? now;
   final Future<void> Function()? onRefresh;
   final Widget? bodyShare;
+  final Widget? nutritionShare;
   final Map<String, Color> colors;
 
   final AccountSession session;
@@ -363,6 +370,7 @@ class _Content extends StatelessWidget {
           if (coach != null)
             CoachCard(
               coach: coach!,
+              nutritionShare: nutritionShare,
               coaching: coaching,
               logo: logos[coach!.gym.id],
               color: colors[coach!.gym.id],

@@ -5,14 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/core/storage/open_private_database.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coach_message.dart';
 import 'package:gym_tracker/features/gym/domain/entities/coaching.dart';
 import 'package:gym_tracker/features/gym/domain/entities/invite_code.dart';
 import 'package:gym_tracker/features/gym/domain/entities/membership.dart';
+import 'package:gym_tracker/features/nutrition/data/sqlite_nutrition_repository.dart';
+import 'package:gym_tracker/features/nutrition/data/supabase_nutrition_remote.dart';
+import 'package:gym_tracker/features/nutrition/domain/repositories/nutrition_repositories.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../features/body/helpers.dart';
+import '../../features/nutrition/helpers.dart' show day, targets;
 
 void main() {
   test(
@@ -49,8 +54,22 @@ void main() {
     expect(prefs.getBool('gym.onboarding_done'), isTrue);
   });
 
+  test('without a database nutrition is unavailable', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Dependencies.init();
+    expect(
+      Dependencies.nutritionRepository,
+      isA<UnavailableNutritionRepository>(),
+    );
+    expect(Dependencies.nutritionQueue, isA<EmptyNutritionQueue>());
+    expect(Dependencies.nutritionRemote, isA<UnconfiguredNutritionRemote>());
+    await Dependencies.nutritionRepository.clear();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(privateEraseNutritionKey), isTrue);
+  });
+
   // Last: it gives the process a working database.
-  test('body and messages are kept in the private database', () async {
+  test('body, messages and nutrition are in the private database', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
     sqfliteFfiInit();
@@ -87,5 +106,15 @@ void main() {
       expect(await private.query(table), hasLength(1), reason: table);
       expect(await old.query(table), isEmpty, reason: table);
     }
+
+    var changes = 0;
+    Dependencies.nutritionRepository.changes.listen((_) => changes++);
+    await Dependencies.nutritionRepository.saveDay(day('2026-12-20'));
+    await Dependencies.nutritionRepository.saveOwnTargets(targets);
+    expect(await private.query('nutrition_days'), hasLength(1));
+    expect(await Dependencies.nutritionQueue.pending(), hasLength(1));
+    await Dependencies.nutritionQueue.resetAll();
+    await pumpEventQueue();
+    expect(changes, 3, reason: 'the queue tells the screens too');
   });
 }
