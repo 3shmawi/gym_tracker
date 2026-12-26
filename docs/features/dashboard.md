@@ -1643,11 +1643,11 @@ paid, outside Azm; the app sells nothing.
   `e2e/coach-fees.spec.ts` (desktop + phone, en + ar: fee → record → paid until moves → void, due list, chips, axe,
   offline, failed record with the same key).
 
-### Nutrition (N1c)
-The coach sets a client's daily targets and sees this week's answers. Server:
-[`nutrition.md`](nutrition.md) (migration `0068_nutrition.sql`).
+### Nutrition (N1c, N2c)
+The coach sets a client's daily targets and meals, keeps meal templates, and sees this week's answers. Server:
+[`nutrition.md`](nutrition.md) (migrations `0068_nutrition.sql`, `0070_nutrition_meals.sql`).
 
-**Off until launch.** The tab exists only in a build with `VITE_NUTRITION=on`.
+**Off until launch.** All of it exists only in a build with `VITE_NUTRITION=on`.
 No deploy sets it. Launch needs it on the production web build, together with
 the app flag `nutrition`. Only the Playwright web build sets it
 (`playwright.config.ts`).
@@ -1655,6 +1655,7 @@ the app flag `nutrition`. Only the Playwright web build sets it
 | Path | Page |
 |---|---|
 | `/g/<id>/members/<membership>/nutrition` | The client page, **Nutrition** tab (route `member`, `tab: 'nutrition'`) |
+| `/g/<id>/meal-templates` | **Meal templates** (route `meal_templates`; a coaching space's owner, else not found) |
 
 - **Who sees it:** the owner of a coaching space, on an active client, under the same rule as Check-ins. Without the
   switch there is no tab and the path shows the overview. Tabs: Overview / Nutrition / Check-ins / Messages / Payments.
@@ -1662,15 +1663,27 @@ the app flag `nutrition`. Only the Playwright web build sets it
   never stored; the client sees them rounded to 10. Arabic and Persian digits work.
 - **Rules (same as the server):** protein and carbs 0 to 1,000, fat 0 to 400, water 0 to 10 L, 1,200 to 6,000 kcal.
   Nothing bad is sent. A save keeps body keys this page does not know. An empty note or water removes it.
-- **Changed elsewhere:** `plan_changed` keeps the typed values until "Load the latest".
-- **This week:** Saturday to today (this browser's date), from the share's start day. Without a share it says so.
+- **Meals:** up to 8, each with 1 to 6 options (name up to 60, foods up to 300, the three macros all or none), in a
+  table that scrolls in its own box. One dialog per meal; buttons to add, delete, reorder and "Make first". Deleting the
+  last meal removes the `meals` key. Unknown keys in a meal or an option are kept. A stored `meals` value this page
+  can't read shows a warning and is sent back as it is. The sum of the first options is a hint, never a block.
+- **Save plan** and **Discard** cover targets, note and meals. `invalid_nutrition: bad meals` shows its own message.
+- **Changed elsewhere:** `plan_changed` keeps the draft until "Load the latest".
+- **Templates:** "Use a template" replaces targets and meals and saves at once (the note stays); "Save as template"
+  saves them without the note. The Meal templates page lists, makes, edits, duplicates and deletes (50 at most).
+  `template_changed` keeps the draft until "Load the latest". The list reloads on the `nutrition` signal and every
+  30 s; an open editor is never overwritten.
+- **Check-in:** "Nutrition this week" (day counts, dates) from `coach_checkins.nutrition`; the column is selected only
+  with the switch on, and a missing or unreadable value shows nothing.
+- **This week:** "2 of 4 meals" on a day with ticks ("Not followed" wins). Saturday to today (this browser's date), from the share's start day. Without a share it says so.
   Missed and unlogged days are muted, never red.
 - **Refresh:** every 30 s and on the `nutrition` signal. Unsaved changes are never overwritten, and leaving asks first.
 - **Offline:** saving is disabled.
-- **Privacy:** plain text only; notes and numbers are never logged or kept in the browser.
-- **Files:** `src/coaching/nutrition.ts` (repository, parsing, rules), `NutritionTab.tsx` (data), `NutritionView.tsx`,
-  `nutritionText.ts`, `src/i18n/nutritionEn.ts` / `nutritionAr.ts`. Tests: `test/nutrition.test.ts`,
-  `test/nutrition-ui.test.tsx`, `e2e/coach-nutrition.spec.ts`.
+- **Privacy:** plain text only; notes, names, foods and numbers are never logged, put in an error or kept in the browser.
+- **Files:** `src/coaching/nutrition.ts` (repository, parsing, rules), `meals.ts` (meals, ids, sum), `NutritionTab.tsx`
+  (data), `NutritionView.tsx`, `TargetsFields.tsx`, `MealsPanel.tsx`, `TemplateDialogs.tsx`, `nutritionText.ts`,
+  `templateText.ts`, `src/pages/MealTemplatesPage.tsx`, `src/i18n/nutritionEn.ts` / `nutritionAr.ts`. Tests:
+  `test/nutrition.test.ts`, `test/nutrition-meals.test.ts`, `test/nutrition-ui.test.tsx`, `e2e/coach-nutrition.spec.ts`.
 
 ## What's next
 All planned phases (D0–D6) are built. Open items are listed in each phase's

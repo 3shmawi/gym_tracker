@@ -945,6 +945,23 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .nut-muted{color:var(--t2)}
 .nut-water{margin-inline-start:auto}
 @media (max-width:900px){.nut-grid{grid-template-columns:minmax(0,1fr)}}
+/* Meals (N2c): the table scrolls in its own box, never the page. */
+.nut-scroll{position:relative;max-width:100%;min-width:0;overflow-x:auto}
+table.nut-table{min-width:720px}
+table.nut-table th,table.nut-table td{padding:10px 8px;vertical-align:top}
+table.t.nut-table th.nut-meal{white-space:normal;color:var(--t1);font-size:14px;border-bottom:1px solid var(--line);min-width:132px;overflow-wrap:anywhere}
+table.t.nut-table tbody:last-child tr:last-child td,table.t.nut-table tbody:last-child th.nut-meal{border-bottom:0}
+/* a row's line is the meal's too when it closes the group */
+table.t.nut-table tbody:not(:last-child) tr:last-child td{border-bottom:1px solid var(--line)}
+table.nut-table .n{text-align:end;font-variant-numeric:tabular-nums}
+.nut-tools{display:flex;flex-wrap:nowrap;margin-inline-start:-10px}
+.nut-first{display:block}
+.nut-intro{flex:1 1 260px}
+.nut-foods{white-space:pre-wrap;overflow-wrap:anywhere;min-width:180px}
+.nut-option{margin:0;padding:12px;border:1px solid var(--edge);border-radius:14px;min-width:0}
+.nut-option legend{padding:0 6px}
+table.t tr:last-child th.nut-name{border-bottom:0}
+table.stack-t th.nut-name{color:var(--t1);font-size:14px;white-space:normal;overflow-wrap:anywhere}
 
 /* The help (guide/): the list in its dialog, and the outline that points at the control it opened. */
 .guide-list{list-style:none;margin:0;padding:0}

@@ -274,6 +274,22 @@ function Card({ checkin, props, focused }: { readonly checkin: Checkin; readonly
       ) : props.work.state === 'failed' ? (
         <p class="cap">{t('coach.ci.workoutsFailed')}</p>
       ) : null}
+      {checkin.nutrition ? (
+        <div class="stack-xs" data-testid="checkin-nutrition">
+          <h4 class="cap strong">
+            {t('coach.ci.nutrition')}
+            <span class="cap"> · {t('coach.ci.nutritionDates', { from: calendarDate(lang, checkin.nutrition.from), to: calendarDate(lang, checkin.nutrition.to) })}</span>
+          </h4>
+          <dl class="ci-facts">
+            {([['nutrition.followed', checkin.nutrition.followed], ['nutrition.partly', checkin.nutrition.partly], ['nutrition.notFollowed', checkin.nutrition.notFollowed], ['nutrition.notLogged', checkin.nutrition.notLogged]] as const).map(([label, count]) => (
+              <div class="ci-fact" key={label}>
+                <dt class="cap">{t(label)}</dt>
+                <dd>{num(lang, count)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
       {checkin.notes !== null ? (
         <div class="stack-xs">
           <h4 class="cap strong">{t('coach.ci.notes')}</h4>
