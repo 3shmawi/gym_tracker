@@ -64,7 +64,7 @@ h1:focus,h2:focus{outline:none}
 .hdr-tools{display:flex;flex:1;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
 .hdr-tools .email{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gym-switch{max-width:260px}
-.gym-switch .gym-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext;min-width:0}
+.gym-switch .gym-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext;text-align:-webkit-match-parent;text-align:match-parent;min-width:0}
 .sp{flex:1}
 .ib.menu-btn{display:none}
 .menu-panel{display:none}
@@ -161,7 +161,7 @@ h1:focus,h2:focus{outline:none}
 .gym-card{flex-direction:row;align-items:center;gap:14px;padding:16px;text-decoration:none;color:var(--t1);min-height:72px}
 .gym-card:hover{border-color:var(--t3)}
 .gym-card .meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.gym-card .meta b{font-size:17px;unicode-bidi:plaintext;overflow:hidden;text-overflow:ellipsis}
+.gym-card .meta b{font-size:17px;unicode-bidi:plaintext;text-align:-webkit-match-parent;text-align:match-parent;overflow:hidden;text-overflow:ellipsis}
 .flip{display:inline-flex;flex:none}
 :root[dir="rtl"] .flip{transform:scaleX(-1)}
 .flip svg{width:20px;height:20px}
@@ -185,6 +185,7 @@ h1:focus,h2:focus{outline:none}
   .menu-panel .gym-switch .meta{flex:1;display:flex;flex-direction:column;text-align:start;min-width:0}
   .menu-panel .rule{height:1px;background:var(--line);margin-block:12px}
   .menu-panel .cap{padding:8px 14px}
+  .menu-panel .gym-switch .cap{padding:0}
   .h1{font-size:23px}
   .card.roomy{padding:24px 20px}
   .ftr{padding:12px 16px max(12px,env(safe-area-inset-bottom))}
@@ -208,8 +209,13 @@ h1:focus,h2:focus{outline:none}
 .lg.ini::before{content:attr(data-initials)}
 
 /* ---- D1: members, member page, add members, print ---- */
-.plain{unicode-bidi:plaintext}
-.plain-text{unicode-bidi:plaintext;text-align:start}
+/* "5 km", "29:40", "5:56 /km": a line breaks between the parts, never inside one. */
+.cardio-part{white-space:nowrap}
+/* A name or a note reads in its own language's order (unicode-bidi / dir="auto") but always starts on the
+   page's side: an English name in Arabic sits at the right, like its neighbours. `start` alone would follow
+   the text's own language; match-parent follows the parent. Chat bubbles and typed text keep their own side. */
+.plain,.plain-text{unicode-bidi:plaintext}
+:is(.plain,.plain-text,[dir="auto"]):not(input,textarea,.msg-text){text-align:-webkit-match-parent;text-align:match-parent}
 .grow{flex:1;min-width:0}
 .self-start{align-self:flex-start}
 .stack-xs{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
@@ -395,7 +401,7 @@ select.in:disabled{opacity:.6}
 .step-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .step-card{border:1px solid var(--edge);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .step-card .acts-row{gap:4px;flex-wrap:nowrap}
-.step-text{unicode-bidi:plaintext;text-align:start;overflow-wrap:anywhere;margin:0}
+.step-text{unicode-bidi:plaintext;text-align:-webkit-match-parent;text-align:match-parent;overflow-wrap:anywhere;margin:0}
 .step-read{display:flex;flex-direction:column;gap:2px}
 .in.step-in{min-height:84px;padding:10px 14px;line-height:1.5;resize:vertical;font-family:inherit}
 .pic-search{border-top:1px solid var(--line);padding-top:14px}
@@ -410,8 +416,9 @@ select.in:disabled{opacity:.6}
 .shelf .pic-frame .pic{height:120px}
 .res-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 .res-card{border:1px solid var(--edge);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
-.res-title{color:var(--t1);direction:ltr;unicode-bidi:isolate;text-align:start;overflow-wrap:anywhere}
+.res-title{color:var(--t1);direction:ltr;unicode-bidi:isolate;text-align:-webkit-match-parent;text-align:match-parent;overflow-wrap:anywhere}
 .res-frames{display:flex;gap:8px;direction:ltr}
+:root[dir="rtl"] .res-frames figcaption{direction:rtl}
 .res-frame{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;align-items:stretch;padding:6px;border-radius:12px;border:1px solid var(--edge);background:var(--surface);color:var(--t1);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:44px}
 .res-frame .pic{width:100%;height:96px}
 .res-frame.on{border:3px solid var(--p-text);padding:4px}
@@ -466,7 +473,7 @@ table.plan-t .cardio-dist .cardio-unit{width:84px;min-width:84px;min-height:44px
 .coach-input .in{width:140px;min-width:0;font-variant-numeric:tabular-nums}
 textarea.in.coach-text{min-height:72px;padding:10px 14px;line-height:1.5;resize:vertical;unicode-bidi:plaintext;text-align:start}
 .coach-count{align-self:flex-end;font-variant-numeric:tabular-nums}
-.coach-value{margin:0;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:start}
+.coach-value{margin:0;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:-webkit-match-parent;text-align:match-parent}
 .coach-value.note{white-space:pre-wrap}
 .coach-last{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
 .num-in{width:76px;min-height:44px;text-align:center;font-family:"Inter",sans-serif;font-variant-numeric:tabular-nums}
@@ -659,15 +666,18 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
   table.stack-t tr{padding:12px 14px;border-bottom:1px solid var(--line)}
   table.stack-t tr:last-child{border-bottom:0}
   table.stack-t th[scope="row"]{padding:0 0 6px;border:0;white-space:normal;color:var(--t1);font-size:15px}
+  table.stack-t th[scope="row"] > .badge{margin-inline-start:8px}
   /* each cell: column name on the start side, its value on the end side, one line */
   table.stack-t td{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:6px 0;border:0;text-align:end;min-width:0}
-  table.stack-t td[data-label]::before{content:attr(data-label);flex:0 1 50%;min-width:0;font-size:13px;font-weight:700;color:var(--t2);text-align:start}
-  table.stack-t td.num{direction:ltr}
-  :root[dir="rtl"] table.stack-t td.num{flex-direction:row-reverse}
+  table.stack-t td[data-label]::before{content:attr(data-label);flex:0 1 auto;min-width:0;font-size:13px;font-weight:700;color:var(--t2);text-align:start}
+  /* the value's side is fixed by the page, not by the value's own language */
+  :root[dir="ltr"] table.stack-t:not(.plan-t) td{text-align:right}
+  :root[dir="rtl"] table.stack-t:not(.plan-t) td{text-align:left}
+  /* "18 / 20 / 21" stays on one line; its column name and notes may wrap */
+  table.stack-t:not(.plan-t) td.num{white-space:nowrap}
+  table.stack-t:not(.plan-t) td.num::before,table.stack-t:not(.plan-t) td.num .cap{white-space:normal}
   table.stack-t:not(.plan-t) td .cap{flex:0 1 auto;min-width:0;text-align:end}
   :root[dir="rtl"] table.stack-t td.num .cap{text-align:left}
-  /* number cells are laid out left to right; their column name still reads right to left */
-  :root[dir="rtl"] table.stack-t td.num::before{direction:rtl}
   /* a note under a number takes its own line under the value */
   table.stack-t td.num:has(.note){flex-wrap:wrap}
   table.stack-t:not(.plan-t) td .cap.note{flex-basis:100%}
@@ -906,7 +916,7 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .ci-facts{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .ci-fact dt{font-size:12px;font-weight:600}
 .ci-fact dd{margin:2px 0 0;font-weight:700;overflow-wrap:anywhere}
-.ci-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:start}
+.ci-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:-webkit-match-parent;text-align:match-parent}
 .ci-photos{display:flex;flex-wrap:wrap;gap:10px}
 .ci-photo{display:flex;align-items:center;justify-content:center;gap:6px;width:112px;height:112px;padding:0;border:1px solid var(--edge);border-radius:14px;background:var(--chip);color:var(--t2);font-family:inherit;font-size:12px;text-align:center;overflow:hidden;cursor:pointer}
 .ci-photo.ph{cursor:default;flex-direction:column;padding:8px}
@@ -943,7 +953,7 @@ table.bc-checks .ok{font-weight:700;color:var(--up)}
 .panel.pay{flex-direction:row;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 16px}
 .pay-main{display:flex;flex-direction:column;gap:4px;min-inline-size:0;flex:1}
 .pay-amount{font-size:18px;font-weight:800;font-family:"Inter","Cairo",sans-serif;unicode-bidi:plaintext}
-.pay-note{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;unicode-bidi:plaintext;text-align:start}
+.pay-note{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;unicode-bidi:plaintext;text-align:-webkit-match-parent;text-align:match-parent}
 .pay-side{display:flex;align-items:center;gap:8px;flex:none}
 .panel.pay.voided .pay-main{text-decoration:line-through;color:var(--t2)}
 .due-row .badge{align-self:flex-start}

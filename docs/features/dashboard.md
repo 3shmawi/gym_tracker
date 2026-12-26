@@ -33,6 +33,11 @@ on `plans`, one RPC).
   (the app side of exercise media).
 - D2 board: https://claude.ai/artifact/1hRNf6WxKvsmZ1vpK5S1YK (D2.1 to D2.4,
   approved Nov 2026: the exercise media boards cover the app only).
+- **Mixed Arabic and English:** a name or note keeps its own reading order but
+  starts on the page's side (`.plain`, `.plain-text`, `dir="auto"` use
+  `text-align:match-parent`, not `start`, which would follow the text's own
+  language). Chat bubbles and typed text keep their own side. Checked by
+  `e2e/text-side.spec.ts`.
 - Same rules as the app: no invented styles, Arabic and English (RTL with
   logical CSS), dark mode, loading / empty / error / offline states, touch
   targets of at least 48 px, labels for screen readers.
