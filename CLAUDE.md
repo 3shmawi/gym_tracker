@@ -297,7 +297,7 @@ reviewer asking for changes.
 **Quality gates (CI blocks the merge)**
 - Line coverage ≥ `COVERAGE_MIN` (repo variable, default 60%) —
   `scripts/coverage_check.sh`. Raise it over time, never lower it silently.
-- `test/l10n/arb_test.dart`: every key in both languages, same placeholders.
+- `test/l10n/arb_test.dart`: every key in both languages, same placeholders, no key defined twice.
 - `main` is protected: merge only through PRs with green checks.
 - Dependabot opens `chore(deps)` PRs weekly; patch/minor merge themselves
   after CI, majors need you.

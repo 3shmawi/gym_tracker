@@ -147,7 +147,7 @@ void main() {
     testWidgets('shows the coach, the switch and the note', (tester) async {
       await tester.pumpApp(view(coach: coachMember()));
       expect(find.byKey(const Key('coach_card')), findsOneWidget);
-      expect(find.text(l10nEn.coachCardTitle), findsOneWidget);
+      expect(find.text(l10nEn.coachProfileCardTitle), findsOneWidget);
       expect(find.text(l10nEn.coachShareSolo), findsOneWidget);
       expect(find.text(l10nEn.coachShareSoloNote), findsOneWidget);
       expect(find.byKey(const Key('coach_phone')), findsNothing);

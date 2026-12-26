@@ -292,7 +292,7 @@ class CoachCard extends StatelessWidget {
       key: const Key('coach_card'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppGroupHeader(l10n.coachCardTitle),
+        AppGroupHeader(l10n.coachProfileCardTitle),
         AppMenuCard(
           rows: [
             AppMenuRow(

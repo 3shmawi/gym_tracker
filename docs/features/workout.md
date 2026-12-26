@@ -218,9 +218,10 @@ and a tall keyboard pushed the dock off the screen.
 
 ## Set effort and warm-ups
 Design: [designs/set_effort.md](../designs/set_effort.md). PR E1 (server, and
-the app reading and keeping `rir`, `warmup` and `target_rir`) then PR E2 (this:
-entering them, and skipping warm-ups). E2 may only be released after E1 is
-deployed to prod. The app says "reps left", never RIR or RPE.
+the app reading and keeping `rir`, `warmup` and `target_rir`), then PR E2
+(entering them, and skipping warm-ups), then PR E3 (the estimated best single
+and what history rows show). E2 may only be released after E1 is deployed to
+prod. The app says "reps left", never RIR or RPE.
 
 - **Flag `set_effort`** (off, and off with no value) only guards *entering*.
   Stored warm-ups and reps left always show, and warm-ups are always skipped.
@@ -237,7 +238,7 @@ deployed to prod. The app says "reps left", never RIR or RPE.
   pre-fills, "last time", "Done today" or history (`countedSets`,
   `working_sets.dart`). A workout with only warm-ups for an exercise is passed
   over for "last time" and is not a history entry
-  (`HistoryEntry.warmups` counts them for later).
+  (`HistoryEntry.warmups` counts them for the history row).
 - **The question** (`EffortCard`): after a normal weight or rep set with reps,
   six choices 0 to 5+ under the current exercise (under the last exercise's
   line when every set is logged). Tapping the chosen one clears it. It is
@@ -247,6 +248,25 @@ deployed to prod. The app says "reps left", never RIR or RPE.
   ("100×5, 3 left").
 - **The coach's target** reads "Target: 60 kg, 2 left" (or "Target: 2 left")
   on the coach card, and "3×5 · 2 left" in the plan.
+- **History rows** (not behind the flag): the date is followed by the warm-up
+  count ("Thu, Dec 24, 2 warm-up sets"). At the row's end, under the change
+  badge, the workout's effort: the fewest reps left among the sets at its
+  heaviest weight (`HistoryEntry.effort`, the server's `rir_at_top`), e.g.
+  "2 left". A workout without an answer reads "Not logged" when another of this
+  exercise has one; with no answers at all, nothing shows. Cardio rows show
+  neither.
+- **Estimated best single** (exercise history, only with the flag on): two
+  cards between the summary and the history. Epley, weight × (1 + reps ÷ 30),
+  the weight itself for 1 rep, from counted sets of 1 to 10 reps with a weight
+  above zero; the best estimate of each workout (`EstimateBestSingle`). kg
+  exercises only. The window is the last 3 calendar months (from the same day 3
+  months back, or that month's last day when it is shorter). The first card
+  shows the latest estimate to one decimal, "Up / Down / No change" from the
+  window's first point (compared as rounded; hidden with one point; never a
+  good or bad colour), and a line chart with a spoken summary. The second card
+  explains the formula and says it is not a weight to try alone. No estimate in
+  the window: no cards. It is worked out on the phone, never stored, and is not
+  a record, badge, notification or analytics event. Reps left don't change it.
 - **Limits:** to turn a logged set into a warm-up, delete it and log it again.
   Effort can only be given for the last set. An app before E2 shows a warm-up
   as a normal set. On a very small phone with large text the dock scrolls, and
@@ -847,6 +867,8 @@ when the workout screen shipped.)
 - Progress: `get_exercise_history_test.dart` (order, changes, 0-rep sets,
   hostile ids), `progress_controller_test.dart`, `progress_view_test.dart`
   and `exercise_history_view_test.dart` (`screensUiTests` for every state),
+  `estimate_best_single_test.dart`, `exercise_history_page_test.dart` (the
+  `set_effort` flag shows the estimate),
   `test/security/deep_link_test.dart` (`/progress`, crafted ids); the
   leg-day integration test ends on the squat's history.
 - Integration: `integration_test/app_test.dart`, first launch → template →

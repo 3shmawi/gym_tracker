@@ -21,7 +21,7 @@ ScannerView scanner(ScannerMode mode, AppLocalizations l10n) => ScannerView(
   mode: mode,
   title: l10n.checkinScanTitle,
   hint: l10n.checkinScanHint,
-  busyLabel: l10n.checkinSending,
+  busyLabel: l10n.checkinScanSending,
   typeLabel: l10n.checkinShowCard,
   onClose: () {},
   onTypeCode: () {},
@@ -125,7 +125,7 @@ void main() {
 
     testWidgets('sending says so', (tester) async {
       await tester.pumpApp(scanner(ScannerMode.joining, l10nEn));
-      expect(find.text(l10nEn.checkinSending), findsOneWidget);
+      expect(find.text(l10nEn.checkinScanSending), findsOneWidget);
     });
 
     testWidgets('without a second way in, no button', (tester) async {
