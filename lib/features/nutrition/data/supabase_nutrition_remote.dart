@@ -1,6 +1,7 @@
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/nutrition/data/nutrition_json.dart';
+import 'package:gym_tracker/features/nutrition/data/sqlite_nutrition_repository.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_day.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_share.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_targets.dart';
@@ -204,6 +205,8 @@ class SupabaseNutritionRemote implements NutritionRemote {
     if (d.answer != null) 'followed': d.answer!.wire,
     if (d.waterMl != null) 'water_ml': d.waterMl,
     if (d.planVersion != null) 'plan_version': d.planVersion,
+    if (d.meals != null) 'meals': d.meals,
+    if (d.mealsTotal != null) 'meals_total': d.mealsTotal,
   };
 
   @override
@@ -257,7 +260,7 @@ class SupabaseNutritionRemote implements NutritionRemote {
         .from('nutrition_days')
         .select(
           'person_id, membership_id, day, followed, water_ml, '
-          'plan_version, updated_at, server_seq',
+          'plan_version, meals, meals_total, updated_at, server_seq',
         )
         .eq('person_id', person)
         .gt('server_seq', afterSeq)
@@ -309,12 +312,18 @@ class SupabaseNutritionRemote implements NutritionRemote {
         (row['plan_version'] != null && (version == null || version < 1))) {
       return null;
     }
+    // Ticks the app can't read: the day without them.
+    final ticks = membership == null
+        ? null
+        : SqliteNutritionRepository.readTicks(row['meals'], row['meals_total']);
     return NutritionDay(
       membershipId: membership as String?,
       day: day,
       answer: answer,
       waterMl: water,
       planVersion: version,
+      meals: ticks?.meals,
+      mealsTotal: ticks?.total,
       updatedAt: updatedAt.toUtc(),
     );
   }

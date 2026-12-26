@@ -78,24 +78,25 @@ class _NutritionShareSheetState extends State<NutritionShareSheet> {
     return _sheetBody(context, [
       _title(context, l10n.nutritionAskTitle(widget.coach)),
       Text(l10n.nutritionAskIntro, style: body),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppDimens.sm2,
-        children: [
-          ExcludeSemantics(
-            child: Icon(
-              AdaptiveIcons.check(context),
-              color: Theme.of(context).colorScheme.primary,
+      for (final what in [l10n.nutritionAskWhat, l10n.nutritionAskWeek])
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppDimens.sm2,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                AdaptiveIcons.check(context),
+                color: Theme.of(context).colorScheme.primary,
+              ),
             ),
-          ),
-          Expanded(
-            child: Text(
-              l10n.nutritionAskWhat,
-              style: AppTextStyles.body.copyWith(color: palette.textPrimary),
+            Expanded(
+              child: Text(
+                what,
+                style: AppTextStyles.body.copyWith(color: palette.textPrimary),
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       Text(l10n.nutritionAskFooter, style: body),
       if (_failure != null)
         Semantics(

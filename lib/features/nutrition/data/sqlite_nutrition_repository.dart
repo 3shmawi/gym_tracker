@@ -5,6 +5,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/nutrition/data/nutrition_json.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_day.dart';
+import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_meal.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_plan.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_share.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_targets.dart';
@@ -77,6 +78,8 @@ CREATE TABLE IF NOT EXISTS $daysTable(
   synced_at INTEGER,
   sync_problem TEXT,
   server_seq INTEGER,
+  meals TEXT,
+  meals_total INTEGER,
   PRIMARY KEY(source, day)
 )''');
     await db.execute('''
@@ -84,6 +87,23 @@ CREATE TABLE IF NOT EXISTS $sharesTable(
   membership_id TEXT PRIMARY KEY,
   since TEXT NOT NULL
 )''');
+  }
+
+  /// The meal columns (private database version 3) for a table made before
+  /// them. Safe to run again, also after an older app opened the file.
+  static Future<void> addMealColumns(DatabaseExecutor db) async {
+    final columns = {
+      for (final row in await db.rawQuery('PRAGMA table_info($daysTable)'))
+        row['name'],
+    };
+    for (final (name, type) in [
+      ('meals', 'TEXT'),
+      ('meals_total', 'INTEGER'),
+    ]) {
+      if (!columns.contains(name)) {
+        await db.execute('ALTER TABLE $daysTable ADD COLUMN $name $type');
+      }
+    }
   }
 
   /// Everything about nutrition goes. Needs the `meta` table.
@@ -122,19 +142,53 @@ CREATE TABLE IF NOT EXISTS $sharesTable(
     if (!isNutritionDay(day) || (followed != null && answer == null)) {
       throw const FormatException('day');
     }
+    final ticks = source.isEmpty
+        ? null
+        : readTicks(row['meals'], row['meals_total']);
     final value = NutritionDay(
       membershipId: source.isEmpty ? null : source,
       day: day,
       answer: answer,
       waterMl: water,
       planVersion: version,
+      meals: ticks?.meals,
+      mealsTotal: ticks?.total,
       updatedAt: time(row['updated_at']),
     );
     if (!_valid(value)) throw const FormatException('day');
     return value;
   }
 
+  /// The ticks of a row ([meals] as JSON text or already decoded), or null
+  /// when there are none or they can't be read: the day is then without
+  /// ticks.
+  static ({Map<String, String> meals, int total})? readTicks(
+    Object? meals,
+    Object? total,
+  ) {
+    var value = meals;
+    if (value is String) {
+      try {
+        value = jsonDecode(value);
+      } on FormatException {
+        return null;
+      }
+    }
+    final count = wholeNumber(total);
+    if (value is! Map || count == null) return null;
+    final ticks = <String, String>{};
+    for (final MapEntry(:key, value: option) in value.entries) {
+      if (key is! String || option is! String) return null;
+      ticks[key] = option;
+    }
+    return NutritionMealRules.areTicks(ticks, count)
+        ? (meals: ticks, total: count)
+        : null;
+  }
+
   static bool _valid(NutritionDay d) =>
+      NutritionMealRules.areTicks(d.meals, d.mealsTotal) &&
+      (d.meals == null || d.membershipId != null) &&
       d.membershipId != '' &&
       isNutritionDay(d.day) &&
       (d.waterMl == null ||
@@ -147,6 +201,8 @@ CREATE TABLE IF NOT EXISTS $sharesTable(
     'followed': d.answer?.wire,
     'water_ml': d.waterMl,
     'plan_version': d.planVersion,
+    'meals': d.meals == null ? null : jsonEncode(d.meals),
+    'meals_total': d.mealsTotal,
     'updated_at': d.updatedAt.toUtc().microsecondsSinceEpoch,
   };
 
@@ -191,6 +247,7 @@ CREATE TABLE IF NOT EXISTS $sharesTable(
           membershipId: membershipId,
           targets: parsed.targets,
           note: membershipId == null ? null : parsed.note,
+          meals: membershipId == null ? const [] : parsed.meals,
           version: rows.first['version']! as int,
           seenVersion: rows.first['seen_version'] as int?,
         );

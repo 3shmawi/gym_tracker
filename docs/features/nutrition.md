@@ -1,15 +1,17 @@
 # Feature: nutrition targets
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: server (N1a, N2a) and the N1 app and coach's web are built. Nothing
-> is visible yet:** the app is behind the PostHog flag `nutrition` (off) and the
-> coach's web behind `VITE_NUTRITION`.
+> **Status: targets (N1), the meals server (N2a) and meals in the app (N2b) are
+> built. Nothing is visible yet:** the app is behind the PostHog flag `nutrition`
+> (off) and the coach's web behind `VITE_NUTRITION`. An app build with N2b needs
+> migration `0070` deployed first.
 
 Spec: `docs/designs/nutrition.md` (approved 2026-12-25).
 
 ## What it does
-A coach sets a client's daily protein, carbs, fat and water, with a short note.
-The client answers once a day (followed / partly / not today) and counts water,
+A coach sets a client's daily protein, carbs, fat and water, with a short note,
+and can write meals with options. With meals, the client ticks what they ate and
+the day's answer follows from the ticks. Without meals, the client answers once a day (followed / partly / not today) and counts water,
 also offline. The coach sees the answers only after the client says yes. Someone
 training alone can set their own targets.
 
@@ -29,7 +31,7 @@ database that phone backups leave out.
 | N1c | Coach's web | done, hidden by the build switch `VITE_NUTRITION` |
 | N1d | Privacy, store forms | done; tick the Play health box before launch |
 | N2a | Server: meals, meal templates, the check-in result | done |
-| N2b | App: meals, options, ticks | next |
+| N2b | App: meals, option sheet, the check-in card | done, behind the flag `nutrition` |
 | N2c | Coach's web: meals table, templates | next |
 
 The coach's web part: [dashboard.md](dashboard.md) → "Nutrition (N1c)".
@@ -119,8 +121,11 @@ RLS is on and there are no write policies: every write is one of these functions
 
 ## On the phone: data and sync
 `lib/features/nutrition/`. Targets, days and shares are in the private database
-(version 2: `nutrition_plans`, `nutrition_days`, `nutrition_shares`; the pull
-cursor and the settings are `meta` keys starting with `nutrition.`).
+(version 2: `nutrition_plans`, `nutrition_days`, `nutrition_shares`; version 3
+adds `nutrition_days.meals`, a JSON map of meal id → option id, and
+`meals_total`; the pull cursor and the settings are `meta` keys starting with
+`nutrition.`). Ticks that can't be read leave the day without them. A push sends
+`meals` and `meals_total` only when the day has them.
 
 `SyncNutrition` runs after the backup, on a `nutrition` signal and 2 s after a
 save (a run asked for while one is going follows it, once):
@@ -174,11 +179,56 @@ With **Hide calories** on, no calories, grams, macro bar or target numbers show
 (water keeps its amount and target); the editor of own targets still shows
 numbers.
 
+## Meals (N2b)
+A coach's plan can hold up to 8 meals, each with 1 to 6 options (name up to 60
+characters, optional foods up to 300, optional protein, carbs and fat). The
+phone checks the server's limits; meals that break them are dropped as a whole,
+so the plan shows its targets only. Own targets never have meals.
+
+**The answer** (`answerFromTicks`, the server's rule): every meal ticked =
+followed, some = partly, none = no answer.
+- Water never changes a day's answer, ticks or plan version. Sending a check-in
+  first sends the waiting days (up to 3 s, best effort).
+- Every tick or answer keeps only ticks of meals in the current plan and sets
+  `meals_total` to the plan's number of meals.
+- Water on a day without ticks adds none and leaves its answer alone.
+- "I didn't follow it today" (another day: "I didn't follow it") sets not
+  followed and clears the ticks; pressed again it clears the answer; ticking a
+  meal replaces it.
+- A day answered before the plan had meals keeps its answer until a meal is
+  ticked.
+- A tick takes the option picked before for that day, else the first. A pick
+  made without a tick is kept only while the screen is open.
+
+**Screen:** "Today's meals, 2 of 4" replaces "How did today go?": a tick control,
+name, kcal and the picked option's foods per meal, and "2 other options", which
+opens the option sheet (radio rows with kcal, foods and macros, then "Tick
+{meal}"). Calories are 4/4/9 from the option's macros, to the nearest 10. Hide
+calories removes kcal and macros and keeps the foods. The coach's words are
+plain text in their own direction, never links. The home card says "2 of 4
+meals, 1.5 L water".
+
+**Weekly check-in** (flag on and an active share):
+- Before sending, "Nutrition this week" counts followed, partly, not followed
+  and not logged from the phone's days, with the server's rule: the 7 days
+  before the check-in day (`due` from `my_checkin_state`), from the share's
+  `since` on. No card for an empty period, or with nothing answered and no plan.
+- On a sent check-in the card shows the counts the server stored
+  (`coach_checkins.nutrition`) with "Remove from this check-in"
+  (`stop_sharing_checkin(id, 'nutrition')`). Once removed, or when it was sent
+  without counts, editing it shows no card. Older check-ins show their stored
+  counts in "Past check-ins".
+- "Stop sharing" a measurement (`'all'`) removes the nutrition counts too, and
+  the confirm sheet says so.
+- The server counts what it has when the check-in is sent; days the phone has
+  not sent yet can make its numbers differ from the card.
+
 ## Analytics
-No amounts, dates or notes.
+No amounts, dates, notes, meal names or foods.
 | Event | Properties |
 |---|---|
-| `nutrition_day_logged` | `followed`: `followed` / `partly` / `not_followed` / `cleared`; `has_meals`: false |
+| `nutrition_day_logged` | `followed`: `followed` / `partly` / `not_followed` / `cleared`; `has_meals`: whether the plan has meals (then sent when the derived answer changes) |
+| `nutrition_option_changed` | none: another option than the current one was picked |
 | `nutrition_targets_saved` | `own`: true |
 | `nutrition_share_changed` | `on` |
 
@@ -200,6 +250,10 @@ Where the build is more exact than the spec:
   person reads them.
 - **Explicit null ticks** (`"meals": null`) read like a missing key; a null
   inside `meals` is refused.
+- **An N1 app can't wipe a newer app's ticks:** the server keeps the stored meal
+  columns when a day is sent without them.
+- **A past day's meals** are counted against the current plan, so after a plan
+  change the card can differ from the day's stored answer until it is written.
 - **Known limit:** the server takes days from the last 8 days only (spec). A
   phone offline for longer, or a backup turned on later, keeps older days on the
   phone only.
@@ -211,7 +265,9 @@ Where the build is more exact than the spec:
 
 ## Tests
 App: `test/features/nutrition/` (data, sync, controller, views with golden
-screenshots, flows through the router and Profile), the `/nutrition` cases in
+screenshots, flows through the router and Profile; meals in
+`nutrition_meals_*_test.dart`), `test/features/gym/presentation/checkin_nutrition_test.dart`,
+the upgrade to version 3 in `test/core/storage/`, the `/nutrition` cases in
 `test/security/deep_link_test.dart` and `test/core/router/`, and
 `integration_test/flows/nutrition_flow.dart`.
 
@@ -234,6 +290,22 @@ water → "I'm 18 or older" → Save → "Followed it" → two glasses of water.
 the day went, even offline. With a coach, their targets show up in the app and
 they see your answers only if you say yes. #Azm #GymTracker #Nutrition
 #FitnessApp #Flutter #BuildInPublic
+
+Meals (N2b) have no recorded flow yet: the integration flows can't seed a
+coach's plan.
+
+**Hook:** your coach wrote lunch three ways. Tap the one you ate.
+
+**Scenario:** Nutrition → "2 other options" → pick one → "Tick Lunch" → tick the
+rest → the strip turns full → Weekly check-in → "Nutrition this week".
+
+**Caption (EN):** Your coach's meals, with options. Tick what you ate and the day
+answers itself; your weekly check-in counts it, only if you share. #Azm
+#GymTracker #Nutrition #BuildInPublic
+
+**Caption (AR, Egyptian):** وجبات الكوتش باختياراتها. علّم على اللي أكلته واليوم
+يتحسب لوحده، والمتابعة الأسبوعية بتعدّه لو إنت مشارك. #عزم #جيم #تغذية
+#BuildInPublic
 
 **Caption (AR, Egyptian):** حدّد البروتين والكارب والدهون والمية، وبعدها دوسة
 واحدة تقول اليوم مشي إزاي، حتى من غير نت. ولو معاك كوتش، أهدافه بتظهر في

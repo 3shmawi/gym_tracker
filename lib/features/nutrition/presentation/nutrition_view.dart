@@ -12,8 +12,8 @@ import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_plan.da
 import 'package:gym_tracker/features/nutrition/presentation/nutrition_controller.dart';
 import 'package:gym_tracker/features/nutrition/presentation/nutrition_format.dart';
 import 'package:gym_tracker/features/nutrition/presentation/widgets/nutrition_day_strip.dart';
+import 'package:gym_tracker/features/nutrition/presentation/widgets/nutrition_meals.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
-import 'package:intl/intl.dart' show Bidi;
 
 /// The nutrition screen. Data and callbacks only.
 class NutritionView extends StatelessWidget {
@@ -27,6 +27,9 @@ class NutritionView extends StatelessWidget {
     required this.onSetTargets,
     this.onOptions,
     this.onMessageCoach,
+    this.onTickMeal,
+    this.onMealOptions,
+    this.onNotFollowed,
     super.key,
   });
 
@@ -45,6 +48,11 @@ class NutritionView extends StatelessWidget {
 
   /// "Message {coach}" (null: messages are not available).
   final VoidCallback? onMessageCoach;
+
+  /// A plan with meals: tick one, open its options, "I didn't follow it".
+  final ValueChanged<String>? onTickMeal;
+  final ValueChanged<String>? onMealOptions;
+  final VoidCallback? onNotFollowed;
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +162,15 @@ class NutritionView extends StatelessWidget {
           _TargetsCard(plan: plan, coach: coach, hide: data.hideCalories),
           SizedBox(height: AppDimens.sm2),
         ],
-        _AnswerCard(data: data, onAnswer: onAnswer),
+        if (data.meals.isEmpty)
+          _AnswerCard(data: data, onAnswer: onAnswer)
+        else
+          NutritionMealsCard(
+            data: data,
+            onTick: (id) => onTickMeal?.call(id),
+            onOptions: (id) => onMealOptions?.call(id),
+            onNotFollowed: () => onNotFollowed?.call(),
+          ),
         SizedBox(height: AppDimens.sm2),
         _WaterCard(data: data, onWater: onWater),
         Padding(
@@ -408,11 +424,7 @@ class _CoachNote extends StatelessWidget {
             ),
             Text(
               note,
-              textDirection: Bidi.startsWithRtl(note)
-                  ? TextDirection.rtl
-                  : Bidi.startsWithLtr(note)
-                  ? TextDirection.ltr
-                  : null,
+              textDirection: NutritionFormat.directionOf(note),
               style: AppTextStyles.body.copyWith(color: palette.textPrimary),
             ),
           ],

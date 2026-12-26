@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_day.dart';
+import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_meal.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_plan.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_share.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_targets.dart';
@@ -64,6 +65,83 @@ NutritionData nutritionData({
       ? const NutritionShare(membershipId: 'cm1', since: '2026-12-15')
       : null,
   hideCalories: hide,
+);
+
+const sampleMacros = NutritionMacros(protein: 55, carbs: 72, fat: 23);
+
+const sampleMeals = [
+  NutritionMeal(
+    id: 'm1',
+    name: 'Breakfast',
+    options: [
+      NutritionOption(
+        id: 'o1',
+        name: 'Eggs and foul',
+        foods: '3 eggs, foul 150 g, 1 baladi bread',
+        macros: NutritionMacros(protein: 30, carbs: 45, fat: 20),
+      ),
+    ],
+  ),
+  NutritionMeal(
+    id: 'm2',
+    name: 'Lunch',
+    options: [
+      NutritionOption(
+        id: 'o1',
+        name: 'Chicken and rice',
+        foods: 'Grilled chicken 180 g, rice 200 g, salad',
+        macros: sampleMacros,
+      ),
+      NutritionOption(
+        id: 'o2',
+        name: 'Koshary, small',
+        foods: 'Koshary 350 g, 2 boiled eggs, salad',
+        macros: NutritionMacros(protein: 32, carbs: 100, fat: 20),
+      ),
+      NutritionOption(id: 'o3', name: 'Kofta and bread'),
+    ],
+  ),
+  NutritionMeal(
+    id: 'm3',
+    name: 'سناك',
+    options: [NutritionOption(id: 'o1', name: 'زبادي يوناني وموزة')],
+  ),
+  NutritionMeal(
+    id: 'm4',
+    name: 'Dinner',
+    options: [
+      NutritionOption(
+        id: 'o1',
+        name: 'Tuna and potato',
+        foods: 'Tuna 1 can, potato 250 g, vegetables',
+      ),
+      NutritionOption(id: 'o2', name: 'Cheese and bread'),
+    ],
+  ),
+];
+
+const mealPlanSample = NutritionPlan(
+  membershipId: 'cm1',
+  targets: sampleTargets,
+  version: 2,
+  seenVersion: 2,
+  meals: sampleMeals,
+);
+
+/// Today with breakfast and lunch ticked.
+NutritionDay mealDay({
+  String day = '2026-12-20',
+  Map<String, String> meals = const {'m1': 'o1', 'm2': 'o1'},
+  NutritionAnswer? answer = NutritionAnswer.partly,
+  int? waterMl = 1500,
+}) => NutritionDay(
+  membershipId: 'cm1',
+  day: day,
+  answer: answer,
+  waterMl: waterMl,
+  meals: meals,
+  mealsTotal: 4,
+  updatedAt: DateTime.utc(2026, 12, 20),
 );
 
 AsyncValue<NutritionData> loaded(NutritionData data) => AsyncData(data);

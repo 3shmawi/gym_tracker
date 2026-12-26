@@ -188,6 +188,7 @@ class FakeGymRepository implements GymRepository {
     CheckinReceipt(id: 'c1'),
   );
   Result<void> stopSharingResult = const Success(null);
+  final List<String> nutritionRemoved = [];
   final List<(String, CheckinDraft)> checkinsSent = [];
   final List<String> bodyUnshared = [];
   final List<bool> unsharedWithPhotos = [];
@@ -295,6 +296,12 @@ class FakeGymRepository implements GymRepository {
   }) async {
     bodyUnshared.add(checkinId);
     unsharedWithPhotos.add(withPhotos);
+    return stopSharingResult;
+  }
+
+  @override
+  Future<Result<void>> removeCheckinNutrition(String checkinId) async {
+    nutritionRemoved.add(checkinId);
     return stopSharingResult;
   }
 

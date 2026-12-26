@@ -68,4 +68,8 @@ abstract interface class GymRepository {
     String checkinId, {
     required bool withPhotos,
   });
+
+  /// Takes the nutrition day counts out of a sent check-in
+  /// (`stop_sharing_checkin`, `nutrition`); they stay out on a re-send.
+  Future<Result<void>> removeCheckinNutrition(String checkinId);
 }

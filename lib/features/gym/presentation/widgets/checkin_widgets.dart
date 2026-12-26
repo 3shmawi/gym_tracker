@@ -11,6 +11,7 @@ import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_format.dart';
 import 'package:gym_tracker/features/gym/presentation/widgets/coach_profile_cards.dart';
+import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_week.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 /// A round face for a mood from 1 (very bad) to 5 (great): two eyes and a
@@ -344,6 +345,7 @@ class PastCheckinTile extends StatelessWidget {
     required this.checkin,
     required this.coachName,
     required this.onStopSharing,
+    this.onRemoveNutrition,
     this.divider = true,
     super.key,
   });
@@ -353,6 +355,10 @@ class PastCheckinTile extends StatelessWidget {
 
   /// Runs after the person confirmed.
   final ValueChanged<Checkin> onStopSharing;
+
+  /// Shows the nutrition counts with "Remove"; null hides them. Runs after
+  /// the person confirmed.
+  final ValueChanged<Checkin>? onRemoveNutrition;
   final bool divider;
 
   @override
@@ -360,6 +366,8 @@ class PastCheckinTile extends StatelessWidget {
     final l10n = context.l10n;
     final palette = context.palette;
     final reply = checkin.coachReply;
+    final nutrition = checkin.nutrition;
+    final removeNutrition = onRemoveNutrition;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: divider
@@ -432,6 +440,7 @@ class PastCheckinTile extends StatelessWidget {
                       if (await askStopSharingCheckin(
                         context,
                         withPhotos: checkin.photoCount > 0,
+                        withNutrition: checkin.nutrition != null,
                       )) {
                         onStopSharing(checkin);
                       }
@@ -446,6 +455,13 @@ class PastCheckinTile extends StatelessWidget {
                     child: Text(l10n.checkinStopSharing),
                   ),
                 ],
+              ),
+            if (nutrition != null && removeNutrition != null)
+              CheckinNutritionWeek(
+                key: Key('checkin_nutrition_${checkin.id}'),
+                counts: nutrition,
+                coachName: coachName,
+                onRemove: () => removeNutrition(checkin),
               ),
             if (reply != null)
               DecoratedBox(
@@ -495,14 +511,18 @@ class PastCheckinTile extends StatelessWidget {
 Future<bool> askStopSharingCheckin(
   BuildContext context, {
   bool withPhotos = false,
+  bool withNutrition = false,
 }) async {
   final l10n = context.l10n;
   final answer = await showAppSheet<bool>(
     context: context,
     builder: (sheet) => CoachConfirmSheet(
       title: l10n.checkinStopSharingTitle,
+      // With photos everything goes, the nutrition counts too.
       body: withPhotos
-          ? l10n.checkinStopSharingBodyPhotos
+          ? withNutrition
+                ? l10n.checkinStopSharingBodyAll
+                : l10n.checkinStopSharingBodyPhotos
           : l10n.checkinStopSharingBody,
       confirmKey: const Key('checkin_stop_confirm'),
       confirmLabel: l10n.checkinStopSharingConfirm,
@@ -511,4 +531,144 @@ Future<bool> askStopSharingCheckin(
     ),
   );
   return answer ?? false;
+}
+
+/// "Nutrition this week": four day counts, why they are there and, on a sent
+/// check-in, "Remove from this check-in" (asks first).
+class CheckinNutritionWeek extends StatelessWidget {
+  const new({
+    required this.counts,
+    required this.coachName,
+    this.onRemove,
+    super.key,
+  });
+
+  final NutritionWeekCounts counts;
+  final String coachName;
+
+  /// Runs after the person confirmed; null hides the button.
+  final VoidCallback? onRemove;
+
+  Future<void> _remove(BuildContext context) async {
+    final l10n = context.l10n;
+    final yes = await showAppSheet<bool>(
+      context: context,
+      builder: (_) => CoachConfirmSheet(
+        title: l10n.checkinNutritionRemoveTitle,
+        body: l10n.checkinNutritionRemoveBody,
+        confirmKey: const Key('checkin_nutrition_remove_confirm'),
+        confirmLabel: l10n.checkinNutritionRemoveConfirm,
+        stayKey: const Key('checkin_nutrition_remove_keep'),
+        stayLabel: l10n.checkinNutritionRemoveKeep,
+      ),
+    );
+    if (yes ?? false) onRemove!();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final cells = [
+      (counts.followed, l10n.checkinNutritionFollowed),
+      (counts.partly, l10n.checkinNutritionPartly),
+      (counts.notFollowed, l10n.checkinNutritionNotFollowed),
+      (counts.notLogged, l10n.checkinNutritionNotLogged),
+    ];
+    Widget cell((int, String) value) => MergeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.fillSubtle,
+          borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+        ),
+        child: Padding(
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: AppDimens.xs,
+            vertical: AppDimens.sm,
+          ),
+          child: Column(
+            children: [
+              Text(
+                '${value.$1}',
+                style: AppTextStyles.title.copyWith(
+                  color: palette.textPrimary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                value.$2,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.caption.copyWith(
+                  color: palette.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppDimens.sm,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.checkinNutritionTitle,
+            style: AppTextStyles.title.copyWith(
+              color: palette.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        // Four across, or two by two where the words would not fit.
+        LayoutBuilder(
+          builder: (context, box) {
+            final perRow =
+                box.maxWidth < MediaQuery.textScalerOf(context).scale(300)
+                ? 2
+                : 4;
+            return Column(
+              spacing: AppDimens.sm,
+              children: [
+                for (var i = 0; i < cells.length; i += perRow)
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppDimens.sm,
+                      children: [
+                        for (final value in cells.skip(i).take(perRow))
+                          Expanded(child: cell(value)),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        Text(
+          l10n.checkinNutritionWhy(
+            '\u2068${l10n.coachWorkspaceName(coachName)}\u2069',
+          ),
+          style: AppTextStyles.caption.copyWith(color: palette.textSecondary),
+        ),
+        if (onRemove != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const Key('checkin_nutrition_remove'),
+              onPressed: () => _remove(context),
+              style: TextButton.styleFrom(
+                foregroundColor: palette.error,
+                minimumSize: const Size(
+                  AppDimens.minTouchTarget,
+                  AppDimens.minTouchTarget,
+                ),
+              ),
+              child: Text(l10n.checkinNutritionRemove),
+            ),
+          ),
+      ],
+    );
+  }
 }

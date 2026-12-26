@@ -8,6 +8,7 @@ import 'package:gym_tracker/features/gym/presentation/gym_sync.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_day.dart';
 import 'package:gym_tracker/features/nutrition/domain/entities/nutrition_plan.dart';
 import 'package:gym_tracker/features/nutrition/domain/usecases/nutrition_dates.dart';
+import 'package:gym_tracker/features/nutrition/domain/usecases/nutrition_meals.dart';
 import 'package:gym_tracker/features/nutrition/presentation/nutrition_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 
@@ -15,12 +16,24 @@ import 'package:gym_tracker/features/workout/presentation/next_workout_controlle
 /// has nothing to hide here.
 @immutable
 class NutritionHome {
-  const new({required this.hasTargets, this.answer, this.waterMl});
+  const new({
+    required this.hasTargets,
+    this.answer,
+    this.waterMl,
+    this.mealsDone,
+    this.mealsTotal,
+  });
 
   /// False: the person trains alone and has set nothing yet.
   final bool hasTargets;
   final NutritionAnswer? answer;
   final int? waterMl;
+
+  /// "2 of 4 meals", for a plan with meals; both null otherwise, and for a
+  /// day the one answer says better (not followed, or answered without
+  /// ticks).
+  final int? mealsDone;
+  final int? mealsTotal;
 }
 
 /// The home card; null hides it (flag off, a gym's space, a coach with no
@@ -50,9 +63,16 @@ final FutureProvider<NutritionHome?> nutritionHomeProvider =
       }
       final day = await repo.day(source, nutritionDayOf(now));
       final today = day is Success<NutritionDay?> ? day.value : null;
+      final meals = plan.value!.meals;
+      final byMeals =
+          meals.isNotEmpty &&
+          today?.answer != NutritionAnswer.notFollowed &&
+          (today?.meals != null || today?.answer == null);
       return NutritionHome(
         hasTargets: true,
         answer: today?.answer,
         waterMl: today?.waterMl,
+        mealsDone: byMeals ? ticksInPlan(today?.meals, meals).length : null,
+        mealsTotal: byMeals ? meals.length : null,
       );
     }, retry: (_, _) => null);

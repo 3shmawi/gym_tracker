@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:meta/meta.dart';
 
 /// The one answer of a day.
@@ -31,6 +32,8 @@ class NutritionDay {
     this.answer,
     this.waterMl,
     this.planVersion,
+    this.meals,
+    this.mealsTotal,
   });
 
   /// The most water one day can hold.
@@ -46,10 +49,17 @@ class NutritionDay {
   /// The plan version the day was answered against.
   final int? planVersion;
 
+  /// The ticked meals (meal id → option id) of a coach's plan with meals, and
+  /// how many meals the plan had. Both or neither; an empty map is "nothing
+  /// ticked", null is a day that never had ticks.
+  final Map<String, String>? meals;
+  final int? mealsTotal;
+
   /// UTC.
   final DateTime updatedAt;
 
-  bool get isEmpty => answer == null && waterMl == null;
+  bool get isEmpty =>
+      answer == null && waterMl == null && (meals?.isEmpty ?? true);
 
   @override
   bool operator ==(Object other) =>
@@ -59,11 +69,20 @@ class NutritionDay {
       other.answer == answer &&
       other.waterMl == waterMl &&
       other.planVersion == planVersion &&
+      mapEquals(other.meals, meals) &&
+      other.mealsTotal == mealsTotal &&
       other.updatedAt == updatedAt;
 
   @override
-  int get hashCode =>
-      Object.hash(membershipId, day, answer, waterMl, planVersion, updatedAt);
+  int get hashCode => Object.hash(
+    membershipId,
+    day,
+    answer,
+    waterMl,
+    planVersion,
+    mealsTotal,
+    updatedAt,
+  );
 
   /// No answer and no water: they are health data.
   @override

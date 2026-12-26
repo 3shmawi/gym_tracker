@@ -20,6 +20,11 @@ class NutritionHomeCard extends StatelessWidget {
     final water = home.waterMl == null
         ? null
         : NutritionFormat.litres(home.waterMl!);
+    final total = home.mealsTotal;
+    if (total != null) {
+      final meals = l10n.nutritionHomeMeals(home.mealsDone!, total);
+      return water == null ? meals : l10n.nutritionHomeMealsWater(meals, water);
+    }
     final answer = home.answer;
     if (answer == null) {
       return water == null
