@@ -372,7 +372,7 @@ describe('target reps left (rir)', () => {
     const [change] = diffPlans(coached(), rirPlan());
     if (!change) throw new Error('no change');
     expect(changeLine(makeI18n('en'), change)).toBe('Chest: Ex flat_db_press: reps left');
-    expect(changeLine(makeI18n('ar'), change)).toBe('صدر: ت flat_db_press: العدات الباقية');
+    expect(changeLine(makeI18n('ar'), change)).toBe('صدر: ت flat_db_press: العدات الفاضلة');
   });
 });
 

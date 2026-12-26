@@ -2,11 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { numberLocale, useI18n } from '../i18n';
 import { cleanCoachNote, coachNoteOk, LIMITS, parseTargetWeight, type PlanExercise, type Unit } from '../plans/model';
 import type { ExercisePoint } from '../progress/progress';
+import { leftCount } from '../progress/left';
 import { Icon } from './icons';
 import { formatDate } from './memberText';
 
-// The coach's note and target weight under one exercise of a client's plan
-// (docs/designs/coach_exercise_notes.md). Pure view: data in, callbacks out.
+// The coach's note and targets (weight, reps left) under one exercise of a client's plan
+// (docs/designs/coach_exercise_notes.md, set_effort.md). Pure view: data in, callbacks out.
 // The note is always rendered as text.
 
 export type CoachField = 'weight' | 'note';
@@ -22,17 +23,20 @@ export interface CoachProps {
   /** While a save runs. */
   readonly disabled: boolean;
   readonly raw: ReadonlyMap<string, CoachRaw>;
-  /** Exercises whose target weight a unit change has just removed. */
+  /** Exercises whose target (weight or reps left) a unit change has just removed. */
   readonly unitDropped: ReadonlySet<string>;
   /** The client's newest result of each exercise, by exercise id. */
   readonly last: ReadonlyMap<string, ExercisePoint>;
   readonly onInput: (dayId: string, exerciseId: string, field: CoachField, raw: string) => void;
   readonly onBlur: (dayId: string, exerciseId: string, field: CoachField) => void;
+  /** Reps left is picked from a list, so it is written at once; null removes it. */
+  readonly onRir: (dayId: string, exerciseId: string, rir: number | null) => void;
 }
 
 export const coachKey = (dayId: string, exerciseId: string): string => `${dayId}/${exerciseId}`;
 
 const weighted = (unit: Unit) => unit === 'kg' || unit === 'plate';
+const rirChoices = Array.from({ length: LIMITS.maxTargetRir + 1 }, (_, i) => i);
 
 /** Which typed values can't be saved. An empty one removes the value, so it is fine. */
 export function coachProblems(raw: CoachRaw | undefined, unit: Unit): { readonly weight: boolean; readonly note: boolean } {
@@ -43,7 +47,7 @@ export function coachProblems(raw: CoachRaw | undefined, unit: Unit): { readonly
 
 /** For someone who can't edit, an exercise with nothing has no second row. */
 export function hasCoachRow(coach: CoachProps, exercise: PlanExercise): boolean {
-  return coach.editable || exercise.coachNote !== undefined || exercise.targetWeight !== undefined;
+  return coach.editable || exercise.coachNote !== undefined || exercise.targetWeight !== undefined || exercise.targetRir !== undefined;
 }
 
 interface Props {
@@ -64,15 +68,17 @@ export function CoachFields({ dayId, exercise, name, coach }: Props) {
   useLayoutEffect(() => {
     if (!focusFirst.current) return;
     focusFirst.current = false;
-    box.current?.querySelector<HTMLElement>('input, textarea')?.focus();
+    box.current?.querySelector<HTMLElement>('input, select, textarea')?.focus();
   });
 
-  const { unit, coachNote, targetWeight } = exercise;
+  const { unit, coachNote, targetWeight, targetRir } = exercise;
   const weightText = (w: number) => t(unit === 'plate' ? 'coach.plate' : 'coach.kg', { w });
   const newest = targetWeight === undefined || !weighted(unit) ? undefined : coach.last.get(exercise.id);
   // A cardio result has no weight.
   const last = newest?.isCardio ? undefined : newest;
-  const noteOnly = unit === 'cardio';
+  // Timed holds and cardio have no target here: only a note.
+  const noteOnly = unit === 'cardio' || unit === 'seconds';
+  const rirText = (r: number) => (r >= LIMITS.maxTargetRir ? t('coach.rirMax') : new Intl.NumberFormat(numberLocale(lang)).format(r));
 
   // Each value is isolated, so numbers keep their place in a right-to-left sentence.
   const lastLine = last ? (
@@ -84,6 +90,7 @@ export function CoachFields({ dayId, exercise, name, coach }: Props) {
           if (part === '{date}') return <bdi key={part}>{formatDate(lang, last.finishedAt)}</bdi>;
           return part;
         })}
+        {last.rirAtTop === null ? null : ` · ${t('prog.left', { count: leftCount(lang, last.rirAtTop) })}`}
       </span>
       {/* kg only: a workout stores no unit, so an old kg number could pass for a plate. */}
       {unit === 'kg' && targetWeight !== undefined && last.topWeight >= targetWeight ? (
@@ -105,6 +112,12 @@ export function CoachFields({ dayId, exercise, name, coach }: Props) {
           </p>
         ) : null}
         {lastLine}
+        {targetRir !== undefined ? (
+          <p class="coach-value">
+            <b>{t('coach.rir')}: </b>
+            <bdi>{rirText(targetRir)}</bdi>
+          </p>
+        ) : null}
         {coachNote !== undefined ? (
           <div class="stack-xs">
             <b>{t('coach.note')}</b>
@@ -115,7 +128,7 @@ export function CoachFields({ dayId, exercise, name, coach }: Props) {
     );
   }
 
-  const open = opened || dropped || raw !== undefined || coachNote !== undefined || targetWeight !== undefined;
+  const open = opened || dropped || raw !== undefined || coachNote !== undefined || targetWeight !== undefined || targetRir !== undefined;
   if (!open) {
     return (
       <div class="coach">
@@ -166,6 +179,29 @@ export function CoachFields({ dayId, exercise, name, coach }: Props) {
             {lastLine}
           </div>
         ) : null}
+        {noteOnly ? null : (
+          <div class="field coach-rir">
+            <label for={`${id}-rir`}>{t('coach.rir')}</label>
+            <select
+              id={`${id}-rir`}
+              class="in"
+              value={targetRir === undefined ? '' : String(targetRir)}
+              disabled={coach.disabled}
+              aria-label={t('coach.rirFor', { name })}
+              aria-describedby={`${id}-rir-help`}
+              onChange={(ev) => {
+                setOpened(true);
+                coach.onRir(dayId, exercise.id, ev.currentTarget.value === '' ? null : Number(ev.currentTarget.value));
+              }}
+            >
+              <option value="">{t('coach.rirNone')}</option>
+              {rirChoices.map((r) => (
+                <option key={r} value={String(r)}>{rirText(r)}</option>
+              ))}
+            </select>
+            <span class="hint" id={`${id}-rir-help`}>{t('coach.rirHelp')}</span>
+          </div>
+        )}
         <div class="field coach-note">
           <label for={`${id}-note`}>{t('coach.note')}</label>
           <textarea

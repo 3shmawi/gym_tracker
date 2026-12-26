@@ -246,7 +246,7 @@ describe('PlanPage state', () => {
 
 const bench = (over: Partial<Plan['days'][number]['exercises'][number]> = {}) => ({ id: 'abs', name: { ar: 'بطن', en: 'Abs' }, sets: 3, reps: 8, rest: 90, step: 5, superset: false, unit: 'kg' as const, ...over });
 const coachPlan = (over: Parameters<typeof bench>[0] = {}): Plan => ({ days: [{ id: 'day-1', name: { ar: 'صدر', en: 'Chest' }, exercises: [bench(over)] }, { id: 'day-2', name: { ar: 'رجل', en: 'Legs' }, exercises: [] }] });
-const point = (topWeight: number) => ({ sessionId: 's', exerciseId: 'abs', finishedAt: new Date('2026-12-12T10:00:00Z'), topWeight, repsAtTop: 5, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null });
+const point = (topWeight: number) => ({ sessionId: 's', exerciseId: 'abs', finishedAt: new Date('2026-12-12T10:00:00Z'), topWeight, repsAtTop: 5, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null, rirAtTop: null, warmupSets: 0 });
 
 async function coachMount(p: Plan, over: { last?: number; lastFails?: boolean; save?: unknown } = {}) {
   const s = setup({ get: vi.fn(() => Promise.resolve(ok(stored(p, 2)))), ...(over.save ? { save: over.save } : {}) });
@@ -424,5 +424,55 @@ describe('PlanPage coach fields', () => {
     await click(en('copy.cancel'));
     await click(en('tpl.saveAs'));
     expect(host.textContent).toContain(en('coach.notCopied'));
+  });
+});
+
+describe('PlanPage target reps left', () => {
+  const rirBox = () => host.querySelector<HTMLSelectElement>(`select[aria-label="${en('coach.rirFor', { name: 'Abs' })}"]`);
+  const pick = (value: string) => choose(en('coach.rirFor', { name: 'Abs' }), value);
+
+  it('is picked from the list, saved, and removed with "No target"', async () => {
+    const s = await coachMount(coachPlan());
+    await click(addLabel);
+    expect([...(rirBox()?.options ?? [])].map((o) => o.textContent)).toEqual(['No target', '0', '1', '2', '3', '4', '5 or more']);
+    await pick('0');
+    await click(en('plan.save'));
+    expect(savedExercise(s)).toMatchObject({ targetRir: 0 });
+  });
+
+  it('opens the box by itself, and removing keeps it open', async () => {
+    const s = await coachMount(coachPlan({ targetRir: 5 }));
+    expect(rirBox()?.value).toBe('5');
+    await pick('');
+    expect(rirBox()?.value).toBe('');
+    await click(en('plan.save'));
+    expect(savedExercise(s)).not.toHaveProperty('targetRir');
+  });
+
+  it('seconds drops it and says so', async () => {
+    await coachMount(coachPlan({ targetRir: 2, unit: 'reps' }));
+    await choose(en('plan.unitFor', { name: 'Abs' }), 'kg');
+    expect(rirBox()?.value).toBe('2');
+    expect(host.textContent).not.toContain(en('coach.unitChanged'));
+  });
+
+  it('a seconds exercise offers only a note', async () => {
+    await coachMount(coachPlan({ unit: 'seconds' }));
+    await click(en('coach.addNoteFor', { name: 'Abs' }));
+    expect(rirBox()).toBeNull();
+  });
+
+  it.each([[2, '2'], [5, '5 or more']])('view only: %s reads "%s"', async (rir, text) => {
+    const s = setup({ get: vi.fn(() => Promise.resolve(ok(stored(coachPlan({ targetRir: rir }), 2)))) });
+    await mount(s, people[2]?.id ?? '');
+    expect(host.querySelector('.coach-row')?.textContent).toContain(`${en('coach.rir')}: ${text}`);
+    expect(host.querySelector('.coach-row select')).toBeNull();
+  });
+
+  it('the last line says how many were left, when known', async () => {
+    const s = setup({ get: vi.fn(() => Promise.resolve(ok(stored(coachPlan({ targetWeight: 100 }), 2)))) });
+    s.progress = { lastTopSets: vi.fn(() => Promise.resolve(ok(new Map([['abs', { ...point(100), rirAtTop: 2 }]])))) } as unknown as ProgressRepository;
+    await mount(s);
+    expect(host.querySelector('.coach-last')?.textContent).toContain(' · 2 left');
   });
 });

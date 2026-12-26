@@ -27,3 +27,14 @@ export function ahmedProgress(): FakeProgress {
     ],
   };
 }
+
+/** Ahmed's progress with warm-ups and reps left (docs/designs/set_effort.md): extra keys only. */
+export function ahmedEffort(): FakeProgress {
+  const base = ahmedProgress();
+  const extra: Record<string, unknown>[] = [{}, { rir_at_top: 5 }, { rir_at_top: 2, warmup_sets: 2 }];
+  return {
+    ...base,
+    sessions: (base.sessions ?? []).map((row, i) => (i === 0 ? { ...row, warmup_sets: 2 } : i === 1 ? { ...row, warmup_sets: 1 } : row)),
+    points: (base.points ?? []).map((row, i) => ({ ...row, ...extra[i] })),
+  };
+}

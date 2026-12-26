@@ -102,3 +102,8 @@ records; a plan saved by an old app keeps `target_rir`.
   what was really logged.
 - E3: the estimate uses the last three calendar months, kg only, sets of 1 to
   10 reps. "Not logged" shows only when another workout has an answer.
+- Web: reps left is a list, not a text box, so it can't be invalid. Timed holds
+  offer only a note (the button says "Add a note").
+- Web: the warm-up and reps-left columns show only for an exercise that has such
+  a value. A workout with only warm-ups of an exercise has no progress row, so
+  those warm-ups appear only in the recent workouts' count.
