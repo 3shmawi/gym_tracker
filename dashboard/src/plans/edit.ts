@@ -1,4 +1,4 @@
-import { cardioTargetOk, coachNoteOk, isValidName, LIMITS, targetWeightOk, type CardioTarget, type Plan, type PlanDay, type PlanExercise, type PlanName, type Unit } from './model';
+import { cardioTargetOk, coachNoteOk, isValidName, LIMITS, targetRirOk, targetWeightOk, type CardioTarget, type Plan, type PlanDay, type PlanExercise, type PlanName, type Unit } from './model';
 
 // Every change the plan editor makes, as pure functions (the app's EditPlan,
 // lib/features/workout/domain/usecases/edit_plan.dart): plan in, new plan out,
@@ -213,21 +213,25 @@ function cardioKeys({ secs, meters, inMeters }: { readonly secs?: number | undef
 export interface CoachValues {
   readonly note?: string | null;
   readonly weight?: number | null;
+  /** Target reps left (docs/designs/set_effort.md). */
+  readonly rir?: number | null;
 }
 
-/** The coach's note and target weight; a value the server would refuse is refused here. */
+/** The coach's note and targets; a value the server would refuse is refused here. */
 export function setCoachFields(plan: Plan, dayId: string, exerciseId: string, values: CoachValues): EditResult {
   return updateExercise(plan, dayId, exerciseId, (e) => {
     const { coachNote, targetWeight, targetRir, top, secs, meters, inMeters, ...rest } = e;
     const note = values.note === undefined ? coachNote : values.note;
     const weight = values.weight === undefined ? targetWeight : values.weight;
+    const rir = values.rir === undefined ? targetRir : values.rir;
     if (typeof values.note === 'string' && !coachNoteOk(values.note)) return 'invalid_coach_field';
     if (typeof values.weight === 'number' && !targetWeightOk(values.weight, e.unit)) return 'invalid_coach_field';
+    if (typeof values.rir === 'number' && !targetRirOk(values.rir, e.unit)) return 'invalid_coach_field';
     return {
       ...rest,
       ...(note === undefined || note === null ? {} : { coachNote: note }),
       ...(weight === undefined || weight === null ? {} : { targetWeight: weight }),
-      ...(targetRir === undefined ? {} : { targetRir }),
+      ...(rir === undefined || rir === null ? {} : { targetRir: rir }),
       ...(top === undefined ? {} : { top }),
       ...cardioKeys({ secs, meters, inMeters }),
     };

@@ -88,7 +88,7 @@ describe('view rows (nulls included)', () => {
 
 describe('chart data', () => {
   const now = new Date('2026-11-11T10:00:00Z');
-  const w = (finished: string, over: Partial<Workout> = {}): Workout => ({ id: finished, dayId: 'day-1', finishedAt: new Date(finished), durationSeconds: 3000, leftOpen: false, setsDone: 10, setsLogged: 10, plannedSets: 12, skippedExerciseIds: [], ...over });
+  const w = (finished: string, over: Partial<Workout> = {}): Workout => ({ id: finished, dayId: 'day-1', finishedAt: new Date(finished), durationSeconds: 3000, leftOpen: false, setsDone: 10, setsLogged: 10, plannedSets: 12, skippedExerciseIds: [], warmupSets: 0, ...over });
 
   it('derives the weeks from the workouts, zero where there is none, oldest first', () => {
     const thisWeek = gymWeek(now);
@@ -159,7 +159,7 @@ describe('chart data', () => {
   });
 
   it('records of the last 30 days and days since the last workout (Cairo dates)', () => {
-    const p = (daysAgo: number, isRecord: boolean): ExercisePoint => ({ sessionId: 's', exerciseId: 'a', finishedAt: new Date(now.getTime() - daysAgo * 86_400_000), topWeight: 10, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null });
+    const p = (daysAgo: number, isRecord: boolean): ExercisePoint => ({ sessionId: 's', exerciseId: 'a', finishedAt: new Date(now.getTime() - daysAgo * 86_400_000), topWeight: 10, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null, rirAtTop: null, warmupSets: 0 });
     expect(recentRecords([p(1, true), p(29, true), p(31, true), p(2, false)], now)).toBe(2);
     expect(daysSince(null, now)).toBeNull();
     expect(daysSince(now, now)).toBe(0);
@@ -168,7 +168,7 @@ describe('chart data', () => {
   });
 
   it('summarises each exercise: first, latest, best, change, last date, records', () => {
-    const p = (ex: string, day: number, weight: number, isRecord = false): ExercisePoint => ({ sessionId: `s${String(day)}${ex}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: weight, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null });
+    const p = (ex: string, day: number, weight: number, isRecord = false): ExercisePoint => ({ sessionId: `s${String(day)}${ex}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: weight, repsAtTop: 10, isRecord, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null, rirAtTop: null, warmupSets: 0 });
     const rows = exerciseSummary([p('a', 1, 20), p('a', 8, 25, true), p('a', 15, 22.5), p('b', 20, 40), p('c', 3, 0), p('c', 4, 5)]);
     expect(rows.map((r) => r.exerciseId)).toEqual(['b', 'a', 'c']);
     expect(rows[1]).toMatchObject({ first: 20, latest: 22.5, best: 25, change: 2.5, changePercent: 12.5, records: 1 });
@@ -207,7 +207,7 @@ describe('chart data', () => {
   });
 
   it('groups exercise points oldest first, most recent exercise first', () => {
-    const p = (ex: string, day: number, w: number) => ({ sessionId: `s${day}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: w, repsAtTop: 10, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null });
+    const p = (ex: string, day: number, w: number) => ({ sessionId: `s${day}`, exerciseId: ex, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: w, repsAtTop: 10, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: false, rounds: null, rirAtTop: null, warmupSets: 0 });
     const map = byExercise([p('a', 3, 20), p('b', 5, 40), p('a', 1, 18)]);
     expect([...map.keys()]).toEqual(['b', 'a']);
     expect(map.get('a')?.map((x) => x.topWeight)).toEqual([18, 20]);
@@ -353,7 +353,7 @@ describe('lastTopSets (the plan editor\'s "Last" line)', () => {
 });
 
 describe('cardio beside weights', () => {
-  const p = (exerciseId: string, day: number, over: Partial<ExercisePoint> = {}): ExercisePoint => ({ sessionId: `s${String(day)}`, exerciseId, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: 0, repsAtTop: 1, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: true, rounds: 1, ...over });
+  const p = (exerciseId: string, day: number, over: Partial<ExercisePoint> = {}): ExercisePoint => ({ sessionId: `s${String(day)}`, exerciseId, finishedAt: new Date(Date.UTC(2026, 10, day)), topWeight: 0, repsAtTop: 1, isRecord: false, cardioSecs: null, cardioMeters: null, isCardio: true, rounds: 1, rirAtTop: null, warmupSets: 0, ...over });
   const bare = p('run', 9, { topWeight: 40, isRecord: true });
   const points = [p('run', 1, { cardioMeters: 5000, cardioSecs: 1900 }), p('run', 2, { cardioMeters: 5000, cardioSecs: 1780 }), p('run', 3, { cardioMeters: 5000 }), p('run', 4, { cardioSecs: 4000 }), bare, p('rope', 5, { cardioSecs: 300 }), p('rope', 6, { cardioSecs: 420 }), p('press', 7, { isCardio: false, topWeight: 20, isRecord: true })];
 
