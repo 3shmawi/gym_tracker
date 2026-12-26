@@ -89,11 +89,11 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
     const coachRow = coach !== undefined && hasCoachRow(coach, e);
     const marks = [e.superset ? 'paired' : '', diff ? 'differs' : ''];
     const cardioRow = cardio !== undefined && e.unit === 'cardio';
-    const twoRows = coachRow || cardioRow;
     const lastOne = cardioRow ? cardio.last.get(e.id) : undefined;
     const lastResult = lastOne?.isCardio
       ? [lastOne.cardioMeters === null ? null : cardioDistance({ t, lang }, lastOne.cardioMeters, e.inMeters === true), lastOne.cardioSecs === null ? null : formatClock(lastOne.cardioSecs)].filter((x) => x !== null)
       : [];
+    const twoRows = coachRow || (cardioRow && (cardio.editable || lastResult.length > 0));
     return (
       <Fragment key={coachKey(day.id, e.id)}>
       <tr class={[...marks, twoRows ? 'has-coach' : ''].join(' ').trim() || undefined}>
@@ -120,18 +120,8 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
         <td data-label={t(e.unit === 'cardio' ? 'plan.colRounds' : 'plan.colSets')}>
           <NumberCell value={e.sets} min={LIMITS.minSets} max={LIMITS.maxSets} step={1} label={t(e.unit === 'cardio' ? 'plan.roundsFor' : 'plan.setsFor', { name })} disabled={!editable} onCommit={(v) => { onTargets(e.id, { sets: v }); }} />
         </td>
-        <td class={cardioRow && cardio.editable ? 'cardio-cell' : undefined} data-label={e.unit === 'cardio' ? t('plan.colTarget') : t('plan.colReps')}>
-          {cardioRow && cardio.editable ? (
-            <CardioFields
-              dayId={day.id}
-              exercise={e}
-              name={name}
-              raw={cardio.raw.get(coachKey(day.id, e.id))}
-              disabled={cardio.disabled}
-              onRaw={(raw) => { cardio.onRaw(day.id, e.id, raw); }}
-              onTargets={(target) => { onTargets(e.id, { cardio: target }); }}
-            />
-          ) : e.unit === 'cardio' ? (
+        <td data-label={e.unit === 'cardio' ? t('plan.colTarget') : t('plan.colReps')}>
+          {e.unit === 'cardio' ? (
             <bdi>{cardioTarget({ t, lang }, e)}</bdi>
           ) : (
             <>
@@ -148,28 +138,31 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
             <NumberCell value={e.rest} min={LIMITS.minRest} max={LIMITS.maxRest} step={LIMITS.restStep} label={t('plan.restFor', { name })} disabled={!editable} onCommit={(v) => { onTargets(e.id, { rest: v }); }} />
           )}
         </td>
-        <td data-label={t('plan.colStep')}>
-          {e.unit === 'kg' ? (
-            <select class="in sel-in" aria-label={t('plan.stepFor', { name })} disabled={!editable} value={String(e.step)} onChange={(ev) => { onTargets(e.id, { step: Number(ev.currentTarget.value) }); }}>
-              {steps.map((s) => (
-                <option key={s} value={String(s)}>{stepLabel(s)}</option>
-              ))}
-            </select>
-          ) : (
-            <span class="cap" aria-hidden="true">–</span>
-          )}
-        </td>
-        <td data-label={t('plan.colUnit')}>
-          {e.unit === 'cardio' ? (
-            <span class="cap" aria-hidden="true">–</span>
-          ) : (
-            <select class="in sel-in" aria-label={t('plan.unitFor', { name })} disabled={!editable} value={e.unit} onChange={(ev) => { onTargets(e.id, { unit: ev.currentTarget.value as StrengthUnit }); }}>
-              {(e.unit === 'seconds' ? [...UNITS, 'seconds' as const] : UNITS).map((u) => (
-                <option key={u} value={u}>{unitLabel[u]}</option>
-              ))}
-            </select>
-          )}
-        </td>
+        {/* Cardio has no weight step and no unit: empty cells keep the columns, a phone's card leaves them out. */}
+        {e.unit === 'cardio' ? (
+          <td class="na" colSpan={2} />
+        ) : (
+          <>
+            <td data-label={t('plan.colStep')}>
+              {e.unit === 'kg' ? (
+                <select class="in sel-in" aria-label={t('plan.stepFor', { name })} disabled={!editable} value={String(e.step)} onChange={(ev) => { onTargets(e.id, { step: Number(ev.currentTarget.value) }); }}>
+                  {steps.map((s) => (
+                    <option key={s} value={String(s)}>{stepLabel(s)}</option>
+                  ))}
+                </select>
+              ) : (
+                <span class="cap" aria-hidden="true">–</span>
+              )}
+            </td>
+            <td data-label={t('plan.colUnit')}>
+              <select class="in sel-in" aria-label={t('plan.unitFor', { name })} disabled={!editable} value={e.unit} onChange={(ev) => { onTargets(e.id, { unit: ev.currentTarget.value as StrengthUnit }); }}>
+                {(e.unit === 'seconds' ? [...UNITS, 'seconds' as const] : UNITS).map((u) => (
+                  <option key={u} value={u}>{unitLabel[u]}</option>
+                ))}
+              </select>
+            </td>
+          </>
+        )}
         <td class="chk-cell" data-label={t('plan.colSuperset')}>
           <input type="checkbox" class="chk-in" aria-label={t('plan.supersetFor', { name })} checked={e.superset} disabled={!editable || last} onChange={(ev) => { onSuperset(e.id, ev.currentTarget.checked); }} />
         </td>
@@ -196,8 +189,18 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
         <tr class={['coach-row', ...marks].join(' ').trim()}>
           <td colSpan={8}>
             {cardioRow ? (
-              <div class="coach cardio-under">
-                <p class="cap">{t('cardio.newApp')}</p>
+              <div class="cardio-line">
+                {cardio.editable ? (
+                  <CardioFields
+                    dayId={day.id}
+                    exercise={e}
+                    name={name}
+                    raw={cardio.raw.get(coachKey(day.id, e.id))}
+                    disabled={cardio.disabled}
+                    onRaw={(raw) => { cardio.onRaw(day.id, e.id, raw); }}
+                    onTargets={(target) => { onTargets(e.id, { cardio: target }); }}
+                  />
+                ) : null}
                 {lastOne && lastResult.length > 0 ? (
                   <p class="cap coach-last">
                     <span>
@@ -209,9 +212,11 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
                     </span>
                   </p>
                 ) : null}
+                {coachRow ? <CoachFields dayId={day.id} exercise={e} name={name} coach={coach} /> : null}
               </div>
+            ) : coachRow ? (
+              <CoachFields dayId={day.id} exercise={e} name={name} coach={coach} />
             ) : null}
-            {coachRow ? <CoachFields dayId={day.id} exercise={e} name={name} coach={coach} /> : null}
           </td>
         </tr>
       ) : null}
@@ -261,6 +266,7 @@ export function PlanDayView({ day, index, dayCount, editable, covers, cloudName,
           </table>
         </div>
       )}
+      {cardio !== undefined && day.exercises.some((e) => e.unit === 'cardio') ? <p class="cap cardio-note">{t('cardio.newApp')}</p> : null}
       {editable ? (
         <div class="acts-row">
           <button type="button" class="btn" disabled={day.exercises.length >= LIMITS.maxExercisesPerDay} onClick={onAdd}>

@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
 import { useI18n, type MessageKey } from '../i18n';
-import { distanceText, formatClock, resolveCardio, switchUnit, type CardioProblem, type CardioRaw } from '../plans/cardioEntry';
+import { asksDistance, distanceText, formatClock, resolveCardio, switchUnit, type CardioProblem, type CardioRaw } from '../plans/cardioEntry';
 import type { CardioTarget, PlanExercise } from '../plans/model';
 import { Icon } from './icons';
 
-// Time and distance of one cardio exercise in a plan, in its target cell
+// Time and distance of one cardio exercise in a plan, in the row under it
 // (docs/designs/cardio_logging.md, "Coach's web"). An empty field is a target
 // that is off; one must stay. A value is written when the field is left (or
 // Enter); text that can't be read stays, with a message, and keeps Save off.
@@ -49,6 +49,7 @@ export function CardioFields({ dayId, exercise, name, raw, disabled, onRaw, onTa
   const [typing, setTyping] = useState<keyof CardioRaw | null>(null);
   const inMeters = exercise.inMeters === true;
   const found = resolveCardio(exercise, raw);
+  const withDistance = asksDistance(exercise.id, exercise, raw);
   const id = `cardio-${dayId}-${exercise.id}`;
 
   const commit = (which: keyof CardioRaw, text: string) => {
@@ -61,7 +62,7 @@ export function CardioFields({ dayId, exercise, name, raw, disabled, onRaw, onTa
     if (raw?.[which] === undefined || typing === which) return null;
     const problem = found[which];
     if (problem) return which === 'time' ? TIME_ERROR[problem] : distanceError(problem, inMeters);
-    return found.none ? 'cardio.needOne' : null;
+    return found.none ? (withDistance ? 'cardio.needOne' : 'cardio.timeFormat') : null;
   };
 
   const box = (which: keyof CardioRaw, stored: string, label: MessageKey, labelFor: MessageKey, mode: 'text' | 'numeric' | 'decimal', placeholder: string) => {
@@ -106,28 +107,34 @@ export function CardioFields({ dayId, exercise, name, raw, disabled, onRaw, onTa
   return (
     // The time field opens the full keyboard: a phone's number pad has no colon.
     <div class="cardio-fields">
-      <label class="cap" for={`${id}-time`}>{t('cardio.time')}</label>
-      {box('time', exercise.secs === undefined ? '' : formatClock(exercise.secs), 'cardio.time', 'cardio.timeFor', 'text', 'mm:ss')}
-      {errorLine('time')}
-      <label class="cap" for={`${id}-distance`}>{t('cardio.distance')}</label>
-      <div class="cardio-dist">
-        {box('distance', exercise.meters === undefined ? '' : distanceText(exercise.meters, inMeters), 'cardio.distance', 'cardio.distanceFor', inMeters ? 'numeric' : 'decimal', '')}
-        <select
-          class="in sel-in cardio-unit"
-          aria-label={t('cardio.unitFor', { name })}
-          value={inMeters ? 'm' : 'km'}
-          disabled={disabled}
-          onChange={(ev) => {
-            const r = switchUnit(exercise, raw, ev.currentTarget.value === 'm');
-            onTargets(r.next);
-            onRaw(r.left);
-          }}
-        >
-          <option value="km">{t('cardio.unitKm')}</option>
-          <option value="m">{t('cardio.unitM')}</option>
-        </select>
+      <div class="cardio-f">
+        <label class="cap" for={`${id}-time`}>{t('cardio.time')}</label>
+        {box('time', exercise.secs === undefined ? '' : formatClock(exercise.secs), 'cardio.time', 'cardio.timeFor', 'text', 'mm:ss')}
+        {errorLine('time')}
       </div>
-      {errorLine('distance')}
+      {withDistance ? (
+        <div class="cardio-f">
+          <label class="cap" for={`${id}-distance`}>{t('cardio.distance')}</label>
+          <div class="cardio-dist">
+            {box('distance', exercise.meters === undefined ? '' : distanceText(exercise.meters, inMeters), 'cardio.distance', 'cardio.distanceFor', inMeters ? 'numeric' : 'decimal', t('cardio.optional'))}
+            <select
+              class="in sel-in cardio-unit"
+              aria-label={t('cardio.unitFor', { name })}
+              value={inMeters ? 'm' : 'km'}
+              disabled={disabled}
+              onChange={(ev) => {
+                const r = switchUnit(exercise, raw, ev.currentTarget.value === 'm');
+                onTargets(r.next);
+                onRaw(r.left);
+              }}
+            >
+              <option value="km">{t('cardio.unitKm')}</option>
+              <option value="m">{t('cardio.unitM')}</option>
+            </select>
+          </div>
+          {errorLine('distance')}
+        </div>
+      ) : null}
     </div>
   );
 }

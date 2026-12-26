@@ -349,10 +349,12 @@ record.
 
 ### Coach's web
 
-- **Plan editor:** a cardio row has rounds, time (mm:ss), distance with km/m,
-  and rest; the reps, step and unit cells are not there. The coach's note works;
+- **Plan editor:** a cardio row has rounds, the target as text, and rest; the
+  step and unit cells are empty. The line under it has time (mm:ss), distance
+  with km/m, the last result and the note. The stair climber and jump rope ask
+  for a time only, unless a distance is already set. The coach's note works;
   the target weight is hidden. Under the row: "Last: 5 km · 29:40 · 12 Dec".
-  Help text: "The client needs the newest app to see time and distance."
+  Help text, once per day: "The client needs the newest app to see time and distance."
 - "Someone else saved", undo, the leave warning, copy, templates, "apply to
   everyone" and Reset cover the new fields. A target is not a coach's note: it is
   copied and kept in templates, like reps. When the two sides differ in kind (an

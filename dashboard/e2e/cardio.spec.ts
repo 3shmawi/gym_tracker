@@ -57,7 +57,7 @@ for (const lang of ['en', 'ar'] as const) {
 
     await commit(page, lang, 'cardio.distanceFor', treadmill, '5');
     await commit(page, lang, 'cardio.timeFor', treadmill, '30:00');
-    await expect(page.getByText(msg(lang, 'cardio.newApp'))).toHaveCount(2);
+    await expect(page.getByText(msg(lang, 'cardio.newApp'))).toHaveCount(1); // once per day, not per exercise
     await accessible(page);
 
     await page.getByRole('button', { name: msg(lang, 'plan.save') }).click();
