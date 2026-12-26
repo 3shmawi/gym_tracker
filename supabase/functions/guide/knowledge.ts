@@ -63,6 +63,18 @@ right to left).
   captain manages the exercises, ask your gym.
 - The plan editor can also be used while a workout is in progress.
 
+## Warm-up sets and reps left
+
+- If you see a **Warm-up set** switch during a workout, turn it on before you tap
+  Log. A warm-up set does not count in your sets, volume, records or suggested
+  weight, and starts no rest timer.
+- After a normal set, the app may ask how many more reps you could have done.
+  Pick a number or skip it and log the next set. You can turn the question off in
+  Settings, **Ask for reps left**.
+- An exercise's history shows the warm-up count and the reps left. It may also
+  show an estimated best single: a calculated guess, not a weight to try.
+- To turn a logged set into a warm-up set, delete it and log it again.
+
 ## Cardio (time and distance)
 
 - A cardio exercise (treadmill, run, bike, rowing) is logged by time, distance
@@ -124,6 +136,20 @@ right to left).
   switch for photos. Your coach can only see them while your membership is
   active and sharing is on.
 - Your body data stays on your phone unless you turn on backup or sharing.
+
+## Nutrition
+
+- If you see a nutrition card on the home screen, it opens **Nutrition**: your
+  daily targets for protein, carbs, fat and water, and your last 7 days.
+- Training alone? Set your own targets with "Set my targets". With a coach, the
+  coach sets them and can add meals with options; tick the ones you ate.
+- Once a day, answer "How did today go?". Count water with the plus and minus
+  buttons. It works offline.
+- "Hide calories" in the options hides the calorie numbers on this phone.
+- Your coach sees your answers only if you turn on **Share nutrition with my
+  coach** (Profile, on the coach's card). You can turn it off any time.
+- The app does not log single foods or search a food database, and this guide
+  gives no diet advice: ask your coach, a doctor or a nutritionist.
 
 ## Backup and restore
 

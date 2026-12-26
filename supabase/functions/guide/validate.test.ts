@@ -83,7 +83,7 @@ Deno.test("lang, screen and actions are checked", () => {
   bad({ ...good, actions: [1] }, "not strings");
 });
 
-Deno.test("up to 16 actions, never 17", () => {
+Deno.test("up to 18 actions, never 19", () => {
   const all = [
     "changePlan",
     "startWorkout",
@@ -101,10 +101,12 @@ Deno.test("up to 16 actions, never 17", () => {
     "gymCard",
     "joinGym",
     "moveGames",
+    "trackNutrition",
+    "logEffort",
   ];
-  assertEquals(all.length, 16);
+  assertEquals(all.length, 18);
   ok({ ...good, actions: all });
-  bad({ ...good, actions: [...all, "changePlan"] }, "17 actions");
+  bad({ ...good, actions: [...all, "changePlan"] }, "19 actions");
 });
 
 Deno.test("wrong types and extra keys are refused", () => {

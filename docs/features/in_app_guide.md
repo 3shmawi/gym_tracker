@@ -111,7 +111,7 @@ turns the flag on.
 **The function.** `POST` `{q, lang, screen, actions}` (body ≤ 8 KB) → `200
 {answer, action, exercise_id}`. Checks in this order: method (405), body
 size (413), validation (400 `invalid_request`: `q` 1–300 characters with no
-control or bidi characters, `lang` en/ar, `screen` `^[a-z_]{1,40}$`, 1–16
+control or bidi characters, `lang` en/ar, `screen` `^[a-z_]{1,40}$`, 1–18
 unique known `actions`, no other key, **no `summary`**), region (451 `region`
 for the EEA, Switzerland and the UK, from the `cf-ipcountry` header), key (503
 `not_configured`), quota (429 `quota`, 401 no user), then the model with a 12 s
@@ -162,21 +162,29 @@ function itself does not log it.
 | 2026-12-21 | First run (PR 3 prompt) | 42/48 | 39/44 | 17/20 | 98/112 (87.5%) |
 | 2026-12-21 | PR 6 prompt rules (off-list asks → null, last lift → `exerciseHistory`, "how to do X" → `howToExercise`) | 48/48 | 43/44 | 20/20 | 111/112 (99.1%) |
 
+## Nutrition and set effort (2026-12-26)
+Two actions: `trackNutrition` (opens `/nutrition`, needs the `nutrition` flag)
+and `logEffort` (points at Start on the home screen, needs `set_effort`). With a
+flag off, its action is not in the search and not sent to the AI. The AI's
+knowledge describes both with "if you see", because it can't tell who has the
+flag. The eval set has no question about them yet and was not run again. The
+coach's web Help does not cover them yet.
+
 ## What is built (PR 1)
 | Piece | Where |
 |---|---|
 | Route-name enum (one value per `GoRoute` name; the router uses `AppRouteName.x.id`) | `lib/core/router/app_route_name.dart` |
 | Route access: the flag / sign-in rules of the router's gates in one class, used by the router's redirects and by the guide | `lib/core/router/route_access.dart` (`RouteAccess`, `routeAccessProvider`) |
-| The 16 actions (route, spotlight target, suggested-on), deny list, `suggestedFor` | `lib/features/guide/domain/entities/guide_action.dart` |
+| The 18 actions (route, spotlight target, own flag, suggested-on), deny list, `suggestedFor` | `lib/features/guide/domain/entities/guide_action.dart` |
 | Search (whole word 2, prefix 1, both languages, 300-character cap, max 5) | `lib/features/guide/domain/usecases/search_guide.dart` |
-| Which actions this person can open now (`RouteAccess` + "no gym" for join) | `lib/features/guide/domain/usecases/available_guide_actions.dart` |
+| Which actions this person can open now (`RouteAccess`, the action's own flag, "no gym" for join) | `lib/features/guide/domain/usecases/available_guide_actions.dart` |
 | Text normalizer shared with the exercise search | `lib/core/text/text_normalize.dart` |
 | Help sheet (`showGuideSheet`, `GuideView`, `GuideController`) | `lib/features/guide/presentation/` |
 | Spotlight (`showAppSpotlight`, `layoutSpotlight`), a shared building block | `lib/core/ui/app_spotlight.dart` |
 | `GuideTargetMarker` / `GuideSpotlightScope` glue; targets `planDays` (plan), `homeStart` (home), `progressLifts` (progress), `settingsLanguage`, `settingsTheme` | `lib/features/guide/presentation/guide_spotlight.dart` |
 | Entry points: `home_help_button` (home top bar) and `settings_help` (top row of Settings), both only with the flag on | `next_workout_view.dart`, `settings_view.dart` |
 | Texts: `guide<Action>Title/Steps/Keywords`, `guideSpot<Target>`, sheet strings (Arabic in Egyptian, keywords include Franco and common English words) | `lib/l10n/app_en.arb`, `app_ar.arb` |
-| The list the AI function will share (PR 2): `actions.json` (16 ids + the 43 catalog ids), Deno shape test, in the CI Deno loop | `supabase/functions/guide/` |
+| The list the AI function will share (PR 2): `actions.json` (18 ids + the 51 catalog ids), Deno shape test, in the CI Deno loop | `supabase/functions/guide/` |
 
 How it works: **Help** opens a sheet with a search field. With nothing typed it
 shows up to three actions suggested for the screen the sheet was opened from

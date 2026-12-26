@@ -5,7 +5,7 @@ import shared from "./actions.json" with { type: "json" };
 
 export const MAX_BODY_BYTES = 8192;
 export const MAX_QUESTION = 300;
-export const MAX_ACTIONS = 16;
+export const MAX_ACTIONS = 18;
 
 export const ACTION_IDS: readonly string[] = shared.actions.map((a) => a.id);
 export const EXERCISE_IDS: readonly string[] = shared.exercises;

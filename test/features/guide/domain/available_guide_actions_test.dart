@@ -49,6 +49,8 @@ void main() {
     expect(set, isNot(contains(GuideAction.trackBody)));
     expect(set, isNot(contains(GuideAction.backUp)));
     expect(set, isNot(contains(GuideAction.moveGames)));
+    expect(set, isNot(contains(GuideAction.trackNutrition)));
+    expect(set, isNot(contains(GuideAction.logEffort)));
     expect(set, isNot(contains(GuideAction.myProfile)), reason: 'signed out');
 
     final all = await availableGuideActions(
@@ -60,12 +62,30 @@ void main() {
           Flags.trainingBackup,
           Flags.moveGames,
           Flags.gymCard,
+          Flags.nutrition,
+          Flags.setEffort,
         },
         signedIn: true,
       ),
       hasGym: false,
     );
     expect(all, GuideAction.values.toSet());
+  });
+
+  test('nutrition and effort each follow their own flag', () async {
+    final nutrition = await availableGuideActions(
+      access: access(on: {Flags.nutrition}),
+      hasGym: false,
+    );
+    expect(nutrition, contains(GuideAction.trackNutrition));
+    expect(nutrition, isNot(contains(GuideAction.logEffort)));
+
+    final effort = await availableGuideActions(
+      access: access(on: {Flags.setEffort}),
+      hasGym: false,
+    );
+    expect(effort, contains(GuideAction.logEffort));
+    expect(effort, isNot(contains(GuideAction.trackNutrition)));
   });
 
   test('every offered action opens its route', () async {

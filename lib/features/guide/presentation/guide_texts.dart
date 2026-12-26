@@ -22,6 +22,8 @@ extension GuideTexts on AppLocalizations {
     GuideAction.gymCard => guideGymCardTitle,
     GuideAction.joinGym => guideJoinGymTitle,
     GuideAction.moveGames => guideMoveGamesTitle,
+    GuideAction.trackNutrition => guideTrackNutritionTitle,
+    GuideAction.logEffort => guideLogEffortTitle,
   };
 
   String guideStepsOf(GuideAction action) => switch (action) {
@@ -41,6 +43,8 @@ extension GuideTexts on AppLocalizations {
     GuideAction.gymCard => guideGymCardSteps,
     GuideAction.joinGym => guideJoinGymSteps,
     GuideAction.moveGames => guideMoveGamesSteps,
+    GuideAction.trackNutrition => guideTrackNutritionSteps,
+    GuideAction.logEffort => guideLogEffortSteps,
   };
 
   /// Comma-separated search words (Latin or Arabic comma).
@@ -61,6 +65,8 @@ extension GuideTexts on AppLocalizations {
     GuideAction.gymCard => guideGymCardKeywords,
     GuideAction.joinGym => guideJoinGymKeywords,
     GuideAction.moveGames => guideMoveGamesKeywords,
+    GuideAction.trackNutrition => guideTrackNutritionKeywords,
+    GuideAction.logEffort => guideLogEffortKeywords,
   };
 
   /// What the spotlight says about [target].
