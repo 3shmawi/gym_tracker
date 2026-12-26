@@ -367,4 +367,6 @@ IconData guideIconOf(BuildContext context, GuideAction action) =>
       GuideAction.gymCard => AdaptiveIcons.gymCard(context),
       GuideAction.joinGym => AdaptiveIcons.scanQr(context),
       GuideAction.moveGames => AdaptiveIcons.move(context),
+      GuideAction.trackNutrition => AdaptiveIcons.nutrition(context),
+      GuideAction.logEffort => AdaptiveIcons.nextWorkout(context),
     };

@@ -64,6 +64,38 @@ void main() {
     expect(c.read(guideControllerProvider).results, [GuideAction.writeNote]);
   });
 
+  test('nutrition and set effort are found in both languages', () async {
+    final c = container(flags: {Flags.nutrition, Flags.setEffort});
+    await ready(c);
+    for (final (query, action) in [
+      ('protein', GuideAction.trackNutrition),
+      ('calories', GuideAction.trackNutrition),
+      ('التغذية', GuideAction.trackNutrition),
+      ('وجبات', GuideAction.trackNutrition),
+      ('warm up', GuideAction.logEffort),
+      ('reps left', GuideAction.logEffort),
+      ('تسخين', GuideAction.logEffort),
+    ]) {
+      c.read(guideControllerProvider.notifier).setQuery(query);
+      expect(
+        c.read(guideControllerProvider).results.first,
+        action,
+        reason: query,
+      );
+    }
+  });
+
+  test('with their flags off, neither is found', () async {
+    final c = container();
+    await ready(c);
+    for (final query in ['protein', 'التغذية', 'warmup', 'تسخين']) {
+      c.read(guideControllerProvider.notifier).setQuery(query);
+      final results = c.read(guideControllerProvider).results;
+      expect(results, isNot(contains(GuideAction.trackNutrition)));
+      expect(results, isNot(contains(GuideAction.logEffort)));
+    }
+  });
+
   test('clearing the text clears the results', () async {
     final c = container();
     await ready(c);

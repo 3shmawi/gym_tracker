@@ -1,10 +1,11 @@
+import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/router/app_route_name.dart';
 import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
 
 /// A value the screen needs to open, besides its route.
 enum GuideParam { exerciseId }
 
-/// What the guide can send a user to: the frozen v1 list
+/// What the guide can send a user to: the shared list
 /// (docs/designs/in_app_guide.md §4.3). Adding one means a new row in
 /// `supabase/functions/guide/actions.json` and texts in both ARB files.
 enum GuideAction {
@@ -59,9 +60,22 @@ enum GuideAction {
     AppRouteName.join,
     suggestedOn: {AppRouteName.home, AppRouteName.settings},
   ),
-  moveGames(AppRouteName.move, suggestedOn: {AppRouteName.home});
+  moveGames(AppRouteName.move, suggestedOn: {AppRouteName.home}),
+  trackNutrition(AppRouteName.nutrition, suggestedOn: {AppRouteName.home}),
+  logEffort(
+    AppRouteName.home,
+    target: GuideTarget.homeStart,
+    flag: Flags.setEffort,
+    suggestedOn: {AppRouteName.workout},
+  );
 
-  new(this.route, {this.param, this.target, this.suggestedOn = const {}});
+  new(
+    this.route, {
+    this.param,
+    this.target,
+    this.flag,
+    this.suggestedOn = const {},
+  });
 
   /// The screen it opens.
   final AppRouteName route;
@@ -71,6 +85,10 @@ enum GuideAction {
 
   /// The control the spotlight points at, if any.
   final GuideTarget? target;
+
+  /// The feature flag it needs besides its route's own rules: for a feature
+  /// that lives on a screen everyone can open.
+  final String? flag;
 
   /// The screens (route names) where it is offered first.
   final Set<AppRouteName> suggestedOn;

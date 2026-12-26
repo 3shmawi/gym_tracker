@@ -4,7 +4,7 @@ import 'package:gym_tracker/features/guide/domain/entities/guide_action.dart';
 import 'package:gym_tracker/features/guide/domain/entities/guide_target.dart';
 
 void main() {
-  test('the frozen v1 list, in order', () {
+  test('the shared list, in order', () {
     expect(GuideAction.values.map((a) => a.name), [
       'changePlan',
       'startWorkout',
@@ -22,6 +22,8 @@ void main() {
       'gymCard',
       'joinGym',
       'moveGames',
+      'trackNutrition',
+      'logEffort',
     ]);
   });
 
@@ -38,6 +40,9 @@ void main() {
     expect(GuideAction.changeTheme.target, GuideTarget.settingsTheme);
     expect(GuideAction.joinGym.route, AppRouteName.join);
     expect(GuideAction.moveGames.route, AppRouteName.move);
+    expect(GuideAction.trackNutrition.route, AppRouteName.nutrition);
+    expect(GuideAction.logEffort.route, AppRouteName.home);
+    expect(GuideAction.logEffort.target, GuideTarget.homeStart);
     expect(GuideAction.values.where((a) => a.param != null), [
       GuideAction.howToExercise,
     ]);

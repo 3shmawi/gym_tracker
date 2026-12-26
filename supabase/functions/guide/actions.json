@@ -79,6 +79,16 @@
       "id": "moveGames",
       "about": "Open Move games: exercises counted with the phone camera.",
       "param": null
+    },
+    {
+      "id": "trackNutrition",
+      "about": "Open the nutrition screen: daily protein, carbs, fat and water targets, how today went, and the coach's meals.",
+      "param": null
+    },
+    {
+      "id": "logEffort",
+      "about": "Open the home screen to start a workout, where warm-up sets and the reps left after a set are logged.",
+      "param": null
     }
   ],
   "exercises": [
