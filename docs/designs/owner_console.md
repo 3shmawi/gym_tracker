@@ -1,0 +1,669 @@
+# Owner console
+
+- **Status: DRAFT.** Not approved. Don't build from it (docs/designs/README.md).
+- **Date:** 2026-12-26
+- **Design:** https://claude.ai/artifact/PteMELZ27RbRzyxWVSW82R (25 screens, each in
+  Arabic and English, light and dark, desktop and phone; every name and number in it is a sample)
+- **Review:** `.claude/settings.json` turns on the EGM plugin, but its `/egm:` commands
+  were not loaded in the session that wrote this. An independent reviewer that saw only
+  this file and the code was used instead (§18). Run `/egm:egm-review` before approval.
+
+A private web app where the owner of Azm manages every gym and coach. One user.
+Gym owners keep the existing dashboard.
+
+## 1. Recommendations in short
+
+1. **Our own passkey check** in a new Edge Function, `owner_api`. Supabase Auth passkeys
+   are not used, and no Supabase Auth account can open the console (§4).
+2. **Buy the domain first.** Host the console at `console.<domain>`, and never move it (§5).
+3. **Delete after 90 days at the earliest**, never automatically (§10).
+4. **Nothing changes for a gym that already joined** until it has had written notice and the
+   owner has switched that gym on (§9.4).
+5. **A one-time Desk license keeps working** when Cloud is not renewed. Only Cloud stops (§8.4).
+6. **Lawyer before enforcement.** Terms, privacy text, and Egypt's data protection law (§10.6).
+
+## 2. Scope
+
+**In:** sign-in, list and page for each gym and coach, adding them, payments recorded by hand,
+subscription states, deletion after non-renewal, usage counts, a home page of things to act on.
+
+**Later:** online payments, signing in as a gym, more than one admin, marketing tools.
+
+**Never in the console:** message text, body photos, measurements, health data, a member's
+name or workouts. The server has no route that returns them, so this does not depend on the screen.
+
+## 3. What exists today
+
+Checked in the code at `a9b84a0`.
+
+| Piece | Fact that matters here |
+|---|---|
+| `gyms` (0005) | `kind` is fixed for life; `is_demo`; `deleted_at`. No insert grant. |
+| Creating a gym | **No function exists.** The gym row and its first owner are made by hand (`docs/release.md`, `docs/features/dashboard.md` → "Owner bootstrap"). |
+| `admin_create_coach_space(email, name)` (0054) | Service role only. Invite lasts 7 days. **It sends no email.** The coach signs in to the dashboard and sees the invite. |
+| Pending owner invites | Only for `kind = 'coach'`: `memberships_owner_invite_guard`, `memberships_invite_shape`, `my_captain_invites` and `answer_captain_invite` all need widening for gyms. |
+| `gym_licenses` (0035) | No row means allowed. **`trial_until` is read by nothing.** The Desk counts its own 14 days from pairing. |
+| Cloud end | `desk_api` answers `402 cloud_expired` to push and uploads. Pull and status still work. An empty `cloud_until` means Cloud without an end. The web dashboard and the app enforce nothing. |
+| Desk trial | Any license except `perpetual` goes read-only 14 days after pairing, offline too (`deskState.ts`), **whatever dates the server holds**. A paying subscription or a 30-day trial would lock on day 14. Only `none`, `trial` and `perpetual` exist. |
+| Offline Desk, `perpetual` | No limit. Signed offline tokens were left for after the pilot (gym_desk §6.10). |
+| `gym_desks` | `last_seen_at`, and `app_version` as of the last update check (0041), so the version can be a little old. |
+| `gym_activity` (0031) | Owner and captain actions only, 365 days, no demo gyms. |
+| `content_reports` (0060, 0061) | Holds a copy of the reported message. The summary function returns numbers only. |
+| `guide_usage` | Per user per day, kept 7 days, not per gym. |
+| "Export everything" | **Does not exist.** gym_desk §6.10 promises it. Today there are only separate CSV files. |
+| 12-month retention | Only in design docs. No website or app text promises it (§10.5). |
+| Domain | Only `azmm.pages.dev` and `azmm-dash.pages.dev`. No custom domain in the repo. |
+
+## 4. Sign-in
+
+### 4.1 Docs read
+
+This session's network blocks `supabase.com` and `developers.cloudflare.com`, so the official
+**sources** of those docs were read on GitHub on 2026-12-26. Re-read the live pages before PR 1.
+
+| Source | Version read |
+|---|---|
+| `supabase/supabase` docs (auth, platform, functions, storage) | `9824607`, 2026-12-25 |
+| `supabase/auth` server code | `513f514`, 2026-12-22 (v2.200.0, 2026-12-16) |
+| `cloudflare/cloudflare-docs` (Access, Pages, Email Service) | `f49b5fc`, 2026-12-25 |
+| `@supabase/auth-js` | we use 2.120.0; latest 2.121.0 (2026-12-21) |
+| `@simplewebauthn/server` / `browser` | 14.2.1 (2026-12-15) / 14.2.0 |
+
+### 4.2 Options compared
+
+| | Supabase Auth passkeys | Cloudflare Access | Own check with SimpleWebAuthn |
+|---|---|---|---|
+| Maturity | Docs: "experimental. The API may change without notice." | Stable | Stable library; the glue is ours to write and test |
+| Face or fingerprint enforced | **No.** The server asks for it as `preferred` | Depends on the MFA policy | **Yes**, required by default |
+| Email code can lead in | **Yes.** Without a second factor, any signed-in session, even an email-code one, can add a passkey | Depends on the login method | **No.** There is no email route |
+| Domain | One RP ID for the whole project; the console would take the one that members may need later | Not tied to ours | Only the console's own host |
+| Fresh check for one action | Not tied to the action | No | Yes, bound to the exact action |
+| Protects the data | Yes, through the session | **No.** It guards the page, not the Supabase API | Yes |
+| Session limits | Project-wide, and Pro only | Yes | Ours, exact |
+
+The two weak points of the first column were read in the server code:
+`passkey_webauthn.go` sets `VerificationPreferred`, and `requirePasskeyManagementAAL` asks for a
+second factor only when the user already has one.
+
+**Choice: own check.** Cloudflare Access can be added in front as an extra lock. It is optional,
+because it would be a second thing to lose access to.
+
+**The cost of this choice:** we own security code. So it stays small, uses the library for all
+cryptography, has a security review before release, and ships before any screen that shows data.
+
+### 4.3 How it works
+
+```
+Browser (console.<domain>)
+   │  passkey assertion, then a session token kept in memory
+   ▼
+Edge Function owner_api   (verify_jwt = false, like desk_api)
+   │  checks origin, passkey signature, request shape
+   ▼
+Database functions        (service_role only; each checks the session again)
+   │
+   ▼
+Tables in schema private  (no grants to anyone, service_role included)
+```
+
+- **Tables** (all in `private`): `owner_admins`, `owner_passkeys`, `owner_challenges`,
+  `owner_sessions`, `owner_audit`, `owner_enrol_codes`.
+- **Admin list:** one row at first. It is not linked to `auth.users`, so a gym owner's or
+  member's token means nothing here. The session token travels in its own header, `x-owner-session`;
+  `owner_api` ignores `Authorization`.
+- **Sign-in:** challenge from the server, used once, valid 2 minutes. Checked: origin, RP ID,
+  user presence and **user verification**, known and active passkey, signature counter.
+- **Session:** 256-bit random token. The database keeps only its SHA-256. It lives in page memory,
+  never in `localStorage` or a cookie, so a reload asks for the passkey again.
+  Ends after **15 minutes idle** or **8 hours** in all.
+- **Every action:** the database function takes the token hash, finds an open session of an active
+  admin opened with an active passkey, and writes the audit row in the same transaction.
+  If the audit row fails, the action fails. A refusal is returned as a result, not raised, so its audit row is kept.
+- **Passkey again** for: adding a gym, payment, renewal, freeze, close, reopen, enforcement on a gym,
+  the deletion switch, approving a deletion, adding or revoking a passkey, sign out everywhere.
+  The server stores the action name and a hash of its exact parameters with the challenge.
+  A confirmation for gym A cannot be used for gym B or for another date.
+- **Sign out everywhere** closes every session row. It works at once, because no JWT is involved.
+- **Rate limits:** per address (stored as an HMAC) and per challenge. A global limit only alerts
+  and never locks, so a stranger cannot lock the owner out.
+
+**What this does not cover.** The database cannot check a passkey signature itself, so it trusts
+`owner_api` for that. Someone who steals the service-role key, or the Supabase login, already
+controls all data. The database's own session check protects against our mistakes, not against that.
+
+### 4.4 Two passkeys, and losing them
+
+- The console shows data only after **two passkeys** are registered. Revoking below two is refused.
+- An iPhone and a Mac on one Apple account share **one** synced passkey. The setup screen says so.
+  The second should be a USB key or a device with another account. A third, kept in a drawer, is advised.
+- **First setup and recovery are the same mechanism:** a one-time code made only in the Supabase SQL editor. No code is kept in
+  advance, and email plays no part. The code is 128 bits, stored hashed, valid 15 minutes, used once, with 5 attempts in all.
+- Redeeming it opens a session that can **only register passkeys**, tied to the browser that redeemed it, for 30 minutes.
+- **Old passkeys are replaced only when two new ones are verified**, in one transaction that also closes all old sessions. If setup
+  stops half way, the old passkeys still work and a new code is needed.
+- **In recovery, redeeming the code** at once sends an alert, cancels every approved deletion, turns the deletion switch off, and
+  closes open sessions. After the swap come **24 hours** in which the console can read but not change anything.
+- So the Supabase login is the root of trust. **Before PR 2**, the owner turns on MFA there with two
+  authenticators and stores the recovery codes on paper.
+
+### 4.5 Audit log
+
+`owner_audit`: time, admin, passkey, action, gym id, gym name at the time, before, after, reason,
+address hash, result. Refused actions inside a session are recorded too. Failures without a session go to a separate table,
+`owner_auth_failures`, capped and cleared after 30 days, so a stranger can't fill a log that nobody can empty.
+
+- No update, delete or truncate for any role; triggers refuse them as well.
+- Each row holds the hash of the row before it. Appending takes a lock, so two rows can't share a parent. A daily check verifies
+  the chain.
+- No foreign key to `gyms`, so it survives a deletion.
+- **Honest limit:** someone with full database rights can remove triggers and rebuild the chain.
+  The daily alert email therefore carries the latest hash, which leaves a copy outside the database.
+- Reasons are free text. The screen asks not to write members' names in them.
+
+### 4.6 Alerts
+
+An email on every new sign-in, new or revoked passkey, recovery, sign out everywhere, and any change to
+the deletion switch. Alerts go through an outbox table with retries. A failed alert does not block the
+sign-in, but the home page shows it in red.
+
+## 5. Domain
+
+- A passkey works only for the domain it was made on (its RP ID). Moving later breaks all of them.
+- `azmm-….pages.dev` cannot be renamed, belongs to Cloudflare, and cannot send email.
+- **Recommended:** buy one domain, use `console.<domain>`, and set the RP ID to that exact host.
+  The root stays free for member passkeys later.
+- Turn on auto-renew, registrar lock and MFA at the registrar. A lost domain is a lost console.
+- The Pages project's own `*.pages.dev` address stays reachable, so `owner_api` refuses its origin and
+  previews are turned off or put behind Access.
+
+## 6. Separate app
+
+- New folder `console/`, own `package.json`, own Cloudflare Pages project. It does not import from
+  `dashboard/`. Shared tokens (colours, fonts) are copied, and a test compares them.
+- **No secret in the browser.** It holds only the API address and RP ID, both public.
+- **CSP:** scripts and styles from itself only, connections only to the Supabase functions address,
+  no frames, Trusted Types on. `noindex`, no analytics, no Sentry in version 1, no third-party script.
+- **CI:** a marker, `AZM_OWNER_CONSOLE`, must appear in the console build and must not appear in the
+  dashboard, Desk or website builds, like the existing check in `dashboard/scripts/check_dist.mjs`.
+
+### Secrets and personal data
+
+| Item | Where it lives | Where it must never go |
+|---|---|---|
+| Service-role key | Supabase function environment | Browser, repo, logs |
+| Email provider key | Function secret `OWNER_MAIL_KEY` | Same |
+| Address HMAC key | Function secret | Same |
+| Desk license signing key (Ed25519, private) | Function secret; the public half is in the Desk | Same |
+| Owner's email | `private.owner_admins` | Repo, PRs, logs, analytics |
+| Session token | Page memory; hash in the database | Storage, URL, logs |
+| Gym owner's email | Existing auth and invite tables | Audit rows, analytics |
+| Payments, private notes | `private` tables | Anywhere a gym can read |
+
+This repository is public, so real names, prices and emails stay out of it.
+
+## 7. Gyms and coaches
+
+**List:** name, type, owner, plan, renewal date, state, members, last activity. Search by name or owner.
+Filters: type, plan, state, renewal within 30 days, quiet. Demo spaces are hidden by default.
+
+**Page:** subscription, payments, usage with trend, dependence level, recent activity (type and date only),
+Desk version and last sync, private notes.
+
+**Add a gym or a coach:** name, type, owner's email, plan, trial length.
+
+- New `admin_create_gym`, with the same pattern as the coach one: gym, license row and a pending owner
+  invite in one transaction. The four coach-only checks in §3 are widened.
+- The owner accepts the terms, including the deletion rule, before the gym opens. The accepted version and
+  time are stored. The new terms must therefore be live first (PR 6).
+- **Until the Desk reads server dates (PR 11c)**, a Desk can be sold only as `perpetual`, and a trial with a Desk is 14 days.
+  Other lengths work for web-only gyms and coaches.
+- An email carries the invite. Until email works (decision 4), the console shows the invite text to copy.
+- An owner who already has an Azm account keeps it. One person can own several gyms.
+
+**Payment and renewal** (`private.gym_payments`): amount, currency, method, date, reference, note.
+
+- Saved together with the new end date, in one transaction.
+- **New end date:** within grace, counted from the old end. After grace, counted from today, so a gym does
+  not pay for days when it could not work. The owner can pick another date.
+- Never edited. A mistake is voided with a reason.
+- Rows survive a gym's deletion, without personal data. How long: ask an accountant (decision 9).
+
+## 8. Subscription states
+
+### 8.1 The rule
+
+**The end date E** depends on the license:
+
+| License | E |
+|---|---|
+| No row, or `perpetual` with an empty `cloud_until` | None: always Active |
+| `perpetual` with `cloud_until` | `cloud_until` |
+| `subscription` (new value) | `cloud_until`; it can't be empty |
+| `trial` or `none` | `trial_until`; if empty, creation date + 14 days |
+
+An old `trial_until` on a gym that has since paid is ignored.
+
+**The day count starts at S, the later of E and `enforce_from`.** So a gym whose Cloud ended long ago starts at day 0 of grace
+when the rules are switched on. It can never jump straight to suspended. Frozen days are added to S.
+
+| State | When | Dashboard | App, members | Desk on Cloud |
+|---|---|---|---|---|
+| Active | until S − 30 | All works | All works | All works |
+| Ending soon | last 30 days | All works, notice | All works | All works, notice |
+| Grace period | S to S + 14 | All works, notice | All works | All works, notice |
+| Read-only | S + 14 to S + 30 | Read and export | Own data works; nothing new goes to the gym | No new entries |
+| Suspended | S + 30 to S + 60 | Renew and export only, owner only | Own data works; gym services paused | Export and local backup |
+| Scheduled for deletion | from S + 60 | As suspended, with a countdown | As suspended | As suspended |
+
+Deletion is possible from **S + 90** at the earliest (§10). Coaches follow the same table.
+
+- **The state is computed from dates** on each request, by `private.gym_state(gym)`. No nightly job sets it,
+  so a failed job can neither lock a gym nor leave one open.
+- **`enforce_from` empty means today's behaviour, unchanged.** That includes today's rule in `desk_api`, which refuses sync once
+  `cloud_until` has passed. The new function is used only where the date is set. Otherwise an expired gym would get Cloud back.
+- **By hand**, in `private.gym_overrides` (kind, from, until, reason). Each needs a passkey, and works even where
+  `enforce_from` is empty. One is active at a time. It wins over the dates:
+  1. *Close*: suspended at once, until reopened. The deletion clock stops while it lasts.
+  2. *Freeze*: read-only at once. The deletion clock stops, and the frozen days are added to S.
+  3. *Reopen until a date*: full access. When that date passes, S becomes that date, so grace starts again from day 0.
+  4. No override: the dates decide.
+- **Recording a renewal** ends a reopen, returns the gym to Active and cancels any scheduled deletion in the same transaction.
+  A freeze or a close stays until it is lifted by hand; the payment screen says so.
+
+### 8.2 Enforcement on the server
+
+- Two helpers: `private.gym_can_write(gym)` and `private.gym_can_read_staff(gym)`.
+- Every policy and function that writes **gym** data also needs the first. Every staff read needs the second,
+  except the owner's state, export and renewal calls.
+- The existing choke points are `my_role_in`, `is_staff`, `can`, `can_for`, `i_manage`, `i_own` and `coach_can_read`.
+  They serve both reads and writes today, so they can't simply return false; writes get their own check.
+- A pgTAP test lists **every** function and policy that writes a gym table and fails on one that is neither
+  guarded nor on a short allowlist with a reason. New code can't forget the check.
+- `desk_api` uses the same function where `enforce_from` or an override is set, and its own comparison elsewhere.
+
+### 8.3 Members never lose their workouts
+
+- `workout_sessions` inserts stay allowed in **every** state. Body entries, notes and personal plans too.
+- **A trap found in the code:** the insert policy needs a live gym (`active_membership_matches`). If `deleted_at` is
+  set, phones keep retrying gym workouts forever and the member never gets them backed up. So states never touch
+  `deleted_at`, and before a deletion the server must accept such a workout as the member's own (§10.3).
+- Paused for members in read-only and later: messages to a coach, check-ins to a coach, renewal and freeze requests,
+  and door check-in through Cloud. Messages already sent stay readable.
+- Members are never told that the gym did not pay.
+
+### 8.4 Azm Desk, including offline
+
+- **D9 sells the Desk license once.** So a gym with a `perpetual` license keeps its Desk working fully on
+  its own PC, with no time limit and no internet, in every state. Only sync, cloud backup and the web stop.
+  Closing a gym by hand does the same, and so does **deleting its Cloud data**. The Desk column in §8.1 and §8.5 is for trials and subscriptions.
+- **A trap:** today, deleting a gym also deletes its license and Desk key. The Desk would get a 401, take itself for revoked and
+  lock. So a small record of the license and Desk key hash is kept outside the gym's data, `desk_api` answers `cloud_deleted`, and
+  the Desk goes on as local-only. It must ship, with a minimum Desk version, before any deletion.
+- **Trials and subscriptions** get a license token signed by the server (Ed25519): gym, desk, license type, state,
+  the dates of the next changes, issue time, and **valid 14 days**. The Desk checks it with a built-in public key.
+- The token holds the coming dates, so an offline Desk moves from grace to read-only on the right day.
+- Each contact with the server renews the token. Day 10 without contact: a notice. Day 14: read-only until it connects.
+- **Clock turned back:** the Desk uses the latest time it has ever seen, from the server or its own records.
+- Search, print, local backup and export work in every state.
+- Desks that are too old to know the token stay as they are online (402) until updated. `desk_update_control` can set
+  a minimum version. Enforcement on a gym starts only after its Desk is new enough.
+- **Honest limit:** someone with full control of the PC can still get around it. Accepted.
+
+### 8.5 What each person sees
+
+Dates are filled in by the server. In the screens, the owner also gets the buttons to renew and to export.
+
+**Active · نشط**
+
+| Who | العربية | English |
+|---|---|---|
+| Owner, dashboard | مفيش رسالة. التاريخ ظاهر في الإعدادات: "الاشتراك لحد {date}" | No message. Settings shows: "Subscription until {date}" |
+| Captain, dashboard | مفيش رسالة | No message |
+| Member, app | مفيش رسالة | No message |
+| Desk | شغال عادي | Works normally |
+
+**Ending soon · قرب يخلص**
+
+| Who | العربية | English |
+|---|---|---|
+| Owner, dashboard | الاشتراك هيخلص يوم {date}. التجديد قبلها يخلّي كل حاجة شغالة. | Your subscription ends on {date}. Renew before then and nothing changes. |
+| Captain, dashboard | مفيش رسالة | No message |
+| Member, app | مفيش رسالة | No message |
+| Desk | للمالك بس: الاشتراك هيخلص يوم {date} | Owner only: your subscription ends on {date} |
+
+**Grace period · فترة سماح**
+
+| Who | العربية | English |
+|---|---|---|
+| Owner, dashboard | الاشتراك خلص يوم {date}. كل حاجة شغالة لحد {ro_date}، وبعدها قراءة بس. | Your subscription ended on {date}. Everything works until {ro_date}, then it becomes read-only. |
+| Captain, dashboard | اشتراك المكان محتاج تجديد. المالك عنده التفاصيل. | This gym's subscription needs renewing. The owner has the details. |
+| Member, app | مفيش رسالة | No message |
+| Desk | الاشتراك خلص. كل حاجة شغالة لحد {ro_date}. | Subscription ended. Everything works until {ro_date}. |
+
+**Read-only · قراءة بس**
+
+| Who | العربية | English |
+|---|---|---|
+| Owner, dashboard | الحساب قراءة بس. البيانات كلها موجودة وممكن تتصدّر. هتتوقف اللوحة يوم {suspend_date}. | This account is read-only. All data is here and can be exported. The dashboard stops on {suspend_date}. |
+| Captain, dashboard | الحساب قراءة بس دلوقتي: الخطط ظاهرة ومش بتتعدّل. | This account is read-only for now: plans can be seen, not changed. |
+| Member, app | خطتك زي ما هي وتمارينك بتتسجّل عادي. تعديل الخطة من الكابتن واقف مؤقتًا. | Your plan is unchanged and your workouts are saved as usual. Plan changes by your captain are paused. |
+| Desk | قراءة بس: البحث والطباعة والتصدير شغالين، والتسجيل واقف. | Read-only: search, print and export work. New entries are paused. |
+
+**Suspended · موقوف**
+
+| Who | العربية | English |
+|---|---|---|
+| Owner, dashboard | الحساب موقوف. المتاح: التجديد، و"تصدير كل حاجة". ممكن نحذف بيانات المكان من يوم {delete_date}. | This account is suspended. You can renew or use "Export everything". Gym data may be deleted from {delete_date}. |
+| Captain, dashboard | حساب المكان موقوف. المالك عنده التفاصيل. | This gym's account is suspended. The owner has the details. |
+| Member, app | خدمات المكان في عزم واقفة دلوقتي. تمارينك وسجلك ملكك وموجودين، والتسجيل شغال. | This gym's services in Azm are paused. Your workouts and history are yours, they are still here, and logging works. |
+| Desk | موقوف: التصدير والنسخة المحلية شغالين. | Suspended: export and local backup still work. |
+
+**Scheduled for deletion · مجدول للحذف**
+
+| Who | العربية | English |
+|---|---|---|
+| Owner, dashboard | بيانات المكان ممكن تتحذف من يوم {delete_date} (باقي {n} يوم). التجديد يلغي الحذف فورًا. | Gym data may be deleted from {delete_date} ({n} days left). Renewing cancels this at once. |
+| Captain, dashboard | حساب المكان هيتقفل يوم {delete_date}. المالك عنده التفاصيل. | This gym's account closes on {delete_date}. The owner has the details. |
+| Member, app | حساب المكان هيتقفل يوم {delete_date}. تمارينك وسجلك هيفضلوا معاك، وخطتك هتتنقل لحسابك. | This gym's account closes on {delete_date}. Your workouts and history stay with you, and your plan moves to your own account. |
+| Desk | زي الموقوف، مع العد التنازلي للمالك. | As suspended, with the countdown for the owner. |
+
+"Scheduled for deletion" texts say *may be deleted from*, because deletion also needs an approval.
+If the deletion switch is off, the gym sees the suspended texts, without the last sentence of the owner's.
+
+## 9. Usage
+
+### 9.1 What can be measured
+
+A nightly job, `gym_usage_daily`, stores one row of counts per gym per day. History starts on the day it ships;
+only the exact counts from tables that keep old rows can be filled in for earlier months.
+
+| Number | Source | Quality |
+|---|---|---|
+| Members by status | `memberships` | Exact |
+| Active members (a workout in 30 days) | `workout_sessions.gym_id` | Exact for backed-up workouts. Phone-only ones are invisible |
+| Workouts | same | Same |
+| Stored files, count and size | Storage metadata by gym folder | Exact for logos, Desk photos and Desk backups |
+| Exercise pictures | `gym_pictures.bytes` | Exact for the uploaded size. Cloudinary's own copies are not counted |
+| Database rows | Count per gym table | Exact, nightly |
+| Database size | Rows × average row size | **Estimate** |
+| Coach messages | Count | Exact while kept; daily totals keep the history |
+| Notifications | Counter added in the send code | **Estimate**: sent to Google or the browser, not proof of delivery |
+| AI questions | Daily sum of `guide_usage` over members | **Estimate**: a person in two gyms counts in both |
+| Desk syncs | Counter added to `desk_api` push | Exact from release day |
+| Desk days in use | Days with a Desk record | Exact for synced data |
+| Cost per gym | — | **Not shown.** Suppliers bill the whole project |
+
+Body photos belong to members and are not counted per gym. Counts under 5 active members show as "fewer than 5",
+so a number can't point at a person.
+
+### 9.2 How much a gym depends on Azm
+
+Each signal gives 0, 1 or 2 points over the last 30 days. The level is the average of those that apply.
+
+| Signal | 2 points | 1 point |
+|---|---|---|
+| Share of members who logged a workout | 65% or more | 35% to 64% |
+| Days with owner, captain or coach activity | 20 or more | 8 to 19 |
+| Days the Desk was used (gyms with a Desk) | 20 or more | 8 to 19 |
+
+- **High** 1.5 or more, **Medium** 0.75 or more, **Low** below that.
+- **Falling** when active members drop 10% or more on the 30 days before, with at least 10 members.
+- Under 30 days of data, it says "Too early to tell".
+- The reasons are always shown. These limits are a first guess and need checking against real gyms after 3 months.
+
+### 9.3 Privacy
+
+The functions return totals only. A pgTAP test checks the returned column names against a fixed list.
+The privacy policy gets one line saying that Azm's operator sees usage counts per gym.
+
+### 9.4 Turning the rules on for a gym
+
+`enforce_from` is a new column on `gym_licenses`, empty for every existing gym. The owner sets it per gym, with a passkey, and the
+server refuses a date less than 30 days after the recorded notice. New gyms get it
+once PR 11b is live, if they accepted the new terms.
+
+## 10. Deleting data after non-renewal
+
+### 10.1 60 or 90 days
+
+**90.** With 60, the 60-day warning would fall on the day the subscription ends. With 90, a gym closed for the summer has
+time to return, and the four warnings are spread out. It also matches the 90 days already used for closed member requests.
+
+### 10.2 Timeline and warnings
+
+| Day after S | What happens |
+|---|---|
+| 30 | Suspended. First warning: 60 days left |
+| 60 | Scheduled for deletion. Second warning: 30 days left |
+| 83 | Third warning: 7 days left |
+| 89 | Last warning: 1 day left |
+| 90 | Deletion becomes **possible**. Nothing happens by itself |
+
+- Warnings go by email and stay on the dashboard, in both languages.
+- **The date moves, never the warnings.** If an email bounces or was not sent, the earliest date moves so that every gap is
+  kept. If the owner turns the switch on late, the countdown starts again from 60. The result is stored as `delete_not_before`,
+  with one row per delivered warning. The screens, the emails and the deletion check all read that one date.
+- A frozen gym's clock stops.
+- **"Export everything" must be built first.** One zip: members, plans, Desk records, payments, pictures, with a short
+  guide. Made on the server, downloaded by the gym's owner after a fresh sign-in code, link valid 24 hours. Available in every
+  state until deletion starts. It does not include members' body data or messages.
+
+### 10.3 What goes and what stays
+
+| Data | At deletion |
+|---|---|
+| Gym profile, logo, settings, brand | Deleted |
+| Gym plans, templates, exercises, notes to members | Deleted |
+| Desk data: customers, subscriptions, sales, expenses, check-ins | Deleted |
+| Announcements, requests, activity log, staff roles | Deleted |
+| Coach messages, check-ins sent to a coach, coach fees | Deleted, as already happens 30 days after a client leaves |
+| Files: `gym-logos`, `desk-snapshots`, `desk-photos`, Cloudinary pictures | Deleted through each service's API; rows alone don't remove files |
+| Backup keys (`private.gym_backup_keys`) | Deleted with the gym's row, which makes any left-over copy of a Desk backup unreadable |
+| **Workouts** | **Kept by the member** |
+| **The member's current plan** | **Copied** to their own plan. If they already have one, kept in a new `archived_plans` table that the app can open |
+| **Body entries, body photos, own notes, own nutrition** | **Kept.** Sharing with the gym ends |
+| **Food and water days logged for a coach** | **Kept.** They must be copied first, because the table deletes them with the membership |
+| Payments to Azm, audit log | Kept, without members' data |
+
+`personal_plans` allows one plan per person, and `close_coaching` today silently drops the coach's plan when the member already has
+one. The new table and its screen in the app must be live before PR 14. `close_coaching` should use it too.
+
+**Traps in today's schema** that the deletion must handle, each with a test:
+
+1. Workouts get `gym_id = null` when a gym goes, which makes them look like solo workouts. Another coach the member shares
+   solo workouts with would then see them. They need a "from a former gym" mark that the sharing policy excludes.
+2. `delete_my_backup()` treats null-gym rows as solo, so the mark must be known there too.
+3. A gym set to "history locked" hides old workouts. At deletion they become readable, because they belong to the member.
+4. Late uploads from phones that were offline must still be accepted as the member's own.
+5. `workout_sessions_membership_needs_gym` depends on the order in which rows are removed.
+6. The `gym_backup_keys` trigger refuses to remove keys while the gym exists; they go with the gym's row.
+
+### 10.4 Doing it
+
+1. **Switch off** by default. Turning it on needs a passkey and a reason.
+2. **Dry run**, always available: counts for every line above and the number and size of files. It only reads. It produces a
+   manifest with a hash.
+3. **Conditions**, checked by the server: not a demo, `delete_not_before` passed, four warnings delivered, no payment or freeze, switch on,
+   not in the recovery day, manifest under 24 hours old.
+4. **Approval for one gym:** type the gym's name, give a reason, confirm with a passkey. It is bound to the manifest.
+5. **24 hours of waiting.** The gym's owner gets a last email. A renewal or one tap cancels it.
+6. **Then it runs**, in steps that can resume:
+   1. Save the list of files. Copy what members keep, and compare the counts. Any difference stops it, with nothing deleted.
+   2. Check every condition again and lock the gym. In **one transaction**, delete the gym's rows with its keys, and write the
+      register entry and the Desk record (§8.4). **This is the point of no return.**
+   3. Delete the files from the saved list, with retries until none is left.
+   - A renewal before step 2 cancels everything and loses nothing. After it, the console refuses a renewal and offers a new gym.
+7. **Report:** planned against actual counts, in the audit log.
+
+"Never automatic" means that no gym is deleted without its own approval. After approval, step 6 starts by itself.
+
+**Backups.** A deleted gym stays in Supabase's database backups until they expire: 7 days on Pro, 14 on Team, 30 on
+Enterprise. Free has none. Files are not in those backups. A small register of deleted gym ids is kept, and after any restore
+the deletions are run again before the app reopens. Copies on the gym's PC and downloaded exports are the gym's own.
+
+**Demo spaces** are refused by the database, not only hidden.
+
+### 10.5 The conflict with D9 (12 months)
+
+This spec replaces "12 months" with "90 days, with notice". In the PR that turns it on, change:
+
+| File | Change |
+|---|---|
+| `docs/designs/gym_desk.md` D9, §6.7 (ops row), §6.10 | 12 months → 90 days; warnings 60, 30, 7 **and 1** |
+| `docs/designs/gym_desk.md` §6.13 | A gym's own request: after 30 days. Say how it differs from non-renewal |
+| `docs/designs/gym_desk.md` §6.5 | `needs_full_upload` after a purge: a deleted gym starts as a new gym; its Desk pairs again |
+| `docs/decisions/gym_desk.md`, `docs/features/desk.md` | Add the states, the token and the 90 days |
+| `docs/features/dashboard.md`, `docs/release.md` | The by-hand gym creation is replaced; new secrets and jobs |
+| `docs/security.md` | New section: console, sessions, audit, deletion |
+| `docs/guides/desk_install_ar.md`, `docs/guides/desk_pilot_checklist_ar.md` | What happens at the end of the subscription, in Arabic |
+| `website/terms.html` (EN, AR) | **New section.** Today it says nothing about gym subscriptions, non-payment, read-only, deletion or export |
+| `website/privacy.html` (EN, AR) | New: what happens to gym data and member data after non-renewal; usage counts; backup expiry. Fix: gym pictures "deleted 30 days after it closes" must match this rule. Check the general retention sentence |
+| `website/delete-account.html` | Say that deleting a gym is separate from deleting an account |
+| `store/play_app_content.json` | "Deleted with the coach space" answers: check them again |
+| Invite email, first-run screen, dashboard settings | The rule from day one, and the countdown |
+
+`gym_picture_sweep` (0064) deletes pictures 30 days after `deleted_at`. States never set `deleted_at`, so it stays harmless,
+but the texts must agree.
+
+### 10.6 Gyms that already joined
+
+**Yes, they need notice first.** They joined when the terms said nothing, and the approved design said 12 months. They may
+also have been told so in person.
+
+- Send the notice by email and on the dashboard, and record when. Ask the owner to accept the new terms.
+- Wait at least 30 days before `enforce_from`. The 90 days start no earlier than that date.
+- A gym that was promised 12 months in writing keeps 12 months, or agrees to change.
+- `perpetual` pilot gyms stay as they are.
+- Members get a short notice of the privacy change, under the app's existing consent rule.
+
+**The law.** Egypt's Law 151/2020 has executive regulations, reported as Decree 816 of 2025, with a compliance period that
+ended around 1 November 2026, and a licensing system for processing personal data
+([Baker McKenzie](https://www.bakermckenzie.com/en/insights/egypt-personal-data-protection-law-update),
+[S&P](https://www.shandpartners.com/insights/briefings/telecoms-media-technology/the-issuance-of-the-executive-regulations-of-the-data-protection-law-and-the-establishment-of-the-data-protection-centre/)).
+Those are law-firm summaries, seen as search results on 2026-12-26; the official text was not read. A lawyer should confirm
+whether Azm needs a licence, whether 90 days is acceptable, and what notice is required. **This may matter before the console does.**
+
+## 11. Home page
+
+Sorted by urgency. Each line opens the place where it can be fixed. The page says when it was last computed.
+
+| Item | Rule |
+|---|---|
+| Open message reports | Any. Red after 12 hours, because the terms promise an answer within 24 |
+| Failed jobs | Last run failed, or no success for twice the normal interval |
+| Alerts or warnings not sent | Any failed row in the outbox |
+| Renewals due | Within 30 days, or in grace |
+| Desk not syncing | No contact for 48 hours, for a gym on Cloud that is not suspended |
+| Gone quiet | No staff activity and no workouts for 3 times the gym's usual gap, at least 5 days |
+| New sign-ups | Invite accepted in the last 7 days. Also invites that expired |
+
+**Jobs:** database jobs come from `cron.job_run_details`. The GitHub ones write a heartbeat, so a job that never started is
+noticed too.
+
+**Reports:** the console shows count, age and reason, never the text. Reading a reported message stays outside it, as today
+(decision 8).
+
+## 12. Email
+
+- Supabase's built-in mail is for sign-in only and allows 2 an hour.
+- **Cloudflare Email Service** (sending is in beta): free to addresses verified in the account, which covers the owner's own alerts.
+  Writing to gyms needs Workers Paid, with 3,000 a month included and then $0.35 per 1,000, and a domain of ours.
+- Deletion warnings depend on delivery reports, so PR 12 is blocked until a provider that gives them is chosen and tested.
+
+## 13. Tests that must exist
+
+**Nobody else gets in.** One pgTAP file runs the same list for `anon` and for a signed-in gym owner, captain, coach,
+member, and a person with no gym:
+
+- select, insert, update, delete on every owner table → refused
+- execute on every owner function → refused
+- `service_role` directly on the tables → refused; on a function without a valid session → refused
+
+A second test takes the route list from the code, so a new route is tested by default:
+
+- **Session routes** (everything else): no token, each role's real Supabase JWT, an expired, closed, idle and made-up token → the
+  same 401, with no hint why.
+- **Public routes** (sign-in challenge, sign-in, redeem a code): the only ones allowed without a session. They return no data
+  about gyms or about the admin, and are rate limited. The test fails if this list grows.
+- An enrolment session can call only the passkey registration routes. With the kill switch on, every route answers 404.
+
+**Passkeys** (with a virtual authenticator): wrong origin, wrong RP ID, no user verification, replayed or expired challenge, revoked key,
+only one key, confirmation used for another gym, date or action, two uses at once.
+
+**Also:** audit rows can't be changed, a broken chain is noticed, no owner markers in other builds, CSP and headers,
+the states on both sides of each boundary, every empty and filled combination of license, `trial_until` and `cloud_until`, a phone that was offline for months, and the hostile-input tests CLAUDE.md asks for.
+
+## 14. PR plan
+
+Small PRs, in order. The first change a gym can see is the new terms in PR 6. No gym loses any access before PR 11b, and then
+only gyms switched on one by one.
+
+| PR | Ships | Tests | To undo |
+|---|---|---|---|
+| **1** | Migration: owner tables, sessions, challenges, audit log. No route yet | pgTAP roles, append-only, chain under parallel writes | Forward migration that drops them |
+| **2** | `owner_api`: enrol, sign in, second passkey, sign out everywhere, recovery, alerts | Virtual authenticator, every refusal, interrupted recovery, rate limits | Turn off `OWNER_API_ENABLED`; every route answers 404 |
+| **3** | `console/`: build, headers, sign-in and Security screens, Pages project, CI marker check | Playwright, axe, RTL, CSP, build markers | Remove the Pages project |
+| **4** | Audit log screen. **Security review and a recovery drill before going on** | Drill written down in the doc | Hide the screen |
+| **5** | List and page, read-only; private notes | Column allowlist, no personal data | Turn the routes off |
+| **6** | Terms, privacy and D9 texts (§10.5), after the lawyer. A record of notices and acceptances | Both languages, links, acceptance stored | Publish the older version again, with a new date |
+| **7** | `admin_create_gym`, owner invites for gyms, resend, email if ready | Invite rules for both kinds, taken email, expiry | Turn the route off; by-hand steps still work |
+| **8** | Payments, renewal, end dates, `subscription` license. Nothing enforced | Money rules, void, renewal dates | Turn the route off; data stays |
+| **9** | Nightly counts, usage screens, dependence level | Counts against fixtures, no demo, small numbers hidden | Unschedule the job |
+| **10** | Home page, job heartbeats | Each rule on both sides of its limit | Turn the route off |
+| **11a** | `gym_state`, overrides and the guards, used by nobody yet | Every write is guarded; an expired gym with an empty `enforce_from` still gets 402 | Guard returns true (one function) |
+| **11b** | Dashboard and app notices and read-only screens; freeze, close, reopen | Each role in each state, members' workouts always saved | Clear `enforce_from` and end all overrides (one script) |
+| **11c** | Desk: signed token, server dates, `cloud_deleted` | Clock back, 14 days offline, old version, perpetual never locks | A server flag tells Desks to use today's rules |
+| **11d** | "Export everything" | Contents, access, no member health data, expiry | Turn the route off |
+| **12** | Countdown and warning emails | All dates; a bounced email moves the date | Emails stop by a flag |
+| **13** | Dry run only. No delete code exists yet. `archived_plans` in the app | Changes no row and no file; counts match | Turn the route off |
+| **14** | Deletion, switch off | The full §10.3 table, the traps, cancel and renew at each step, resume, demo refused, restore drill on staging | Before step 2: cancel. **After it: cannot be undone** |
+
+PRs 9 and 10 can move before 8, and by-hand gym creation goes on as today until PR 7. PR 14 needs a rehearsal on staging with
+realistic made-up data, and the owner present the first time.
+
+## 15. Risks
+
+| Risk | Answer |
+|---|---|
+| A mistake in our own sign-in code | Small surface, known library, second check in the database, review at PR 4 |
+| Owner loses all passkeys and the Supabase login | Two authenticators and paper codes. Without them, only Supabase support can help |
+| A guard blocks a gym that paid | Empty by default, one gym at a time, one function to turn it all off |
+| Deleting a member's data by accident | Copy, verify, then delete; a test for every table with a gym or membership key |
+| Phone apps that are too old | Old apps show their own error for refused gym writes; workouts are never refused |
+| Another session edits the dashboard's `app.css` | The console has its own styles and never touches that file |
+
+## 16. Decisions for the owner, most important first
+
+1. **Domain:** which one to buy? Blocks PR 2 and all email to gyms. *Recommended: a short one, console at `console.<domain>`.*
+2. **Lawyer:** Law 151/2020 licensing, 90 days, terms and notice. *Recommended: now; it blocks PR 6.*
+3. **90 days in place of the approved 12 months,** and was any gym promised 12 months? *Recommended: 90, with 30 days' notice.*
+4. **Email provider** and its monthly cost? *Recommended: Cloudflare for owner alerts; choose one with delivery reports for gyms.*
+5. **One-time Desk license:** does the Desk keep working after non-payment? *Recommended: yes, that is what was sold.*
+6. **Own passkey check** in place of Supabase's experimental one? *Recommended: yes.*
+7. **Which Supabase plan** are we on? Backups depend on it. *Recommended: Pro before any deletion.*
+8. **Reported messages:** where to read the text? *Recommended: keep it out of the console, as today.*
+9. **State lengths** (14, 30, 60 days), plan names and prices, and how long to keep payment records.
+10. **A USB security key** as the second or third passkey. *Recommended: yes.*
+
+## 17. Safe choices made without asking
+
+- No code, migration, production change or deletion was made. This is a document and a design.
+- Existing gyms are never affected unless switched on one by one.
+- "Close" and "Freeze" stop the deletion clock; only an ended subscription moves it.
+- Deletion waits 24 hours after approval.
+- Members are told about paused services, never about payment.
+- The console has no analytics or error reporting.
+
+## 18. Review
+
+2026-12-26: one independent reviewer read this file against the code. It found 12 problems, and all were fixed here. The main ones:
+
+- Deleting a gym would have locked a Desk that was sold for life (§8.4).
+- Switching the rules on could have suspended a gym the same day (§8.1, now S).
+- A gym with Cloud without an end could have looked expired (§8.1).
+- The Desk already locks non-perpetual licenses after 14 days, whatever the server says (§3, §7).
+- A member who already had a plan would have lost the gym's one (§10.3).
+- A renewal during a deletion could have left half a gym (§10.4).
+- Recovery, refused attempts in the audit log, and the PR order were unclear.
+
+This was one pass by one reviewer, not an EGM review, and the fixes were not reviewed again.
