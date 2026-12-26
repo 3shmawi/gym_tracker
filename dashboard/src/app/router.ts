@@ -32,6 +32,7 @@ export type Route =
   | { readonly name: 'add_members'; readonly gymId: string; readonly role: 'trainee' | 'captain' }
   | { readonly name: 'exercises'; readonly gymId: string }
   | { readonly name: 'templates'; readonly gymId: string }
+  | { readonly name: 'meal_templates'; readonly gymId: string }
   | { readonly name: 'settings'; readonly gymId: string }
   | { readonly name: 'exerciseSections'; readonly gymId: string }
   | { readonly name: 'activity'; readonly gymId: string }
@@ -108,6 +109,8 @@ export function parsePath(pathname: string, search = ''): Route {
   if (announcements?.[1] && isGymId(announcements[1])) return { name: 'announcements', gymId: announcements[1] };
   const templates = /^\/g\/([^/]+)\/templates$/.exec(path);
   if (templates?.[1] && isGymId(templates[1])) return { name: 'templates', gymId: templates[1] };
+  const meals = /^\/g\/([^/]+)\/meal-templates$/.exec(path);
+  if (meals?.[1] && isGymId(meals[1])) return { name: 'meal_templates', gymId: meals[1] };
   const exercises = /^\/g\/([^/]+)\/exercises$/.exec(path);
   if (exercises?.[1] && isGymId(exercises[1])) return { name: 'exercises', gymId: exercises[1] };
   // Before the exercise page: "sections" is a page, never an exercise id.
@@ -140,6 +143,8 @@ export function pathOf(route: Route): string {
       return `/g/${route.gymId}/exercises/sections`;
     case 'templates':
       return `/g/${route.gymId}/templates`;
+    case 'meal_templates':
+      return `/g/${route.gymId}/meal-templates`;
     case 'settings':
       return `/g/${route.gymId}/settings`;
     case 'activity':

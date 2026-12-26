@@ -34,17 +34,18 @@ export function start(): void {
     const config = parseConfig(import.meta.env);
     const supabase = makeSupabase(config);
     const deskOwner = new DeskOwnerRepository(supabase);
+    // Build switch: hidden until the production build sets VITE_NUTRITION=on (docs/features/dashboard.md).
+    const nutritionOn = import.meta.env.VITE_NUTRITION === 'on';
     const services = {
       auth: new AuthService(supabase),
       gyms: new GymsRepository(supabase),
       captcha: config.turnstileSiteKey ? new TurnstileCaptcha(config.turnstileSiteKey) : null,
       members: new MembersRepository(supabase),
       captainInvites: new CaptainInvitesRepository(supabase),
-      coaching: new CoachingRepository(supabase),
+      coaching: new CoachingRepository(supabase, nutritionOn),
       messages: new MessagesRepository(supabase),
       fees: new FeesRepository(supabase),
-      // Build switch: hidden until the production build sets VITE_NUTRITION=on (docs/features/dashboard.md).
-      nutrition: import.meta.env.VITE_NUTRITION === 'on' ? new NutritionRepository(supabase) : undefined,
+      nutrition: nutritionOn ? new NutritionRepository(supabase) : undefined,
       loadLogo: (logoPath: string | null) => loadLogo(supabase, logoPath),
       media: new MediaRepository(supabase),
       gymSections: new GymSectionsRepository(supabase),

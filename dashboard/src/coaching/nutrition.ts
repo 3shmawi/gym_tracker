@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CodedError } from '../core/failure';
 import { BIDI, plainTextProblem } from '../core/plainText';
-import { failed, guard, unwrap, type Result } from '../core/result';
+import { failed, guard, ok, unwrap, type Result } from '../core/result';
 import { dateOnly } from './checkins';
 import { asRecord, rows, uuid } from './coaching';
+import { MEALS_MAX, mealsOk, NAME_MAX, parseMeals, textBad, type Meal } from './meals';
 
 // Nutrition targets, the coach's side (migration 0068, docs/features/nutrition.md). The rules live in the database;
 // this file asks, parses (a row or field that doesn't parse is dropped, never guessed) and mirrors the server's rules
@@ -36,6 +37,8 @@ export interface Day {
   readonly day: string;
   readonly followed: Followed | null;
   readonly waterMl: number | null;
+  /** Meals ticked, when the day has ticks. */
+  readonly meals?: { readonly done: number; readonly total: number };
 }
 
 export interface Nutrition {
@@ -56,7 +59,21 @@ export interface Form {
 
 export type Problem = 'protein' | 'carbs' | 'fat' | 'water' | 'low' | 'high' | 'note';
 
-export type SaveAnswer = { readonly ok: true; readonly version: number } | { readonly ok: false; readonly error: 'plan_changed' };
+export type SaveAnswer = { readonly ok: true; readonly version: number } | { readonly ok: false; readonly error: 'plan_changed' | 'bad_meals' };
+
+export const MAX_MEAL_TEMPLATES = 50;
+
+export interface MealTemplate {
+  readonly id: string;
+  readonly name: string;
+  readonly version: number;
+  /** null: a body this page can't read (shown, can only be deleted). */
+  readonly body: Body | null;
+}
+
+export type TemplateAnswer =
+  | { readonly ok: true; readonly id: string; readonly version: number }
+  | { readonly ok: false; readonly error: 'template_changed' | 'too_many_templates' | 'bad_meals' };
 
 const isWhole = (value: unknown, max: number): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
 
@@ -120,8 +137,9 @@ export function formOf(body: Body | null): Form {
  * The body to save: the stored one with these targets and note. Keys this page doesn't know stay. An empty note or
  * water removes its key; water the coach did not touch keeps its exact ml. Call only when `targetsProblem` is null.
  */
-export function bodyOf(stored: Body | null, form: Form): Body {
-  const rest = Object.fromEntries(Object.entries(stored ?? {}).filter(([key]) => key !== 'note'));
+export function bodyOf(stored: Body | null, form: Form, meals?: readonly Meal[]): Body {
+  // `meals` absent = keep what is stored (also a value this page can't read); none = no key.
+  const rest = Object.fromEntries(Object.entries(stored ?? {}).filter(([key]) => key !== 'note' && (key !== 'meals' || meals === undefined)));
   const { water_ml: storedWater, ...targets } = asRecord(stored?.targets);
   const water = storedWater !== undefined && form.water === formOf(stored).water ? storedWater : parseLitres(form.water);
   const note = form.note.trim();
@@ -129,7 +147,41 @@ export function bodyOf(stored: Body | null, form: Form): Body {
     ...rest,
     targets: { ...targets, protein_g: parseGrams(form.protein), carbs_g: parseGrams(form.carbs), fat_g: parseGrams(form.fat), ...(typeof water === 'number' ? { water_ml: water } : {}) },
     ...(note === '' ? {} : { note }),
+    ...(meals !== undefined && meals.length > 0 ? { meals } : {}),
   };
+}
+
+/** The stored meals: none without the key, null when they can't be read. */
+export const mealsOf = (body: Body | null): readonly Meal[] | null => parseMeals(body?.meals);
+
+/** A client's body with a template's targets and meals; the note and the keys this page doesn't know stay. */
+export function withTemplate(stored: Body | null, template: Body, note: string): Body {
+  const rest = Object.fromEntries(Object.entries(stored ?? {}).filter(([key]) => key !== 'note' && key !== 'meals' && key !== 'targets'));
+  const trimmed = note.trim();
+  return { ...rest, targets: template.targets, meals: template.meals, ...(trimmed === '' ? {} : { note: trimmed }) };
+}
+
+/** A template's body from a plan's: the four targets and the meals, never the note. */
+export function templateBodyOf(body: Body): Body {
+  const targets = asRecord(body.targets);
+  return {
+    targets: Object.fromEntries(['protein_g', 'carbs_g', 'fat_g', 'water_ml'].flatMap((key) => (targets[key] === undefined ? [] : [[key, targets[key]]]))),
+    ...(body.meals === undefined ? {} : { meals: body.meals }),
+  };
+}
+
+export const templateNameBad = (raw: string): boolean => textBad(raw.trim(), NAME_MAX, false);
+
+export function toTemplate(raw: unknown): MealTemplate | null {
+  const row = asRecord(raw);
+  const { id, version } = row;
+  if (typeof id !== 'string' || !uuid(id) || typeof version !== 'number' || !Number.isInteger(version) || version < 1) return null;
+  if (typeof row.name !== 'string') return null;
+  const name = Array.from(row.name.replace(BIDI, '')).slice(0, NAME_MAX).join('');
+  if (name.trim() === '') return null;
+  const plan = toPlan({ version, body: row.body });
+  const meals = plan ? mealsOf(plan.body) : null;
+  return { id, name, version, body: plan && meals && meals.length > 0 && meals.length <= MEALS_MAX ? plan.body : null };
 }
 
 export function toPlan(raw: unknown): Plan | null {
@@ -152,7 +204,15 @@ export function toDay(raw: unknown): Day | null {
   if (!day) return null;
   if (followed !== null && !(FOLLOWED as readonly unknown[]).includes(followed)) return null;
   if (water !== null && !isWhole(water, DAY_WATER_MAX_ML)) return null;
-  return { day, followed: followed as Followed | null, waterMl: water };
+  const meals = ticksOf(row.meals, row.meals_total);
+  return { day, followed: followed as Followed | null, waterMl: water, ...(meals ? { meals } : {}) };
+}
+
+/** `meals` is {meal id: option id}; anything that doesn't add up, or no tick at all, is no ticks. */
+function ticksOf(meals: unknown, total: unknown): Day['meals'] | null {
+  if (typeof meals !== 'object' || meals === null || Array.isArray(meals) || !isWhole(total, MEALS_MAX)) return null;
+  const done = Object.keys(meals).length;
+  return done >= 1 && done <= total ? { done, total } : null;
 }
 
 const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -179,7 +239,7 @@ export class NutritionRepository {
       const [plans, shares, days] = await Promise.all([
         this.supabase.from('nutrition_plans').select('membership_id, body, version').eq('membership_id', membershipId),
         this.supabase.from('nutrition_shares').select('membership_id, since').eq('membership_id', membershipId),
-        this.supabase.from('nutrition_days').select('day, followed, water_ml').eq('membership_id', membershipId).gte('day', fromDay),
+        this.supabase.from('nutrition_days').select('day, followed, water_ml, meals, meals_total').eq('membership_id', membershipId).gte('day', fromDay),
       ]);
       const stored = rows(unwrap(plans))[0];
       const plan = stored === undefined ? null : toPlan(stored);
@@ -195,16 +255,58 @@ export class NutritionRepository {
     });
   }
 
-  /** Saves the targets over `baseVersion` (0 = no plan yet). `plan_changed` is an answer, not a failure. */
+  /** Saves the plan over `baseVersion` (0 = no plan yet). `plan_changed` and bad meals are answers, not failures. */
   async save(membershipId: string, baseVersion: number, body: Body): Promise<Result<SaveAnswer>> {
     if (!uuid(membershipId) || !Number.isInteger(baseVersion) || baseVersion < 0 || targetsProblem(formOf(body)) !== null) return failed({ kind: 'invalid' });
+    // Meals this page can't read go back as they came: the server judges them.
+    const meals = mealsOf(body);
+    if (meals !== null && meals.length > 0 && !mealsOk(meals)) return ok({ ok: false, error: 'bad_meals' });
     return guard(async (): Promise<SaveAnswer> => {
       const response = await this.supabase.rpc('save_nutrition_plan', { p_membership: membershipId, p_base_version: baseVersion, p_body: body });
       const error = asRecord(response.error);
       if (error.code === 'P0001' && error.message === 'plan_changed') return { ok: false, error: 'plan_changed' };
+      if (isBadMeals(error)) return { ok: false, error: 'bad_meals' };
       const version = asRecord(unwrap<unknown>(response)).version;
       if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new CodedError('XX000', 'bad_coaching_response');
       return { ok: true, version };
     });
   }
+
+  /** The space's meal templates, oldest first. */
+  async listTemplates(gymId: string): Promise<Result<readonly MealTemplate[]>> {
+    if (!uuid(gymId)) return failed({ kind: 'not_found' });
+    return guard(async () => {
+      const data: unknown = unwrap(await this.supabase.from('nutrition_templates').select('id, name, body, version').eq('gym_id', gymId).order('created_at').limit(MAX_MEAL_TEMPLATES));
+      return rows(data).flatMap((row) => {
+        const template = toTemplate(row);
+        return template ? [template] : [];
+      });
+    });
+  }
+
+  /** `id` null = a new template (base version 0). */
+  async saveTemplate(gymId: string, id: string | null, baseVersion: number, name: string, body: Body): Promise<Result<TemplateAnswer>> {
+    const meals = mealsOf(body);
+    if (!uuid(gymId) || (id !== null && !uuid(id)) || !Number.isInteger(baseVersion) || baseVersion < 0) return failed({ kind: 'invalid' });
+    if (templateNameBad(name) || targetsProblem(formOf(body)) !== null || body.note !== undefined) return failed({ kind: 'invalid' });
+    if (!meals || meals.length === 0 || !mealsOk(meals)) return ok({ ok: false, error: 'bad_meals' });
+    return guard(async (): Promise<TemplateAnswer> => {
+      const response = await this.supabase.rpc('save_nutrition_template', { p_gym: gymId, p_id: id, p_base_version: baseVersion, p_name: name.trim(), p_body: body });
+      const error = asRecord(response.error);
+      if (error.code === 'P0001' && (error.message === 'template_changed' || error.message === 'too_many_templates')) return { ok: false, error: error.message };
+      if (isBadMeals(error)) return { ok: false, error: 'bad_meals' };
+      const answer = asRecord(unwrap<unknown>(response));
+      if (typeof answer.id !== 'string' || !uuid(answer.id) || typeof answer.version !== 'number' || !Number.isInteger(answer.version) || answer.version < 1) throw new CodedError('XX000', 'bad_coaching_response');
+      return { ok: true, id: answer.id, version: answer.version };
+    });
+  }
+
+  async deleteTemplate(id: string): Promise<Result<void>> {
+    if (!uuid(id)) return failed({ kind: 'invalid' });
+    return guard(async () => {
+      unwrap<unknown>(await this.supabase.rpc('delete_nutrition_template', { p_id: id }));
+    });
+  }
 }
+
+const isBadMeals = (error: Readonly<Record<string, unknown>>): boolean => error.code === '22023' && error.message === 'invalid_nutrition: bad meals';

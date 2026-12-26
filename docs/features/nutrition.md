@@ -1,10 +1,9 @@
 # Feature: nutrition targets
 
 > Keep this page current — it is how a new developer or AI agent learns the feature.
-> **Status: targets (N1), the meals server (N2a) and meals in the app (N2b) are
-> built. Nothing is visible yet:** the app is behind the PostHog flag `nutrition`
-> (off) and the coach's web behind `VITE_NUTRITION`. An app build with N2b needs
-> migration `0070` deployed first.
+> **Status: targets (N1) and meals (N2) are built on the server, in the app and in
+> the coach's web. Nothing is visible yet:** the app is behind the PostHog flag
+> `nutrition` (off) and the coach's web behind `VITE_NUTRITION`.
 
 Spec: `docs/designs/nutrition.md` (approved 2026-12-25).
 
@@ -32,9 +31,30 @@ database that phone backups leave out.
 | N1d | Privacy, store forms | done; tick the Play health box before launch |
 | N2a | Server: meals, meal templates, the check-in result | done |
 | N2b | App: meals, option sheet, the check-in card | done, behind the flag `nutrition` |
-| N2c | Coach's web: meals table, templates | next |
+| N2c | Coach's web: meals table, templates, the check-in result | done, hidden by the build switch `VITE_NUTRITION` |
 
-The coach's web part: [dashboard.md](dashboard.md) → "Nutrition (N1c)".
+The coach's web part: [dashboard.md](dashboard.md) → "Nutrition (N1c, N2c)".
+
+## Meals and templates in the coach's web (N2c)
+- **Meals** sit under the targets on the client's Nutrition tab: a table
+  (meal, option, foods, kcal, protein, carbs, fat) and one dialog per meal for
+  its name and options. Meals and options are reordered with buttons; "Make
+  first" sets what the client sees first. They share the targets' draft, **Save
+  plan**, **Discard** and the `plan_changed` handling.
+- **Ids** are random `[a-z0-9]`, unique in their list, and never change on a
+  rename, edit or reorder: the client's ticks point at them.
+- **The sum** of the first options is a hint only: on target within 10 % of the
+  targets' calories, else how far over or under. With a first option without
+  macros, it says the total can't be worked out.
+- **Meal templates** (`/g/<id>/meal-templates`, the space's coach): new, edit,
+  duplicate, delete. A template has targets and meals, never a note.
+- **Use a template** replaces the client's targets and meals and saves at once;
+  the note and the ticked days stay. Copied ids stay as they are, and a later
+  change to the template doesn't change the plan. **Save as template** does the
+  reverse. So there is no "clients using it" list.
+- **Check-in:** the coach sees "Nutrition this week" (day counts and dates) when
+  the check-in has a readable `v: 1` result. Nothing is said when it has none,
+  so a removed result can't be told from one never shared.
 
 ## Server (migrations `0068_nutrition.sql`, `0070_nutrition_meals.sql`)
 | Table | Holds | Who reads |
