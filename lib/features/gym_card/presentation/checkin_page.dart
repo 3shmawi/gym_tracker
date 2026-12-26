@@ -50,7 +50,7 @@ class GymCheckinPage extends ConsumerWidget {
       CheckinScanning() || CheckinSending() => CardScanner(
         title: l10n.checkinScanTitle,
         hint: l10n.checkinScanHint,
-        busyLabel: l10n.checkinSending,
+        busyLabel: l10n.checkinScanSending,
         busy: state is CheckinSending,
         typeLabel: l10n.checkinShowCard,
         onType: leave,
