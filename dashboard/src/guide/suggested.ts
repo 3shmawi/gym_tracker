@@ -9,6 +9,7 @@ const WEB: Partial<Record<Route['name'], readonly OwnerGuideAction[]>> = {
   members: ['addMember', 'editPlan', 'addCaptain'],
   member: ['editPlan', 'copyPlan', 'saveTemplate'],
   member_plan: ['copyPlan', 'saveTemplate', 'templates'],
+  meal_templates: ['mealTemplates', 'useMealTemplate', 'clientMeals'],
   templates: ['saveTemplate', 'exercises', 'editPlan'],
   exercises: ['exerciseSections', 'templates', 'editPlan'],
   exerciseSections: ['exercises', 'templates'],

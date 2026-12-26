@@ -5,11 +5,12 @@ import { can } from '../gyms/permissions';
 import { can as staffCan, type StaffRow } from '../desksync/staff';
 import { DESK_ACTIONS, OWNER_ACTIONS, type DeskGuideAction, type OwnerGuideAction } from './actions';
 
-/** The web actions of this gym for this person, in the list's order. */
-export function offeredOwnerActions(gym: GymAccess & { readonly id: string }): OwnerGuideAction[] {
+/** The web actions of this gym for this person, in the list's order. `nutrition`: the build has nutrition on. */
+export function offeredOwnerActions(gym: GymAccess & { readonly id: string }, nutrition = false): OwnerGuideAction[] {
   return OWNER_ACTIONS.filter((def) => {
     if (def.ownerOnly === true && gym.role !== 'owner') return false;
     if (def.noCoach === true && gym.kind === 'coach') return false;
+    if (def.nutrition === true && !(nutrition && gym.kind === 'coach' && gym.role === 'owner')) return false;
     if (def.needs !== undefined && !can(gym, def.needs)) return false;
     return routeAllowed(def.route(gym.id), gym);
   }).map((def) => def.id);

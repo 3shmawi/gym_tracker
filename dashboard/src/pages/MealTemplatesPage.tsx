@@ -236,7 +236,7 @@ export function MealTemplatesPage({ gym, nutrition, online }: { readonly gym: Ma
           <h1 class="h1">{t('nutrition.tpl.title')}</h1>
           <p class="sub">{t('nutrition.tpl.subtitle')}</p>
         </div>
-        <button type="button" class="btn pri" data-testid="template-new" disabled={data.state !== 'ready' || full || busy || !online} onClick={() => { setNote(null); setEditing({ template: null }); }}>
+        <button type="button" class="btn pri" data-guide-target="new-meal-template" data-testid="template-new" disabled={data.state !== 'ready' || full || busy || !online} onClick={() => { setNote(null); setEditing({ template: null }); }}>
           <Icon name="plus" />{t('nutrition.tpl.new')}
         </button>
       </div>

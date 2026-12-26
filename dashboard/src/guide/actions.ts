@@ -25,7 +25,11 @@ export type OwnerGuideAction =
   | 'today'
   | 'pairDesk'
   | 'activity'
-  | 'coachWeek';
+  | 'coachWeek'
+  | 'clientNutrition'
+  | 'clientMeals'
+  | 'mealTemplates'
+  | 'useMealTemplate';
 
 export type DeskGuideAction =
   | 'checkIn'
@@ -53,6 +57,8 @@ export interface OwnerActionDef {
   readonly ownerOnly?: boolean;
   /** A coaching space has no captains: not offered there. */
   readonly noCoach?: boolean;
+  /** A coaching space's nutrition: only for its owner, and only while the build has nutrition on (`VITE_NUTRITION`). */
+  readonly nutrition?: boolean;
   /** `data-guide-target` of the control to point at on that page. */
   readonly target?: string;
 }
@@ -77,6 +83,10 @@ export const OWNER_ACTIONS: readonly OwnerActionDef[] = [
   { id: 'pairDesk', route: (gymId) => ({ name: 'desk', gymId }), target: 'pair-desk' },
   { id: 'activity', route: (gymId) => ({ name: 'activity', gymId }), target: 'activity-filters' },
   { id: 'coachWeek', route: (gymId) => ({ name: 'coach_week', gymId }) },
+  { id: 'clientNutrition', route: (gymId) => ({ name: 'members', gymId }), nutrition: true },
+  { id: 'clientMeals', route: (gymId) => ({ name: 'members', gymId }), nutrition: true },
+  { id: 'mealTemplates', route: (gymId) => ({ name: 'meal_templates', gymId }), nutrition: true, target: 'new-meal-template' },
+  { id: 'useMealTemplate', route: (gymId) => ({ name: 'members', gymId }), nutrition: true },
 ];
 
 export interface DeskActionDef {

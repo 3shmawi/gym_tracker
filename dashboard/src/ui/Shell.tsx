@@ -301,7 +301,7 @@ export function Shell({ prefs, onPrefs, online, email, onSignOut, gym, gyms, nav
         </main>
       </div>
       <Footer />
-      {helpOpen && gym ? <WebHelp gym={gym} onClose={() => { setHelpOpen(false); }} /> : null}
+      {helpOpen && gym ? <WebHelp gym={gym} nutrition={mealTemplates === true} onClose={() => { setHelpOpen(false); }} /> : null}
     </div>
   );
 }

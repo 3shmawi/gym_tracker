@@ -7,8 +7,8 @@ import { pulseTarget } from './pulse';
 import { suggestedOwner } from './suggested';
 
 /** The captain web dashboard's help for this gym: what this person may do, opened on the real page. */
-export function WebHelp({ gym, onClose }: { readonly gym: ManagedGym; readonly onClose: () => void }) {
-  const offered = offeredOwnerActions(gym);
+export function WebHelp({ gym, nutrition, onClose }: { readonly gym: ManagedGym; readonly nutrition: boolean; readonly onClose: () => void }) {
+  const offered = offeredOwnerActions(gym, nutrition);
   const suggested = suggestedOwner(parsePath(window.location.pathname, window.location.search).name, offered);
   const open = (action: OwnerGuideAction): void => {
     const def = OWNER_ACTIONS.find((candidate) => candidate.id === action);

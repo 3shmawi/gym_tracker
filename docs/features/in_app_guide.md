@@ -168,7 +168,9 @@ and `logEffort` (points at Start on the home screen, needs `set_effort`). With a
 flag off, its action is not in the search and not sent to the AI. The AI's
 knowledge describes both with "if you see", because it can't tell who has the
 flag. The eval set has no question about them yet and was not run again. The
-coach's web Help does not cover them yet.
+coach's web Help has four nutrition actions (`clientNutrition`, `clientMeals`,
+`mealTemplates`, `useMealTemplate`): only for a coaching space's owner, and only
+in a build with `VITE_NUTRITION=on`.
 
 ## What is built (PR 1)
 | Piece | Where |
