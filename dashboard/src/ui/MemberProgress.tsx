@@ -6,9 +6,10 @@ import { useGymMedia } from '../exercises/useGymMedia';
 import type { ManagedGym } from '../gyms/gyms';
 import { useI18n } from '../i18n';
 import type { Member } from '../members/members';
-import type { Plan } from '../plans/model';
+import { LIMITS, type Plan } from '../plans/model';
 import type { PlansRepository } from '../plans/plans';
 import { byExercise, cardioSummary, daysSince, exerciseSummary, IDLE_DAYS, MOVE_DAY_ID, perWeek, recentRecords, recentStats, type Progress, type ProgressRepository } from '../progress/progress';
+import { leftCount } from '../progress/left';
 import { dateLabel, gymWeek, num, weekLabel, weekTick } from '../progress/weeks';
 import { CardioProgress } from './CardioProgress';
 import { BarChart, LineChart } from './Charts';
@@ -160,6 +161,9 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, refres
   const chosen = exercise && exercises.has(exercise) ? exercise : ([...exercises.keys()][0] ?? null);
   const summaryRows = exerciseSummary(points);
   const series = chosen ? exercises.get(chosen) ?? [] : [];
+  // Only shown when this exercise has something to show, so older members see no change.
+  const showLeft = series.some((p) => p.rirAtTop !== null);
+  const showWarmups = series.some((p) => p.warmupSets > 0);
 
   return (
     <section class="panel stack" aria-labelledby="s-progress">
@@ -254,7 +258,10 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, refres
                   <th scope="row">{dateLabel(lang, w.finishedAt)}{records > 0 ? <span class="badge ok">{t('prog.records', { count: n(records) })}</span> : null}</th>
                   <td class="plain-text" data-label={t('prog.colDay')}>{dayName(w.dayId)}</td>
                   <td class="num" data-label={t('prog.colDuration')}>{w.durationSeconds === null ? dash : w.leftOpen ? <span class="cap">{t('prog.leftOpen')}</span> : t('prog.minutes', { count: n(Math.round(w.durationSeconds / 60)) })}</td>
-                  <td class="num" data-label={t('prog.colSetsFull')}>{`${n(w.setsDone)} / ${n(w.setsLogged)} / ${w.plannedSets === null ? dash : n(w.plannedSets)}`}</td>
+                  <td class="num" data-label={t('prog.colSetsFull')}>
+                    {`${n(w.setsDone)} / ${n(w.setsLogged)} / ${w.plannedSets === null ? dash : n(w.plannedSets)}`}
+                    {w.warmupSets > 0 ? <span class="cap note">{t('prog.warmups', { n: w.warmupSets })}</span> : null}
+                  </td>
                   <td class="plain-text" data-label={t('prog.colSkipped')}>{skipped === null ? dash : skipped.length === 0 ? t('prog.noneSkipped') : skipped.map(exName).join(lang === 'ar' ? '، ' : ', ')}</td>
                 </tr>
               );
@@ -306,7 +313,7 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, refres
               value: p.topWeight,
               record: p.isRecord,
               tick: i === 0 || i === series.length - 1 ? dateLabel(lang, p.finishedAt) : null,
-              tip: t('prog.exPoint', { date: dateLabel(lang, p.finishedAt), weight: n(p.topWeight, 2), reps: n(p.repsAtTop) }),
+              tip: `${t('prog.exPoint', { date: dateLabel(lang, p.finishedAt), weight: n(p.topWeight, 2), reps: n(p.repsAtTop) })}${p.rirAtTop === null ? '' : t('prog.exPointLeft', { count: leftCount(lang, p.rirAtTop) })}`,
             }))}
             recordLabel={t('prog.record')}
             label={t('prog.exChart', { exercise: exName(chosen), first: n(series[0]?.topWeight ?? 0, 2), last: n(series.at(-1)?.topWeight ?? 0, 2), records: n(series.filter((p) => p.isRecord).length) })}
@@ -316,19 +323,22 @@ function ActiveProgress({ gym, member, progress, plans, media, cloudName, refres
             <div class="tblbox" tabIndex={0} role="group" aria-label={`${t('prog.exTitle')}: ${exName(chosen)}`}>
               <table class="t stack-t">
                 <caption class="sr-only">{t('prog.exTitle')}: {exName(chosen)}</caption>
-                <thead><tr><th scope="col">{t('prog.colDate')}</th><th scope="col">{t('prog.colWeight')}</th><th scope="col">{t('prog.colReps')}</th><th scope="col">{t('prog.record')}</th></tr></thead>
+                <thead><tr><th scope="col">{t('prog.colDate')}</th><th scope="col">{t('prog.colWeight')}</th><th scope="col">{t('prog.colReps')}</th>{showLeft ? <th scope="col">{t('prog.colLeft')}</th> : null}{showWarmups ? <th scope="col">{t('prog.colWarmups')}</th> : null}<th scope="col">{t('prog.record')}</th></tr></thead>
                 <tbody>
                   {[...series].reverse().map((p, i) => (
                     <tr key={`${p.sessionId}-${String(i)}`}>
                       <th scope="row">{dateLabel(lang, p.finishedAt)}</th>
                       <td class="num" data-label={t('prog.colWeight')}>{n(p.topWeight, 2)}</td>
                       <td class="num" data-label={t('prog.colReps')}>{n(p.repsAtTop)}</td>
+                      {showLeft ? <td class="num" data-label={t('prog.colLeft')}>{p.rirAtTop === null ? dash : <bdi dir="ltr">{p.rirAtTop >= LIMITS.maxTargetRir ? `${n(p.rirAtTop)}+` : n(p.rirAtTop)}</bdi>}</td> : null}
+                      {showWarmups ? <td class="num" data-label={t('prog.colWarmups')}>{n(p.warmupSets)}</td> : null}
                       <td data-label={t('prog.record')}>{p.isRecord ? t('prog.yes') : t('prog.no')}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {showLeft ? <p class="cap">{t('prog.leftNote')}</p> : null}
           </details>
         </>
       )}

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { failed, guard, unwrap, type Result } from '../core/result';
 import { isGymId } from '../gyms/gyms';
+import { LIMITS } from '../plans/model';
 import { cairoDate, daysBetween, gymWeek, startOfWeek } from './weeks';
 
 // A member's progress (D5), read from the four security_invoker views of
@@ -49,6 +50,8 @@ export interface Workout {
   readonly setsLogged: number;
   readonly plannedSets: number | null;
   readonly skippedExerciseIds: readonly string[] | null;
+  /** Warm-up sets of the workout; not part of the sets done or logged. */
+  readonly warmupSets: number;
 }
 
 export interface ExercisePoint {
@@ -65,6 +68,9 @@ export interface ExercisePoint {
   readonly isCardio: boolean;
   /** Done sets of this workout: the rounds of a cardio exercise. */
   readonly rounds: number | null;
+  /** The fewest reps left among the sets at the top weight (0–5, 5 = "5 or more"); null = not answered. */
+  readonly rirAtTop: number | null;
+  readonly warmupSets: number;
 }
 
 export interface Progress {
@@ -116,6 +122,11 @@ const within = (v: unknown, max: number): number | null => {
   const n = int(v);
   return n !== null && n >= 1 && n <= max ? n : null;
 };
+// Reps left: a whole number from 0 to 5.
+const rir = (v: unknown): number | null => {
+  const n = nonNeg(v);
+  return n !== null && n <= LIMITS.maxTargetRir ? n : null;
+};
 const level = (v: unknown): Level | null => (typeof v === 'string' && (LEVELS as readonly string[]).includes(v) ? (v as Level) : null);
 
 export function toSummary(r: Record<string, unknown> | null): Summary | null {
@@ -147,6 +158,7 @@ export function toWorkout(r: Record<string, unknown>): Workout | null {
     setsLogged: logged,
     plannedSets: r.planned_sets === null ? null : nonNeg(r.planned_sets),
     skippedExerciseIds: skipped,
+    warmupSets: nonNeg(r.warmup_sets) ?? 0,
   };
 }
 
@@ -155,7 +167,7 @@ export function toPoint(r: Record<string, unknown>): ExercisePoint | null {
   const weight = decimal(r.top_weight);
   const reps = nonNeg(r.reps_at_top);
   if (typeof r.session_id !== 'string' || typeof r.exercise_id !== 'string' || !PLAN_ID.test(r.exercise_id) || !finishedAt || weight === null || reps === null) return null;
-  return { sessionId: r.session_id, exerciseId: r.exercise_id, finishedAt, topWeight: weight, repsAtTop: reps, isRecord: r.is_record === true, cardioSecs: within(r.cardio_secs, 36_000), cardioMeters: within(r.cardio_meters, 300_000), isCardio: r.is_cardio === true, rounds: nonNeg(r.sets_done) };
+  return { sessionId: r.session_id, exerciseId: r.exercise_id, finishedAt, topWeight: weight, repsAtTop: reps, isRecord: r.is_record === true, cardioSecs: within(r.cardio_secs, 36_000), cardioMeters: within(r.cardio_meters, 300_000), isCardio: r.is_cardio === true, rounds: nonNeg(r.sets_done), rirAtTop: rir(r.rir_at_top), warmupSets: nonNeg(r.warmup_sets) ?? 0 };
 }
 
 const rows = <T>(list: unknown, map: (r: Record<string, unknown>) => T | null): T[] =>
@@ -354,14 +366,14 @@ export class ProgressRepository {
           .maybeSingle<Record<string, unknown>>(),
         this.supabase
           .from('member_session_stats')
-          .select('session_id, day_id, finished_at, duration_seconds, sets_done, sets_logged, planned_sets, skipped_exercise_ids')
+          .select('session_id, day_id, finished_at, duration_seconds, sets_done, sets_logged, planned_sets, skipped_exercise_ids, warmup_sets')
           .eq('membership_id', membershipId)
           .gte('finished_at', since)
           .order('finished_at', { ascending: false })
           .limit(MAX_WORKOUTS),
         this.supabase
           .from('member_exercise_progress')
-          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio, sets_done')
+          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio, sets_done, rir_at_top, warmup_sets')
           .eq('membership_id', membershipId)
           .order('finished_at')
           .limit(MAX_POINTS),
@@ -387,7 +399,7 @@ export class ProgressRepository {
       const list = unwrap(
         await this.supabase
           .from('member_exercise_progress')
-          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio, sets_done')
+          .select('session_id, exercise_id, finished_at, top_weight, reps_at_top, is_record, cardio_secs, cardio_meters, is_cardio, sets_done, rir_at_top, warmup_sets')
           .eq('membership_id', membershipId)
           .order('finished_at', { ascending: false })
           .limit(MAX_LAST_POINTS),
