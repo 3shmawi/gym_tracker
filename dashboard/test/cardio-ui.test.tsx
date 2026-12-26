@@ -95,11 +95,36 @@ describe('a cardio exercise in the plan', () => {
     expect(time()?.inputMode).toBe('text');
     expect(unit()?.value).toBe('km');
     expect(q('td[data-label="Rounds"]')).not.toBeNull();
+    // The target as text in the row, its fields in the line under it; no empty step and unit.
+    expect(q('td[data-label="Target"]')?.textContent).toBe('5 km in under 30 min');
+    expect(q('.coach-row .cardio-line input')).not.toBeNull();
+    expect(q('td[data-label="Weight step"]')).toBeNull();
     expect(host.textContent).toContain(en('cardio.newApp'));
     expect(q('.coach-last')?.textContent).toBe('Last: 5 km · 29:40 · 12 Dec 2026');
     await click(en('coach.addNoteFor', { name: 'Run' }));
     expect(q('textarea')).not.toBeNull();
     expect(host.textContent).not.toContain(en('coach.weight'));
+  });
+
+  it.each(['stair_climber', 'jump_rope'])('%s asks for a time only', async (exId) => {
+    const save = await mount(planOf(planRun({ id: exId, secs: 1800 })));
+    expect(distance()).toBeNull();
+    expect(unit()).toBeNull();
+    await type(time(), '');
+    expect(q('[role="alert"].errt')?.textContent).toContain(en('cardio.timeFormat'));
+    expect(button(en('plan.save')).disabled).toBe(true);
+    await type(time(), '8:00');
+    await click(en('plan.save'));
+    expect(saved(save)).toMatchObject({ id: exId, secs: 480 });
+  });
+
+  it('a distance saved before on a time-only exercise stays visible, and can be cleared', async () => {
+    const save = await mount(planOf(run({ id: 'jump_rope' })));
+    expect(distance()?.value).toBe('5');
+    await type(distance(), '');
+    expect(distance()).toBeNull();
+    await click(en('plan.save'));
+    expect(saved(save)).not.toHaveProperty('meters');
   });
 
   it('writes a typed target when the field is left, and saves it', async () => {

@@ -590,6 +590,7 @@ const base = {
   'cardio.time': 'Time',
   'cardio.timeFor': 'Time for {name}',
   'cardio.distance': 'Distance',
+  'cardio.optional': 'Optional',
   'cardio.distanceFor': 'Distance for {name}',
   'cardio.unitFor': 'Distance unit for {name}',
   'cardio.unitKm': 'km',

@@ -590,6 +590,7 @@ const base = {
   'cardio.time': 'الوقت',
   'cardio.timeFor': 'وقت {name}',
   'cardio.distance': 'المسافة',
+  'cardio.optional': 'اختياري',
   'cardio.distanceFor': 'مسافة {name}',
   'cardio.unitFor': 'وحدة مسافة {name}',
   'cardio.unitKm': 'كم',

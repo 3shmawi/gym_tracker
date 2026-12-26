@@ -66,6 +66,13 @@ export function formatClock(secs: number): string {
 /** What the distance field shows: whole metres, or km with up to 2 decimals. */
 export const distanceText = (meters: number, inMeters: boolean): string => String(inMeters ? meters : Math.round(meters / 10) / 100);
 
+/** Library cardio (exercise_catalog.dart) that covers no distance: only its time is asked for. */
+const TIME_ONLY: ReadonlySet<string> = new Set(['stair_climber', 'jump_rope']);
+
+/** Whether to ask for a distance. One already set (or being typed) stays visible, so it is never kept unseen. */
+export const asksDistance = (exerciseId: string, stored: CardioTarget, raw: CardioRaw | undefined): boolean =>
+  !TIME_ONLY.has(exerciseId) || stored.meters !== undefined || raw?.distance !== undefined;
+
 /** The text being typed; a field without one shows the stored value. */
 export interface CardioRaw {
   readonly time?: string;
