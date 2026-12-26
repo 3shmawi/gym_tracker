@@ -63,4 +63,28 @@ test.describe('help on the captain web dashboard', () => {
     await page.keyboard.type('إعلان');
     await expect(dialog.getByTestId('guide-list').getByRole('listitem').first()).toContainText(msg('ar', 'guide.o.announce.title'));
   });
+
+  test('a coach finds "Make a meal template" and Open points at the button', async ({ page }) => {
+    await open(page, { gyms: [{ ...GYM_A, name: 'Coach Space', role: 'owner', kind: 'coach' }], path: `/g/${GYM_A.id}/members` });
+    await expect(page.getByRole('heading', { level: 1, name: en('coach.clients.title') })).toBeVisible();
+    await page.keyboard.press('Shift+?');
+    const dialog = page.getByRole('dialog', { name: en('guide.title') });
+    await expect(dialog.getByLabel(en('guide.search.label'), { exact: true })).toBeFocused();
+    await page.keyboard.type('make meal template', { delay: 15 });
+    const item = dialog.getByTestId('guide-list').getByRole('listitem').filter({ hasText: en('guide.o.mealTemplates.title') });
+    await item.getByRole('button', { name: new RegExp(en('guide.open')) }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/g/${GYM_A.id}/meal-templates$`));
+    await expect(page.getByTestId('template-new')).toHaveClass(/guide-pulse/);
+  });
+
+  test('a gym owner is not offered nutrition', async ({ page }) => {
+    await open(page);
+    await expect(page.getByRole('heading', { level: 1, name: en('members.title') })).toBeVisible();
+    await page.keyboard.press('Shift+?');
+    const dialog = page.getByRole('dialog', { name: en('guide.title') });
+    await expect(dialog.getByLabel(en('guide.search.label'), { exact: true })).toBeFocused();
+    await page.keyboard.type('protein', { delay: 15 });
+    await expect(dialog.getByText(en('guide.none'))).toBeVisible();
+  });
 });

@@ -1717,4 +1717,4 @@ this section makes that code.
   `e2e/progress-settings.spec.ts` (the mock answers the three RPCs).
 
 ## Help (in-app guide G4)
-The gym top bar has a "?" button (a Help item in the menu on a phone) and the `?` key opens a help search for what this person may do; **Open** goes to the page and outlines the control. No AI, no analytics. See [in_app_guide.md](in_app_guide.md) and [designs/in_app_guide.md](../designs/in_app_guide.md) §15.
+The gym top bar has a "?" button (a Help item in the menu on a phone) and the `?` key opens a help search for what this person may do; **Open** goes to the page and outlines the control. A coaching space's owner also finds nutrition, meals and meal templates when the build has `VITE_NUTRITION=on`. No AI, no analytics. See [in_app_guide.md](in_app_guide.md) and [designs/in_app_guide.md](../designs/in_app_guide.md) §15.

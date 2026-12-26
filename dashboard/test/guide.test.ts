@@ -58,15 +58,29 @@ describe('the action lists', () => {
 });
 
 describe('what is offered', () => {
-  it('gives the owner of a gym everything but the coach\'s week', () => {
-    const ids = offeredOwnerActions(gymOf());
-    expect(ids).toEqual(OWNER_ACTIONS.map((d) => d.id).filter((id) => id !== 'coachWeek'));
+  const NUTRITION = ['clientNutrition', 'clientMeals', 'mealTemplates', 'useMealTemplate'] as const;
+
+  it('gives the owner of a gym everything but the coach\'s week and nutrition', () => {
+    const coachOnly: readonly string[] = ['coachWeek', ...NUTRITION];
+    const ids = OWNER_ACTIONS.map((d) => d.id).filter((id) => !coachOnly.includes(id));
+    expect(offeredOwnerActions(gymOf())).toEqual(ids);
+    expect(offeredOwnerActions(gymOf(), true)).toEqual(ids);
+  });
+
+  it('gives nutrition to a coaching space\'s owner only, and only in a build that has it', () => {
+    const coach = gymOf({ kind: 'coach' });
+    expect(offeredOwnerActions(coach, true)).toEqual(expect.arrayContaining([...NUTRITION]));
+    const helper = gymOf({ kind: 'coach', role: 'captain' });
+    for (const id of NUTRITION) {
+      expect(offeredOwnerActions(coach), id).not.toContain(id);
+      expect(offeredOwnerActions(helper, true), id).not.toContain(id);
+    }
   });
 
   it('only offers pages the person may open (the same rule as the pages)', () => {
     const gyms = [gymOf(), captain([]), captain(['members_view']), captain(['members_manage']), captain(['members_view', 'members_plans']), captain(['templates_exercises']), captain(['desk_reports']), gymOf({ kind: 'coach' }), gymOf({ kind: 'coach', role: 'captain', permissions: new Set<Permission>(['members_view']) })];
     for (const gym of gyms) {
-      for (const id of offeredOwnerActions(gym)) {
+      for (const id of offeredOwnerActions(gym, true)) {
         const def = OWNER_ACTIONS.find((d) => d.id === id);
         expect(def, id).toBeDefined();
         expect(routeAllowed((def as NonNullable<typeof def>).route(gym.id), gym), `${gym.role}/${gym.kind} ${id}`).toBe(true);
@@ -156,6 +170,17 @@ describe('searchGuide', () => {
     expect(find('add captain')[0]).toBe('addCaptain');
     expect(find('money')[0]).toBe('money');
     expect(find('announcement')[0]).toBe('announce');
+  });
+
+  it('finds nutrition and meals for a coach, in both languages', () => {
+    const coach = new Set(offeredOwnerActions(gymOf({ kind: 'coach' }), true));
+    expect(find('protein', coach)[0]).toBe('clientNutrition');
+    expect(find('add meal', coach)[0]).toBe('clientMeals');
+    expect(find('meal template', coach)).toEqual(expect.arrayContaining(['mealTemplates', 'useMealTemplate']));
+    expect(find('التغذية', coach)[0]).toBe('clientNutrition');
+    expect(find('ضيف وجبة', coach)[0]).toBe('clientMeals');
+    expect(find('قالب وجبات', coach)).toEqual(expect.arrayContaining(['mealTemplates', 'useMealTemplate']));
+    expect(find('protein')).toEqual([]);
   });
 
   it('finds an action by prefix (two letters or more), not by one letter', () => {
