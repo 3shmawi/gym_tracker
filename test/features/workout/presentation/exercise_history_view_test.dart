@@ -6,6 +6,7 @@ import 'package:gym_tracker/core/widgets/state_views.dart';
 import 'package:gym_tracker/features/notes/domain/entities/note.dart';
 import 'package:gym_tracker/features/workout/data/datasources/plan_templates.dart';
 import 'package:gym_tracker/features/workout/domain/entities/exercise_history.dart';
+import 'package:gym_tracker/features/workout/domain/entities/workout_plan.dart';
 import 'package:gym_tracker/features/workout/domain/entities/workout_session.dart';
 import 'package:gym_tracker/features/workout/domain/usecases/get_exercise_history.dart';
 import 'package:gym_tracker/features/workout/presentation/exercise_history_view.dart';
@@ -32,6 +33,7 @@ Widget view(
   List<Note>? notes,
   VoidCallback? onAddNote,
   VoidCallback? onSeeAllNotes,
+  bool showEstimate = false,
 }) => ExerciseHistoryView(
   state: state,
   onRetry: onRetry ?? () {},
@@ -40,7 +42,55 @@ Widget view(
   notes: notes,
   onAddNote: onAddNote,
   onSeeAllNotes: onSeeAllNotes,
+  showEstimate: showEstimate,
 );
+
+/// One lat pulldown workout: [warmups] warm-ups, then one set.
+WorkoutSession _pulldown(
+  DateTime date,
+  double weight,
+  int reps, {
+  int warmups = 0,
+  int? rir,
+}) => WorkoutSession(
+  dayId: legacyDayId(0),
+  finishedAt: date,
+  sets: [
+    for (var i = 0; i < warmups; i++)
+      const LoggedSet(
+        exerciseId: 'wide_lat_pulldown',
+        weight: 20,
+        reps: 10,
+        warmup: true,
+      ),
+    LoggedSet(
+      exerciseId: 'wide_lat_pulldown',
+      weight: weight,
+      reps: reps,
+      rir: rir,
+    ),
+  ],
+);
+
+ExerciseHistory _pulldownHistory(List<WorkoutSession> sessions) =>
+    const GetExerciseHistory()(
+      PlanTemplates.fiveDaySplit,
+      sessions,
+      'wide_lat_pulldown',
+    )!;
+
+/// Five weeks with warm-ups and reps left; Oct 20 has no answer. The
+/// estimate goes from 53.3 to 63.3 kg.
+ExerciseHistory _estimateHistory() => _pulldownHistory([
+  _pulldown(DateTime(2026, 10, 6, 19), 40, 10, rir: 3),
+  _pulldown(DateTime(2026, 10, 13, 19), 45, 8, warmups: 1, rir: 2),
+  _pulldown(DateTime(2026, 10, 20, 19), 47.5, 8, warmups: 2),
+  _pulldown(DateTime(2026, 10, 27, 19), 50, 6, warmups: 1, rir: 5),
+  _pulldown(progressNow, 50, 8, warmups: 2, rir: 1),
+]);
+
+ExerciseHistory _onePointHistory() =>
+    _pulldownHistory([_pulldown(progressNow, 100, 5, warmups: 1, rir: 2)]);
 
 List<Note> _notes() => [
   Note(
@@ -343,7 +393,178 @@ void main() {
     });
   });
 
+  group('estimated best single and reps left', () {
+    Finder inCard(String text) => find.descendant(
+      of: find.byKey(const Key('estimate_card')),
+      matching: find.text(text),
+    );
+    String latestText(WidgetTester tester) => tester
+        .widget<Text>(find.byKey(const Key('estimate_latest')))
+        .textSpan!
+        .toPlainText();
+    Future<void> pumpEstimate(
+      WidgetTester tester,
+      ExerciseHistory history, {
+      Locale locale = const Locale('en'),
+    }) => tester.pumpApp(
+      view(AsyncData(history), showEstimate: true),
+      locale: locale,
+    );
+    ExerciseHistory fromTo(double first, double latest) => _pulldownHistory([
+      _pulldown(DateTime(2026, 10, 6, 19), first, 1),
+      _pulldown(progressNow, latest, 1),
+    ]);
+
+    testWidgets('the number, the change, the chart and the formula', (
+      tester,
+    ) async {
+      await pumpEstimate(tester, _estimateHistory());
+      expect(latestText(tester), '63.3 kg');
+      expect(inCard('Up 10 kg'), findsOneWidget);
+      expect(inCard('Estimated best single, last 3 months'), findsOneWidget);
+      expect(find.byKey(const Key('estimate_chart')), findsOneWidget);
+      expect(find.textContaining('100 kg × 5 gives 116.7 kg'), findsOneWidget);
+      final handle = tester.ensureSemantics();
+      expect(
+        find.bySemanticsLabel(
+          'Estimated best single, from 53.3 to 63.3 kg in 3 months',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSemantics(find.text("How it's worked out")),
+        isSemantics(isHeader: true),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('above the history, below the summary', (tester) async {
+      await pumpEstimate(tester, _estimateHistory());
+      double top(Finder f) => tester.getTopLeft(f).dy;
+      final card = top(find.byKey(const Key('estimate_card')));
+      expect(top(find.byKey(const Key('progress_summary'))), lessThan(card));
+      expect(card, lessThan(top(find.byKey(const Key('estimate_how')))));
+    });
+
+    testWidgets('down, and no change when it shows the same', (tester) async {
+      await pumpEstimate(tester, fromTo(102.5, 100));
+      expect(inCard('Down 2.5 kg'), findsOneWidget);
+      await pumpEstimate(tester, fromTo(100, 100.04));
+      expect(inCard('No change'), findsOneWidget);
+    });
+
+    testWidgets('one workout: no change, its own chart sentence', (
+      tester,
+    ) async {
+      await pumpEstimate(tester, _onePointHistory());
+      expect(latestText(tester), '116.7 kg');
+      expect(find.byKey(const Key('estimate_change')), findsNothing);
+      final handle = tester.ensureSemantics();
+      expect(
+        find.bySemanticsLabel(
+          'Estimated best single, 116.7 kg, in the last 3 months',
+        ),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
+    testWidgets('nothing to estimate: no cards', (tester) async {
+      await pumpEstimate(
+        tester,
+        _pulldownHistory([_pulldown(progressNow, 40, 12)]),
+      );
+      expect(find.byKey(const Key('estimate_card')), findsNothing);
+      expect(find.byKey(const Key('estimate_how')), findsNothing);
+    });
+
+    testWidgets('flag off: no cards, the rows still say it all', (
+      tester,
+    ) async {
+      await tester.pumpApp(view(AsyncData(_onePointHistory())));
+      expect(find.byKey(const Key('estimate_card')), findsNothing);
+      expect(find.byKey(const Key('estimate_how')), findsNothing);
+      expect(find.text('Today, 1 warm-up set'), findsOneWidget);
+      expect(find.text('2 left'), findsOneWidget);
+    });
+
+    testWidgets('rows: warm-ups, reps left, "Not logged"', (tester) async {
+      tester.view.physicalSize = const Size(1125, 6000);
+      await tester.pumpApp(view(AsyncData(_estimateHistory())));
+      tester.view.physicalSize = const Size(1125, 6000);
+      await tester.pump();
+      expect(find.text('Today, 2 warm-up sets'), findsOneWidget);
+      expect(find.text('Tue, Oct 27, 1 warm-up set'), findsOneWidget);
+      expect(find.text('Tue, Oct 6'), findsOneWidget);
+      expect(find.text('1 left'), findsOneWidget);
+      expect(find.text('5+ left'), findsOneWidget);
+      expect(find.text('Not logged'), findsOneWidget);
+      final handle = tester.ensureSemantics();
+      expect(find.bySemanticsLabel(RegExp('1 rep left')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('5 or more reps left')),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
+    testWidgets('no answers at all: nothing about reps left', (tester) async {
+      await tester.pumpApp(
+        view(AsyncData(exerciseHistory('wide_lat_pulldown'))),
+      );
+      expect(find.text('Not logged'), findsNothing);
+      expect(find.textContaining('left'), findsNothing);
+      expect(find.textContaining('warm-up'), findsNothing);
+    });
+
+    testWidgets('Arabic', (tester) async {
+      tester.view.physicalSize = const Size(1125, 6000);
+      await pumpEstimate(
+        tester,
+        _estimateHistory(),
+        locale: const Locale('ar'),
+      );
+      tester.view.physicalSize = const Size(1125, 6000);
+      await tester.pump();
+      expect(latestText(tester), '63.3 كجم');
+      expect(inCard('زاد 10 كجم'), findsOneWidget);
+      expect(find.text('بتتحسب إزاي'), findsOneWidget);
+      expect(find.text('النهارده، مجموعتين تسخين'), findsOneWidget);
+      expect(find.text('فاضل 1'), findsOneWidget);
+      expect(find.text('مش متسجل'), findsOneWidget);
+    });
+
+    testWidgets('large text on a small phone: nothing overflows', (
+      tester,
+    ) async {
+      for (final locale in const [Locale('en'), Locale('ar')]) {
+        await tester.pumpVariant(
+          view(AsyncData(_estimateHistory()), showEstimate: true),
+          UiVariant(device: 'small', locale: locale, textScale: 1.3),
+        );
+        await tester.drag(
+          find.byKey(const Key('history_list')),
+          const Offset(0, -450),
+        );
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 4; i++) {
+          await tester.drag(
+            find.byKey(const Key('history_list')),
+            const Offset(0, -450),
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
   screensUiTests({
+    'exercise_history_estimate': () =>
+        view(AsyncData(_estimateHistory()), showEstimate: true),
+    'exercise_history_estimate_one': () =>
+        view(AsyncData(_onePointHistory()), showEstimate: true),
     'exercise_history_cardio': () => view(
       AsyncData(
         // Three runs, then a workout with only a bare set.

@@ -97,3 +97,8 @@ records; a plan saved by an old app keeps `target_rir`.
   under 48 wide.
 - E2: a finished workout with only warm-ups still moves the plan on and counts
   as a workout, because both count workouts, not sets.
+- E3: the estimate card is behind the `set_effort` flag too, like the rest of
+  the track. Warm-up counts and reps left on history rows are not: they show
+  what was really logged.
+- E3: the estimate uses the last three calendar months, kg only, sets of 1 to
+  10 reps. "Not logged" shows only when another workout has an answer.

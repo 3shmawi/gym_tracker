@@ -35,6 +35,19 @@ class HistoryEntry {
 
   double get topWeight =>
       sets.map((s) => s.weight).reduce((a, b) => a > b ? a : b);
+
+  /// The fewest reps left among the sets at [topWeight]; null when none of
+  /// them was answered. The server's `rir_at_top`.
+  int? get effort {
+    final top = topWeight;
+    int? fewest;
+    for (final s in sets) {
+      final rir = s.rir;
+      if (s.weight != top || rir == null) continue;
+      if (fewest == null || rir < fewest) fewest = rir;
+    }
+    return fewest;
+  }
 }
 
 /// How one exercise moved from the first time to the latest.

@@ -14,6 +14,7 @@ import 'package:gym_tracker/features/notes/presentation/notes_providers.dart';
 import 'package:gym_tracker/features/workout/presentation/exercise_history_view.dart';
 import 'package:gym_tracker/features/workout/presentation/next_workout_controller.dart';
 import 'package:gym_tracker/features/workout/presentation/progress_controller.dart';
+import 'package:gym_tracker/features/workout/presentation/set_effort_flag.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 
 class ExerciseHistoryPage extends ConsumerStatefulWidget {
@@ -46,6 +47,7 @@ class _ExerciseHistoryPageState extends ConsumerState<ExerciseHistoryPage> {
     void seeAll() => unawaited(context.push<void>(AppRoutes.notesFor(id)));
     return ExerciseHistoryView(
       state: state,
+      showEstimate: ref.watch(setEffortEnabledProvider),
       onRetry: () => ref.invalidate(provider),
       now: ref.read(clockProvider),
       cover: ref.watch(exerciseCoversProvider)[id],

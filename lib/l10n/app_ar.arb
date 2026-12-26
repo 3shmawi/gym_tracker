@@ -1466,5 +1466,15 @@
   "nutritionHomeWaterOnly": "{water} لتر مية",
   "nutritionShareRow": "مشاركة التغذية مع الكوتش",
   "nutritionShareOn": "شغّالة من {date}. تقدر توقفها في أي وقت.",
-  "nutritionShareOff": "مقفولة. إنت بس اللي بتشوف إجاباتك."
+  "nutritionShareOff": "مقفولة. إنت بس اللي بتشوف إجاباتك.",
+  "estimateCaption": "أقصى وزن متقدّر لعدة واحدة، آخر 3 شهور",
+  "estimateUp": "زاد {value}",
+  "estimateDown": "قل {value}",
+  "estimateNoChange": "مفيش تغيير",
+  "estimateChart": "أقصى وزن متقدّر لعدة واحدة، من {from} إلى {to} في 3 شهور",
+  "estimateChartSingle": "أقصى وزن متقدّر لعدة واحدة، {value}، في آخر 3 شهور",
+  "estimateHowTitle": "بتتحسب إزاي",
+  "estimateHowBody": "من أحسن مجموعة ليك من \u20661\u2069 لـ \u206610\u2069 عدات: \u2066الوزن × (1 + العدات ÷ 30)\u2069. يعني \u2066100\u2069 كجم × \u20665\u2069 تطلع \u2066116.7\u2069 كجم. ده رقم تقديري، مش وزن تجرّبه لوحدك.",
+  "historyDateWarmups": "{date}، {count, plural, =0{من غير تسخين} =1{مجموعة تسخين واحدة} =2{مجموعتين تسخين} few{{count} مجموعات تسخين} many{{count} مجموعة تسخين} other{{count} مجموعة تسخين}}",
+  "historyEffortNone": "مش متسجل"
 }
