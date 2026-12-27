@@ -23,7 +23,7 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 
 ## Features
 - [App update gate](features/app_update.md)
-- [Owner console](features/owner_console.md) (private web app for the owner of Azm; PR 2: passkey sign-in server and alert emails)
+- [Owner console](features/owner_console.md) (private web app for the owner of Azm, `console/`; PR 2: passkey sign-in server and alert emails; PR 3: the page, sign-in and Security)
 - [Settings (language & theme)](features/settings.md)
 - [Workout (plan, plan editor, next workout, weight suggestions, levels)](features/workout.md) (rep ranges spec: [designs/rep_ranges.md](designs/rep_ranges.md))
 - [Splash and loading animation](features/splash_and_loading.md)

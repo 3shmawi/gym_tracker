@@ -448,10 +448,10 @@ void main() {
       final workflow = File('.github/workflows/supabase.yml')
           .readAsStringSync();
       final start = workflow.indexOf('- name: Set the owner console keys\n');
-      final step = workflow.substring(
-        start,
-        workflow.indexOf('- name: Set the guide key\n'),
-      );
+      final step = workflow.substring(start);
+      // The last step: its failure stops no other key.
+      expect(start, isNonNegative);
+      expect('- name: '.allMatches(step), hasLength(1));
       final set = step.indexOf('supabase secrets set --env-file');
       expect(set, isNonNegative);
       expect('exit 1'.allMatches(step), hasLength(1));

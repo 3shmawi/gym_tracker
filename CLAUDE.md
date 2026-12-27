@@ -27,6 +27,7 @@ this project. Read it fully before changing code. Feature details live in
 | Lints | very_good_analysis (strict) |
 | CI/CD | GitHub Actions — merge to `main` releases to both stores |
 | Desk (Windows) | Tauri 2 shell of `dashboard/` (`dashboard/src-tauri/`), SQLite — docs/designs/gym_desk.md |
+| Owner console | `console/` — Preact + passkeys, its own Cloudflare Pages project `azm-owner` (docs/features/owner_console.md) |
 | Website | `website/` — landing, privacy policy, terms, delete account (Cloudflare Pages, https://azmm.pages.dev) |
 
 ## Work in progress

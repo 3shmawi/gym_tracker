@@ -45,6 +45,30 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
+  # The owner console (console/). Its commits never release the app
+  # (scripts/next_version.sh ignores console-only commits). The same cooldown
+  # and blocked majors as the dashboard above.
+  - package-ecosystem: npm
+    directory: /console
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: "@babel/core"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
   # Azm Desk's Rust crates (dashboard/src-tauri/, pinned with "=" in Cargo.toml).
   # Same 7-day cooldown as the desk's npm packages above.
   - package-ecosystem: cargo

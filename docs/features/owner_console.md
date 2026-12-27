@@ -4,9 +4,9 @@ A private web app where the owner of Azm manages every gym and coach.
 Spec: [designs/owner_console.md](../designs/owner_console.md) (approved 2026-12-27).
 It is built in small PRs (spec §14).
 
-> **Status: PR 2 built (sign-in server).** The database and the Edge Function
-> `owner_api` exist. There is no page and no admin row yet, so nobody can sign in.
-> The function is off until the owner turns it on.
+> **Status: PR 3 built (the page: sign-in and Security).** The database, the Edge Function
+> `owner_api` and the web app `console/` exist. Nobody can sign in until the owner has done
+> the [setup](#setup-the-owner-once) below.
 
 ## What is built
 
@@ -45,6 +45,27 @@ for `service_role` only, and a new table `private.owner_outbox` for the emails.
 - A session closes at its 20th refused action. Refusals are written to the audit log.
 - On the routes that check a signature, the session is looked up first. A made-up token costs no signature check.
 
+**PR 3, the web app `console/`** (Vite + Preact, its own Cloudflare Pages project `azm-owner`). Runtime packages: `preact`
+and `@simplewebauthn/browser` 14.2.0, nothing else. Arabic first, with English, light and dark. It imports nothing from
+`dashboard/` or `supabase/`; its colours and fonts are copies, and a test compares the colours.
+
+| Screen | What it does |
+|---|---|
+| Sign in | One button for the passkey; "First setup or recovery" below it |
+| Recovery (also first setup) | The one-time code. Says first what a recovery closes and blocks |
+| Setup | Names and saves two passkeys, one after the other; then "sign in with one of them" |
+| Security | Passkeys (add, revoke), open sessions, sign out everywhere, the last 20 actions, alert and block banners |
+| Session ended | After `no_session`, 15 idle minutes or 8 hours; also "setup time ran out" after 30 minutes |
+| Other states | Loading, error with retry, offline, switched off (404), no passkey support, wrong address (asks nothing) |
+
+- The session token is in a variable of the page and nowhere else. A reload, leaving the page or a restore from the
+  back-forward cache signs out. Only language and theme are stored (`azm.console.prefs.v1`).
+- The page checks the clock itself, also when a hidden tab is shown again, and warns 2 minutes before the end.
+- Adding a passkey takes two taps (confirm, then save): browsers want a fresh tap for each passkey prompt.
+- The URL never changes. No router, analytics, Sentry, service worker or manifest.
+- The build needs `VITE_SUPABASE_URL` and fails on anything but `https://<20 characters>.supabase.co`.
+  `npm run dev` also works on localhost, but passkeys and the server accept only the real address.
+
 ### Routes
 
 All are `POST` with JSON, under `/functions/v1/owner_api/`. "Session" means the header `x-owner-session`.
@@ -69,13 +90,28 @@ Errors are `{ok:false, error}`: `invalid` 400; `no_session`, `refused` 401; `for
 
 ## Setup (the owner, once)
 
+First the server, if not done yet:
+
 1. In [Brevo](https://app.brevo.com), verify a sender address and make an API key.
 2. `gh secret set OWNER_MAIL_KEY` (the Brevo key) and `gh secret set OWNER_MAIL_FROM` (the verified sender address).
-3. `gh variable set OWNER_API_ENABLED --body true`, then run **Supabase deploy** (Actions → Run workflow).
-4. `DESK_ADMIN_TOKEN` is already used by other workflows; `owner-mail.yml` needs it too.
+3. `DESK_ADMIN_TOKEN` is already used by other workflows; `owner-mail.yml` needs it too.
 
-The first one-time code is made after PR 3, because there is no page to type it into yet. It is made in the Supabase SQL editor:
-`select private.owner_new_code('you@example.com');` with your own email. It works once, for 15 minutes.
+Then the page, in this order (Cloudflare Pages settings as in its
+[build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/) and
+[watch paths](https://developers.cloudflare.com/pages/configuration/build-watch-paths/) docs; the menu names could not be
+re-checked from the session that wrote this, on 2026-12-27):
+
+1. Cloudflare → Workers & Pages → `azm-owner` → Settings → Variables: `VITE_SUPABASE_URL` for Production, the same public value
+   as the dashboard's. No other variable and no secret.
+2. Build settings: root directory `console`, build command `npm run build`, output directory `dist`. Node comes from
+   `console/.node-version`.
+3. Build watch paths: include `console/*`. Preview deployments: **None** (a preview would be under our passkeys' host).
+4. Then enable production deployments and deploy.
+5. GitHub: `gh variable set OWNER_API_ENABLED --body true`, then run **Supabase deploy**.
+6. In the Supabase SQL editor: `select private.owner_new_code('you@example.com');` with your own email. It works once, for
+   15 minutes.
+7. Open `https://azm-owner.pages.dev` → **First setup or recovery** → paste the code → save two passkeys (the second on a USB
+   key or a device with another account) → sign in.
 
 - **After a recovery**, delete the old passkeys from your devices. The date in the passkey's name (`Azm owner 2026-12-27`) tells
   the old ones from the new ones.
@@ -84,7 +120,16 @@ The first one-time code is made after PR 3, because there is no page to type it 
 
 ## Tests
 
-`supabase/functions/owner_api/*.test.ts` (`deno test --frozen --no-prompt`): a software passkey with real signatures runs the real
+**The page** (`cd console`): `npm test` (Vitest: the API client, code and name checks, the session clock, both languages and
+every log action of the migrations, the colours, the headers) and `npm run e2e` (Playwright, desktop and phone). The e2e tests
+serve the built site at its real address from `dist/` with its real headers, so CSP and passkeys behave as in production, run
+`owner_api`'s real `handler.ts` against an in-memory copy of the database functions (`e2e/fixtures/fakeDb.ts`, keep it in step
+with migration 0073), and use Chromium's virtual passkeys. Any other request, CSP violation or page error fails them; axe runs
+on every screen in Arabic and English, light and dark. `npm run shots` writes a picture of every screen to `console/shots/`.
+`PW_CHROMIUM=/path` uses an installed Chromium. `node scripts/check_dist.mjs` checks the built files.
+`test/security/console_test.dart` keeps the console apart from every other build.
+
+**The server:** `supabase/functions/owner_api/*.test.ts` (`deno test --frozen --no-prompt`): a software passkey with real signatures runs the real
 library against a fake database. `supabase/tests/owner_console_sign_in.test.sql`: who may call the functions, setup, codes, sign-in,
 confirmations, recovery, the 20 refusals, the lock order (the admin row first), the audit log, no secret stored as it is, and the
 emails. `test/security/supabase_backend_test.dart`: the
@@ -93,6 +138,11 @@ static guards of the function.
 `supabase/tests/owner_console.test.sql`: seven roles against every owner table and function, the chain (changed, removed and forged
 rows), each side of every session limit, the change block, the cap of 2,000 failures an hour and the clean-up (failures after 2 days). The lists of tables and functions come from the
 database, so a new `owner_` table is tested by default (update the expected count).
+
+## To undo PR 3
+
+Publish an empty page to `azm-owner` (an `index.html` with nothing in it). **Never delete or rename the Pages project**: every
+passkey is tied to its address, and someone else could take the name. Turning `OWNER_API_ENABLED` off also stops the page.
 
 ## To undo PR 2
 

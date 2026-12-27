@@ -80,6 +80,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v2.7.0 \
             scan source --lockfile=/src/pubspec.lock --lockfile=/src/dashboard/package-lock.json \
+              --lockfile=/src/console/package-lock.json \
               --lockfile=/src/dashboard/tools/desk-signer/package-lock.json \
               --lockfile=/src/dashboard/src-tauri/Cargo.lock
 
@@ -247,6 +248,65 @@ jobs:
           path: |
             dashboard/playwright-report/
             dashboard/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The owner console (console/, docs/features/owner_console.md): the same
+  # image and steps as the dashboard. The e2e tests serve the built site at its
+  # real address from disk, run owner_api's real handler and use Chromium's
+  # virtual passkeys: no network, no secrets, a placeholder project address.
+  console:
+    name: Console · typecheck · lint · test · build · e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+    defaults:
+      run:
+        working-directory: console
+    env:
+      VITE_SUPABASE_URL: https://abcdefghijklmnopqrst.supabase.co
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node version (needs 22.12 or newer)
+        run: node -e 'const [a,b]=process.versions.node.split(".").map(Number); if (a<22||(a===22&&b<12)) { console.error("Node "+process.versions.node+" is too old"); process.exit(1) } console.log("Node "+process.versions.node)'
+
+      - name: Install packages (lockfile only)
+        run: npm ci --no-audit --no-fund
+
+      - name: Known vulnerabilities (npm audit)
+        run: npm audit --audit-level=low
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Built files keep the CSP rules
+        run: node scripts/check_dist.mjs
+
+      - name: "End-to-end tests (Playwright: real passkey ceremonies, real handler)"
+        run: npm run e2e
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: console-playwright-report
+          path: |
+            console/playwright-report/
+            console/test-results/
           if-no-files-found: ignore
           retention-days: 14
 

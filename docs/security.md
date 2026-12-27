@@ -60,7 +60,7 @@ holds a one-time code, so it only **displays** it:
 
 ## 2. CI `security` job
 - **gitleaks** — scans the whole git history for committed secrets.
-- **OSV-Scanner** — checks `pubspec.lock`, `dashboard/package-lock.json` and `dashboard/src-tauri/Cargo.lock`
+- **OSV-Scanner** — checks `pubspec.lock`, `console/package-lock.json`, `dashboard/package-lock.json` and `dashboard/src-tauri/Cargo.lock`
   against known vulnerabilities (accepted advisories: `dashboard/osv-scanner.toml`,
   section "Captain dashboard" → "Accepted advisories").
 - **zizmor** — audits `.github/workflows/`: actions pinned to a commit,
@@ -1548,6 +1548,21 @@ Spec: `docs/designs/owner_console.md` §4. Tables, functions and routes: `docs/f
 - **Audit log:** update, delete and truncate are refused for every role by triggers, and each row holds the hash of the one before.
   Someone with full database rights can still turn the triggers off; `private.owner_audit_verify()` then finds the change.
 - pgTAP: `supabase/tests/owner_console.test.sql` and `owner_console_sign_in.test.sql`; Deno tests next to the function.
+
+**The page (`console/`, azm-owner.pages.dev)**
+- **Its own origin**, and no other build names it (`test/security/console_test.dart`, `dashboard/scripts/check_dist.mjs`).
+- **CSP** (`console/build/headers.ts`): `default-src 'none'`; scripts, styles, images and fonts from itself; connections only
+  to `<project>/functions/v1/owner_api/`; no frame, worker, manifest or form target; Trusted Types required with no policy.
+  HSTS, nosniff, no-referrer, `X-Frame-Options: DENY`, `noindex`, passkeys allowed for itself only.
+- **Token in memory only:** never in storage, a cookie, the URL, the title, the DOM or a log. A reload signs out. Only the
+  language and theme are stored.
+- Requests send no cookie, follow no redirect, are never cached or retried. Every answer's shape is checked before use, and
+  an answer that arrives after sign-out is dropped. All text is rendered as text.
+- After 15 idle minutes or 8 hours the page removes what it shows, also in a tab that was hidden or asleep.
+- A production build opened at any other address shows only the right address and asks nothing.
+- No analytics, no Sentry, no third-party script. The only setting is the public `VITE_SUPABASE_URL`.
+- The Cloudflare account can replace this code, so it needs MFA like the Supabase login; previews stay off.
+- Checked in CI by the `console` job: `npm audit`, `scripts/check_dist.mjs` and Playwright with real passkey ceremonies.
 
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
