@@ -1,4 +1,4 @@
--- Owner console sign-in tables and audit log (pgTAP, migration 0072,
+-- Owner console sign-in tables and audit log (pgTAP, migrations 0072 and 0073,
 -- docs/designs/owner_console.md §4 and §13).
 -- Run: supabase test db   (pgTAP; docs/security.md)
 begin;
@@ -56,10 +56,10 @@ create temp table owner_tables as
     from pg_class c where c.relnamespace = 'private'::regnamespace and c.relkind = 'r' and c.relname like 'owner\_%';
 create temp table owner_functions as
   select p.oid, p.oid::regprocedure::text as name
-    from pg_proc p where p.pronamespace = 'private'::regnamespace and (p.proname like '%owner\_a%' or p.proname like 'owner\_session%');
+    from pg_proc p where p.pronamespace = 'private'::regnamespace and (p.proname like '%owner\_%' or p.proname = 'purge_owner_auth');
 
-select is((select count(*)::int from owner_tables), 7, 'seven owner tables are checked');
-select cmp_ok((select count(*)::int from owner_functions), '>=', 7, 'every owner function is checked');
+select is((select count(*)::int from owner_tables), 8, 'eight owner tables are checked');
+select cmp_ok((select count(*)::int from owner_functions), '>=', 17, 'every owner function is checked');
 select ok(rls, name || ' has RLS on') from owner_tables;
 select is((select count(*)::int from pg_policy where polrelid = t.oid), 0, t.name || ' has no policy') from owner_tables t;
 
@@ -202,12 +202,24 @@ select throws_ok($$ insert into private.owner_admins (email, changes_blocked_unt
 select private.owner_auth_failure('code', sha256('a')) from generate_series(1, 3);
 select is((select count from private.owner_auth_failures), 3, 'one row counts the failures of one address');
 insert into private.owner_auth_failures (hour, ip_hash, kind)
-select date_trunc('hour', now(), 'UTC'), sha256(n::text::bytea), 'code' from generate_series(1, 19999) n;
-select private.owner_auth_failure('code', sha256('new'));
+select date_trunc('hour', now(), 'UTC'), sha256(n::text::bytea), 'code' from generate_series(1, 1999) n;
+select private.owner_auth_failure('code', sha256(('new' || n)::bytea)) from generate_series(1, 12) n;
+select is((select count(*)::int from private.owner_auth_failures), 2001, 'past 2,000 rows an hour, new addresses share one more');
+select is((select count from private.owner_auth_failures where ip_hash = decode(repeat('00', 32), 'hex')), 12, 'which counts them all');
+select ok(not private.owner_throttled('code', sha256('new1'::bytea)), 'and throttles none of them');
+select ok(not private.owner_throttled('code', sha256('a fresh one')), 'nor anybody else');
 select private.owner_auth_failure('code', sha256('a'));
-select is((select count(*)::int from private.owner_auth_failures), 20000, 'a flood of addresses stops at the cap');
 select is((select count from private.owner_auth_failures where ip_hash = sha256('a')), 4, 'a known address still counts');
 
+update private.owner_auth_failures set hour = hour - interval '1 hour';
+select private.owner_auth_failure('code', sha256('next hour'));
+select is((select count from private.owner_auth_failures where ip_hash = sha256('next hour')), 1, 'a full earlier hour does not stop the next one');
+select private.owner_auth_failure('code', sha256('a'));
+select is((select count(*)::int from private.owner_auth_failures where ip_hash = sha256('a')), 2, 'a new hour counts an address again');
+delete from private.owner_auth_failures;
+
+insert into private.owner_auth_failures (hour, ip_hash, kind) values (now() - interval '3 days', sha256('older'), 'code'),
+  (now() - interval '1 day', sha256('recent'), 'code');
 insert into private.owner_auth_failures (hour, ip_hash, kind) values (now() - interval '31 days', sha256('old'), 'code');
 insert into private.owner_enrol_codes (admin_id, code_hash, created_at) values
   ('b4000000-0000-4000-8000-000000000001', sha256('old'), now() - interval '31 days'),
@@ -216,7 +228,11 @@ insert into private.owner_challenges (challenge_hash, purpose, created_at) value
   (sha256('old'), 'sign_in', now() - interval '2 days'), (sha256('new'), 'sign_in', now());
 insert into private.owner_sessions (token_hash, admin_id, kind, created_at) values
   (sha256('old'), 'b4000000-0000-4000-8000-000000000001', 'enrol', now() - interval '31 days');
-select is(private.purge_owner_auth(), 4, 'the clean-up removes what is old');
+insert into private.owner_outbox (admin_id, kind, created_at) values
+  ('b4000000-0000-4000-8000-000000000001', 'daily', now() - interval '91 days'),
+  ('b4000000-0000-4000-8000-000000000001', 'daily', now() - interval '89 days');
+select is(private.purge_owner_auth(), 6, 'the clean-up removes what is old');
+select results_eq('select ip_hash from private.owner_auth_failures', array[sha256('recent')], 'failures are kept for 2 days');
 select is((select count(*)::int from private.owner_sessions), 2, 'and keeps recent sessions');
 select is((select count(*)::int from private.owner_audit), 3, 'and never touches the audit log');
 select ok(pg_get_functiondef('public.schedule_maintenance()'::regprocedure) like '%purge-owner-auth%purge_owner_auth%', 'the clean-up runs every day');

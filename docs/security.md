@@ -1525,15 +1525,29 @@ Spec: `docs/designs/in_app_guide.md` §7, §10.
   answer, the key or the request.
 - **App side (PR 3).** The AI is off until the person taps **Allow** on a consent sheet (what is sent, to Google Gemini, that people at Google may read it, no personal or health details); the choice is `guide.ai_consent` and can be changed in Settings → Help. The app hides the AI in the EEA, Switzerland and the UK (device locale country; the server's 451 is the real gate). The question is never logged, never put in analytics and never kept after the sheet closes; the answer is plain text (no links) and its action and exercise id are checked again.
 
-## Owner console (migration 0072, PR 1)
-Spec: `docs/designs/owner_console.md` §4. Tables and functions: `docs/features/owner_console.md`.
-- **Secrets:** none yet. Session tokens, challenges and one-time codes are stored only as SHA-256, and passkeys only as public
-  keys. The one personal item is the owner's email in `private.owner_admins`, added by hand later, never in a migration.
-- **Access:** RLS on, no policy, and no grant to `anon`, `authenticated` or `service_role`. An Azm account can't become an admin,
-  because the list isn't linked to `auth.users`.
+## Owner console (migrations 0072 and 0073, `owner_api`)
+Spec: `docs/designs/owner_console.md` §4. Tables, functions and routes: `docs/features/owner_console.md`.
+- **What is stored:** session tokens, challenges and one-time codes only as SHA-256; passkeys only as public keys; addresses only
+  as a keyed hash (one IPv6 /64 counts as one). The one personal item is the owner's email in `private.owner_admins`, added by
+  hand in the SQL editor, never in a migration.
+- **Secrets:** `OWNER_MAIL_KEY` (Brevo) and `OWNER_MAIL_FROM` are function secrets set by the deploy from a private file;
+  `DESK_ADMIN_TOKEN` guards `admin_mail`. None reaches the page, the app or a log.
+- **Access:** tables have RLS on, no policy, and no grant to `anon`, `authenticated` or `service_role`. The `owner_console_*`
+  functions are for `service_role` only. An Azm account can't become an admin, because the list isn't linked to `auth.users`.
+- **The function** (`verify_jwt = false`): off (404) unless `OWNER_API_ENABLED` is `true`; one exact origin; never reads
+  `Authorization`; bodies of at most 16 KB; passkeys checked with user verification; it logs fixed words only.
+- **Throttles, per address only** (a total limit would let a stranger lock the owner out): 10 failed sign-ins or codes in this
+  hour and the one before; 30 sign-in challenges in 10 minutes. 200 failures a day sends a warning email.
+- **Failures table:** 2,000 rows an hour. Further addresses share one row of zeros, which throttles nobody. Kept 2 days.
+- **Sessions:** a refused action is written to the audit log, and the 20th closes the session. A made-up token gets the same 401
+  before any signature is checked.
+- **Lock order:** every function locks the admin row before any session, passkey or code, so two requests can't deadlock or pass a
+  check the other is changing.
+- **Alerts:** an outbox with retries (5, 10, 20 minutes, up to a day; 12 tries). The daily email carries the audit hash.
+  The Security screen counts an alert as failing after 2 tries, or unsent for 15 minutes (also when no mail key is set).
 - **Audit log:** update, delete and truncate are refused for every role by triggers, and each row holds the hash of the one before.
   Someone with full database rights can still turn the triggers off; `private.owner_audit_verify()` then finds the change.
-- pgTAP: `supabase/tests/owner_console.test.sql`.
+- pgTAP: `supabase/tests/owner_console.test.sql` and `owner_console_sign_in.test.sql`; Deno tests next to the function.
 
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the

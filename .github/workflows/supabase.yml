@@ -9,6 +9,10 @@
 # Optional: CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_API_KEY and
 # CLOUDINARY_UPLOAD_API_SECRET, set as function secrets (the gym's own exercise
 # pictures, docs/designs/gym_uploaded_pictures.md; without them uploads are off).
+# Optional, owner console (docs/features/owner_console.md): the variable
+# OWNER_API_ENABLED (the function is off unless it is exactly "true"), and
+# OWNER_MAIL_KEY (a Brevo API key) with OWNER_MAIL_FROM (a sender verified in
+# Brevo) for its alert emails.
 # Keep migrations backward compatible: the live app keeps running while the
 # store review of the new version is pending.
 name: Supabase deploy
@@ -59,6 +63,11 @@ jobs:
           # Pinned: "latest" asks the GitHub API on every run and gets rate-limited.
           version: 2.120.0
 
+      # Before anything that can fail: turning the console off must always work.
+      - name: Turn the owner console off
+        if: steps.ref.outputs.ready == 'true' && vars.OWNER_API_ENABLED != 'true'
+        run: supabase secrets set OWNER_API_ENABLED=false --project-ref "$PROJECT_REF"
+
       # The CLI reads SUPABASE_DB_PASSWORD from the environment, so the
       # password never appears in a command line.
       - name: Push migrations
@@ -88,6 +97,41 @@ jobs:
           printf 'DESK_ADMIN_TOKEN=%s\n' "$DESK_ADMIN_TOKEN" > "$envfile"
           ./scripts/mask_secrets.sh "$envfile"
           supabase secrets set --env-file "$envfile" --project-ref "$PROJECT_REF"
+
+      # The owner console (docs/features/owner_console.md): the switch is always
+      # written, so unsetting the variable turns the console off. The mail key
+      # and sender go only when both are there.
+      - name: Set the owner console keys
+        if: steps.ref.outputs.ready == 'true'
+        env:
+          OWNER_MAIL_KEY: ${{ secrets.OWNER_MAIL_KEY }}
+          OWNER_MAIL_FROM: ${{ secrets.OWNER_MAIL_FROM }}
+          OWNER_API_ENABLED: ${{ vars.OWNER_API_ENABLED }}
+        run: |
+          # A bad mail value fails the step, but only after the switch is written:
+          # turning the console off must always work.
+          bad=false
+          case "$OWNER_MAIL_KEY$OWNER_MAIL_FROM" in
+            *$'\n'* | *$'\r'* | *"'"* | *'"'*) bad=true ;;
+          esac
+          enabled=false
+          if [ "$OWNER_API_ENABLED" = true ]; then enabled=true; fi
+          umask 077
+          envfile="$RUNNER_TEMP/owner.env"
+          trap 'rm -f "$envfile"' EXIT
+          printf 'OWNER_API_ENABLED=%s\n' "$enabled" > "$envfile"
+          if [ "$bad" = true ]; then
+            echo "::error::OWNER_MAIL_KEY or OWNER_MAIL_FROM holds a new line or a quote: the mail values were not set."
+          elif [ -n "$OWNER_MAIL_KEY" ] && [ -n "$OWNER_MAIL_FROM" ]; then
+            echo "::add-mask::$OWNER_MAIL_KEY"
+            echo "::add-mask::$OWNER_MAIL_FROM"
+            printf "OWNER_MAIL_KEY='%s'\nOWNER_MAIL_FROM='%s'\n" "$OWNER_MAIL_KEY" "$OWNER_MAIL_FROM" >> "$envfile"
+          else
+            echo "::warning::OWNER_MAIL_KEY or OWNER_MAIL_FROM is not set: the owner console sends no alert emails (docs/features/owner_console.md)."
+          fi
+          ./scripts/mask_secrets.sh "$envfile"
+          supabase secrets set --env-file "$envfile" --project-ref "$PROJECT_REF"
+          if [ "$bad" = true ]; then exit 1; fi
 
       # The in-app guide's Gemini key (docs/designs/in_app_guide.md §7). It stays
       # a function secret: never in the app, the website or env/*.json.

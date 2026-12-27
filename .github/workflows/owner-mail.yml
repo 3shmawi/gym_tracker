@@ -1,0 +1,82 @@
+# Owner console emails (docs/features/owner_console.md): once an hour, the daily
+# audit email and another try for alerts that did not go out. Alerts are also
+# sent right after the request that made them. Calls the owner_api admin route
+# `admin_mail`; while the console is off the route does not exist.
+# Needs two repository secrets: ENV_PROD_JSON (its SUPABASE_URL) and
+# DESK_ADMIN_TOKEN (the same value the Supabase deploy sets as a function
+# secret). Does nothing unless the variable OWNER_API_ENABLED is "true"; then
+# anything that stops the alerts fails the run. The token reaches the script through
+# env: only and is masked; the request carries it in a header that never
+# appears on a command line. Only the counts of the answer are printed.
+name: Owner console mail
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: owner-mail
+  cancel-in-progress: false
+
+jobs:
+  mail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call admin_mail
+        shell: bash
+        env:
+          ENV_PROD_JSON: ${{ secrets.ENV_PROD_JSON }}
+          DESK_ADMIN_TOKEN: ${{ secrets.DESK_ADMIN_TOKEN }}
+          OWNER_API_ENABLED: ${{ vars.OWNER_API_ENABLED }}
+        run: |
+          if [ "$OWNER_API_ENABLED" != true ]; then
+            echo "::notice::The owner console is off (variable OWNER_API_ENABLED): nothing to send."
+            exit 0
+          fi
+          if [ -z "$ENV_PROD_JSON" ] || [ -z "$DESK_ADMIN_TOKEN" ]; then
+            echo "::error::The console is on, but ENV_PROD_JSON or DESK_ADMIN_TOKEN is not set: no alert is retried (docs/features/owner_console.md)."
+            exit 1
+          fi
+          echo "::add-mask::$DESK_ADMIN_TOKEN"
+          url=$(printf '%s' "$ENV_PROD_JSON" | jq -r '.SUPABASE_URL // empty')
+          if [ -z "$url" ]; then
+            echo "::error::SUPABASE_URL is missing in ENV_PROD_JSON: no alert is retried."
+            exit 1
+          fi
+          out=$(mktemp)
+          # -H @<(...) reads the header from a pipe: the token is never in argv.
+          code=$(curl -sS -o "$out" -w '%{http_code}' --max-time 60 \
+            -X POST "${url%/}/functions/v1/owner_api/admin_mail" \
+            -H 'content-type: application/json' \
+            -H @<(printf 'x-desk-admin: %s\n' "$DESK_ADMIN_TOKEN") \
+            --data '{}') || true
+          case "$code" in
+            404)
+              echo "::error::The console should be on but answers 404: run Supabase deploy, or DESK_ADMIN_TOKEN differs from the function secret."
+              exit 1
+              ;;
+            2??)
+              # Counts only, whatever else the answer holds.
+              sent=$(jq -r '.sent | numbers' "$out" 2>/dev/null || true)
+              failed=$(jq -r '.failed | numbers' "$out" 2>/dev/null || true)
+              mail=$(jq -r '.mail | strings | gsub("[^a-z_]"; "")' "$out" 2>/dev/null || true)
+              echo "Owner mail answered HTTP $code sent=${sent:-?} failed=${failed:-?} mail=${mail:-?}"
+              if [ "$mail" != ready ]; then
+                echo "::error::The console is on but can't send alerts: set OWNER_MAIL_KEY and OWNER_MAIL_FROM, then run Supabase deploy."
+                exit 1
+              fi
+              if [ "${failed:-0}" -gt 0 ]; then
+                echo "::error::Some owner console emails were not sent. Check the Brevo key and the sender."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Owner mail answered HTTP ${code:-none}: is the project paused, or the function broken?"
+              exit 1
+              ;;
+          esac

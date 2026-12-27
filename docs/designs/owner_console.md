@@ -2,7 +2,8 @@
 
 - **Status: Approved** by the owner on 2026-12-27. The open decisions in §16 block only the PRs named there or in §14.
 - **Date:** 2026-12-26
-- **Built so far:** [features/owner_console.md](../features/owner_console.md)
+- **Built so far:** PR 1 (tables, audit log) and PR 2 (passkey sign-in server, alert emails):
+  [features/owner_console.md](../features/owner_console.md)
 - **Design:** https://claude.ai/artifact/PteMELZ27RbRzyxWVSW82R (25 screens, each in
   Arabic and English, light and dark, desktop and phone; every name and number in it is a sample)
 - **Review:** `.claude/settings.json` turns on the EGM plugin, but its `/egm:` commands
@@ -157,7 +158,8 @@ controls all data. The database's own session check protects against our mistake
 
 `owner_audit`: time, admin, passkey, action, gym id, gym name at the time, before, after, reason,
 address hash, result. Refused actions inside a session are recorded too. Failures without a session go to a separate table,
-`owner_auth_failures`, capped and cleared after 30 days, so a stranger can't fill a log that nobody can empty.
+`owner_auth_failures`, capped per hour and cleared after 2 days, so a stranger can't fill a log that nobody can empty. A session
+closes after 20 refusals, for the same reason.
 
 - No update, delete or truncate for any role; triggers refuse them as well.
 - Each row holds the hash of the row before it. Appending takes a lock, so two rows can't share a parent. A daily check verifies
