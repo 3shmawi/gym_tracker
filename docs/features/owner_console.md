@@ -9,7 +9,7 @@ It is built in small PRs (spec §14).
 
 ## What is built
 
-**PR 1, migration `0071_owner_console.sql`.** All of it is in the `private` schema,
+**PR 1, migration `0072_owner_console.sql`.** All of it is in the `private` schema,
 with RLS on, no policy and no grant to any API role, `service_role` included.
 
 | Object | What it does |

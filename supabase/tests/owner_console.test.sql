@@ -1,4 +1,4 @@
--- Owner console sign-in tables and audit log (pgTAP, migration 0071,
+-- Owner console sign-in tables and audit log (pgTAP, migration 0072,
 -- docs/designs/owner_console.md §4 and §13).
 -- Run: supabase test db   (pgTAP; docs/security.md)
 begin;
