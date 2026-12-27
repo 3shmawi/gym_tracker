@@ -2,6 +2,7 @@
 
 - **Status: Approved** by the owner on 2026-12-27. The open decisions in §16 block only the PRs named there or in §14.
 - **Date:** 2026-12-26
+- **Built so far:** [features/owner_console.md](../features/owner_console.md)
 - **Design:** https://claude.ai/artifact/PteMELZ27RbRzyxWVSW82R (25 screens, each in
   Arabic and English, light and dark, desktop and phone; every name and number in it is a sample)
 - **Review:** `.claude/settings.json` turns on the EGM plugin, but its `/egm:` commands
@@ -177,8 +178,8 @@ sign-in, but the home page shows it in red.
 The owner decided on 2026-12-27: a free Cloudflare Pages address, in a **new Pages project** of its own.
 
 - A passkey works only for the domain it was made on (its RP ID). The RP ID is the exact host, `azm-owner.pages.dev`.
-- **Whether the name is free was not checked.** Cloudflare may give a different address if it is taken. Create the project and read its
-  real address before PR 2 sets the RP ID. If it isn't exactly this one, ask the owner before any passkey is made.
+- The owner created the project on 2026-12-27 and got exactly this address. It is connected to this repository, with automatic
+  production deployments paused until PR 3. Before PR 3: root directory `console`, output `dist`, watch path `console/*`.
 - `pages.dev` is on the Public Suffix List (checked 2026-12-27 in two npm copies of it, `psl` 1.15.0 and `tldts` 7.6.10; Cloudflare's
   docs don't mention it). So browsers treat each project as its own site, and no other project can use our passkeys.
 - **The name is final.** Cloudflare can't rename a `*.pages.dev` address; the only way is to delete the project and make a new one

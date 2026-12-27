@@ -1525,6 +1525,16 @@ Spec: `docs/designs/in_app_guide.md` §7, §10.
   answer, the key or the request.
 - **App side (PR 3).** The AI is off until the person taps **Allow** on a consent sheet (what is sent, to Google Gemini, that people at Google may read it, no personal or health details); the choice is `guide.ai_consent` and can be changed in Settings → Help. The app hides the AI in the EEA, Switzerland and the UK (device locale country; the server's 451 is the real gate). The question is never logged, never put in analytics and never kept after the sheet closes; the answer is plain text (no links) and its action and exercise id are checked again.
 
+## Owner console (migration 0071, PR 1)
+Spec: `docs/designs/owner_console.md` §4. Tables and functions: `docs/features/owner_console.md`.
+- **Secrets:** none yet. Session tokens, challenges and one-time codes are stored only as SHA-256, and passkeys only as public
+  keys. The one personal item is the owner's email in `private.owner_admins`, added by hand later, never in a migration.
+- **Access:** RLS on, no policy, and no grant to `anon`, `authenticated` or `service_role`. An Azm account can't become an admin,
+  because the list isn't linked to `auth.users`.
+- **Audit log:** update, delete and truncate are refused for every role by triggers, and each row holds the hash of the one before.
+  Someone with full database rights can still turn the triggers off; `private.owner_audit_verify()` then finds the change.
+- pgTAP: `supabase/tests/owner_console.test.sql`.
+
 ## If a key leaks (log, chat, commit)
 1. **Revoke or rotate it first**, then clean up. Logs can be copied in the
    minutes they are public.
