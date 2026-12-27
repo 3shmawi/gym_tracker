@@ -15,8 +15,9 @@ Gym owners keep the existing dashboard.
 
 1. **Our own passkey check** in a new Edge Function, `owner_api`. Supabase Auth passkeys
    are not used, and no Supabase Auth account can open the console (§4).
-2. **Buy the domain first.** Host the console at `console.<domain>`, and never move it (§5).
-3. **Delete after 90 days at the earliest**, never automatically (§10).
+2. **Its own free Cloudflare Pages address**, `<project>.pages.dev`, decided by the owner on 2026-12-27. Pick the name once and never
+   rename or delete the project (§5). No domain means no email from us, which needs another answer (§12).
+3. **Delete after 90 days at the earliest**, never automatically (§10). The owner confirmed 90 on 2026-12-27.
 4. **Nothing changes for a gym that already joined** until it has had written notice and the
    owner has switched that gym on (§9.4).
 5. **A one-time Desk license keeps working** when Cloud is not renewed. Only Cloud stops (§8.4).
@@ -94,7 +95,7 @@ cryptography, has a security review before release, and ships before any screen 
 ### 4.3 How it works
 
 ```
-Browser (console.<domain>)
+Browser (<project>.pages.dev)
    │  passkey assertion, then a session token kept in memory
    ▼
 Edge Function owner_api   (verify_jwt = false, like desk_api)
@@ -162,19 +163,29 @@ address hash, result. Refused actions inside a session are recorded too. Failure
 
 ### 4.6 Alerts
 
-An email on every new sign-in, new or revoked passkey, recovery, sign out everywhere, and any change to
+An email (§12 says how, without a domain) on every new sign-in, new or revoked passkey, recovery, sign out everywhere, and any change to
 the deletion switch. Alerts go through an outbox table with retries. A failed alert does not block the
 sign-in, but the home page shows it in red.
 
 ## 5. Domain
 
-- A passkey works only for the domain it was made on (its RP ID). Moving later breaks all of them.
-- `azmm-….pages.dev` cannot be renamed, belongs to Cloudflare, and cannot send email.
-- **Recommended:** buy one domain, use `console.<domain>`, and set the RP ID to that exact host.
-  The root stays free for member passkeys later.
-- Turn on auto-renew, registrar lock and MFA at the registrar. A lost domain is a lost console.
-- The Pages project's own `*.pages.dev` address stays reachable, so `owner_api` refuses its origin and
-  previews are turned off or put behind Access.
+The owner decided on 2026-12-27: a free Cloudflare Pages address, in a **new Pages project** of its own.
+
+- A passkey works only for the domain it was made on (its RP ID). The RP ID is the exact host, `<project>.pages.dev`.
+- `pages.dev` is on the Public Suffix List (checked 2026-12-27 in two npm copies of it, `psl` 1.15.0 and `tldts` 7.6.10; Cloudflare's
+  docs don't mention it). So browsers treat each project as its own site, and no other project can use our passkeys.
+- **The name is final.** Cloudflare can't rename a `*.pages.dev` address; the only way is to delete the project and make a new one
+  ([known issues](https://developers.cloudflare.com/pages/platform/known-issues/), source `f49b5fc`). That breaks every passkey, and
+  someone else might take the old name. To take the console offline, publish an empty page. Never delete the project.
+- If the address is ever lost, recovery (§4.4) registers new passkeys on a new one.
+- **Previews are a real risk:** `<branch>.<project>.pages.dev` is under our host, so a page there may ask for our passkeys. Preview
+  deployments are turned off, and `owner_api` accepts exactly one origin, `https://<project>.pages.dev`.
+- **The Cloudflare account can replace the console's code**, so it is as sensitive as the Supabase login: MFA with two authenticators
+  before PR 3, and a deploy token limited to Pages.
+- **`azmm.pages.dev` and `azmm-dash.pages.dev` neither host the console nor link to it.** A test searches the website, dashboard, Desk
+  and app builds for its address.
+- This repository is public, so the address and this design are public too. **Nothing here relies on secrecy**: a stranger who knows
+  both still can't get in without a passkey.
 
 ## 6. Separate app
 
@@ -217,7 +228,7 @@ Desk version and last sync, private notes.
   time are stored. The new terms must therefore be live first (PR 6).
 - **Until the Desk reads server dates (PR 11c)**, a Desk can be sold only as `perpetual`, and a trial with a Desk is 14 days.
   Other lengths work for web-only gyms and coaches.
-- An email carries the invite. Until email works (decision 4), the console shows the invite text to copy.
+- The console shows the invite text and link to copy; the owner sends it (§12).
 - An owner who already has an Azm account keeps it. One person can own several gyms.
 
 **Payment and renewal** (`private.gym_payments`): amount, currency, method, date, reference, note.
@@ -451,7 +462,7 @@ time to return, and the four warnings are spread out. It also matches the 90 day
 | 89 | Last warning: 1 day left |
 | 90 | Deletion becomes **possible**. Nothing happens by itself |
 
-- Warnings go by email and stay on the dashboard, in both languages.
+- Warnings stay on the dashboard, in both languages, and also go out by the channel chosen in §12.
 - **The date moves, never the warnings.** If an email bounces or was not sent, the earliest date moves so that every gap is
   kept. If the owner turns the switch on late, the countdown starts again from 60. The result is stored as `delete_not_before`,
   with one row per delivered warning. The screens, the emails and the deletion check all read that one date.
@@ -496,13 +507,13 @@ one. The new table and its screen in the app ship in PR 11b, because members can
 1. **Switch off** by default. Turning it on needs a passkey and a reason.
 2. **Dry run**, always available: counts for every line above and the number and size of files. It only reads. It produces a
    manifest with a hash.
-3. **Conditions**, checked by the server: not a demo, `delete_not_before` passed, four warnings delivered, no payment or freeze, switch on,
+3. **Conditions**, checked by the server: not a demo, `delete_not_before` passed, four warnings delivered, no payment, and no active freeze, close or reopen, switch on,
    not in the recovery day, manifest under 24 hours old.
 4. **Approval for one gym:** type the gym's name, give a reason, confirm with a passkey. It is bound to the manifest.
-5. **24 hours of waiting.** The gym's owner gets a last email. A renewal or one tap cancels it.
+5. **24 hours of waiting.** The gym's owner gets a last notice. A renewal or one tap cancels it.
 6. **Then it runs**, in steps that can resume:
    1. Save the list of files. Copy what members keep, and compare the counts. Any difference stops it, with nothing deleted.
-   2. Check every condition again and lock the gym. In **one transaction**, delete the gym's rows with its keys, and write the
+   2. Check every condition again, the overrides included, and lock the gym. In **one transaction**, delete the gym's rows with its keys, and write the
       register entry and the Desk record (§8.4). **This is the point of no return.**
    3. Delete the files from the saved list, with retries until none is left.
    - A renewal before step 2 cancels everything and loses nothing. After it, the console refuses a renewal and offers a new gym.
@@ -579,9 +590,25 @@ noticed too.
 ## 12. Email
 
 - Supabase's built-in mail is for sign-in only and allows 2 an hour.
-- **Cloudflare Email Service** (sending is in beta): free to addresses verified in the account, which covers the owner's own alerts.
-  Writing to gyms needs Workers Paid, with 3,000 a month included and then $0.35 per 1,000, and a domain of ours.
-- Deletion warnings depend on delivery reports, so PR 12 is blocked until a provider that gives them is chosen and tested.
+- **Cloudflare Email Service can't be used**: it needs a sending domain of ours, even to write to the owner's own verified address.
+- Nothing can be sent from a `pages.dev` address. What that touches:
+
+| Part | Without a domain |
+|---|---|
+| Owner alerts (§4.6, PR 2) | Through the custom SMTP account that sends sign-in codes, if it is set up in Supabase; the repo can't show that. It must send from an address it is allowed to use |
+| Invites (PR 7) | The console shows a link to copy, and the owner sends it on WhatsApp |
+| Notice to existing gyms (§10.6) | Dashboard notice that the gym's owner must accept, plus a WhatsApp message |
+| Deletion warnings (PR 12) | **Open**, see below |
+
+**Deletion warnings need proof that the gym's owner saw them.** Until the owner chooses, PR 12 and PR 14 stay blocked:
+
+- **A. Without email (recommended to start):** a warning counts as delivered when the gym's owner taps "I've read this" in the
+  dashboard, or when the console's owner sends the prepared WhatsApp message by hand and records the date and the reply. No proof
+  means that the date moves. A gym that never answers is therefore never deleted, only suspended.
+- **B. Email with delivery reports:** needs a domain used **only for email**, at a yearly cost. The console and its passkeys stay
+  on `pages.dev`.
+
+Where this document says a warning is emailed, read it as the channel chosen here.
 
 ## 13. Tests that must exist
 
@@ -600,10 +627,11 @@ A second test takes the route list from the code, so a new route is tested by de
   about gyms or about the admin, and are rate limited. The test fails if this list grows.
 - An enrolment session can call only the passkey registration routes. With the kill switch on, every route answers 404.
 
-**Passkeys** (with a virtual authenticator): wrong origin, wrong RP ID, no user verification, replayed or expired challenge, revoked key,
+**Passkeys** (with a virtual authenticator): wrong origin, a preview address of our own project, wrong RP ID, no user verification, replayed or expired challenge, revoked key,
 only one key, confirmation used for another gym, date or action, two uses at once.
 
-**Also:** audit rows can't be changed, a broken chain is noticed, no owner markers in other builds, CSP and headers,
+**Also:** no other build links to the console, a deletion is refused while a freeze, close or reopen is active (at approval and again
+just before deleting), audit rows can't be changed, a broken chain is noticed, no owner markers in other builds, CSP and headers,
 the states on both sides of each boundary, every empty and filled combination of license, `trial_until` and `cloud_until`, a phone that was offline for months, and the hostile-input tests CLAUDE.md asks for.
 
 ## 14. PR plan
@@ -615,11 +643,11 @@ only gyms switched on one by one.
 |---|---|---|---|
 | **1** | Migration: owner tables, sessions, challenges, audit log. No route yet | pgTAP roles, append-only, chain under parallel writes | Forward migration that drops them |
 | **2** | `owner_api`: enrol, sign in, second passkey, sign out everywhere, recovery, alerts | Virtual authenticator, every refusal, interrupted recovery, rate limits | Turn off `OWNER_API_ENABLED`; every route answers 404 |
-| **3** | `console/`: build, headers, sign-in and Security screens, Pages project, CI marker check | Playwright, axe, RTL, CSP, build markers | Remove the Pages project |
+| **3** | `console/`: build, headers, sign-in and Security screens, Pages project, CI marker check | Playwright, axe, RTL, CSP, build markers, no links from other builds | Publish an empty page. **Never delete the project** (§5) |
 | **4** | Audit log screen. **Security review and a recovery drill before going on** | Drill written down in the doc | Hide the screen |
 | **5** | List and page, read-only; private notes | Column allowlist, no personal data | Turn the routes off |
 | **6** | Terms, privacy and D9 texts (§10.5), after the lawyer. A record of notices and acceptances | Both languages, links, acceptance stored | Publish the older version again, with a new date |
-| **7** | `admin_create_gym`, owner invites for gyms, resend, email if ready | Invite rules for both kinds, taken email, expiry | Turn the route off; by-hand steps still work |
+| **7** | `admin_create_gym`, owner invites for gyms, a link to copy, resend | Invite rules for both kinds, taken email, expiry | Turn the route off; by-hand steps still work |
 | **8** | Payments, renewal, end dates, `subscription` license. Nothing enforced | Money rules, void, renewal dates | Turn the route off; data stays |
 | **9** | Nightly counts, usage screens, dependence level | Counts against fixtures, no demo, small numbers hidden | Unschedule the job |
 | **10** | Home page, job heartbeats | Each rule on both sides of its limit | Turn the route off |
@@ -627,7 +655,7 @@ only gyms switched on one by one.
 | **11b** | Dashboard and app notices and read-only screens; freeze, close, reopen; copying the plan and `archived_plans` in the app | Each role in each state; members' workouts always saved; the plan opens in every state; copying with and without an own plan; the history lock is ignored from suspended and returns after a renewal | Clear `enforce_from` and end all overrides (one script) |
 | **11c** | Desk: signed token, server dates, `cloud_deleted` | Clock back, 14 days offline, old version, perpetual never locks | A server flag tells Desks to use today's rules |
 | **11d** | "Export everything" | Contents, access, no member health data, expiry | Turn the route off |
-| **12** | Countdown and warning emails | All dates; a bounced email moves the date | Emails stop by a flag |
+| **12** | Countdown and warnings, by the channel chosen in §12 | All dates; a warning without proof moves the date | Warnings stop by a flag |
 | **13** | Dry run only. No delete code exists yet | Changes no row and no file; counts match | Turn the route off |
 | **14** | Deletion, switch off | The full §10.3 table, the traps, cancel and renew at each step, resume, demo refused, restore drill on staging | Before step 2: cancel. **After it: cannot be undone** |
 
@@ -647,10 +675,13 @@ realistic made-up data, and the owner present the first time.
 
 ## 16. Decisions for the owner, most important first
 
-1. **Domain:** which one to buy? Blocks PR 2 and all email to gyms. *Recommended: a short one, console at `console.<domain>`.*
+**Decided on 2026-12-27:** a free `pages.dev` address in its own project, and deletion after 90 days.
+
+1. **Deletion warnings without email:** A or B in §12? Blocks PR 12 and 14. *Recommended: A now, B if gyms don't answer.*
 2. **Lawyer:** Law 151/2020 licensing, 90 days, terms and notice. *Recommended: now; it blocks PR 6.*
-3. **90 days in place of the approved 12 months,** and was any gym promised 12 months? *Recommended: 90, with 30 days' notice.*
-4. **Email provider** and its monthly cost? *Recommended: Cloudflare for owner alerts; choose one with delivery reports for gyms.*
+3. **Was any gym promised 12 months?** *Recommended: that gym keeps 12 months; the others get 30 days' notice.*
+4. **The Pages project name,** final once used, and is custom SMTP set up in Supabase today? Both block PR 2.
+   *Recommended name: `azm-owner`; whether it is free was not checked.*
 5. **One-time Desk license:** does the Desk keep working after non-payment? *Recommended: yes, that is what was sold.*
 6. **Own passkey check** in place of Supabase's experimental one? *Recommended: yes.*
 7. **Which Supabase plan** are we on? Backups depend on it. *Recommended: Pro before any deletion.*
@@ -680,3 +711,6 @@ realistic made-up data, and the owner present the first time.
 - Recovery, refused attempts in the audit log, and the PR order were unclear.
 
 This was one pass by one reviewer, not an EGM review, and the fixes were not reviewed again.
+
+2026-12-27: updated for the owner's two decisions, and a manual close now blocks a deletion. **Before approval:** one more independent
+pass on §4, §5, §10 and §12.
