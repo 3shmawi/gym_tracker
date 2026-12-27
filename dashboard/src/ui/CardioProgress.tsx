@@ -38,7 +38,7 @@ export function CardioProgress({ rows, points, exName, inMeters, cover, cloudNam
     return (
       <span>
         {parts.map((x, i) => (
-          <span key={i}>{i > 0 ? ' · ' : ''}<bdi>{x}</bdi></span>
+          <span key={i}>{i > 0 ? ' · ' : ''}<bdi class="cardio-part">{x}</bdi></span>
         ))}
       </span>
     );
