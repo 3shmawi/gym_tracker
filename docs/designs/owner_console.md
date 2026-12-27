@@ -281,7 +281,9 @@ Deletion is possible from **S + 90** at the earliest (§10). Coaches follow the 
   guarded nor on a short allowlist with a reason. New code can't forget the check.
 - `desk_api` uses the same function where `enforce_from` or an override is set, and its own comparison elsewhere.
 
-### 8.3 Members never lose their workouts
+### 8.3 Members never lose their workouts or their plan
+
+The owner decided the three plan and history rules below on 2026-12-27.
 
 - `workout_sessions` inserts stay allowed in **every** state. Body entries, notes and personal plans too.
 - **A trap found in the code:** the insert policy needs a live gym (`active_membership_matches`). If `deleted_at` is
@@ -289,6 +291,15 @@ Deletion is possible from **S + 90** at the earliest (§10). Coaches follow the 
   `deleted_at`, and before a deletion the server must accept such a workout as the member's own (§10.3).
 - Paused for members in read-only and later: messages to a coach, check-ins to a coach, renewal and freeze requests,
   and door check-in through Cloud. Messages already sent stay readable.
+- **The gym plan stays open and usable in every state**, frozen and closed included. The member trains on the last version; staff can't
+  change it from read-only on. The plan's read rule (`can_read_plan`) must therefore stay open for the member when the staff guards
+  of §8.2 close.
+- **From suspended on, the member can copy the gym plan to their own account and edit the copy.** The gym's plan doesn't change. If
+  they already have an own plan, the older one moves to `archived_plans` (§10.3), and the app says so before copying. The copy stays
+  after a renewal.
+- **The gym's "history locked" setting is ignored from suspended on**, by dates or by *Close*. Members whose membership has ended can
+  open their old workouts again. After a renewal the setting applies again. The saved value never changes.
+- No new members, join codes or join requests from read-only on.
 - Members are never told that the gym did not pay.
 
 ### 8.4 Azm Desk, including offline
@@ -312,6 +323,7 @@ Deletion is possible from **S + 90** at the earliest (§10). Coaches follow the 
 ### 8.5 What each person sees
 
 Dates are filled in by the server. In the screens, the owner also gets the buttons to renew and to export.
+From suspended on, the member also gets a button to copy the plan: "نسخ الخطة لحسابي" / "Copy plan to my account".
 
 **Active · نشط**
 
@@ -355,7 +367,7 @@ Dates are filled in by the server. In the screens, the owner also gets the butto
 |---|---|---|
 | Owner, dashboard | الحساب موقوف. المتاح: التجديد، و"تصدير كل حاجة". ممكن نحذف بيانات المكان من يوم {delete_date}. | This account is suspended. You can renew or use "Export everything". Gym data may be deleted from {delete_date}. |
 | Captain, dashboard | حساب المكان موقوف. المالك عنده التفاصيل. | This gym's account is suspended. The owner has the details. |
-| Member, app | خدمات المكان في عزم واقفة دلوقتي. تمارينك وسجلك ملكك وموجودين، والتسجيل شغال. | This gym's services in Azm are paused. Your workouts and history are yours, they are still here, and logging works. |
+| Member, app | خدمات المكان في عزم واقفة دلوقتي. خطتك وتمارينك وسجلك موجودين، والتسجيل شغال. | This gym's services in Azm are paused. Your plan, workouts and history are still here, and logging works. |
 | Desk | موقوف: التصدير والنسخة المحلية شغالين. | Suspended: export and local backup still work. |
 
 **Scheduled for deletion · مجدول للحذف**
@@ -460,20 +472,21 @@ time to return, and the four warnings are spread out. It also matches the 90 day
 | Files: `gym-logos`, `desk-snapshots`, `desk-photos`, Cloudinary pictures | Deleted through each service's API; rows alone don't remove files |
 | Backup keys (`private.gym_backup_keys`) | Deleted with the gym's row, which makes any left-over copy of a Desk backup unreadable |
 | **Workouts** | **Kept by the member** |
-| **The member's current plan** | **Copied** to their own plan. If they already have one, kept in a new `archived_plans` table that the app can open |
+| **The member's current plan** | **Copied** to their own plan, unless they already copied this version. If they already have an own plan, that one stays in use and the gym's is kept in a new `archived_plans` table that the app can open |
 | **Body entries, body photos, own notes, own nutrition** | **Kept.** Sharing with the gym ends |
 | **Food and water days logged for a coach** | **Kept.** They must be copied first, because the table deletes them with the membership |
 | Payments to Azm, audit log | Kept, without members' data |
 
 `personal_plans` allows one plan per person, and `close_coaching` today silently drops the coach's plan when the member already has
-one. The new table and its screen in the app must be live before PR 14. `close_coaching` should use it too.
+one. The new table and its screen in the app ship in PR 11b, because members can copy a plan as soon as a gym is suspended (§8.3). `close_coaching` should use it too.
 
 **Traps in today's schema** that the deletion must handle, each with a test:
 
 1. Workouts get `gym_id = null` when a gym goes, which makes them look like solo workouts. Another coach the member shares
    solo workouts with would then see them. They need a "from a former gym" mark that the sharing policy excludes.
 2. `delete_my_backup()` treats null-gym rows as solo, so the mark must be known there too.
-3. A gym set to "history locked" hides old workouts. At deletion they become readable, because they belong to the member.
+3. A gym set to "history locked" hides old workouts. From suspended on the lock is ignored (§8.3). At deletion it ends for good, because the
+   workouts belong to the member.
 4. Late uploads from phones that were offline must still be accepted as the member's own.
 5. `workout_sessions_membership_needs_gym` depends on the order in which rows are removed.
 6. The `gym_backup_keys` trigger refuses to remove keys while the gym exists; they go with the gym's row.
@@ -611,11 +624,11 @@ only gyms switched on one by one.
 | **9** | Nightly counts, usage screens, dependence level | Counts against fixtures, no demo, small numbers hidden | Unschedule the job |
 | **10** | Home page, job heartbeats | Each rule on both sides of its limit | Turn the route off |
 | **11a** | `gym_state`, overrides and the guards, used by nobody yet | Every write is guarded; an expired gym with an empty `enforce_from` still gets 402 | Guard returns true (one function) |
-| **11b** | Dashboard and app notices and read-only screens; freeze, close, reopen | Each role in each state, members' workouts always saved | Clear `enforce_from` and end all overrides (one script) |
+| **11b** | Dashboard and app notices and read-only screens; freeze, close, reopen; copying the plan and `archived_plans` in the app | Each role in each state; members' workouts always saved; the plan opens in every state; copying with and without an own plan; the history lock is ignored from suspended and returns after a renewal | Clear `enforce_from` and end all overrides (one script) |
 | **11c** | Desk: signed token, server dates, `cloud_deleted` | Clock back, 14 days offline, old version, perpetual never locks | A server flag tells Desks to use today's rules |
 | **11d** | "Export everything" | Contents, access, no member health data, expiry | Turn the route off |
 | **12** | Countdown and warning emails | All dates; a bounced email moves the date | Emails stop by a flag |
-| **13** | Dry run only. No delete code exists yet. `archived_plans` in the app | Changes no row and no file; counts match | Turn the route off |
+| **13** | Dry run only. No delete code exists yet | Changes no row and no file; counts match | Turn the route off |
 | **14** | Deletion, switch off | The full §10.3 table, the traps, cancel and renew at each step, resume, demo refused, restore drill on staging | Before step 2: cancel. **After it: cannot be undone** |
 
 PRs 9 and 10 can move before 8, and by-hand gym creation goes on as today until PR 7. PR 14 needs a rehearsal on staging with
