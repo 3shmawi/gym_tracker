@@ -1585,7 +1585,8 @@ Nothing was set up from memory: the code follows these pages, not an earlier ver
   membership (the oldest are deleted).
 - `gym_alerts.pushed_at` marks what was sent. The migration marks every existing alert as sent (no backlog is pushed). `push_claim`
   also marks alerts older than one day as sent without sending them (a push service is not a log). The claim is `for update skip locked`,
-  so two runs never send the same alert.
+  so two runs never send the same alert. The ids are picked once, in a `with picked as materialized (...)` CTE (0071): inside
+  `in (select ... limit n for update skip locked)` the planner may run the subquery again per row and claim more than the limit.
 - Delivery is at most once. An alert is marked sent when it is claimed, before the request; a failed or timed-out request is counted
   and not retried (a phone that is off still gets the push service's own 24 h `TTL`). This is the safe side: a duplicate notification
   is worse than a missed one, because the alert itself stays in the Alerts page.

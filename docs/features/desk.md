@@ -1214,7 +1214,7 @@ Until then the panel is hidden and nothing is claimed or sent.
 **Analytics events.** None.
 
 **Tests.** `supabase/tests/push_subscriptions_rls.test.sql` (RLS, forbidden roles, hostile input, the shared browser, the 10-row cap, `push_claim`
-and `push_result`), `supabase/functions/desk_api/{webpush,push_text,push,handler}.test.ts` (RFC 8291 Appendix A byte for byte, the JWT, every
+and `push_result`), `supabase/tests/push_claim_limits.test.sql` (0071: the four push queues keep their limit when the table's statistics are old), `supabase/functions/desk_api/{webpush,push_text,push,handler}.test.ts` (RFC 8291 Appendix A byte for byte, the JWT, every
 kind in both languages, the drain with a fake `fetch`, `admin_push`), `dashboard/test/desk-owner-push*.test.ts(x)`, `dashboard/scripts/sw.test.mjs`,
 `dashboard/tools/vapid-keys/gen.test.mjs`, `dashboard/e2e/owner-push.spec.ts` (en and ar, desktop and phone, axe), `test/security/web_push_test.dart`.
 

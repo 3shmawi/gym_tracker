@@ -391,7 +391,9 @@ two new reasons).
 - `public.coach_join_claim(p_limit)` (definer, `service_role` only): the queue, a 10-minute claim, rows older than a
   day or not accepted dropped; returns `(id, gym_id, coach_name, tokens)`, tokens only while the person is an active
   trainee of the space. `public.coach_join_result(p_id, p_dead_tokens)` clears the row and deletes dead tokens.
-- Tests: `supabase/tests/coach_joined_push.test.sql`.
+- 0071: this claim and the other push claims pick their rows once in a `materialized` CTE, so the limit always holds. A
+  new queue does the same; never `in (select ... limit n for update skip locked)` (`push_claim_limits.test.sql` checks it).
+- Tests: `supabase/tests/coach_joined_push.test.sql`, `supabase/tests/push_claim_limits.test.sql`.
 
 ## Online coaching check-ins (migration 0058, C2a)
 - `coach_spaces.checkin_day` (default 5 = Friday); `memberships.checkin_weekday` (nullable) and `checkin_reminded_week` (server only): in no
