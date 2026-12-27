@@ -240,7 +240,7 @@ Desk version and last sync, private notes.
 - **New end date:** within grace, counted from the old end. After grace, counted from today, so a gym does
   not pay for days when it could not work. The owner can pick another date.
 - Never edited. A mistake is voided with a reason.
-- Rows survive a gym's deletion, without personal data. How long: ask an accountant (decision 8).
+- Rows survive a gym's deletion, without personal data. How long: ask an accountant (decision 6).
 
 ## 8. Subscription states
 
@@ -554,8 +554,11 @@ but the texts must agree.
 
 ### 10.6 Gyms that already joined
 
-**Yes, they need notice first.** They joined when the terms said nothing, and the approved design said 12 months. They may
-also have been told so in person.
+**None needs it today** (the owner, 2026-12-27): no gym was promised 12 months. The simplest path is to keep it that way: the new
+terms (PR 6) go live **before the first gym is added**, and every gym accepts them on joining. Check the list again before PR 11b.
+The rules below apply only to a gym that joins before PR 6.
+
+**Such a gym needs notice first.** It would have joined when the terms said nothing, and the approved design said 12 months.
 
 - Send the notice by email and on the dashboard, and record when. Ask the owner to accept the new terms.
 - Wait at least 30 days before `enforce_from`. The 90 days start no earlier than that date.
@@ -588,7 +591,7 @@ Sorted by urgency. Each line opens the place where it can be fixed. The page say
 noticed too.
 
 **Reports:** the console shows count, age and reason, never the text. Reading a reported message stays outside it, as today
-(decision 7).
+(decision 5).
 
 ## 12. Email
 
@@ -598,7 +601,7 @@ noticed too.
 
 | Part | Without a domain |
 |---|---|
-| Owner alerts (§4.6, PR 2) | Through the custom SMTP account that sends sign-in codes, if it is set up in Supabase; the repo can't show that. It must send from an address it is allowed to use |
+| Owner alerts (§4.6, PR 2) | Through the custom SMTP account that sends sign-in codes; the owner confirmed on 2026-12-27 that it is set up. `owner_api` can't read Supabase's copy, so the login goes in a function secret, `OWNER_MAIL_KEY`. PR 2 sends a real test alert |
 | Invites (PR 7) | The console shows a link to copy, and the owner sends it on WhatsApp |
 | Notice to existing gyms (§10.6) | Dashboard notice that the gym's owner must accept, plus a WhatsApp message |
 | Deletion warnings (PR 12) | Dashboard and WhatsApp, with proof, see below |
@@ -680,17 +683,15 @@ realistic made-up data, and the owner present the first time.
 ## 16. Decisions for the owner, most important first
 
 **Decided on 2026-12-27:** the address `azm-owner.pages.dev` in its own project, deletion after 90 days, and deletion warnings without
-email for now (§12).
+email for now (§12). Custom SMTP is set up. No gym was promised 12 months, and none needs notice today (§10.6).
 
 1. **Lawyer:** Law 151/2020 licensing, 90 days, terms and notice. *Recommended: now; it blocks PR 6.*
-2. **Was any gym promised 12 months?** *Recommended: that gym keeps 12 months; the others get 30 days' notice.*
-3. **Is custom SMTP set up in Supabase today?** Owner alerts depend on it. Blocks PR 2.
-4. **One-time Desk license:** does the Desk keep working after non-payment? *Recommended: yes, that is what was sold.*
-5. **Own passkey check** in place of Supabase's experimental one? *Recommended: yes.*
-6. **Which Supabase plan** are we on? Backups depend on it. *Recommended: Pro before any deletion.*
-7. **Reported messages:** where to read the text? *Recommended: keep it out of the console, as today.*
-8. **State lengths** (14, 30, 60 days), plan names and prices, and how long to keep payment records.
-9. **A USB security key** as the second or third passkey. *Recommended: yes.*
+2. **One-time Desk license:** does the Desk keep working after non-payment? *Recommended: yes, that is what was sold.*
+3. **Own passkey check** in place of Supabase's experimental one? *Recommended: yes.*
+4. **Which Supabase plan** are we on? Backups depend on it. *Recommended: Pro before any deletion.*
+5. **Reported messages:** where to read the text? *Recommended: keep it out of the console, as today.*
+6. **State lengths** (14, 30, 60 days), plan names and prices, and how long to keep payment records.
+7. **A USB security key** as the second or third passkey. *Recommended: yes.*
 
 ## 17. Safe choices made without asking
 
