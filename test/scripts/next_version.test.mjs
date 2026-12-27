@@ -74,6 +74,25 @@ test('a breaking dashboard-only commit is still skipped', () => {
   } finally { r.done(); }
 });
 
+test('commits that change only console/ and/or dashboard/ are skipped', () => {
+  const r = repo();
+  try {
+    r.commit('console/src/main.tsx', 'feat: owner console sign-in');
+    r.commit(['console/a.ts', 'dashboard/b.ts'], 'feat!: both sites');
+    assert.equal(r.next(), 'skip');
+    r.commit(['console/a.ts', 'supabase/x.sql'], 'fix: console and server');
+    assert.equal(r.next(), '1.2.4');
+  } finally { r.done(); }
+});
+
+test('a folder that only starts like console/ counts', () => {
+  const r = repo();
+  try {
+    r.commit('consoles/a.ts', 'feat: not the console');
+    assert.equal(r.next(), '1.3.0');
+  } finally { r.done(); }
+});
+
 test('docs-only commits still skip', () => {
   const r = repo();
   try {

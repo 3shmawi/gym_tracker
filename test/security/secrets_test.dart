@@ -16,6 +16,7 @@ void main() {
     'env',
     'scripts',
     'dashboard',
+    'console',
   ];
   const skippedDirs = {
     'build',

@@ -140,6 +140,18 @@ const [mine, theirs] = desk ? ['AZM_DESK_BUILD', 'AZM_WEB_MANAGE'] : ['AZM_WEB_M
 if (!bundle.includes(mine)) fail(`${desk ? 'dist-desk' : 'dist'}/ JS has no ${mine} marker`);
 if (bundle.includes(theirs)) fail(`${desk ? 'dist-desk' : 'dist'}/ JS contains ${theirs} (the other shell)`);
 
+// The owner console is a separate site (console/): neither build names it.
+const nameTheConsole = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) nameTheConsole(path);
+    else if (/AZM_OWNER_CONSOLE|azm-owner/.test(readFileSync(path, 'utf8'))) {
+      fail(`${desk ? 'dist-desk' : 'dist'}/${path.slice(dist.length)} names the owner console`);
+    }
+  }
+};
+nameTheConsole(dist);
+
 if (problems.length) {
   console.error(problems.map((p) => `✗ ${p}`).join('\n'));
   process.exit(1);

@@ -862,6 +862,13 @@ Check: turn notifications on in a staging build, send an announcement from the d
 ### Desk follow-up (N2a) deploy order
 Server first: migration `0040_desk_reminders.sql` (and the `desk_api` / `_shared/desk/rules.ts` change that accepts `reminders`), then the desk release. A desk that sends `reminders` ops before the server knows the table gets them refused. Ship check on the pilot PC: press WhatsApp on a member with a mobile; the default browser opens `wa.me` with the text and hands over to WhatsApp; try a message near 1,800 encoded characters (if it does not open, lower the cap in `whatsapp.ts` and `whatsapp.rs` together).
 
+## Owner console (Cloudflare Pages)
+`console/` ([feature doc](features/owner_console.md)) is deployed by Cloudflare Pages' Git integration: project `azm-owner`
+(https://azm-owner.pages.dev), production branch `main`, build command `npm run build`, output `dist`, root directory
+`console`, watch path `console/*`, preview deployments **None**. One variable, public: `VITE_SUPABASE_URL`. No GitHub secret.
+The one-time setup is in the feature doc. **Never rename or delete the project.** Commits that change only `console/` and/or
+`dashboard/` do not make a store release (`scripts/next_version.sh`).
+
 ## Desk releases
 Azm Desk ([features/desk.md](features/desk.md)) has two pipelines. Spec:
 [designs/desk_releases.md](designs/desk_releases.md) (R1 = signed releases;

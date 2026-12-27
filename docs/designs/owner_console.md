@@ -2,7 +2,8 @@
 
 - **Status: Approved** by the owner on 2026-12-27. The open decisions in §16 block only the PRs named there or in §14.
 - **Date:** 2026-12-26
-- **Built so far:** PR 1 (tables, audit log) and PR 2 (passkey sign-in server, alert emails):
+- **Built so far:** PR 1 (tables, audit log), PR 2 (passkey sign-in server, alert emails) and PR 3 (`console/`: sign-in,
+  setup, recovery and Security screens; it goes live when the owner enables the Pages deployments):
   [features/owner_console.md](../features/owner_console.md)
 - **Design:** https://claude.ai/artifact/PteMELZ27RbRzyxWVSW82R (25 screens, each in
   Arabic and English, light and dark, desktop and phone; every name and number in it is a sample)
@@ -711,7 +712,7 @@ only by its own dates or the owner's switch. The exception is a Desk on a subscr
 |---|---|---|---|
 | **1** | Migration: owner tables, sessions, challenges, audit log. No route yet | pgTAP roles, append-only, chain under parallel writes | Forward migration that drops them |
 | **2** | `owner_api`: enrol, sign in, second passkey, sign out everywhere, recovery, alerts, the daily email with the audit hash. **Before it:** the empty Pages project, MFA on both accounts, the mail port | Virtual authenticator, every refusal, interrupted and abandoned recovery, an old passkey during recovery, a flood of wrong codes, rate limits | Turn off `OWNER_API_ENABLED`; every route answers 404 |
-| **3** | `console/`: build, headers, sign-in and Security screens, CI marker check | Playwright, axe, RTL, CSP, build markers, no links from other builds | Publish an empty page. **Never delete the project** (§5) |
+| **3** (built) | `console/`: build, headers, sign-in and Security screens, CI marker check | Playwright, axe, RTL, CSP, build markers, no links from other builds | Publish an empty page. **Never delete the project** (§5) |
 | **4** | Audit log screen. **Security review and a recovery drill before going on** | Drill written down in the doc | Hide the screen |
 | **5** | List and page, read-only, without the state column and filter (they come with 8a); private notes | Column allowlist, no personal data | Turn the routes off |
 | **6** | Terms, privacy and D9 texts (§10.5), after the lawyer. A record of notices and acceptances | Both languages, links, acceptance stored | Publish the older version again, with a new date |
