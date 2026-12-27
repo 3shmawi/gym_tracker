@@ -1,12 +1,12 @@
 # Owner console
 
-- **Status: DRAFT.** Not approved. Don't build from it (docs/designs/README.md).
+- **Status: Approved** by the owner on 2026-12-27. The open decisions in §16 block only the PRs named there or in §14.
 - **Date:** 2026-12-26
 - **Design:** https://claude.ai/artifact/PteMELZ27RbRzyxWVSW82R (25 screens, each in
   Arabic and English, light and dark, desktop and phone; every name and number in it is a sample)
 - **Review:** `.claude/settings.json` turns on the EGM plugin, but its `/egm:` commands
   were not loaded in the session that wrote this. An independent reviewer that saw only
-  this file and the code was used instead (§18). Run `/egm:egm-review` before approval.
+  this file and the code was used instead, twice (§18).
 
 A private web app where the owner of Azm manages every gym and coach. One user.
 Gym owners keep the existing dashboard.

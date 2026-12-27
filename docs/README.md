@@ -15,7 +15,7 @@ Start with [`../CLAUDE.md`](../CLAUDE.md) (rules + stack), then:
 - [Build in public](social/journey_series.md) — the «من الصفر لحد النهارده» series: [timeline with sources](social/journey_timeline.md), episode plan and captions, renderer in `tool/journey_video/`
 - [Designs](designs/) — approved specs for big features, reviewed with EGM
 - [Online coaching](designs/online_coaching.md) (approved 2026-12-18; C1 done, C2 in progress, handoff: [handoff/online_coaching.md](handoff/online_coaching.md): a coach with clients and no gym; invite link, plans, weekly check-ins, messages, fees; phases C1–C4)
-- [Owner console](designs/owner_console.md) (**draft**, not approved: a private web app for the owner of Azm: passkey sign-in, every gym and coach, subscription states, deletion after non-renewal, usage counts)
+- [Owner console](designs/owner_console.md) (approved, being built: a private web app for the owner of Azm: passkey sign-in, every gym and coach, subscription states, deletion after non-renewal, usage counts)
 - [Real-time updates](designs/realtime.md) (a "something changed" signal over Supabase Realtime; server part: migration 0052)
 - **Next** (A and B approved 2026-12-25, health sync still a draft): [next features and how parallel sessions split them](handoff/next_features.md): [nutrition](designs/nutrition.md), [set effort](designs/set_effort.md), [health sync](designs/health_sync.md), [health data out of phone backups](designs/private_phone_data.md) (draft)
 - [Cardio in the plan and the workout](designs/cardio_logging.md) (approved 2026-12-23; PRs 1-4: server, planning, logging and progress in the app behind `cardio`, the coach's web editor and member progress; migration 0067)
