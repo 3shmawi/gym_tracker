@@ -298,6 +298,207 @@ void main() {
     expect(RegExp(r'\bcode text\b').hasMatch(migration), isFalse);
   });
 
+  // owner_api is public too (verify_jwt = false): a console session is not a
+  // Supabase session. docs/security.md → "Owner console".
+  group('Edge Function owner_api', () {
+    final dir = Directory('supabase/functions/owner_api');
+    // Its own files and the two shared ones it imports.
+    final sources = [
+      ...dir.listSync().whereType<File>().where(
+        (f) => f.path.endsWith('.ts') && !f.path.endsWith('.test.ts'),
+      ),
+      File('supabase/functions/_shared/read_json_body.ts'),
+      File('supabase/functions/_shared/read_body_bytes.ts'),
+    ];
+    String all() => sources.map((f) => f.readAsStringSync()).join('\n');
+    final migration = File('supabase/migrations/0073_owner_console_sign_in.sql')
+        .readAsStringSync();
+
+    test('is public by design and registered in config.toml', () {
+      final config = File('supabase/config.toml').readAsStringSync();
+      expect(
+        config,
+        matches(RegExp(r'\[functions\.owner_api\][^\[]*verify_jwt = false')),
+      );
+    });
+
+    test('logs only fixed words, never request data', () {
+      const words =
+          'ok|refused|throttled|invalid|no_session|blocked|error|mail_failed';
+      for (final file in sources) {
+        final text = file.readAsStringSync();
+        expect(
+          RegExp(r'console\.(info|debug|warn|trace|dir|error)').hasMatch(text),
+          isFalse,
+          reason: '${file.path} writes to the log',
+        );
+        for (final m in RegExp(r'console\.log\(([^)]*)\)').allMatches(text)) {
+          expect(
+            m.group(1),
+            matches(RegExp('^(word|"($words)")\$')),
+            reason: '${file.path}: console.log must print a fixed word only',
+          );
+        }
+      }
+    });
+
+    test('only index.ts reads the environment, and only four names', () {
+      for (final file in sources) {
+        if (file.path.endsWith('index.ts')) continue;
+        expect(
+          file.readAsStringSync(),
+          isNot(contains('Deno.env')),
+          reason: file.path,
+        );
+      }
+      final index = File('${dir.path}/index.ts').readAsStringSync();
+      final names = RegExp(r'Deno\.env\.get\("(\w+)"\)')
+          .allMatches(index)
+          .toList();
+      expect(names.length, 'Deno.env'.allMatches(index).length);
+      expect(names.map((m) => m.group(1)).toSet(), {
+        'OWNER_API_ENABLED',
+        'OWNER_MAIL_KEY',
+        'OWNER_MAIL_FROM',
+        'DESK_ADMIN_TOKEN',
+      });
+    });
+
+    test('answers one origin only and never reads a Supabase login', () {
+      final text = all();
+      expect(
+        RegExp(r'https://[\w.-]+\.pages\.dev')
+            .allMatches(text)
+            .map((m) => m.group(0))
+            .toSet(),
+        {'https://azm-owner.pages.dev'},
+      );
+      expect(text, isNot(contains('"*"')));
+      expect(text, isNot(contains("'*'")));
+      expect(text, isNot(contains('_shared/cors.ts')));
+      expect(text, isNot(contains('service_role')));
+      expect(
+        text,
+        isNot(matches(RegExp('["\']authorization["\']', caseSensitive: false))),
+      );
+    });
+
+    test('keeps its dependencies pinned and locked', () {
+      final deno = File('${dir.path}/deno.json').readAsStringSync();
+      expect(deno, matches(RegExp(r'npm:@supabase/server@\d+\.\d+\.\d+"')));
+      expect(
+        deno,
+        matches(RegExp(r'npm:@simplewebauthn/server@\d+\.\d+\.\d+"')),
+      );
+      expect(deno, matches(RegExp(r'jsr:@std/assert@\d+\.\d+\.\d+"')));
+      expect(File('${dir.path}/deno.lock').existsSync(), isTrue);
+    });
+
+    test('its database functions open to the secret key only', () {
+      final code = migration
+          .split('\n')
+          .where((line) => !line.trimLeft().startsWith('--'))
+          .join('\n');
+      expect(code, isNot(contains('create policy')));
+      final grants = RegExp(r'\bgrant\b[^;]*;').allMatches(code).toList();
+      expect(grants, isNotEmpty);
+      for (final grant in grants) {
+        expect(grant.group(0), contains('to service_role'));
+        expect(grant.group(0), isNot(contains('anon')));
+        expect(grant.group(0), isNot(contains('authenticated')));
+      }
+    });
+
+    test('calls only the public owner_console functions', () {
+      final text = all();
+      final called = RegExp('"(owner_[a-z_]+)"')
+          .allMatches(text)
+          .map((m) => m.group(1)!)
+          .toSet();
+      expect(called, isNotEmpty);
+      // Making a code and lifting a block are for the SQL editor alone.
+      for (final name in called) {
+        expect(name, startsWith('owner_console_'));
+        expect(migration, contains('create function public.$name('));
+      }
+    });
+
+    test('the deploy turns the console off before anything can fail', () {
+      final workflow = File('.github/workflows/supabase.yml')
+          .readAsStringSync();
+      final off = workflow.indexOf('- name: Turn the owner console off\n');
+      final push = workflow.indexOf('- name: Push migrations\n');
+      expect(off, isNonNegative);
+      expect(off, lessThan(push));
+      final step = workflow.substring(off, push);
+      expect(
+        step,
+        contains(
+          "if: steps.ref.outputs.ready == 'true' && "
+          "vars.OWNER_API_ENABLED != 'true'\n",
+        ),
+      );
+      expect(
+        step,
+        contains('run: supabase secrets set OWNER_API_ENABLED=false '),
+      );
+    });
+
+    test('a bad mail value fails the deploy only after the switch is set', () {
+      final workflow = File('.github/workflows/supabase.yml')
+          .readAsStringSync();
+      final start = workflow.indexOf('- name: Set the owner console keys\n');
+      final step = workflow.substring(
+        start,
+        workflow.indexOf('- name: Set the guide key\n'),
+      );
+      final set = step.indexOf('supabase secrets set --env-file');
+      expect(set, isNonNegative);
+      expect('exit 1'.allMatches(step), hasLength(1));
+      expect(step.indexOf('exit 1'), greaterThan(set));
+    });
+
+    test('the hourly run fails when the console is on and cannot send', () {
+      final workflow = File('.github/workflows/owner-mail.yml')
+          .readAsStringSync();
+      // Each of these branches ends the run with an error.
+      for (final condition in [
+        r'if [ -z "$ENV_PROD_JSON" ] || [ -z "$DESK_ADMIN_TOKEN" ]; then',
+        r'if [ -z "$url" ]; then',
+        '404)',
+        r'if [ "$mail" != ready ]; then',
+        r'if [ "${failed:-0}" -gt 0 ]; then',
+        '*)',
+      ]) {
+        final start = workflow.indexOf(condition);
+        expect(start, isNonNegative, reason: condition);
+        final end = workflow.indexOf(RegExp(r'\n +(fi|;;)\n'), start);
+        expect(
+          workflow.substring(start, end),
+          allOf(contains('::error::'), contains('exit 1')),
+          reason: condition,
+        );
+      }
+      expect(workflow, contains(r'if [ "$OWNER_API_ENABLED" != true ]; then'));
+    });
+
+    test('has a text for every kind of email', () {
+      final check = RegExp(r'kind text not null check \(kind in \(([^)]*)\)')
+          .firstMatch(migration)!
+          .group(1)!;
+      final mail = File('${dir.path}/mail.ts').readAsStringSync();
+      final list = RegExp(r'MAIL_KINDS = \[([^\]]*)\]')
+          .firstMatch(mail)!
+          .group(1)!;
+      Set<String?> words(String text, String quote) =>
+          RegExp('$quote([a-z_]+)$quote')
+              .allMatches(text)
+              .map((m) => m.group(1))
+              .toSet();
+      expect(words(list, '"'), words(check, "'"));
+    });
+  });
+
   test('invite cards and function secrets cannot be committed by accident', () {
     final ignore = File('.gitignore').readAsStringSync();
     expect(ignore, contains('invites-*.pdf'));

@@ -430,6 +430,13 @@ verify_jwt = true
 enabled = true
 verify_jwt = false
 
+# Owner console (docs/designs/owner_console.md §4): its sessions are its own,
+# not Supabase ones, so the JWT check is off. The function answers only its own
+# origin, checks passkeys itself, and is off until OWNER_API_ENABLED is "true".
+[functions.owner_api]
+enabled = true
+verify_jwt = false
+
 # Azm Desk sync (docs/designs/gym_desk.md §6.4): the desk PC has no Supabase
 # session, so the JWT check is off. The function authenticates every route but
 # `pair` itself (SHA-256 of the x-desk-key header against gym_desks.key_hash),
