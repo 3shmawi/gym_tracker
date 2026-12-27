@@ -15,8 +15,9 @@ Gym owners keep the existing dashboard.
 
 1. **Our own passkey check** in a new Edge Function, `owner_api`. Supabase Auth passkeys
    are not used, and no Supabase Auth account can open the console (§4).
-2. **Its own free Cloudflare Pages address**, `<project>.pages.dev`, decided by the owner on 2026-12-27. Pick the name once and never
-   rename or delete the project (§5). No domain means no email from us, which needs another answer (§12).
+2. **Its own free Cloudflare Pages address**, `azm-owner.pages.dev`, decided by the owner on 2026-12-27. Never
+   rename or delete the project (§5). No domain means no email from us, so gyms are
+   warned in the dashboard and on WhatsApp (§12).
 3. **Delete after 90 days at the earliest**, never automatically (§10). The owner confirmed 90 on 2026-12-27.
 4. **Nothing changes for a gym that already joined** until it has had written notice and the
    owner has switched that gym on (§9.4).
@@ -95,7 +96,7 @@ cryptography, has a security review before release, and ships before any screen 
 ### 4.3 How it works
 
 ```
-Browser (<project>.pages.dev)
+Browser (azm-owner.pages.dev)
    │  passkey assertion, then a session token kept in memory
    ▼
 Edge Function owner_api   (verify_jwt = false, like desk_api)
@@ -171,15 +172,17 @@ sign-in, but the home page shows it in red.
 
 The owner decided on 2026-12-27: a free Cloudflare Pages address, in a **new Pages project** of its own.
 
-- A passkey works only for the domain it was made on (its RP ID). The RP ID is the exact host, `<project>.pages.dev`.
+- A passkey works only for the domain it was made on (its RP ID). The RP ID is the exact host, `azm-owner.pages.dev`.
+- **Whether the name is free was not checked.** Cloudflare may give a different address if it is taken. Create the project and read its
+  real address before PR 2 sets the RP ID. If it isn't exactly this one, ask the owner before any passkey is made.
 - `pages.dev` is on the Public Suffix List (checked 2026-12-27 in two npm copies of it, `psl` 1.15.0 and `tldts` 7.6.10; Cloudflare's
   docs don't mention it). So browsers treat each project as its own site, and no other project can use our passkeys.
 - **The name is final.** Cloudflare can't rename a `*.pages.dev` address; the only way is to delete the project and make a new one
   ([known issues](https://developers.cloudflare.com/pages/platform/known-issues/), source `f49b5fc`). That breaks every passkey, and
   someone else might take the old name. To take the console offline, publish an empty page. Never delete the project.
 - If the address is ever lost, recovery (§4.4) registers new passkeys on a new one.
-- **Previews are a real risk:** `<branch>.<project>.pages.dev` is under our host, so a page there may ask for our passkeys. Preview
-  deployments are turned off, and `owner_api` accepts exactly one origin, `https://<project>.pages.dev`.
+- **Previews are a real risk:** `<branch>.azm-owner.pages.dev` is under our host, so a page there may ask for our passkeys. Preview
+  deployments are turned off, and `owner_api` accepts exactly one origin, `https://azm-owner.pages.dev`.
 - **The Cloudflare account can replace the console's code**, so it is as sensitive as the Supabase login: MFA with two authenticators
   before PR 3, and a deploy token limited to Pages.
 - **`azmm.pages.dev` and `azmm-dash.pages.dev` neither host the console nor link to it.** A test searches the website, dashboard, Desk
@@ -237,7 +240,7 @@ Desk version and last sync, private notes.
 - **New end date:** within grace, counted from the old end. After grace, counted from today, so a gym does
   not pay for days when it could not work. The owner can pick another date.
 - Never edited. A mistake is voided with a reason.
-- Rows survive a gym's deletion, without personal data. How long: ask an accountant (decision 9).
+- Rows survive a gym's deletion, without personal data. How long: ask an accountant (decision 8).
 
 ## 8. Subscription states
 
@@ -585,7 +588,7 @@ Sorted by urgency. Each line opens the place where it can be fixed. The page say
 noticed too.
 
 **Reports:** the console shows count, age and reason, never the text. Reading a reported message stays outside it, as today
-(decision 8).
+(decision 7).
 
 ## 12. Email
 
@@ -598,17 +601,18 @@ noticed too.
 | Owner alerts (§4.6, PR 2) | Through the custom SMTP account that sends sign-in codes, if it is set up in Supabase; the repo can't show that. It must send from an address it is allowed to use |
 | Invites (PR 7) | The console shows a link to copy, and the owner sends it on WhatsApp |
 | Notice to existing gyms (§10.6) | Dashboard notice that the gym's owner must accept, plus a WhatsApp message |
-| Deletion warnings (PR 12) | **Open**, see below |
+| Deletion warnings (PR 12) | Dashboard and WhatsApp, with proof, see below |
 
-**Deletion warnings need proof that the gym's owner saw them.** Until the owner chooses, PR 12 and PR 14 stay blocked:
+**Deletion warnings need proof that the gym's owner saw them.** The owner chose on 2026-12-27 to start **without email**:
 
-- **A. Without email (recommended to start):** a warning counts as delivered when the gym's owner taps "I've read this" in the
-  dashboard, or when the console's owner sends the prepared WhatsApp message by hand and records the date and the reply. No proof
-  means that the date moves. A gym that never answers is therefore never deleted, only suspended.
-- **B. Email with delivery reports:** needs a domain used **only for email**, at a yearly cost. The console and its passkeys stay
-  on `pages.dev`.
+- A warning counts as delivered when the gym's owner taps "I've read this" in the dashboard, or when the console's owner sends the
+  prepared WhatsApp message by hand and records the date and the reply. A message with no reply is not proof.
+- No proof means that the date moves. **A gym that never answers is never deleted**, only suspended, so its data stays with us.
+  The home page lists these gyms.
+- **Later, if gyms don't answer:** email with delivery reports. It needs a domain used only for email, at a yearly cost. The console
+  and its passkeys stay on `pages.dev`.
 
-Where this document says a warning is emailed, read it as the channel chosen here.
+Where this document says a warning is emailed, read it as these two channels.
 
 ## 13. Tests that must exist
 
@@ -675,19 +679,18 @@ realistic made-up data, and the owner present the first time.
 
 ## 16. Decisions for the owner, most important first
 
-**Decided on 2026-12-27:** a free `pages.dev` address in its own project, and deletion after 90 days.
+**Decided on 2026-12-27:** the address `azm-owner.pages.dev` in its own project, deletion after 90 days, and deletion warnings without
+email for now (§12).
 
-1. **Deletion warnings without email:** A or B in §12? Blocks PR 12 and 14. *Recommended: A now, B if gyms don't answer.*
-2. **Lawyer:** Law 151/2020 licensing, 90 days, terms and notice. *Recommended: now; it blocks PR 6.*
-3. **Was any gym promised 12 months?** *Recommended: that gym keeps 12 months; the others get 30 days' notice.*
-4. **The Pages project name,** final once used, and is custom SMTP set up in Supabase today? Both block PR 2.
-   *Recommended name: `azm-owner`; whether it is free was not checked.*
-5. **One-time Desk license:** does the Desk keep working after non-payment? *Recommended: yes, that is what was sold.*
-6. **Own passkey check** in place of Supabase's experimental one? *Recommended: yes.*
-7. **Which Supabase plan** are we on? Backups depend on it. *Recommended: Pro before any deletion.*
-8. **Reported messages:** where to read the text? *Recommended: keep it out of the console, as today.*
-9. **State lengths** (14, 30, 60 days), plan names and prices, and how long to keep payment records.
-10. **A USB security key** as the second or third passkey. *Recommended: yes.*
+1. **Lawyer:** Law 151/2020 licensing, 90 days, terms and notice. *Recommended: now; it blocks PR 6.*
+2. **Was any gym promised 12 months?** *Recommended: that gym keeps 12 months; the others get 30 days' notice.*
+3. **Is custom SMTP set up in Supabase today?** Owner alerts depend on it. Blocks PR 2.
+4. **One-time Desk license:** does the Desk keep working after non-payment? *Recommended: yes, that is what was sold.*
+5. **Own passkey check** in place of Supabase's experimental one? *Recommended: yes.*
+6. **Which Supabase plan** are we on? Backups depend on it. *Recommended: Pro before any deletion.*
+7. **Reported messages:** where to read the text? *Recommended: keep it out of the console, as today.*
+8. **State lengths** (14, 30, 60 days), plan names and prices, and how long to keep payment records.
+9. **A USB security key** as the second or third passkey. *Recommended: yes.*
 
 ## 17. Safe choices made without asking
 
