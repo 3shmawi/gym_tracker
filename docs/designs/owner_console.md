@@ -21,8 +21,8 @@ Gym owners keep the existing dashboard.
 3. **Delete after 90 days at the earliest**, never automatically (§10). The owner confirmed 90 on 2026-12-27.
 4. **Nothing changes for a gym that already joined** until it has had written notice and the
    owner has switched that gym on (§9.4).
-5. **Azm Desk is part of the subscription**, not sold once (the owner, 2026-12-27; it replaces the first half of D9). When the
-   subscription ends, the Desk becomes read-only by the same dates; search, print, backup and export always work (§8.4).
+5. **Two plans** (the owner, 2026-12-27; they replace the pricing in D9): a **subscription** with everything, and **Desk offline**, paid
+   once, which never locks but has no Cloud after its first month (§7.1).
 6. **Lawyer before enforcement.** Terms, privacy text, and Egypt's data protection law (§10.6).
 
 ## 2. Scope
@@ -235,7 +235,7 @@ Desk version and last sync, private notes.
   time are stored. The new terms must therefore be live first (PR 6).
 - **A gym with a Desk can't start a paid subscription until its own Desk is on the PR 8b version or later**: an older one would lock
   on day 14. The server checks the version that the Desk reports and refuses.
-  Before that, a trial with a Desk is 14 days. `perpetual` is never offered in the console.
+  Before that, a trial with a Desk is 14 days. This doesn't affect Desk offline, whose license never locks.
   Other lengths work for web-only gyms and coaches.
 - The console shows the invite text and link to copy; the owner sends it (§12).
 - An owner who already has an Azm account keeps it. One person can own several gyms.
@@ -248,6 +248,32 @@ Desk version and last sync, private notes.
   that is not in the future.
 - Never edited. A mistake is voided with a reason.
 - Rows survive a gym's deletion, without personal data. How long: ask an accountant (decision 4).
+
+### 7.1 The two plans
+
+| | Subscription (the main offer) | Desk offline, paid once |
+|---|---|---|
+| License | `subscription` | `perpetual`, with `cloud_until` **always set**. Empty would mean Cloud for ever, so the server refuses it |
+| Customers, payments, attendance on the PC | Yes | Yes, for ever |
+| Backup | On the PC and in Cloud | On the PC and an outside folder (USB) only |
+| Web dashboard, members' app, owner alerts | Yes | Only in the free first month of Cloud |
+| Updates | While subscribed | One year (`updates_until`), then paid |
+| Support | While subscribed | A fixed period, written in the terms |
+| When it ends | The states in §8.1 | Cloud ends by §8.1. The Desk never locks |
+
+- **Price:** the owner wants offline to cost about 2 to 3 years of the subscription, so that the subscription stays the better offer.
+  This is a starting point, not market data. Real prices stay out of this public repository.
+- **Internet** is needed to pair the PC once, and for updates.
+- **Security and data-loss fixes** go to every Desk, also after `updates_until`. *Safe choice; the owner can change it.*
+- **Outside backup:** a warning stays on the Desk's home screen when no copy has reached the outside folder for 7 days, or none is
+  chosen. Today the app has no way to choose that folder, so PR 8c adds it.
+- **Moving to a new PC** needs the backup keys. For this plan they are kept with the Desk record (§8.4) even after its Cloud data is
+  deleted, and a recovery file can be saved next to the backup.
+- **Moving to Cloud later:** paying for Cloud only moves `cloud_until`; the license stays `perpetual`, and the Desk uploads everything
+  again. When Cloud ends, the gym is back to the offline Desk it bought.
+- **The first month of Cloud** leaves data on our servers. The 90 days and the warnings in §10 apply to it too, and the gym is told
+  so when it starts. It can also ask for an earlier deletion.
+- The home page doesn't report an offline Desk as "not syncing" once its Cloud has ended.
 
 ## 8. Subscription states
 
@@ -284,7 +310,7 @@ Deletion is possible from **S + 90** at the earliest (§10). Coaches follow the 
   so a failed job can neither lock a gym nor leave one open.
 - **`enforce_from` empty means today's behaviour, unchanged.** That includes today's rule in `desk_api`, which refuses sync once
   `cloud_until` has passed. The new function is used only where the date is set. Otherwise an expired gym would get Cloud back.
-- **A `subscription` gets `enforce_from` when it is created**, the same day, and only with accepted terms. So the state, `desk_api` and
+- **A gym on either plan (§7.1) gets `enforce_from` when it is created**, the same day, and only with accepted terms. So the state, `desk_api` and
   the Desk's token agree from PR 8b, and Cloud backup goes on during the 14 days of grace. The Desk's own check of `cloud_until`
   before it pushes changes in the same PR.
 - **Coaches** get a license row too: `admin_create_coach_space` creates none today, so they would never expire.
@@ -332,9 +358,8 @@ The owner decided the three plan and history rules below on 2026-12-27.
 
 ### 8.4 Azm Desk, including offline
 
-- **The Desk is part of the subscription.** It follows the states in §8.1, on its own PC too. Nothing on the PC is ever deleted by us.
-- `perpetual` stays in the database for tests and demos, and for any Desk already paired with it. Such a Desk never locks; only its
-  sync, cloud backup and web stop.
+- **On a subscription,** the Desk follows the states in §8.1, on its own PC too. Nothing on the PC is ever deleted by us.
+- **Desk offline** (`perpetual`, §7.1) never locks, in any state. Only its sync, cloud backup and web stop.
 - **A trap:** today, deleting a gym also deletes its license and Desk key. The Desk would get a 401 and take itself for revoked. So a
   small record of the license and Desk key hash is kept outside the gym's data, and `desk_api` answers `cloud_deleted`. The Desk then
   says that the Cloud data is gone and stays read-only (or keeps working, if `perpetual`), with search, print, backup and export. It
@@ -462,7 +487,7 @@ The privacy policy gets one line saying that Azm's operator sees usage counts pe
 
 `enforce_from` is a new column on `gym_licenses`.
 
-- **New subscriptions** get it on creation (§8.1).
+- **New gyms on either plan** get it on creation (§8.1).
 - **Every other gym** has it empty until the owner sets it, with a passkey. The server refuses a date less than 30 days after the
   recorded notice.
 - **When PR 11b switches the dashboard and app rules on**, a gym whose S is already past gets that day as its `enforce_from`, so it
@@ -508,7 +533,7 @@ time to return, and the four warnings are spread out. It also matches the 90 day
 | Announcements, requests, activity log, staff roles | Deleted |
 | Coach messages, check-ins sent to a coach, coach fees | Deleted, as already happens 30 days after a client leaves |
 | Files: `gym-logos`, `desk-snapshots`, `desk-photos`, Cloudinary pictures | Deleted through each service's API; rows alone don't remove files |
-| Backup keys (`private.gym_backup_keys`) | Deleted with the gym's row, so our left-over copies can't be read. The gym keeps its own in the export |
+| Backup keys (`private.gym_backup_keys`) | Deleted with the gym's row, so our left-over copies can't be read. The gym keeps its own in the export. **Desk offline:** first copied to the Desk record, because its PC still needs them |
 | **Workouts** | **Kept by the member** |
 | **The member's current plan** | **Copied** to their own plan, unless they already copied this version. If they already have an own plan, that one stays in use and the gym's is kept in a new `archived_plans` table that the app can open |
 | **Body entries, body photos, own notes, own nutrition** | **Kept.** Sharing with the gym ends |
@@ -563,7 +588,7 @@ This spec replaces "12 months" with "90 days, with notice". In the PR that turns
 
 | File | Change |
 |---|---|
-| `docs/designs/gym_desk.md` D9, §6.7 (ops row), §6.10 | 12 months → 90 days; warnings 60, 30, 7 **and 1**; the Desk license is part of the subscription |
+| `docs/designs/gym_desk.md` D9, §6.7 (ops row), §6.10 | 12 months → 90 days; warnings 60, 30, 7 **and 1**; the two plans of §7.1 |
 | `docs/designs/gym_desk.md` §6.13 | A gym's own request: after 30 days. Say how it differs from non-renewal |
 | `docs/designs/gym_desk.md` §6.5 | `needs_full_upload` after a purge: a deleted gym starts as a new gym; its Desk pairs again |
 | `docs/decisions/gym_desk.md`, `docs/features/desk.md` | Add the states, the token and the 90 days |
@@ -610,7 +635,7 @@ Sorted by urgency. Each line opens the place where it can be fixed. The page say
 | Failed jobs | Last run failed, or no success for twice the normal interval |
 | Alerts or warnings not sent | Any failed row in the outbox |
 | Renewals due | Within 30 days, or in grace |
-| Desk not syncing | No contact for 48 hours, for a gym on Cloud that is not suspended |
+| Desk not syncing | No contact for 48 hours, for a gym on Cloud that is not suspended. Never for Desk offline after its Cloud month |
 | Gone quiet | No staff activity and no workouts for 3 times the gym's usual gap, at least 5 days |
 | New sign-ups | Invite accepted in the last 7 days. Also invites that expired |
 
@@ -628,7 +653,7 @@ noticed too.
 
 | Part | Without a domain |
 |---|---|
-| Owner alerts (§4.6, PR 2) | Through the custom SMTP account that sends sign-in codes; the owner confirmed on 2026-12-27 that it is set up. `owner_api` can't read Supabase's copy, so the login goes in a function secret, `OWNER_MAIL_KEY`. **Edge Functions can't use ports 25 and 587** (Supabase's limits page, source `9824607`), so the provider must accept port 465 or have an HTTP API. Check it before PR 2, which sends a real test alert |
+| Owner alerts (§4.6, PR 2) | Through the custom SMTP account that sends sign-in codes; the owner confirmed on 2026-12-27 that it is set up. `owner_api` can't read Supabase's copy, so a key goes in a function secret, `OWNER_MAIL_KEY`. The service is **Brevo**. Edge Functions can't use ports 25 and 587 (Supabase's limits page, source `9824607`), so use [Brevo's HTTP API](https://www.brevo.com/blog/send-email-python/) with its own key. Its free plan is said to allow 300 emails a day, shared with sign-in codes. Without a domain, [Brevo replaces a free sender address](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders) such as a Gmail one with one of its own, so alerts may land in spam. Seen as search results on 2026-12-27; read the pages before PR 2, which sends a real test alert |
 | Invites (PR 7) | The console shows a link to copy, and the owner sends it on WhatsApp |
 | Notice to existing gyms (§10.6) | Dashboard notice that the gym's owner must accept, plus a WhatsApp message |
 | Deletion warnings (PR 12) | Dashboard and WhatsApp, with proof, see below |
@@ -672,7 +697,8 @@ the states on both sides of each boundary, every empty and filled combination of
 
 Small PRs, in order, in two stages agreed with the owner on 2026-12-27:
 
-- **Stage 1, before the first paying gym:** PR 1 to 8, then 8a and 8b before the first gym with a paid Desk.
+- **Stage 1, before the first paying gym:** PR 1 to 8, then 8a and 8b before the first subscription
+  with a Desk. **Desk offline needs only PR 6, 7, 8 and 8c**, so it can be sold before 8a and 8b.
 - **Stage 2, after the first few gyms:** PR 9 to 14, deletion last.
 
 The first change a gym can see is the new terms in PR 6. No gym loses any web access before PR 11b, and then
@@ -690,6 +716,7 @@ only by its own dates or the owner's switch. The exception is a Desk on a subscr
 | **8** | Payments, renewal, end dates, `subscription` license. Nothing enforced | Money rules, void, renewal dates | Turn the route off; data stays |
 | **8a** | `gym_state`, overrides and the guards, used by nobody yet | Every write is guarded; an expired gym with an empty `enforce_from` still gets 402 | Guard returns true (one function) |
 | **8b** | Desk: signed token, server dates, `cloud_deleted` | Clock back and far ahead, 14 days offline, renewal, grace still backs up, old version refused, perpetual never locks | A server flag tells Desks to ignore the state and **allow writes**. Never "today's rules": those lock every paid Desk after day 14 |
+| **8c** | Desk offline: the plan in the console, choosing the outside folder, the 7-day warning, the recovery file, `updates_until` | No USB, full USB, folder gone; restore on a new PC with no Cloud data; empty `cloud_until` refused; never locks | Hide the plan; Desks already sold keep working |
 | **9** | Nightly counts, usage screens, dependence level | Counts against fixtures, no demo, small numbers hidden | Unschedule the job |
 | **10** | Home page, job heartbeats | Each rule on both sides of its limit | Turn the route off |
 | **11a** | "Export everything" | Contents, access, no member health data, expiry | Turn the route off |
@@ -705,7 +732,8 @@ realistic made-up data, and the owner present the first time.
 
 | Risk | Answer |
 |---|---|
-| The first gym's owner "buys software once" (gym_desk §1), and the Desk is now a subscription | Agree the price and the yearly renewal before the pilot starts |
+| An offline gym loses its PC and has no outside copy | The 7-day warning, the recovery file, and a clear line in the terms. We can't restore what never reached us |
+| Offline is sold cheaply and nobody subscribes | It costs 2 to 3 years of the subscription, and updates are paid after a year |
 | A mistake in our own sign-in code | Small surface, known library, second check in the database, review at PR 4 |
 | Owner loses all passkeys and the Supabase login | Two authenticators and paper codes. Without them, only Supabase support can help |
 | A guard blocks a gym that paid | Empty by default, one gym at a time, one function to turn it all off |
@@ -716,13 +744,13 @@ realistic made-up data, and the owner present the first time.
 ## 16. Decisions for the owner, most important first
 
 **Decided on 2026-12-27:** the address `azm-owner.pages.dev` in its own project, deletion after 90 days, and deletion warnings without
-email for now (§12). Custom SMTP is set up. No gym was promised 12 months, and none needs notice today (§10.6). The Desk is part of the
-subscription (§8.4). Our own passkey check (§4). Building in two stages (§14).
+email for now (§12). Custom SMTP is set up. No gym was promised 12 months, and none needs notice today (§10.6). Two plans, a
+subscription and Desk offline (§7.1). Our own passkey check (§4). Building in two stages (§14).
 
 1. **Lawyer:** Law 151/2020 licensing, 90 days, terms and notice. *Recommended: now; it blocks PR 6.*
 2. **Which Supabase plan** are we on? Backups depend on it. *Recommended: Pro before any deletion.*
 3. **Reported messages:** where to read the text? *Recommended: keep it out of the console, as today.*
-4. **State lengths** (14, 30, 60 days), plan names and prices, and how long to keep payment records.
+4. **State lengths** (14, 30, 60 days), the prices, the length of support for Desk offline, and how long to keep payment records.
 5. **A USB security key** as the second or third passkey. *Recommended: yes.*
 
 ## 17. Safe choices made without asking
