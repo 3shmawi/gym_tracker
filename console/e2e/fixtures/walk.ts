@@ -34,6 +34,27 @@ export async function walk(owner: Console, visit: (screen: string) => Promise<vo
   await page.getByTestId('done-sign-in').click();
   await signIn(owner);
   await visit('Security');
+  await page.getByTestId('nav-audit').click();
+  await expect(page.getByTestId('audit')).toBeVisible();
+  await page.getByTestId('filter-problems').click();
+  await expect(page.getByTestId('audit-empty')).toBeVisible();
+  await visit('AuditEmpty');
+  for (let i = 0; i < 50; i++) owner.db.write('sign_in', 'ok', { passkey: 'iPhone' });
+  owner.db.write('revoke_passkey', 'refused', { gym: 'Sample Gym', reason: 'A sample reason, long enough to wrap onto a second line.', passkey: 'iPhone', about: 'x'.repeat(60) });
+  await page.getByTestId('filter-all').click();
+  await expect(page.getByTestId('older')).toBeVisible();
+  await visit('Audit');
+  const entry = owner.db.log[0]!;
+  const action = entry.action;
+  entry.action = 'sign_out';
+  // The chain is read with the newest page.
+  await page.getByTestId('nav-security').click();
+  await page.getByTestId('nav-audit').click();
+  await expect(page.getByTestId('chain-broken')).toBeVisible();
+  await visit('AuditBroken');
+  entry.action = action;
+  await page.getByTestId('nav-security').click();
+  await expect(page.getByTestId('log')).toBeVisible();
   await page.getByTestId('add').click();
   await visit('DialogAdd');
   await page.getByTestId('dialog-cancel').click();

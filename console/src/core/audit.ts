@@ -1,5 +1,5 @@
 // Every action and result the database can write to the log (migrations 0072
-// and 0073; test/i18n.test.ts compares this list with them).
+// to 0075; test/i18n.test.ts compares this list with them).
 
 export const LOG_ACTIONS = [
   'add_passkey',

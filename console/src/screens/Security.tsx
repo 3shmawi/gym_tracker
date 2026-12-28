@@ -1,23 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { call } from '../core/api.ts';
-import { atTotalLimit, minutesSeconds, WARN_MS } from '../core/clock.ts';
-import { endSession, sessionTimes } from '../core/session.ts';
+import { endSession } from '../core/session.ts';
 import type { Passkey, SecurityData } from '../core/shapes.ts';
 import { errorText, fill, logAction, logResult, useI18n, type ErrorKind } from '../i18n/index.ts';
-import { Brand, ToggleButtons, type Toggles } from '../ui/frame.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { Banner, Button, ErrorText, Item, Title, useAlive } from '../ui/parts.tsx';
+import { Banner, Button, ErrorText, Item, useAlive } from '../ui/parts.tsx';
+import { Shell, type ShellProps } from '../ui/shell.tsx';
 import { ActionDialog, type Action } from './ActionDialog.tsx';
-import type { ComponentChildren } from 'preact';
 
-export function Security({ toggles, banner, left, onSignedOut, onGone }: {
-  toggles: Toggles;
-  banner: ComponentChildren;
-  /** Milliseconds until the session ends. */
-  left: number;
-  onSignedOut: () => void;
-  onGone: (error: 'no_session' | 'not_found') => void;
-}) {
+export function Security({ onGone, ...shell }: ShellProps & { onGone: (error: 'no_session' | 'not_found') => void }) {
   const { t, date } = useI18n();
   const [data, setData] = useState<SecurityData | null>(null);
   const [error, setError] = useState<ErrorKind | null>(null);
@@ -42,96 +33,47 @@ export function Security({ toggles, banner, left, onSignedOut, onGone }: {
     void load();
   }, []);
 
-  function signOut() {
-    // The request leaves with the token; the page forgets it at once.
-    void call('sign_out', {});
-    endSession();
-    onSignedOut();
-  }
-
   function finished(what: Action) {
     setAction(null);
     if (what.kind === 'sign_out_everywhere' || (what.kind === 'revoke' && what.passkey.current)) {
       endSession();
-      onSignedOut(); return;
+      shell.onSignOut(); return;
     }
     setDone(what.kind === 'add' ? 'added' : 'revoked');
     void load();
   }
 
-  const warn = left <= WARN_MS;
   return (
-    <div class="screen">
-      <header class="header">
-        <Brand />
-        <div class="header-tools">
-          <span class="ends">
-            <Icon name="lock" />
-            <span>{t.endsIn}</span>
-            <bdi dir="ltr" class="num" data-testid="ends-in">
-              {minutesSeconds(left)}
-            </bdi>
-          </span>
-          <ToggleButtons {...toggles} />
-          <button type="button" class="btn sign-out" onClick={signOut} aria-label={t.signOut} data-testid="sign-out">
-            <Icon name="out" />
-            <span class="btn-text">{t.signOut}</span>
-          </button>
-        </div>
-      </header>
-      {banner}
-      <main class="page" aria-busy={loading}>
+    <Shell {...shell} tab="security" busy={loading} onStay={() => void load()} title={t.securityTitle} sub={t.securitySub}>
+      <p class="notice" role="status">
+        {done === 'added' ? t.added : done === 'revoked' ? t.revoked : ''}
+      </p>
+      <ErrorText text={error && errorText(t, error, 'action')} />
+      {error && (
         <div>
-          <Title>{t.securityTitle}</Title>
-          <p class="sub">{t.securitySub}</p>
+          <Button onClick={() => void load()} busy={loading} testid="retry">
+            {t.retry}
+          </Button>
         </div>
-        {warn && (
-          <Banner
-            tone="warn"
-            icon="clock"
-            title={t.warnTitle}
-            testid="session-warning"
-            action={
-              atTotalLimit(sessionTimes()) ? undefined : (
-                <Button onClick={() => void load()} busy={loading} testid="stay">
-                  {t.stay}
-                </Button>
-              )
-            }
-          >
-            {atTotalLimit(sessionTimes()) ? t.warnTotalBody : t.warnBody}
-          </Banner>
-        )}
-        <p class="notice" role="status">
-          {done === 'added' ? t.added : done === 'revoked' ? t.revoked : ''}
-        </p>
-        <ErrorText text={error && errorText(t, error, 'action')} />
-        {error && (
-          <div>
-            <Button onClick={() => void load()} busy={loading} testid="retry">
-              {t.retry}
-            </Button>
+      )}
+      {data ? (
+        <Content data={data} date={date} onAction={setAction} onFullLog={() => { shell.onTab('audit'); }} />
+      ) : (
+        !error && (
+          <div class="card skeleton" role="status" aria-label={t.loading} data-testid="loading">
+            <span />
+            <span />
+            <span />
+            <span />
           </div>
-        )}
-        {data ? (
-          <Content data={data} date={date} onAction={setAction} />
-        ) : (
-          !error && (
-            <div class="card skeleton" role="status" aria-label={t.loading} data-testid="loading">
-              <span />
-              <span />
-              <span />
-              <span />
-            </div>
-          )
-        )}
-      </main>
+        )
+      )}
       {action && <ActionDialog action={action} onDone={() => { finished(action); }} onClose={() => { setAction(null); }} onGone={onGone} onStale={() => void load()} />}
-    </div>
+    </Shell>
   );
 }
 
-function Content({ data, date, onAction }: { data: SecurityData; date: (iso: string) => string; onAction: (action: Action) => void }) {
+function Content({ data, date, onAction, onFullLog }: { data: SecurityData; date: (iso: string) => string; onAction: (action: Action) => void; onFullLog: () => void }) {
   const { t } = useI18n();
   const atMinimum = data.passkeys.length <= 2;
   const blockedBy = data.blocked ? 'blocked-reason' : undefined;
@@ -268,6 +210,9 @@ function Content({ data, date, onAction }: { data: SecurityData; date: (iso: str
             })}
           </ul>
         )}
+        <Button full icon="log" onClick={onFullLog} testid="full-log">
+          {t.fullLog}
+        </Button>
       </section>
       <section class="card">
         <h2>{t.lostTitle}</h2>

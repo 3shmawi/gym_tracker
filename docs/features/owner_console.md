@@ -4,8 +4,8 @@ A private web app where the owner of Azm manages every gym and coach.
 Spec: [designs/owner_console.md](../designs/owner_console.md) (approved 2026-12-27).
 It is built in small PRs (spec §14).
 
-> **Status: PR 3 built (the page: sign-in and Security).** The database, the Edge Function
-> `owner_api` and the web app `console/` exist. Nobody can sign in until the owner has done
+> **Status: PR 4 built (the page: sign-in, Security and the audit log).** The database, the Edge Function
+> `owner_api` and the web app `console/` exist. The [recovery drill](#recovery-drill) is not done yet. Nobody can sign in until the owner has done
 > the [setup](#setup-the-owner-once) below.
 
 ## What is built
@@ -28,7 +28,8 @@ with RLS on, no policy and no grant to any API role, `service_role` included.
 
 - **Limits:** a full session ends after 15 idle minutes or 8 hours, an enrolment after 30 minutes.
 - **The audit chain:** a trigger sets the number, the time and both hashes, whatever the insert says. A lock makes writers wait
-  for each other. Rows cut from the end leave a whole chain, so the daily email of PR 2 will carry the last number and hash.
+  for each other. Rows cut from the end leave a whole chain, so the daily email carries the last number and hash, and since 0075
+  `owner_audit_verify()` also looks for the row that each daily email of the last 90 days named.
 
 **PR 2, migration `0073_owner_console_sign_in.sql` and Edge Function `owner_api`.**
 The function checks the origin, the shape of a request and the passkey signature ([SimpleWebAuthn](https://simplewebauthn.dev) 14.2.1).
@@ -42,7 +43,7 @@ for `service_role` only, and a new table `private.owner_outbox` for the emails.
 - `owner-mail.yml` calls `admin_mail` every hour (the daily audit email and retries). While `OWNER_API_ENABLED` is `true`, the run
   fails when alerts can't go out: a missing secret or URL, a 404, mail values not set, an unsent email or any other error. If the
   daily email can't be made, the waiting alerts are still sent and the run fails.
-- A session closes at its 20th refused action. Refusals are written to the audit log.
+- A session closes at its 20th refused action. Refusals are written to the audit log (up to 60 an hour per passkey, 0075).
 - On the routes that check a signature, the session is looked up first. A made-up token costs no signature check.
 
 **PR 3, the web app `console/`** (Vite + Preact, its own Cloudflare Pages project `azm-owner`). Runtime packages: `preact`
@@ -54,7 +55,8 @@ and `@simplewebauthn/browser` 14.2.0, nothing else. Arabic first, with English, 
 | Sign in | One button for the passkey; "First setup or recovery" below it |
 | Recovery (also first setup) | The one-time code. Says first what a recovery closes and blocks |
 | Setup | Names and saves two passkeys, one after the other; then "sign in with one of them" |
-| Security | Passkeys (add, revoke), open sessions, sign out everywhere, the last 20 actions, alert and block banners |
+| Security | Passkeys (add, revoke), open sessions, sign out everywhere, the last 20 actions with a way to the full log, alert and block banners |
+| Audit log | The whole log, newest first, 50 at a time; all or only refused and failed; whether the chain is whole, with the last number and hash |
 | Session ended | After `no_session`, 15 idle minutes or 8 hours; also "setup time ran out" after 30 minutes |
 | Other states | Loading, error with retry, offline, switched off (404), no passkey support, wrong address (asks nothing) |
 
@@ -65,6 +67,31 @@ and `@simplewebauthn/browser` 14.2.0, nothing else. Arabic first, with English, 
 - The URL never changes. No router, analytics, Sentry, service worker or manifest.
 - The build needs `VITE_SUPABASE_URL` and fails on anything but `https://<20 characters>.supabase.co`.
   `npm run dev` also works on localhost, but passkeys and the server accept only the real address.
+
+**PR 4, migration `0074_owner_console_audit.sql` and the audit log screen.** `public.owner_console_audit(token_hash,
+before, problems, ip)`, for `service_role` only, with the same session check as Security.
+
+- A page is 50 rows, newest first, older than `before`. `problems` keeps only `refused` and `failed`.
+- A row is `id`, `at`, `action`, `result`, `gym`, `reason`, `passkey` (its label) and `about` (a label the action was about).
+  Never the address hash, the before or after data, or an admin, passkey or gym id.
+- The newest page also carries `chain`: `broken_at` (null while whole), `last_id` and `last_hash`, shown as in the daily email.
+  `broken_at` also covers rows cut from the end since the last daily email (0075). Whoever can change the whole database can
+  hide that too, so the copy in the mailbox is the last proof.
+- Reading writes no audit row and works during a change block.
+- Signed-in screens share one frame with the navigation: a side bar, or a bottom bar up to 700px. The URL still never changes.
+- On a narrow screen each row of the table is shown as a card.
+
+### Security review (2026-12-28)
+
+An independent reviewer read the live sign-in code (PR 1 to 3) and attacked a local copy of the database. **No way in was found**, and nothing
+of critical, high or medium severity. Not covered: the live site, the Supabase and Cloudflare settings, real devices.
+Migration `0075_owner_console_limits.sql` closes the three smaller points:
+
+| Found | Now |
+|---|---|
+| A flood of sign-in challenges made each call scan the whole table, which could slow the database | An index finds the old ones, and parallel calls don't wait for each other |
+| A stolen passkey could fill the audit log and the mailbox by signing in again and again, because the cap of 20 refusals was per session | From 60 refusals of one passkey in an hour, its sessions close at the first refusal and only the closing is written. At most 10 sign-in emails an hour. Every sign-in stays in the log, and nobody is locked out |
+| Rows cut from the end of the log showed only when the owner compared emails | The console and the daily email compare them |
 
 ### Routes
 
@@ -83,6 +110,7 @@ All are `POST` with JSON, under `/functions/v1/owner_api/`. "Session" means the 
 | `sign_out_everywhere` | `{confirm}` | full | |
 | `sign_out` | `{}` | any | |
 | `security` | `{}` | full | `passkeys`, `sessions`, `log`, `blocked`, `blocked_until`, `alerts_failing` |
+| `audit` | `{before, problems}`: a positive whole number or `null`, and a boolean | full | `rows`, `more`, `chain` (`null` after the newest page) |
 | `admin_mail` | ignored | `x-desk-admin` | `sent`, `failed`, `mail` (`ready` or `not_configured`) |
 
 Errors are `{ok:false, error}`: `invalid` 400; `no_session`, `refused` 401; `forbidden_origin`, `not_confirmed`, `blocked`,
@@ -121,11 +149,12 @@ re-checked from the session that wrote this, on 2026-12-27):
 ## Tests
 
 **The page** (`cd console`): `npm test` (Vitest: the API client, code and name checks, the session clock, both languages and
-every log action of the migrations, the colours, the headers) and `npm run e2e` (Playwright, desktop and phone). The e2e tests
+every log action of the migrations, the shape of an audit page, the colours, the headers) and `npm run e2e` (Playwright, desktop and phone). The e2e tests
 serve the built site at its real address from `dist/` with its real headers, so CSP and passkeys behave as in production, run
 `owner_api`'s real `handler.ts` against an in-memory copy of the database functions (`e2e/fixtures/fakeDb.ts`, keep it in step
-with migration 0073), and use Chromium's virtual passkeys. Any other request, CSP violation or page error fails them; axe runs
-on every screen in Arabic and English, light and dark. `npm run shots` writes a picture of every screen to `console/shots/`.
+with migrations 0073 and 0074), and use Chromium's virtual passkeys. Any other request, CSP violation or page error fails them; axe runs
+on every screen in Arabic and English, light and dark. `e2e/audit.spec.ts` covers the audit log: paging, the filter, a broken chain,
+failures, hostile text and the session ending on that tab. `npm run shots` writes a picture of every screen to `console/shots/`.
 `PW_CHROMIUM=/path` uses an installed Chromium. `node scripts/check_dist.mjs` checks the built files.
 `test/security/console_test.dart` keeps the console apart from every other build.
 
@@ -135,9 +164,40 @@ confirmations, recovery, the 20 refusals, the lock order (the admin row first), 
 emails. `test/security/supabase_backend_test.dart`: the
 static guards of the function.
 
+`supabase/tests/owner_console_audit.test.sql`: who may read the log, the sessions that read nothing, the exact keys of a row,
+pages of 50 without gap or repeat, the filter, a whole and a broken chain, and that reading adds no row.
+
+`supabase/tests/owner_console_limits.test.sql`: the limits of 0075, each on both sides.
+
 `supabase/tests/owner_console.test.sql`: seven roles against every owner table and function, the chain (changed, removed and forged
 rows), each side of every session limit, the change block, the cap of 2,000 failures an hour and the clean-up (failures after 2 days). The lists of tables and functions come from the
 database, so a new `owner_` table is tested by default (update the expected count).
+
+## Recovery drill
+
+Do it once on the live console before building past PR 4 (spec §14), and again after any change to sign-in or recovery.
+Have two devices for the new passkeys, and note the open sessions first (keep one signed in on a second device).
+
+1. In the Supabase SQL editor: `select private.owner_new_code('you@example.com');` with the admin email.
+2. Open the console → **First setup or recovery** → paste the code.
+3. Save two new passkeys.
+4. Sign in with one of them.
+5. Check each:
+   - the old passkeys are refused at sign-in;
+   - every old session is closed (the second device can't load anything);
+   - changes are blocked for 24 hours (Security shows the banner; add and revoke are off);
+   - the alert emails arrived (code made, recovery started, passkeys replaced, sign-in);
+   - the audit log shows the drill and says the chain is verified.
+6. Delete the old passkeys from the devices.
+
+| Date | Devices used | Result | Notes |
+|---|---|---|---|
+| Not done yet | | | |
+
+## To undo PR 4
+
+Hide the navigation item for the audit log and the "Full log" button. A new migration drops
+`public.owner_console_audit`; take the `audit` route out of `owner_api`. 0075 can stay: it changes only limits.
 
 ## To undo PR 3
 

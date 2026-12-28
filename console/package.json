@@ -2,7 +2,7 @@
   "name": "azm-owner-console",
   "private": true,
   "version": "0.0.0",
-  "description": "Azm owner console: passkey sign-in and security (docs/features/owner_console.md).",
+  "description": "Azm owner console: passkey sign-in, security and the audit log (docs/features/owner_console.md).",
   "license": "UNLICENSED",
   "type": "module",
   "engines": {

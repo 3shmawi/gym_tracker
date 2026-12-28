@@ -33,6 +33,28 @@ export interface SecurityData {
   readonly alertsFailing: number;
 }
 
+export interface AuditRow extends LogRow {
+  readonly gym: string | null;
+  readonly reason: string | null;
+  readonly passkey: string | null;
+  /** The label the action was about, such as a passkey's name. */
+  readonly about: string | null;
+}
+
+export interface AuditChain {
+  /** The first entry that doesn't fit; null while the chain is whole. */
+  readonly brokenAt: number | null;
+  readonly lastId: number | null;
+  readonly lastHash: string | null;
+}
+
+export interface AuditData {
+  readonly rows: readonly AuditRow[];
+  readonly more: boolean;
+  /** Only with the newest page. */
+  readonly chain: AuditChain | null;
+}
+
 export type Parse<T> = (body: Record<string, unknown>) => T | null;
 
 export function record(value: unknown): Record<string, unknown> | null {
@@ -42,8 +64,11 @@ export function record(value: unknown): Record<string, unknown> | null {
 const text = (v: unknown): v is string => typeof v === 'string';
 const date = (v: unknown): v is string => text(v) && Number.isFinite(Date.parse(v));
 const dateOrNull = (v: unknown): v is string | null => v === null || date(v);
+const textOrNull = (v: unknown): v is string | null => v === null || text(v);
 const flag = (v: unknown): v is boolean => typeof v === 'boolean';
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const countOrNull = (v: unknown): v is number | null => v === null || count(v);
+const hashOrNull = (v: unknown): v is string | null => v === null || (text(v) && /^[0-9a-f]{64}$/.test(v));
 
 function list<T>(value: unknown, item: (row: Record<string, unknown>) => T | null): T[] | null {
   if (!Array.isArray(value)) return null;
@@ -103,4 +128,21 @@ export const securityData: Parse<SecurityData> = (body) => {
   return passkeys && sessions && log && flag(blocked) && dateOrNull(blockedUntil) && count(alertsFailing)
     ? { passkeys, sessions, log, blocked, blockedUntil, alertsFailing }
     : null;
+};
+
+function auditChain(value: unknown): AuditChain | null {
+  const c = record(value);
+  return c && countOrNull(c.broken_at) && countOrNull(c.last_id) && hashOrNull(c.last_hash)
+    ? { brokenAt: c.broken_at, lastId: c.last_id, lastHash: c.last_hash }
+    : null;
+}
+
+export const auditData: Parse<AuditData> = (body) => {
+  const rows = list<AuditRow>(body.rows, (r) =>
+    count(r.id) && date(r.at) && text(r.action) && text(r.result) && textOrNull(r.gym) && textOrNull(r.reason) && textOrNull(r.passkey) && textOrNull(r.about)
+      ? { id: r.id, at: r.at, action: r.action, result: r.result, gym: r.gym, reason: r.reason, passkey: r.passkey, about: r.about }
+      : null,
+  );
+  const chain = body.chain === null ? null : auditChain(body.chain);
+  return rows && flag(body.more) && (body.chain === null || chain) ? { rows, more: body.more, chain } : null;
 };

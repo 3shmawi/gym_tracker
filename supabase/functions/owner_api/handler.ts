@@ -2,7 +2,7 @@
 // dependencies injected so it can be tested without a network or a database.
 //
 // It checks the origin, the shape of a request and the passkey signature.
-// Everything else is decided by the database functions of migration 0073.
+// Everything else is decided by the database functions of migrations 0073 to 0075.
 // `Authorization` is never read: a gym account means nothing here. The only
 // thing ever logged is one fixed word.
 import {
@@ -555,6 +555,25 @@ const security: Route = {
   },
 };
 
+const audit: Route = {
+  keys: ["before", "problems"],
+  session: true,
+  async run({ deps, body, ip, token }) {
+    const { before, problems } = body;
+    if (
+      before !== null && !(Number.isSafeInteger(before) && Number(before) > 0)
+    ) return invalid();
+    if (typeof problems !== "boolean") return invalid();
+    const { status, ...data } = await call(deps, "owner_console_audit", {
+      p_token_hash: token,
+      p_before: before,
+      p_problems: problems,
+      p_ip: ip,
+    });
+    return status === "ok" ? success(data) : refusal(status);
+  },
+};
+
 const ROUTES: Record<string, Route> = {
   sign_in_options: signInOptions,
   sign_in: signIn,
@@ -567,6 +586,7 @@ const ROUTES: Record<string, Route> = {
   sign_out_everywhere: signOutEverywhere,
   sign_out: signOut,
   security,
+  audit,
 };
 
 export const ROUTE_NAMES = Object.keys(ROUTES);

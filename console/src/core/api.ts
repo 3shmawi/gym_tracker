@@ -19,6 +19,7 @@ export const ROUTES = {
   sign_out_everywhere: { session: true, parse: shapes.nothing },
   sign_out: { session: true, parse: shapes.nothing },
   security: { session: true, parse: shapes.securityData },
+  audit: { session: true, parse: shapes.auditData },
 } as const;
 
 export type Route = keyof typeof ROUTES;

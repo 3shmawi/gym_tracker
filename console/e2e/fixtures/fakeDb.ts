@@ -1,4 +1,4 @@
-// The database functions of migration 0073, in memory, with the same answers.
+// The database functions of migrations 0073 and 0074, in memory, with the same answers.
 // The real owner_api handler runs against it and verifies the real browser's
 // passkeys. Only what the console's flows need; the SQL has its own pgTAP tests.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -34,6 +34,26 @@ interface Challenge {
   params: string;
 }
 
+export interface Entry {
+  id: number;
+  at: string;
+  action: string;
+  result: string;
+  gym?: string | null;
+  reason?: string | null;
+  passkey?: string | null;
+  about?: string | null;
+  prev?: string;
+  hash?: string;
+}
+
+/** The hash an entry should carry: all of it, and the one before. */
+const entryHash = (entry: Entry) =>
+  createHash('sha256')
+    .update(JSON.stringify(entry, Object.keys(entry).filter((k) => k !== 'hash').sort()))
+    .digest('hex');
+const NO_HASH = '0'.repeat(64);
+
 const MIN = 60_000;
 const sha = (text: string) => `\\x${createHash('sha256').update(text).digest('hex')}`;
 const iso = (at: number) => new Date(at).toISOString().replace('Z', '+00:00');
@@ -44,7 +64,7 @@ export class FakeDb {
   sessions: Session[] = [];
   challenges = new Map<string, Challenge>();
   codes = new Set<string>();
-  log: { id: number; at: string; action: string; result: string }[] = [];
+  log: Entry[] = [];
   blockedAt: number | null = null;
   blockedUntil: number | null = null;
   // Switches for the states a test needs.
@@ -64,8 +84,27 @@ export class FakeDb {
     return this.keys.filter((k) => k.activated && !k.revoked);
   }
 
-  write(action: string, result = 'ok'): void {
-    this.log.push({ id: this.log.length + 1, at: iso(Date.now()), action, result });
+  write(action: string, result = 'ok', details: Pick<Entry, 'gym' | 'reason' | 'passkey' | 'about'> = {}): void {
+    const before = this.log.at(-1);
+    const entry: Entry = {
+      id: (before?.id ?? 0) + 1,
+      at: iso(Date.now()),
+      action,
+      result,
+      gym: null,
+      reason: null,
+      passkey: null,
+      about: null,
+      ...details,
+      prev: before?.hash ?? NO_HASH,
+    };
+    this.log.push({ ...entry, hash: entryHash(entry) });
+  }
+
+  /** `private.owner_audit_verify`. */
+  private verify() {
+    const broken = this.log.find((e, i) => e.hash !== entryHash(e) || e.prev !== (i === 0 ? NO_HASH : this.log[i - 1]!.hash) || e.id !== (i === 0 ? 1 : this.log[i - 1]!.id + 1));
+    return { broken_at: broken?.id ?? null, last_id: this.log.at(-1)?.id ?? null, last_hash: this.log.at(-1)?.hash ?? null };
   }
 
   /** Every session is gone, as after "sign out everywhere" elsewhere. */
@@ -210,7 +249,7 @@ export class FakeDb {
           lastUsedAt: null,
           revoked: false,
         });
-        this.write('passkey_added');
+        this.write('passkey_added', 'ok', { about: (a.p_label as string).trim() });
         if (kind === 'full') return { status: 'ok', done: true };
         const fresh = this.keys.filter((k) => !k.activated && !k.revoked);
         if (fresh.length < 2) return { status: 'ok', done: false };
@@ -245,7 +284,7 @@ export class FakeDb {
         }
         key!.revoked = true;
         for (const s of this.sessions) if (s.key === key!.id) s.closed = true;
-        this.write('revoke_passkey');
+        this.write('revoke_passkey', 'ok', { about: key!.label });
         return { status: 'ok' };
       }
       case 'sign_out_everywhere': {
@@ -281,10 +320,22 @@ export class FakeDb {
             .filter((s) => s.kind === 'full' && !s.closed && s.lastSeenAt > now - 15 * MIN)
             .map((s) => ({ passkey: this.keys.find((k) => k.id === s.key)!.label, created_at: iso(s.createdAt), last_seen_at: iso(s.lastSeenAt), current: s.id === c.s!.id }))
             .reverse(),
-          log: this.log.slice(-20).reverse(),
+          log: this.log.slice(-20).reverse().map((e) => ({ id: e.id, at: e.at, action: e.action, result: e.result })),
           blocked: this.blocked(),
           blocked_until: this.blockedUntil === null ? null : iso(this.blockedUntil),
           alerts_failing: this.alertsFailing,
+        };
+      }
+      case 'audit': {
+        const c = this.check(a.p_token_hash, 'full', false);
+        if (c.status !== 'ok') return { status: c.status };
+        const before = a.p_before as number | null;
+        const found = this.log.filter((e) => (before === null || e.id < before) && (a.p_problems !== true || e.result !== 'ok')).reverse();
+        return {
+          status: 'ok',
+          rows: found.slice(0, 50).map((e) => ({ id: e.id, at: e.at, action: e.action, result: e.result, gym: e.gym ?? null, reason: e.reason ?? null, passkey: e.passkey ?? null, about: e.about ?? null })),
+          more: found.length > 50,
+          chain: before === null ? this.verify() : null,
         };
       }
       case 'mail_claim':
