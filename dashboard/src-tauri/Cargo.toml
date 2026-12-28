@@ -15,7 +15,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "=2.8.1", features = [] }
 
 [dependencies]
-tauri = { version = "=2.13.0", features = [] }
+tauri = { version = "=2.13.1", features = [] }
 # The updater, used from Rust only, behind our own commands (src/update.rs;
 # docs/designs/desk_releases.md 6.7). Latest on crates.io, 2026-12-14. It is
 # never given a header: it would send it again with the installer download.
@@ -64,7 +64,7 @@ update-selftest = []
 
 [dev-dependencies]
 # `tauri::test` (a mock app) for the updater tests in src/update.rs.
-tauri = { version = "=2.13.0", features = ["test"] }
+tauri = { version = "=2.13.1", features = ["test"] }
 
 # Argon2 at 19 MiB is slow unoptimised: keep `cargo test` quick.
 [profile.dev.package.argon2]
