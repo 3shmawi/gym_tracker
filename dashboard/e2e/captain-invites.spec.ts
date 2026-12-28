@@ -192,7 +192,7 @@ test.describe('owner invites: a gym or a coach, with the terms', () => {
   test('both boxes, then the gym opens', async ({ page }) => {
     const mock = await open(page, { gyms: [], path: '/', myInvites: [ownerInvite()] });
     await expect(page.getByRole('heading', { level: 2, name: en('invites.cardOwner', { gym: 'Lean Studio' }) })).toBeVisible();
-    await expect(page.getByRole('link', { name: en('invites.termsLink'), exact: true }).first()).toHaveAttribute('href', 'https://azmm.pages.dev/terms.html');
+    await expect(page.getByRole('link', { name: en('invites.termsLink'), exact: true }).first()).toHaveAttribute('href', 'https://azmm.pages.dev/gym-terms.html');
     await expect(page.getByTestId('invite-accept')).toBeDisabled();
     await page.getByTestId('invite-terms').check();
     await expect(page.getByTestId('invite-accept')).toBeDisabled();

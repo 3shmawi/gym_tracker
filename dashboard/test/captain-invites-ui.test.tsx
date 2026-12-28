@@ -313,7 +313,7 @@ describe('CaptainInvitesPage', () => {
     expect(q('h2')?.textContent).toBe('Invitation to run Power Gym');
     expect(text()).toContain('I may accept them for this gym.');
     expect([...host.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')])).toEqual([
-      ['https://azmm.pages.dev/terms.html', '_blank', 'noopener'],
+      ['https://azmm.pages.dev/gym-terms.html', '_blank', 'noopener'],
       ['https://azmm.pages.dev/privacy.html', '_blank', 'noopener'],
     ]);
     const accept = () => m<HTMLButtonElement>('[data-testid=invite-accept]');

@@ -149,8 +149,13 @@ select ok(not has_table_privilege(r.role, t.name, p.priv), r.role || ' has no ' 
   from (values ('anon'), ('authenticated'), ('service_role')) r(role),
        (values ('private.gym_terms'), ('private.gym_terms_acceptances')) t(name),
        (values ('select'), ('insert'), ('update'), ('delete'), ('truncate')) p(priv);
-select is((select count(*)::int from private.gym_terms), 0, 'no terms version is published by a migration');
-select is(private.current_gym_terms(), null::text, 'so there is no current version');
+select is((select string_agg(version, ',') from private.gym_terms), '2026-12-28', 'the pilot terms are published (0079)');
+select is(private.current_gym_terms(), '2026-12-28', 'and are the ones in force');
+-- Back to a database with no terms, for the gate's own tests (rolled back at the end).
+alter table private.gym_terms disable trigger user;
+delete from private.gym_terms;
+alter table private.gym_terms enable trigger user;
+select is(private.current_gym_terms(), null::text, 'without a version there is no current one');
 
 select ok(has_function_privilege('service_role', f, 'execute'), 'the service role may run ' || f)
   from (values ('public.owner_console_add_place(bytea, text, text, text, int, bytea, bytea, bigint, text)'),

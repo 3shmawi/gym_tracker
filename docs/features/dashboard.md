@@ -1369,9 +1369,9 @@ code" needs a Turnstile token too. **Order matters**, as for the app
    site key, managers cannot sign in.
 
 ## Owner bootstrap: the first owner of a pilot gym
-**Once a terms version is published**, new gyms and coaches are added from the owner console
+**Since the pilot terms** (`website/gym-terms.html`, migration 0079), new gyms and coaches are added from the owner console
 ([owner_console.md](owner_console.md), PR 7), which replaces this runbook: the owner signs in here with the invited email,
-ticks the two boxes and accepts. Until then, use the steps below.
+ticks the two boxes and accepts. The steps below are only the fallback.
 
 **Owner invites** (migration 0077): an invite to run a gym or a coaching space appears on the invites page after sign-in. With a
 published terms version, two boxes (terms and privacy; deletion after 90 days) must be ticked before **Accept**, which calls

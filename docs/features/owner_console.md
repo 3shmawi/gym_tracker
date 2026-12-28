@@ -4,8 +4,8 @@ A private web app where the owner of Azm manages every gym and coach.
 Spec: [designs/owner_console.md](../designs/owner_console.md) (approved 2026-12-27).
 It is built in small PRs (spec §14).
 
-> **Status: PR 7 built (adding a gym or a coach, owner invites, acceptance of the terms). Nothing can be added until a terms
-> version is published (PR 6).** The database, the Edge Function
+> **Status: PR 7 built (adding a gym or a coach, owner invites, acceptance of the terms). The pilot terms
+> (`website/gym-terms.html`, version 2026-12-28, migration 0079) are published, so gyms and coaches can be added.** The database, the Edge Function
 > `owner_api` and the web app `console/` exist. The [recovery drill](#recovery-drill) is not done yet. Nobody can sign in until the owner has done
 > the [setup](#setup-the-owner-once) below.
 
@@ -124,7 +124,7 @@ plans, states or enforcement.
 
 | Object | What it does |
 |---|---|
-| `private.gym_terms` | The published terms versions; the newest is the one in force. **Empty until PR 6 inserts one by migration**, so nothing can be added |
+| `private.gym_terms` | The published terms versions; the newest is the one in force. 0079 inserts the pilot terms, `2026-12-28`: the "Last updated" date of `website/gym-terms.html`. While it is empty nothing can be added. **A changed text needs a new date and a new row in a new migration** |
 | `private.gym_terms_acceptances` | Gym, person, version and time of each acceptance. Rows are never changed or deleted. Both tables: RLS on, no policy, no grant |
 | `owner_console_add_place(...)` | Gym or coach space, a trial license (7, 14 or 30 days, the same `cloud_until`) and a pending owner invite for 7 days, in one transaction with its audit row |
 | `owner_console_resend_invite(...)` | Another 7 days, to the same or a corrected email |

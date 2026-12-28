@@ -168,8 +168,8 @@ select is((select count(*)::int from public.my_captain_invites()), 0, 'an anonym
 select throws_ok($$ select public.answer_captain_invite(pg_temp.omid('c1'), true) $$, '42501', 'forbidden', 'and cannot accept');
 reset role;
 select pg_temp.login(1);
-select lives_ok($$ select public.answer_captain_invite(pg_temp.omid('c1'), true) $$, 'the coach accepts the coaching invite');
-select lives_ok($$ select public.answer_captain_invite(pg_temp.omid('c1'), true) $$, 'accepting again is idempotent');
+select lives_ok($$ select public.answer_owner_invite(pg_temp.omid('c1'), '2026-12-28') $$, 'the coach accepts the coaching invite');
+select lives_ok($$ select public.answer_owner_invite(pg_temp.omid('c1'), '2026-12-28') $$, 'accepting again is idempotent');
 reset role;
 select is((select (m.status = 'active' and m.person_id = pg_temp.pid(1) and m.invited_email is null and m.invite_expires_at is null and m.joined_at is not null) from public.memberships m where m.gym_id = pg_temp.gid('c1')), true, 'the owner row is active with the invite columns cleared');
 select is((select (coach_person_id = pg_temp.pid(1) and invited_email is null) from public.coach_spaces where gym_id = pg_temp.gid('c1')), true, 'the space knows its coach and forgot the e-mail');
@@ -179,8 +179,8 @@ select is((select count(*)::int from public.my_captain_invites()), 0, 'the accep
 select is((select count(*)::int from public.gyms where kind = 'coach'), 1, 'the coach now sees their space');
 reset role;
 select pg_temp.login(2);
-select lives_ok($$ select public.answer_captain_invite(pg_temp.omid('c2'), true) $$, 'coach 2 accepts their space');
-select throws_ok($$ select public.answer_captain_invite(pg_temp.omid('c2b'), true) $$, '23505', 'already_coach', 'a second coaching space for the same person is refused');
+select lives_ok($$ select public.answer_owner_invite(pg_temp.omid('c2'), '2026-12-28') $$, 'coach 2 accepts their space');
+select throws_ok($$ select public.answer_owner_invite(pg_temp.omid('c2b'), '2026-12-28') $$, '23505', 'already_coach', 'a second coaching space for the same person is refused');
 reset role;
 select is((select status from public.memberships where gym_id = pg_temp.gid('c2b')), 'pending', 'and the second invite stays pending');
 select throws_ok($$ update public.coach_spaces set coach_person_id = pg_temp.pid(2) where gym_id = pg_temp.gid('c2b') $$, '23505', null, 'the index also keeps one space per person');
