@@ -41,6 +41,11 @@ h1:focus{outline:none}
 .header-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .ends{display:inline-flex;align-items:center;gap:6px;font-size:.8125rem;color:var(--t2)}
 .page{width:100%;max-width:1112px;margin-inline:auto;min-width:0;display:flex;flex-direction:column;gap:20px;padding:26px 28px 36px}
+.shell{flex:1;display:flex;min-width:0}
+.shell .page{flex:1}
+.nav{flex:none;width:224px;display:flex;flex-direction:column;gap:4px;padding:20px 12px;border-inline-end:1px solid var(--line)}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:44px;padding:8px 12px;font:inherit;text-align:start;cursor:pointer;color:var(--t1);background:transparent;border:1px solid transparent;border-radius:12px}
+.nav-item[aria-current="page"]{font-weight:700;color:var(--p-text);background:color-mix(in srgb,var(--p) 18%,transparent)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
 .card{display:flex;flex-direction:column;gap:14px;min-width:0;padding:20px;background:var(--surface);border:1px solid var(--edge);border-radius:20px}
 .card-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
@@ -89,6 +94,30 @@ h1:focus{outline:none}
 .log-what{flex:1 1 180px;min-width:0;display:flex;flex-wrap:wrap;gap:8px}
 .raw{color:var(--t2);font-family:ui-monospace,monospace;font-size:.8125rem}
 
+.audit{container-type:inline-size}
+.audit-table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:start;font-size:.875rem}
+/* Fixed columns: a long value wraps in its own column and squeezes no other. */
+.audit-table th:nth-child(1){width:28%}
+.audit-table th:nth-child(2){width:16%}
+.audit-table th:nth-child(3){width:26%}
+.audit-table th:nth-child(4){width:14%}
+.audit-table th,.audit-table td{padding:10px 8px;text-align:start;vertical-align:top;border-bottom:1px solid var(--line)}
+.audit-table th{font-size:.8125rem;color:var(--t2)}
+.cell-label{display:none}
+.what{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.hash{display:flex;flex-direction:column;font-family:ui-monospace,monospace;font-size:.8125rem;overflow-wrap:anywhere}
+/* Too narrow for five columns: each entry becomes a card of label and value. */
+@container (max-width:640px){
+  .audit-table,.audit-table tbody,.audit-table tr{display:block}
+  .audit-table th{width:auto}
+  .audit-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .audit-table tr{padding:10px 0;border-bottom:1px solid var(--line)}
+  .audit-table td{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;padding:3px 0;border:0}
+  .cell-label{display:block;font-size:.8125rem;color:var(--t2)}
+  .audit-table td.none{display:none}
+  .cell-value{min-width:0}
+}
+
 .error{display:flex;align-items:flex-start;gap:8px;color:var(--err);font-weight:700}
 .error .icon{margin-top:2px}
 .error-slot:empty,.notice:empty{position:absolute;width:1px;height:1px;overflow:hidden}
@@ -120,6 +149,11 @@ h1:focus{outline:none}
   .ends{display:none}
   .sign-out{padding:8px;border-radius:22px}
   .sign-out .btn-text{display:none}
+  html{scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+  .shell{flex-direction:column}
+  .nav{order:1;z-index:1;position:sticky;bottom:0;width:auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px 8px calc(4px + env(safe-area-inset-bottom));background:var(--surface);border-inline-end:0;border-block-start:1px solid var(--line)}
+  .nav-item{color:var(--t2);flex-direction:column;justify-content:center;gap:2px;min-height:48px;padding:4px;font-size:.75rem;font-weight:700;text-align:center}
+  .nav-item .icon{width:20px;height:20px}
 }
 @media (max-width:360px){
   .center{padding-inline:8px}
@@ -135,4 +169,6 @@ h1:focus{outline:none}
   .chip[aria-pressed="true"]{border-width:3px}
   .btn:disabled{border-color:GrayText;color:GrayText}
   .spinner{border-inline-end-color:Canvas}
+  .nav-item{border-color:Canvas}
+  .nav-item[aria-current="page"]{border:3px solid ButtonText}
 }

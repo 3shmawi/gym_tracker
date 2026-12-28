@@ -314,6 +314,23 @@ Deno.test("a body with a missing, extra or wrongly typed field is invalid", asyn
     ["sign_out_everywhere", { confirm: {} }],
     ["sign_out", { all: true }],
     ["security", { limit: 100 }],
+    ["audit", {}],
+    ["audit", { before: null }],
+    ["audit", { problems: false }],
+    ["audit", { before: null, problems: false, limit: 1000 }],
+    ["audit", { before: "5", problems: false }],
+    ["audit", { before: "1 or 1=1", problems: false }],
+    ["audit", { before: 0, problems: false }],
+    ["audit", { before: -1, problems: false }],
+    ["audit", { before: 1.5, problems: false }],
+    ["audit", { before: 1e300, problems: false }],
+    ["audit", { before: [5], problems: false }],
+    ["audit", { before: {}, problems: false }],
+    ["audit", { before: true, problems: false }],
+    ["audit", { before: null, problems: null }],
+    ["audit", { before: null, problems: "true" }],
+    ["audit", { before: null, problems: 1 }],
+    ["audit", { before: null, problems: [] }],
   ];
   for (const [route, body] of cases) {
     const out = await send(db.deps, route, body, session());
@@ -363,6 +380,8 @@ async function bodyFor(route: string): Promise<unknown> {
       return { label: "Key", response: await key.register(challenge()) };
     case "confirm_options":
       return { action: "add_passkey", params: {} };
+    case "audit":
+      return { before: null, problems: false };
     default:
       return {};
   }
@@ -531,6 +550,10 @@ Deno.test("a failing or strange database answer is a plain 500", async () => {
     ["security", {}, { owner_console_security: boom }],
     ["security", {}, { owner_console_security: () => null }],
     ["security", {}, { owner_console_security: () => "ok" }],
+    ["audit", { before: null, problems: false }, { owner_console_audit: boom }],
+    ["audit", { before: 2, problems: true }, {
+      owner_console_audit: () => null,
+    }],
     ["sign_in", { response: await key.get(challenge()) }, {
       owner_console_passkey: boom,
     }],
@@ -875,6 +898,46 @@ Deno.test("security shows nothing unless the database says ok", async () => {
   }
 });
 
+Deno.test("audit passes its page on and shows nothing unless ok", async () => {
+  const data = { rows: [], more: false, chain: null };
+  const db = fake({
+    answers: { owner_console_audit: () => ({ status: "ok", ...data }) },
+  });
+  const pages: [number | null, boolean][] = [
+    [null, false],
+    [1, true],
+    [Number.MAX_SAFE_INTEGER, false],
+  ];
+  for (const [before, problems] of pages) {
+    db.calls.length = 0;
+    const out = await send(db.deps, "audit", { before, problems }, session());
+    assertEquals(out.json, { ok: true, ...data });
+    const { p_ip: _, ...args } = db.args("owner_console_audit");
+    assertEquals(args, {
+      p_token_hash: await hashed(TOKEN),
+      p_before: before,
+      p_problems: problems,
+    });
+  }
+  const statuses = ["second_passkey", "blocked", "no_session", "refused", ""];
+  for (const status of statuses) {
+    const refused = fake({
+      answers: {
+        owner_console_audit: () => ({ status, rows: ["secret-row"] }),
+      },
+    });
+    const out = await send(
+      refused.deps,
+      "audit",
+      { before: null, problems: false },
+      session(),
+    );
+    assert(out.res.status !== 200, status);
+    assertEquals(out.json.ok, false);
+    assert(!out.text.includes("secret-row"), status);
+  }
+});
+
 Deno.test("sign out and security pass through", async () => {
   const data = { passkeys: [], sessions: [], log: [], blocked: false };
   const db = fake({
@@ -1084,6 +1147,7 @@ Deno.test("which routes send mail, and only when mail is set up", async () => {
     ["sign_out_everywhere", { confirm: await proof() }, true],
     ["sign_out", {}, false],
     ["security", {}, false],
+    ["audit", { before: null, problems: false }, false],
     ["sign_in_options", {}, false],
   ];
   for (const [route, body, mails] of cases) {

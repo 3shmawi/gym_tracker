@@ -21,6 +21,12 @@ const SECURITY = {
   alerts_failing: 0,
 };
 
+const ROW = { id: 7, at: '2026-12-27T10:00:00Z', action: 'sign_in', result: 'ok', gym: null, reason: null, passkey: 'iPhone', about: null };
+const CHAIN = { broken_at: null, last_id: 7, last_hash: 'a'.repeat(64) };
+const AUDIT = { ok: true, rows: [ROW], more: false, chain: CHAIN };
+const row = (change: object) => ({ ...AUDIT, rows: [{ ...ROW, ...change }] });
+const chain = (change: object) => ({ ...AUDIT, chain: { ...CHAIN, ...change } });
+
 beforeEach(() => {
   vi.stubEnv('VITE_SUPABASE_URL', URL);
   vi.stubGlobal('fetch', fetchMock);
@@ -123,6 +129,48 @@ describe('the answer', () => {
     answer(SECURITY);
     const result = await call('security', {});
     expect(result.ok && result.data.passkeys[0]).toMatchObject({ label: 'iPhone', synced: true, lastUsedAt: null, current: true });
+  });
+
+  it('reads a page of the audit log, with and without the chain', async () => {
+    startSession(TOKEN);
+    answer(AUDIT);
+    expect(await call('audit', {})).toEqual({
+      ok: true,
+      data: { rows: [ROW], more: false, chain: { brokenAt: null, lastId: 7, lastHash: 'a'.repeat(64) } },
+    });
+    answer({ ...AUDIT, chain: null, more: true });
+    const later = await call('audit', {});
+    expect(later.ok && [later.data.chain, later.data.more]).toEqual([null, true]);
+  });
+
+  it.each([
+    { ...AUDIT, rows: null },
+    { ...AUDIT, rows: {} },
+    { ...AUDIT, rows: [null] },
+    { ...AUDIT, more: 'no' },
+    { ok: true, rows: [], more: false },
+    row({ id: '7' }),
+    row({ id: -1 }),
+    row({ id: 1.5 }),
+    row({ at: 'never' }),
+    row({ action: 4 }),
+    row({ result: null }),
+    row({ gym: 4 }),
+    row({ gym: undefined }),
+    row({ reason: {} }),
+    row({ passkey: ['iPhone'] }),
+    row({ about: true }),
+    { ...AUDIT, chain: 'whole' },
+    { ...AUDIT, chain: {} },
+    chain({ broken_at: '3' }),
+    chain({ last_id: -2 }),
+    chain({ last_hash: 'A'.repeat(64) }),
+    chain({ last_hash: 'a'.repeat(63) }),
+    chain({ last_hash: '<b>' }),
+  ])('a bad audit page is an error: %j', async (body) => {
+    startSession(TOKEN);
+    answer(body);
+    expect(await call('audit', {})).toEqual({ ok: false, error: 'error' });
   });
 
   it.each([

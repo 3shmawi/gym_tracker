@@ -311,8 +311,11 @@ void main() {
       File('supabase/functions/_shared/read_body_bytes.ts'),
     ];
     String all() => sources.map((f) => f.readAsStringSync()).join('\n');
-    final migration = File('supabase/migrations/0073_owner_console_sign_in.sql')
-        .readAsStringSync();
+    final migration = [
+      '0073_owner_console_sign_in.sql',
+      '0074_owner_console_audit.sql',
+      '0075_owner_console_limits.sql',
+    ].map((f) => File('supabase/migrations/$f').readAsStringSync()).join('\n');
 
     test('is public by design and registered in config.toml', () {
       final config = File('supabase/config.toml').readAsStringSync();

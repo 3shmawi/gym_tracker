@@ -1525,7 +1525,7 @@ Spec: `docs/designs/in_app_guide.md` §7, §10.
   answer, the key or the request.
 - **App side (PR 3).** The AI is off until the person taps **Allow** on a consent sheet (what is sent, to Google Gemini, that people at Google may read it, no personal or health details); the choice is `guide.ai_consent` and can be changed in Settings → Help. The app hides the AI in the EEA, Switzerland and the UK (device locale country; the server's 451 is the real gate). The question is never logged, never put in analytics and never kept after the sheet closes; the answer is plain text (no links) and its action and exercise id are checked again.
 
-## Owner console (migrations 0072 and 0073, `owner_api`)
+## Owner console (migrations 0072 to 0075, `owner_api`)
 Spec: `docs/designs/owner_console.md` §4. Tables, functions and routes: `docs/features/owner_console.md`.
 - **What is stored:** session tokens, challenges and one-time codes only as SHA-256; passkeys only as public keys; addresses only
   as a keyed hash (one IPv6 /64 counts as one). The one personal item is the owner's email in `private.owner_admins`, added by
@@ -1546,8 +1546,14 @@ Spec: `docs/designs/owner_console.md` §4. Tables, functions and routes: `docs/f
 - **Alerts:** an outbox with retries (5, 10, 20 minutes, up to a day; 12 tries). The daily email carries the audit hash.
   The Security screen counts an alert as failing after 2 tries, or unsent for 15 minutes (also when no mail key is set).
 - **Audit log:** update, delete and truncate are refused for every role by triggers, and each row holds the hash of the one before.
-  Someone with full database rights can still turn the triggers off; `private.owner_audit_verify()` then finds the change.
-- pgTAP: `supabase/tests/owner_console.test.sql` and `owner_console_sign_in.test.sql`; Deno tests next to the function.
+  Someone with full database rights can still turn the triggers off; `private.owner_audit_verify()` then finds the change,
+  also rows cut from the end since the last daily email. Someone who rewrites the whole database can hide it: the emails are the last proof.
+- **Floods** (0075): old challenges are found by an index; from 60 refusals of one passkey in an hour its sessions close at the first
+  one, with one audit row; at most 10 sign-in emails an hour. Review of 2026-12-28: `docs/features/owner_console.md`.
+- **Reading the log** (route `audit`, `owner_console_audit`, `service_role` only): needs a full session; 50 rows a page;
+  never returns the address hash, the before or after data, or admin, passkey or gym ids. It changes nothing. All text in it
+  (gym names, reasons, labels) is rendered as text.
+- pgTAP: `supabase/tests/owner_console.test.sql`, `owner_console_sign_in.test.sql`, `owner_console_audit.test.sql` and `owner_console_limits.test.sql`; Deno tests next to the function.
 
 **The page (`console/`, azm-owner.pages.dev)**
 - **Its own origin**, and no other build names it (`test/security/console_test.dart`, `dashboard/scripts/check_dist.mjs`).

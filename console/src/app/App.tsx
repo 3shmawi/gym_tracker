@@ -1,8 +1,10 @@
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { call } from '../core/api.ts';
 import { loadPrefs, savePrefs, type Prefs, type Theme } from '../core/prefs.ts';
 import { endSession, sessionLeft, sessionToken } from '../core/session.ts';
 import { DICTIONARIES, LangContext } from '../i18n/index.ts';
+import { Audit } from '../screens/Audit.tsx';
 import { Done, Expired, Off, Unsupported, WrongAddress } from '../screens/Notices.tsx';
 import { Recovery } from '../screens/Recovery.tsx';
 import { Security } from '../screens/Security.tsx';
@@ -10,6 +12,7 @@ import { Setup } from '../screens/Setup.tsx';
 import { SignIn } from '../screens/SignIn.tsx';
 import { Center, type Toggles } from '../ui/frame.tsx';
 import { Icon } from '../ui/icons.tsx';
+import type { ShellProps, Tab } from '../ui/shell.tsx';
 
 /** The URL never changes and never carries any of this. */
 type View =
@@ -17,7 +20,7 @@ type View =
   | { name: 'recovery' }
   | { name: 'setup'; recovery: boolean }
   | { name: 'done'; recovery: boolean }
-  | { name: 'security' }
+  | { name: Tab }
   | { name: 'expired'; enrol: boolean }
   | { name: 'off' };
 
@@ -69,8 +72,9 @@ export function App({ wrongAddress }: { wrongAddress: boolean }) {
 
   // The wall clock decides, not the timer: a hidden or sleeping tab is checked
   // as soon as it is looked at.
+  const signedIn = view.name === 'security' || view.name === 'audit';
   useEffect(() => {
-    if (view.name !== 'security') return;
+    if (!signedIn) return;
     const check = () => {
       setNow(Date.now());
       if (sessionToken() === null || sessionLeft() <= 0) {
@@ -87,7 +91,7 @@ export function App({ wrongAddress }: { wrongAddress: boolean }) {
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
-  }, [view.name]);
+  }, [signedIn]);
 
   function update(next: Prefs) {
     savePrefs(next);
@@ -128,14 +132,34 @@ export function App({ wrongAddress }: { wrongAddress: boolean }) {
       case 'off':
         return <Off onRetry={signIn} />;
       case 'security':
+      case 'audit':
         return null;
     }
   }
 
+  function signOut() {
+    // The request leaves with the token; the page forgets it at once. After a
+    // revocation that already ended the session, nothing is sent.
+    void call('sign_out', {});
+    endSession();
+    setView({ name: 'signin', signedOut: true });
+  }
+
+  function signedInScreen(tab: Tab) {
+    const shell: ShellProps = {
+      toggles,
+      banner: offline,
+      left: sessionToken() === null ? 0 : sessionLeft(now),
+      onTab: (name) => { setView({ name }); },
+      onSignOut: signOut,
+    };
+    return tab === 'audit' ? <Audit {...shell} onGone={gone} /> : <Security {...shell} onGone={gone} />;
+  }
+
   return (
     <LangContext.Provider value={prefs.lang}>
-      {view.name === 'security' && !wrongAddress ? (
-        <Security toggles={toggles} banner={offline} left={sessionToken() === null ? 0 : sessionLeft(now)} onSignedOut={() => { setView({ name: 'signin', signedOut: true }); }} onGone={gone} />
+      {(view.name === 'security' || view.name === 'audit') && !wrongAddress ? (
+        signedInScreen(view.name)
       ) : (
         // A new card for each screen, so that no field keeps its text.
         <Center key={view.name} toggles={toggles} banner={offline} wide={view.name === 'setup'}>
