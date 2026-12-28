@@ -34,6 +34,23 @@ export async function walk(owner: Console, visit: (screen: string) => Promise<vo
   await page.getByTestId('done-sign-in').click();
   await signIn(owner);
   await visit('Security');
+  await page.getByTestId('nav-gyms').click();
+  await expect(page.getByTestId('gyms-empty')).toBeVisible();
+  await visit('GymsEmpty');
+  addSampleGyms(owner);
+  await page.getByTestId('nav-security').click();
+  await page.getByTestId('nav-gyms').click();
+  await expect(page.getByTestId('gym-row')).toHaveCount(3);
+  // To the end: axe takes a row half under the phone's bottom bar for a small target.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await visit('Gyms');
+  await page.getByRole('button', { name: 'Sample Gym' }).click();
+  await expect(page.getByTestId('notes')).toBeVisible();
+  await visit('Gym');
+  await page.getByTestId('back').click();
+  await page.getByRole('button', { name: 'Sample Coach' }).click();
+  await expect(page.getByTestId('notes')).toBeVisible();
+  await visit('GymCoach');
   await page.getByTestId('nav-audit').click();
   await expect(page.getByTestId('audit')).toBeVisible();
   await page.getByTestId('filter-problems').click();
@@ -88,4 +105,25 @@ export async function walk(owner: Console, visit: (screen: string) => Promise<vo
   await page.getByTestId('sign-in').click();
   await expect(page.locator('main .btn')).toHaveCount(1);
   await visit('Off');
+}
+
+const DAY = 24 * 60 * 60_000;
+
+/** Made-up places, one of each sort. */
+function addSampleGyms(owner: Console): void {
+  const now = Date.now();
+  owner.db.addGym('Sample Gym', {
+    license: 'trial',
+    trialUntil: now + 12 * DAY,
+    cloudUntil: now + 40 * DAY,
+    members: 214,
+    staff: 3,
+    createdAt: now - 90 * DAY,
+    lastActivity: now - 60 * 60_000,
+    desk: { appVersion: '1.8.2', latestVersion: '1.9.0', lastSeenAt: now - 3 * DAY, pairedAt: now - 60 * DAY },
+    activity: ['members', 'plans', 'desk', 'something_new'].map((what, i) => ({ at: now - i * DAY, what })),
+    note: { body: 'A sample note.\nOn two lines.', version: 1, updatedAt: now },
+  });
+  owner.db.addGym('Sample Coach', { kind: 'coach', owner: 'Sample Trainer', license: 'perpetual', members: 31, lastActivity: now - 20 * DAY });
+  owner.db.addGym('A place with a very long sample name, to wrap', { owner: 'Sample Invitee', ownerPending: true, license: 'none', lastActivity: null });
 }

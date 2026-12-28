@@ -4,6 +4,7 @@ import type { ApiError } from '../core/api.ts';
 import { LOG_ACTIONS, LOG_RESULTS } from '../core/audit.ts';
 import type { CeremonyError } from '../core/passkeys.ts';
 import type { Lang } from '../core/prefs.ts';
+import { relativeParts } from '../core/relative.ts';
 import { ar } from './ar.ts';
 import { en, type Strings } from './en.ts';
 
@@ -28,6 +29,9 @@ export function errorText(t: Strings, kind: ErrorKind, where: 'sign_in' | 'code'
     too_many: t.errTooMany,
     last_two: t.errLastTwo,
     passkey_not_found: t.errNotFound,
+    gym_not_found: t.gymGone,
+    note_changed: t.noteChanged,
+    invalid_note: t.errInvalidNote,
     forbidden_origin: t.errOrigin,
     not_found: t.offTitle,
     no_session: t.expiredTitle,
@@ -55,5 +59,15 @@ export function useI18n() {
   const t = DICTIONARIES[lang];
   // The person's own time zone; Latin digits, as elsewhere in Azm.
   const format = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-  return { t, lang, date: (iso: string) => format.format(new Date(iso)) };
+  // Day/month/year in both languages: the Arabic pattern reads backwards in a row of digits.
+  const days = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const relative = new Intl.RelativeTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { numeric: 'auto' });
+  return {
+    t,
+    lang,
+    date: (iso: string) => format.format(new Date(iso)),
+    /** The date alone. */
+    day: (iso: string) => days.format(new Date(iso)),
+    ago: (iso: string) => relative.format(...relativeParts(Date.parse(iso), Date.now())),
+  };
 }

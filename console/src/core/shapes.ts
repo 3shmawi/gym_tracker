@@ -55,6 +55,55 @@ export interface AuditData {
   readonly chain: AuditChain | null;
 }
 
+export interface GymRow {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: 'gym' | 'coach';
+  readonly demo: boolean;
+  readonly owner: string | null;
+  readonly ownerPending: boolean;
+  /** Null: no license row, so no limit. */
+  readonly license: string | null;
+  readonly trialUntil: string | null;
+  readonly cloudUntil: string | null;
+  readonly members: number;
+  readonly createdAt: string;
+  readonly lastActivity: string | null;
+}
+
+export interface GymsData {
+  readonly gyms: readonly GymRow[];
+  /** Only the first 500 were sent. */
+  readonly more: boolean;
+  readonly alertsFailing: number;
+}
+
+export interface Desk {
+  readonly appVersion: string | null;
+  readonly latestVersion: string | null;
+  readonly lastSeenAt: string | null;
+  readonly pairedAt: string;
+}
+
+export interface Activity {
+  readonly at: string;
+  readonly what: string;
+}
+
+export interface Note {
+  readonly body: string;
+  readonly version: number;
+  readonly updatedAt: string;
+}
+
+export interface GymData extends GymRow {
+  readonly ownerEmail: string | null;
+  readonly staff: number;
+  readonly desk: Desk | null;
+  readonly activity: readonly Activity[];
+  readonly note: Note | null;
+}
+
 export type Parse<T> = (body: Record<string, unknown>) => T | null;
 
 export function record(value: unknown): Record<string, unknown> | null {
@@ -145,4 +194,50 @@ export const auditData: Parse<AuditData> = (body) => {
   );
   const chain = body.chain === null ? null : auditChain(body.chain);
   return rows && flag(body.more) && (body.chain === null || chain) ? { rows, more: body.more, chain } : null;
+};
+
+const uuid = (v: unknown): v is string => text(v) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
+
+function gymRow(g: Record<string, unknown>): GymRow | null {
+  const { id, name, kind, demo, owner, license, members } = g;
+  const { owner_pending: ownerPending, trial_until: trialUntil, cloud_until: cloudUntil, created_at: createdAt, last_activity: lastActivity } = g;
+  return uuid(id) && text(name) && (kind === 'gym' || kind === 'coach') && flag(demo) && textOrNull(owner) && flag(ownerPending) &&
+    textOrNull(license) && dateOrNull(trialUntil) && dateOrNull(cloudUntil) && count(members) && date(createdAt) && dateOrNull(lastActivity)
+    ? { id, name, kind, demo, owner, ownerPending, license, trialUntil, cloudUntil, members, createdAt, lastActivity }
+    : null;
+}
+
+export const gymsData: Parse<GymsData> = (body) => {
+  const gyms = list<GymRow>(body.gyms, gymRow);
+  const { more, alerts_failing: alertsFailing } = body;
+  return gyms && flag(more) && count(alertsFailing) ? { gyms, more, alertsFailing } : null;
+};
+
+function desk(value: unknown): Desk | null {
+  const d = record(value);
+  return d && textOrNull(d.app_version) && textOrNull(d.latest_version) && dateOrNull(d.last_seen_at) && date(d.paired_at)
+    ? { appVersion: d.app_version, latestVersion: d.latest_version, lastSeenAt: d.last_seen_at, pairedAt: d.paired_at }
+    : null;
+}
+
+function note(value: unknown): Note | null {
+  const n = record(value);
+  return n && text(n.body) && count(n.version) && n.version > 0 && date(n.updated_at) ? { body: n.body, version: n.version, updatedAt: n.updated_at } : null;
+}
+
+export const gymData: Parse<GymData> = (body) => {
+  const row = gymRow(body);
+  const activity = list<Activity>(body.activity, (a) => (date(a.at) && text(a.what) ? { at: a.at, what: a.what } : null));
+  const paired = body.desk === null ? null : desk(body.desk);
+  const saved = body.note === null ? null : note(body.note);
+  const { owner_email: ownerEmail, staff } = body;
+  return row && activity && textOrNull(ownerEmail) && count(staff) && (body.desk === null || paired) && (body.note === null || saved)
+    ? { ...row, ownerEmail, staff, desk: paired, activity, note: saved }
+    : null;
+};
+
+export const savedNote: Parse<{ note: Note | null }> = (body) => {
+  if (body.note === null) return { note: null };
+  const saved = note(body.note);
+  return saved ? { note: saved } : null;
 };

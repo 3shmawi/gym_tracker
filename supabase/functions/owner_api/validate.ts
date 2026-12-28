@@ -2,6 +2,9 @@
 // proven otherwise.
 
 export const MAX_BODY_BYTES = 16 * 1024;
+/** `save_note` only: 4,000 characters, each of up to 6 bytes when a client
+ * escapes it (`\u0646`). */
+export const MAX_NOTE_BODY_BYTES = 32 * 1024;
 
 /** 32 random bytes as base64url. */
 export const SESSION_TOKEN = /^[A-Za-z0-9_-]{43}$/;

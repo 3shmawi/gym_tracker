@@ -66,6 +66,9 @@ h1:focus{outline:none}
 .field .cap{font-weight:400}
 .field input{width:100%;min-height:48px;padding:0 14px;font:inherit;font-size:1rem;font-weight:400;color:var(--t1);background:var(--surface);border:1px solid var(--t3);border-radius:14px}
 .field input[aria-invalid="true"]{border-color:var(--err)}
+.field textarea{width:100%;min-height:120px;padding:12px 14px;font:inherit;font-size:1rem;font-weight:400;color:var(--t1);background:var(--surface);border:1px solid var(--t3);border-radius:14px;resize:vertical}
+.field textarea[aria-invalid="true"]{border-color:var(--err)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 :root[dir="rtl"] .field .code{text-align:end}
 
 .icon{width:18px;height:18px;flex:none}
@@ -78,6 +81,7 @@ h1:focus{outline:none}
 .tile{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,var(--surface))}
 .tile-big{width:72px;height:72px;border-radius:22px}
 .tag{display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:0 10px;border-radius:13px;font-size:.75rem;font-weight:700;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,var(--surface));border:1px solid transparent}
+.tag.tone-warn{--tone:var(--down)}
 .tag .icon{width:13px;height:13px}
 .banner{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;background:color-mix(in srgb,var(--tone) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--tone) 35%,var(--surface))}
 .banner-icon{display:flex;color:var(--tone)}
@@ -113,10 +117,50 @@ h1:focus{outline:none}
   .audit-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .audit-table tr{padding:10px 0;border-bottom:1px solid var(--line)}
   .audit-table td{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;padding:3px 0;border:0}
-  .cell-label{display:block;font-size:.8125rem;color:var(--t2)}
+  .audit-table .cell-label{display:block;font-size:.8125rem;color:var(--t2)}
   .audit-table td.none{display:none}
   .cell-value{min-width:0}
 }
+
+.nav-short{display:none}
+.search-box{display:flex;align-items:center;position:relative}
+.search-box .icon{position:absolute;inset-inline-start:16px;color:var(--t2)}
+.search .search-box input{padding-inline-start:44px;border-radius:24px}
+.chip-apart{margin-inline-start:12px}
+.back{padding-inline:4px}
+:root[dir="rtl"] .icon-back{transform:scaleX(-1)}
+
+.gyms{container-type:inline-size}
+.gyms-table{width:100%;border-collapse:collapse;text-align:start;font-size:.875rem}
+.gyms-table th,.gyms-table td{padding:8px;text-align:start;vertical-align:middle;border-bottom:1px solid var(--line)}
+.gyms-table th{font-size:.8125rem;color:var(--t2)}
+.gyms-table .cell-name{width:24%}
+.gyms-table .tag{margin-inline-start:6px}
+.gyms-table bdi{overflow-wrap:anywhere}
+.link{min-width:44px;min-height:44px;max-width:100%;padding:0;font:inherit;font-weight:700;text-align:start;text-decoration:underline;cursor:pointer;color:var(--t1);background:transparent;border:0;overflow-wrap:anywhere}
+/* Too narrow for seven columns: each gym is a card of three lines. */
+@container (max-width:760px){
+  .gyms-table,.gyms-table tbody{display:block}
+  .gyms-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .gyms-table tr{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px;position:relative;padding:8px 0 12px;border-bottom:1px solid var(--line)}
+  .gyms-table td{display:block;min-width:0;padding:0;border:0;color:var(--t2)}
+  .gyms-table .cell-name{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;width:100%;color:var(--t1)}
+  .gyms-table .tag{margin-inline-start:0}
+  /* The whole card opens the gym. */
+  .gyms-table .link{flex:1 1 60%;text-decoration:none;font-size:1rem}
+  .gyms-table .link::after{content:"";position:absolute;inset:0}
+  .gyms-table .cell-type,.gyms-table .cell-owner,.gyms-table .cell-plan{order:1}
+  .gyms-table tr::after{content:"";order:2;width:100%}
+  .gyms-table .cell-renewal,.gyms-table .cell-members,.gyms-table .cell-last{order:3}
+  .gyms-table .cell-type::after,.gyms-table .cell-owner::after,.gyms-table .cell-renewal::after,.gyms-table .cell-members::after{content:"·";margin-inline-start:6px}
+  .gyms-table .cell-label.shown{display:inline;margin-inline-end:4px}
+}
+
+.fact-list{display:flex;flex-direction:column;margin:0}
+.fact{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.fact dt{color:var(--t2);font-size:.8125rem}
+.fact dd{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;margin:0;font-weight:700}
+.fact dd bdi{min-width:0;overflow-wrap:anywhere}
 
 .error{display:flex;align-items:flex-start;gap:8px;color:var(--err);font-weight:700}
 .error .icon{margin-top:2px}
@@ -129,6 +173,8 @@ h1:focus{outline:none}
 .dialog::backdrop{background:var(--scrim)}
 .actions{display:flex;flex-wrap:wrap;gap:10px}
 .actions .btn{flex:1 1 160px}
+.actions-start .btn{flex:0 0 auto}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
 
 .spinner{width:16px;height:16px;flex:none;border-radius:50%;border:2px solid currentColor;border-inline-end-color:transparent;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -154,6 +200,8 @@ h1:focus{outline:none}
   .nav{order:1;z-index:1;position:sticky;bottom:0;width:auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px 8px calc(4px + env(safe-area-inset-bottom));background:var(--surface);border-inline-end:0;border-block-start:1px solid var(--line)}
   .nav-item{color:var(--t2);flex-direction:column;justify-content:center;gap:2px;min-height:48px;padding:4px;font-size:.75rem;font-weight:700;text-align:center}
   .nav-item .icon{width:20px;height:20px}
+  .nav-long{display:none}
+  .nav-short{display:inline}
 }
 @media (max-width:360px){
   .center{padding-inline:8px}
@@ -166,6 +214,7 @@ h1:focus{outline:none}
 }
 @media (forced-colors:active){
   .btn,.round,.chip,.tag,.tile,.skeleton span{border:1px solid ButtonText}
+  .link{color:LinkText}
   .chip[aria-pressed="true"]{border-width:3px}
   .btn:disabled{border-color:GrayText;color:GrayText}
   .spinner{border-inline-end-color:Canvas}

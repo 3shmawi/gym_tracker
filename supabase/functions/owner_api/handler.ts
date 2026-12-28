@@ -2,7 +2,7 @@
 // dependencies injected so it can be tested without a network or a database.
 //
 // It checks the origin, the shape of a request and the passkey signature.
-// Everything else is decided by the database functions of migrations 0073 to 0075.
+// Everything else is decided by the database functions of migrations 0073 to 0076.
 // `Authorization` is never read: a gym account means nothing here. The only
 // thing ever logged is one fixed word.
 import {
@@ -21,6 +21,7 @@ import {
   hasExactKeys,
   knownTransports,
   MAX_BODY_BYTES,
+  MAX_NOTE_BODY_BYTES,
   normalizeCode,
   parseAssertion,
   parseAttestation,
@@ -119,6 +120,9 @@ const REFUSALS: Record<string, [number, LogWord, string?]> = {
   too_many: [409, "refused"],
   last_two: [409, "refused"],
   not_found: [404, "refused", "passkey_not_found"],
+  gym_not_found: [404, "refused"],
+  note_changed: [409, "refused"],
+  invalid_note: [400, "invalid"],
 };
 
 function refusal(status: string): Response {
@@ -289,6 +293,8 @@ type Route = {
   signed?: true;
   /** May have queued an email. */
   mails?: true;
+  /** A larger body than the others may send. */
+  maxBytes?: number;
   run(context: Context): Promise<Response>;
 };
 
@@ -574,6 +580,57 @@ const audit: Route = {
   },
 };
 
+const gyms: Route = {
+  keys: [],
+  session: true,
+  async run({ deps, ip, token }) {
+    const { status, ...data } = await call(deps, "owner_console_gyms", {
+      p_token_hash: token,
+      p_ip: ip,
+    });
+    return status === "ok" ? success(data) : refusal(status);
+  },
+};
+
+const gym: Route = {
+  keys: ["gym_id"],
+  session: true,
+  async run({ deps, body, ip, token }) {
+    const id = body.gym_id;
+    if (typeof id !== "string" || !UUID.test(id)) return invalid();
+    const { status, ...data } = await call(deps, "owner_console_gym", {
+      p_token_hash: token,
+      p_gym: id,
+      p_ip: ip,
+    });
+    return status === "ok" ? success(data) : refusal(status);
+  },
+};
+
+const saveNote: Route = {
+  keys: ["gym_id", "body", "version"],
+  session: true,
+  maxBytes: MAX_NOTE_BODY_BYTES,
+  async run({ deps, body, ip, token }) {
+    const { gym_id: id, body: note, version } = body;
+    if (
+      typeof id !== "string" || !UUID.test(id) ||
+      // Text the database can't hold at all; the rest it decides.
+      typeof note !== "string" || !note.isWellFormed() || note.includes("\0") ||
+      !Number.isInteger(version) || Number(version) < 0 ||
+      Number(version) > 2147483647
+    ) return invalid();
+    const { status, ...data } = await call(deps, "owner_console_save_note", {
+      p_token_hash: token,
+      p_gym: id,
+      p_body: note,
+      p_version: version,
+      p_ip: ip,
+    });
+    return status === "ok" ? success(data) : refusal(status);
+  },
+};
+
 const ROUTES: Record<string, Route> = {
   sign_in_options: signInOptions,
   sign_in: signIn,
@@ -587,6 +644,9 @@ const ROUTES: Record<string, Route> = {
   sign_out: signOut,
   security,
   audit,
+  gyms,
+  gym,
+  save_note: saveNote,
 };
 
 export const ROUTE_NAMES = Object.keys(ROUTES);
@@ -693,7 +753,7 @@ async function browserRoute(
     return json({ ok: false, error: "unsupported_media_type" }, 415);
   }
   // Size cap first, before any database work.
-  const body = await readJsonBody(req, MAX_BODY_BYTES);
+  const body = await readJsonBody(req, route.maxBytes ?? MAX_BODY_BYTES);
   if (!body.ok || !hasExactKeys(body.value, route.keys)) return invalid();
 
   let token = "";

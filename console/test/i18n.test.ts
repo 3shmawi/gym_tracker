@@ -14,7 +14,7 @@ it('both languages have the same keys and placeholders', () => {
   }
 });
 
-const sql = ['0072_owner_console.sql', '0073_owner_console_sign_in.sql', '0074_owner_console_audit.sql', '0075_owner_console_limits.sql'].map((f) => readFileSync(`../supabase/migrations/${f}`, 'utf8')).join('\n');
+const sql = ['0072_owner_console.sql', '0073_owner_console_sign_in.sql', '0074_owner_console_audit.sql', '0075_owner_console_limits.sql', '0076_owner_console_gyms.sql'].map((f) => readFileSync(`../supabase/migrations/${f}`, 'utf8')).join('\n');
 
 it('has words for every action the database can log', () => {
   const found = new Set<string>();

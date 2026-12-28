@@ -331,6 +331,29 @@ Deno.test("a body with a missing, extra or wrongly typed field is invalid", asyn
     ["audit", { before: null, problems: "true" }],
     ["audit", { before: null, problems: 1 }],
     ["audit", { before: null, problems: [] }],
+    ["gyms", { limit: 1000 }],
+    ["gym", {}],
+    ["gym", { gym_id: null }],
+    ["gym", { gym_id: 7 }],
+    ["gym", { gym_id: [id] }],
+    ["gym", { gym_id: "1 or 1=1" }],
+    ["gym", { gym_id: `${id}x` }],
+    ["gym", { gym_id: id, all: true }],
+    ["save_note", { gym_id: id, body: "x" }],
+    ["save_note", { gym_id: id, version: 0 }],
+    ["save_note", { body: "x", version: 0 }],
+    ["save_note", { gym_id: id, body: "x", version: 0, force: true }],
+    ["save_note", { gym_id: "x", body: "x", version: 0 }],
+    ["save_note", { gym_id: id, body: null, version: 0 }],
+    ["save_note", { gym_id: id, body: ["x"], version: 0 }],
+    ["save_note", { gym_id: id, body: "a\u0000b", version: 0 }],
+    ["save_note", { gym_id: id, body: "a\ud800", version: 0 }],
+    ["save_note", { gym_id: id, body: "x", version: "0" }],
+    ["save_note", { gym_id: id, body: "x", version: -1 }],
+    ["save_note", { gym_id: id, body: "x", version: 1.5 }],
+    ["save_note", { gym_id: id, body: "x", version: 2147483648 }],
+    ["save_note", { gym_id: id, body: "x", version: null }],
+    ["save_note", { gym_id: id, body: "x".repeat(33 * 1024), version: 0 }],
   ];
   for (const [route, body] of cases) {
     const out = await send(db.deps, route, body, session());
@@ -382,6 +405,10 @@ async function bodyFor(route: string): Promise<unknown> {
       return { action: "add_passkey", params: {} };
     case "audit":
       return { before: null, problems: false };
+    case "gym":
+      return { gym_id: PASSKEY_ID };
+    case "save_note":
+      return { gym_id: PASSKEY_ID, body: "x", version: 0 };
     default:
       return {};
   }
@@ -522,6 +549,9 @@ Deno.test("every database answer has its status", async () => {
     ["too_many", 409, "too_many"],
     ["last_two", 409, "last_two"],
     ["not_found", 404, "passkey_not_found"],
+    ["gym_not_found", 404, "gym_not_found"],
+    ["note_changed", 409, "note_changed"],
+    ["invalid_note", 400, "invalid_note"],
     ["surprise", 500, "error"],
     ["constructor", 500, "error"],
   ];
@@ -553,6 +583,11 @@ Deno.test("a failing or strange database answer is a plain 500", async () => {
     ["audit", { before: null, problems: false }, { owner_console_audit: boom }],
     ["audit", { before: 2, problems: true }, {
       owner_console_audit: () => null,
+    }],
+    ["gyms", {}, { owner_console_gyms: boom }],
+    ["gym", { gym_id: PASSKEY_ID }, { owner_console_gym: () => null }],
+    ["save_note", { gym_id: PASSKEY_ID, body: "x", version: 0 }, {
+      owner_console_save_note: boom,
     }],
     ["sign_in", { response: await key.get(challenge()) }, {
       owner_console_passkey: boom,
@@ -938,6 +973,66 @@ Deno.test("audit passes its page on and shows nothing unless ok", async () => {
   }
 });
 
+Deno.test("the gym routes pass on only their own fields, and show nothing unless ok", async () => {
+  const id = "22222222-2222-4222-8222-222222222222";
+  const cases: [string, Record<string, unknown>, string, object][] = [
+    ["gyms", {}, "owner_console_gyms", {}],
+    ["gym", { gym_id: id }, "owner_console_gym", { p_gym: id }],
+    [
+      "save_note",
+      { gym_id: id, body: "ملاحظة\n<b>", version: 3 },
+      "owner_console_save_note",
+      { p_gym: id, p_body: "ملاحظة\n<b>", p_version: 3 },
+    ],
+  ];
+  for (const [route, body, name, extra] of cases) {
+    const data = { name: "Sample", note: null };
+    const db = fake({
+      answers: { [name]: () => ({ status: "ok", ...data }) },
+    });
+    const out = await send(db.deps, route, body, session());
+    assertEquals(out.json, { ok: true, ...data }, route);
+    const { p_ip: _, ...args } = db.args(name);
+    assertEquals(args, { p_token_hash: await hashed(TOKEN), ...extra }, route);
+    const statuses = [
+      "second_passkey",
+      "blocked",
+      "no_session",
+      "gym_not_found",
+      "note_changed",
+      "invalid_note",
+      "throttled",
+      "",
+    ];
+    for (const status of statuses) {
+      const refused = fake({
+        answers: { [name]: () => ({ status, name: "secret-row" }) },
+      });
+      const answer = await send(refused.deps, route, body, session());
+      assert(answer.res.status !== 200, `${route} ${status}`);
+      assertEquals(answer.json.ok, false);
+      assert(!answer.text.includes("secret-row"), `${route} ${status}`);
+    }
+  }
+});
+
+Deno.test("a note of 4,000 escaped Arabic characters fits its route alone", async () => {
+  const id = "22222222-2222-4222-8222-222222222222";
+  const raw = `{"gym_id":"${id}","version":0,"body":"${
+    "\\u0646".repeat(4000)
+  }"}`;
+  assert(raw.length > 16 * 1024);
+  const db = fake();
+  const out = await send(db.deps, "save_note", {}, { ...session(), raw });
+  assertEquals(out.res.status, 200);
+  assertEquals(db.args("owner_console_save_note").p_body, "ن".repeat(4000));
+  const other = await send(db.deps, "gym", {}, {
+    ...session(),
+    raw: `{"gym_id":"${id}"${" ".repeat(16 * 1024)}}`,
+  });
+  assertEquals(other.res.status, 400);
+});
+
 Deno.test("sign out and security pass through", async () => {
   const data = { passkeys: [], sessions: [], log: [], blocked: false };
   const db = fake({
@@ -1148,6 +1243,9 @@ Deno.test("which routes send mail, and only when mail is set up", async () => {
     ["sign_out", {}, false],
     ["security", {}, false],
     ["audit", { before: null, problems: false }, false],
+    ["gyms", {}, false],
+    ["gym", { gym_id: PASSKEY_ID }, false],
+    ["save_note", { gym_id: PASSKEY_ID, body: "x", version: 0 }, false],
     ["sign_in_options", {}, false],
   ];
   for (const [route, body, mails] of cases) {

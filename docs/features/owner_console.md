@@ -4,7 +4,7 @@ A private web app where the owner of Azm manages every gym and coach.
 Spec: [designs/owner_console.md](../designs/owner_console.md) (approved 2026-12-27).
 It is built in small PRs (spec §14).
 
-> **Status: PR 4 built (the page: sign-in, Security and the audit log).** The database, the Edge Function
+> **Status: PR 5 built (the list of gyms and coaches, a page for each, private notes).** The database, the Edge Function
 > `owner_api` and the web app `console/` exist. The [recovery drill](#recovery-drill) is not done yet. Nobody can sign in until the owner has done
 > the [setup](#setup-the-owner-once) below.
 
@@ -56,6 +56,8 @@ and `@simplewebauthn/browser` 14.2.0, nothing else. Arabic first, with English, 
 | Recovery (also first setup) | The one-time code. Says first what a recovery closes and blocks |
 | Setup | Names and saves two passkeys, one after the other; then "sign in with one of them" |
 | Security | Passkeys (add, revoke), open sessions, sign out everywhere, the last 20 actions with a way to the full log, alert and block banners |
+| Gyms and coaches | Where sign-in lands. Every place, by name; search and filters in the page (PR 5, below) |
+| A gym or coach | Subscription, Azm Desk, people, recent activity, private notes (PR 5, below) |
 | Audit log | The whole log, newest first, 50 at a time; all or only refused and failed; whether the chain is whole, with the last number and hash |
 | Session ended | After `no_session`, 15 idle minutes or 8 hours; also "setup time ran out" after 30 minutes |
 | Other states | Loading, error with retry, offline, switched off (404), no passkey support, wrong address (asks nothing) |
@@ -80,6 +82,38 @@ before, problems, ip)`, for `service_role` only, with the same session check as 
 - Reading writes no audit row and works during a change block.
 - Signed-in screens share one frame with the navigation: a side bar, or a bottom bar up to 700px. The URL still never changes.
 - On a narrow screen each row of the table is shown as a card.
+
+**PR 5, migration `0076_owner_console_gyms.sql`: the list, a page for each gym or coach, and private notes.** Read-only
+except the notes. Payments, adding a place, changing its state, state filters, usage numbers and the dependence level come
+in later PRs.
+
+| Object | What it does |
+|---|---|
+| `private.owner_notes` | One note per gym, 1 to 4,000 characters, with a `version`. RLS on, no policy, no grant to any API role. Deleted with its gym |
+| `owner_console_gyms(token_hash, ip)` | Not deleted gyms and coaches by name, at most 500 (`more` when cut), and `alerts_failing` (same rule as Security) |
+| `owner_console_gym(token_hash, gym, ip)` | One of them, or `gym_not_found` |
+| `owner_console_save_note(token_hash, gym, body, version, ip)` | Saves the note and one audit row `note_saved` (gym id and name, never the text) in one transaction |
+
+- **A row** holds exactly `id`, `name`, `kind`, `demo`, `owner`, `owner_pending`, `license`, `trial_until`, `cloud_until`, `members`
+  (active members), `created_at`, `last_activity`. `owner` is the name on the oldest active owner membership, else on a pending
+  one. `last_activity` is the newest of a staff action, a finished workout (a future date counts as now) and a record the Desk
+  sent. The Desk's `last_seen_at` is not activity.
+- **A page** adds `owner_email` (the active owner's account, else the invited address), `staff` (active captains), `desk`
+  (`app_version`, `latest_version` = the highest release not blocked, `last_seen_at`, `paired_at`), the newest 20 `activity`
+  entries and the `note`.
+- **Activity** is a date and a coarse word (members, staff, plans, exercises, invites, settings, desk, coaching, other).
+  Body entries are left out. A new kind in `gym_activity` needs a line in `private.owner_activity_word`: a pgTAP test fails until then.
+- **Never sent:** member names, phones, message text, body data, workout content, device names, customer data, amounts.
+- **The note:** trimmed; empty deletes it; no control characters but tab and newline; a version other than the current one
+  saves nothing (`note_changed`); at most 60 saves an hour; blocked during a recovery. A save for an unknown gym is a refusal
+  in the audit log.
+
+**The screens.** Search ignores case, Arabic diacritics, tatweel and the spellings أإآ/ا, ى/ي, ة/ه. One filter at a time: all, gyms,
+coaches, renews within 30 days (the trial's end for a trial, else Cloud's; passed dates too) or quiet for 14 days (by last
+activity, else the day it was added). Demos are hidden until the "Demo" chip is on. The open gym, the search, the filter and the
+scroll are kept in the page's memory only, never in the URL or storage. A gym's page warns when the Desk's version differs from
+the latest one, or it has not synced for 48 hours. Unsaved note text asks before "back", a tab change or sign-out; when the
+session ends it is dropped with everything else. On a narrow screen each row is a card.
 
 ### Security review (2026-12-28)
 
@@ -111,10 +145,14 @@ All are `POST` with JSON, under `/functions/v1/owner_api/`. "Session" means the 
 | `sign_out` | `{}` | any | |
 | `security` | `{}` | full | `passkeys`, `sessions`, `log`, `blocked`, `blocked_until`, `alerts_failing` |
 | `audit` | `{before, problems}`: a positive whole number or `null`, and a boolean | full | `rows`, `more`, `chain` (`null` after the newest page) |
+| `gyms` | `{}` | full | `gyms`, `more`, `alerts_failing` |
+| `gym` | `{gym_id}` (UUID) | full | the row, `owner_email`, `staff`, `desk`, `activity`, `note` |
+| `save_note` | `{gym_id, body, version}`: `version` as read, 0 for none. This route takes 32 KB | full | `note` (`null` when deleted) |
 | `admin_mail` | ignored | `x-desk-admin` | `sent`, `failed`, `mail` (`ready` or `not_configured`) |
 
 Errors are `{ok:false, error}`: `invalid` 400; `no_session`, `refused` 401; `forbidden_origin`, `not_confirmed`, `blocked`,
-`second_passkey` 403; `not_found`, `passkey_not_found` 404; 405; `same_passkey`, `too_many`, `last_two` 409; 415; `throttled` 429; `error` 500.
+`second_passkey` 403; `not_found`, `passkey_not_found`, `gym_not_found` 404; 405; `same_passkey`, `too_many`, `last_two`,
+`note_changed` 409; `invalid_note` 400; 415; `throttled` 429; `error` 500.
 
 ## Setup (the owner, once)
 
@@ -152,9 +190,9 @@ re-checked from the session that wrote this, on 2026-12-27):
 every log action of the migrations, the shape of an audit page, the colours, the headers) and `npm run e2e` (Playwright, desktop and phone). The e2e tests
 serve the built site at its real address from `dist/` with its real headers, so CSP and passkeys behave as in production, run
 `owner_api`'s real `handler.ts` against an in-memory copy of the database functions (`e2e/fixtures/fakeDb.ts`, keep it in step
-with migrations 0073 and 0074), and use Chromium's virtual passkeys. Any other request, CSP violation or page error fails them; axe runs
+with migrations 0073, 0074 and 0076), and use Chromium's virtual passkeys. Any other request, CSP violation or page error fails them; axe runs
 on every screen in Arabic and English, light and dark. `e2e/audit.spec.ts` covers the audit log: paging, the filter, a broken chain,
-failures, hostile text and the session ending on that tab. `npm run shots` writes a picture of every screen to `console/shots/`.
+failures, hostile text and the session ending on that tab. `e2e/gyms.spec.ts` covers the list, the search, each filter, a gym's and a coach's page, the note and leaving with unsaved text. `npm run shots` writes a picture of every screen to `console/shots/`.
 `PW_CHROMIUM=/path` uses an installed Chromium. `node scripts/check_dist.mjs` checks the built files.
 `test/security/console_test.dart` keeps the console apart from every other build.
 
@@ -166,6 +204,9 @@ static guards of the function.
 
 `supabase/tests/owner_console_audit.test.sql`: who may read the log, the sessions that read nothing, the exact keys of a row,
 pages of 50 without gap or repeat, the filter, a whole and a broken chain, and that reading adds no row.
+
+`supabase/tests/owner_console_gyms.test.sql`: who may call the functions or read the notes, the exact keys of every answer, the
+counts, owners, last activity, activity words, both sides of every note limit, the audit row without the text, and the cascade.
 
 `supabase/tests/owner_console_limits.test.sql`: the limits of 0075, each on both sides.
 
@@ -193,6 +234,12 @@ Have two devices for the new passkeys, and note the open sessions first (keep on
 | Date | Devices used | Result | Notes |
 |---|---|---|---|
 | Not done yet | | | |
+
+## To undo PR 5
+
+Take "Gyms and coaches" out of the navigation (sign-in lands on Security again) and the `gyms`, `gym` and `save_note` routes out
+of `owner_api`. A new migration drops the three `owner_console_*` functions, their helpers and the index; keep
+`private.owner_notes` unless the notes are no longer wanted.
 
 ## To undo PR 4
 

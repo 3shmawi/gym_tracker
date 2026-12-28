@@ -33,8 +33,17 @@ export async function saveTwo(owner: Console, d: Devices): Promise<void> {
   await owner.keys.only(d.phone);
 }
 
-export async function signIn(owner: Console): Promise<void> {
+/** Signs in, which lands on the list of gyms. */
+export async function signInToGyms(owner: Console): Promise<void> {
   await owner.page.getByTestId('sign-in').click();
+  await expect(owner.page.getByTestId('nav-gyms')).toHaveAttribute('aria-current', 'page');
+  await expect(owner.page.getByTestId('loading')).toHaveCount(0);
+}
+
+/** Signs in and opens Security. */
+export async function signIn(owner: Console): Promise<void> {
+  await signInToGyms(owner);
+  await owner.page.getByTestId('nav-security').click();
   await expect(owner.page.getByTestId('log')).toBeVisible();
 }
 
