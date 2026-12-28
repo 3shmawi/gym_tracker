@@ -1,8 +1,9 @@
 // Every action and result the database can write to the log (migrations 0072
-// to 0076; test/i18n.test.ts compares this list with them).
+// to 0078; test/i18n.test.ts compares this list with them).
 
 export const LOG_ACTIONS = [
   'add_passkey',
+  'add_place',
   'block_lifted',
   'code_created',
   'confirmation',
@@ -11,6 +12,7 @@ export const LOG_ACTIONS = [
   'passkey_counter',
   'passkeys_replaced',
   'recovery_started',
+  'resend_invite',
   'revoke_passkey',
   'session_closed',
   'setup_started',

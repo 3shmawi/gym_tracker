@@ -161,8 +161,10 @@ export interface FakeMyInvite {
   /** What the new captain gets on accepting (default: all four, all trainees). */
   permissions?: string[];
   allTrainees?: boolean;
-  /** Migration 0054: `coach` = a coaching invite (the pending owner row of a coaching space). */
-  kind?: 'captain' | 'coach';
+  /** Migration 0054: `coach` = a coaching invite (the pending owner row of a coaching space). 0077: `owner` = a gym to run. */
+  kind?: 'captain' | 'coach' | 'owner';
+  /** Migration 0077: the terms an owner or coach invite is accepted with; absent like an older server. */
+  terms?: string | null;
 }
 
 /** Migration 0031: a row of the owner's activity log (ids and counts only). */
@@ -1248,7 +1250,7 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
       return json(route, 200, { invite_id: invite.id, code, expires_at: invite.expires_at });
     }
     // ---- 0030: captain email invites ----
-    if (path.startsWith('/rest/v1/rpc/') && ['invite_captain', 'captain_invites', 'resend_captain_invite', 'revoke_captain_invite', 'my_captain_invites', 'answer_captain_invite'].includes(path.slice('/rest/v1/rpc/'.length))) {
+    if (path.startsWith('/rest/v1/rpc/') && ['invite_captain', 'captain_invites', 'resend_captain_invite', 'revoke_captain_invite', 'my_captain_invites', 'answer_captain_invite', 'answer_owner_invite'].includes(path.slice('/rest/v1/rpc/'.length))) {
       const name = path.slice('/rest/v1/rpc/'.length);
       // Reads are not recorded: `rpcs` is what the page wrote, and specs prove "nothing was written" with it.
       if (name !== 'my_captain_invites' && name !== 'captain_invites') mock.rpcs.push({ name, body: record });
@@ -1310,8 +1312,17 @@ export async function mockSupabase(page: Page, options: MockOptions = {}): Promi
         return json(
           route,
           200,
-          mock.myInvites.filter((i) => new Date(i.expires_at).getTime() > Date.now()).map((i) => ({ membership_id: i.membership_id, gym_id: i.gym.id, gym_name: i.gym.name, inviter_name: i.inviter_name, expires_at: i.expires_at, kind: i.kind ?? 'captain' })),
+          mock.myInvites.filter((i) => new Date(i.expires_at).getTime() > Date.now()).map((i) => ({ membership_id: i.membership_id, gym_id: i.gym.id, gym_name: i.gym.name, inviter_name: i.inviter_name, expires_at: i.expires_at, kind: i.kind ?? 'captain', ...(i.terms === undefined ? {} : { terms: i.terms }) })),
         );
+      }
+      if (name === 'answer_owner_invite') {
+        const invite = mock.myInvites.find((i) => i.membership_id === record.p_membership);
+        if (!invite) return error(route, 400, '22023', 'invite_not_found');
+        if (!invite.terms || record.p_terms !== invite.terms) return error(route, 400, '22023', 'terms_changed');
+        mock.myInvites.splice(mock.myInvites.indexOf(invite), 1);
+        gyms.push({ ...invite.gym, role: 'owner', ...(invite.kind === 'coach' ? { kind: 'coach' as const } : {}) });
+        mock.gymRows[invite.gym.id] = { name: invite.gym.name, logo_path: null, history_after_end: 'readable', brand_color: null };
+        return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       }
       // answer_captain_invite
       if (behaviour.answerInvite === 'invite_expired') return error(route, 400, '22023', 'invite_expired');

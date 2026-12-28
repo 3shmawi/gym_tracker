@@ -80,7 +80,8 @@ for (const line of headers.split('\n')) if (line.length > 2000) fail('_headers l
 const secret = /sb_secret_|sb_publishable_|BEGIN [A-Z ]*PRIVATE KEY|SUPABASE_SECRET_KEY|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/;
 // XML namespaces are names, not places.
 // The library names its own documentation in error messages; nothing is fetched from it.
-const allowed = [url, 'https://simplewebauthn.dev/docs/', 'https://azm-owner.pages.dev', 'http://www.w3.org/'];
+// The dashboard's address is text inside the invite message the owner copies.
+const allowed = [url, 'https://simplewebauthn.dev/docs/', 'https://azm-owner.pages.dev', 'https://azmm-dash.pages.dev', 'http://www.w3.org/'];
 for (const path of files) {
   const name = relative(dist, path);
   if (name.endsWith('.map')) fail(`source map in dist/${name}`);

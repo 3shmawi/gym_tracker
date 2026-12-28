@@ -184,3 +184,49 @@ for (const { lang, theme } of looks) {
     expect(dialog.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
   });
 }
+
+test.describe('owner invites: a gym or a coach, with the terms', () => {
+  const GYM_ID = '55555555-5555-4555-8555-555555555555';
+  const ownerInvite = (over: Partial<FakeMyInvite> = {}) => myInvite({ gym: { id: GYM_ID, name: 'Lean Studio' }, inviter_name: null, kind: 'owner', terms: '2030-01-01', ...over });
+
+  test('both boxes, then the gym opens', async ({ page }) => {
+    const mock = await open(page, { gyms: [], path: '/', myInvites: [ownerInvite()] });
+    await expect(page.getByRole('heading', { level: 2, name: en('invites.cardOwner', { gym: 'Lean Studio' }) })).toBeVisible();
+    await expect(page.getByRole('link', { name: en('invites.termsLink'), exact: true }).first()).toHaveAttribute('href', 'https://azmm.pages.dev/terms.html');
+    await expect(page.getByTestId('invite-accept')).toBeDisabled();
+    await page.getByTestId('invite-terms').check();
+    await expect(page.getByTestId('invite-accept')).toBeDisabled();
+    await page.getByTestId('invite-deletion').check();
+    await page.getByTestId('invite-accept').click();
+    await expect(page.getByTestId('captain-invites')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/g/${GYM_ID}/`));
+    expect(mock.rpcs.filter((r) => r.name.startsWith('answer_'))).toEqual([{ name: 'answer_owner_invite', body: { p_membership: INVITE_ID, p_terms: '2030-01-01' } }]);
+  });
+
+  test('new terms while reading: the page reads them again and asks again', async ({ page }) => {
+    const mock = await open(page, { gyms: [], path: '/', myInvites: [ownerInvite()] });
+    await page.getByTestId('invite-terms').check();
+    await page.getByTestId('invite-deletion').check();
+    for (const invite of mock.myInvites) invite.terms = '2030-02-01';
+    await page.getByTestId('invite-accept').click();
+    await expect(page.getByRole('alert').filter({ hasText: en('fail.termsChanged') })).toBeVisible();
+    await expect(page.getByTestId('invite-terms')).not.toBeChecked();
+    await page.getByTestId('invite-terms').check();
+    await page.getByTestId('invite-deletion').check();
+    await page.getByTestId('invite-accept').click();
+    await expect(page.getByTestId('captain-invites')).toHaveCount(0);
+  });
+
+  test('a coach ticks for their coaching space; Arabic, dark, no accessibility problems', async ({ page }) => {
+    await open(page, { gyms: [], path: '/', lang: 'ar', theme: 'dark', myInvites: [ownerInvite({ kind: 'coach' })] });
+    await expect(page.getByText(msg('ar', 'invites.termsCoach'))).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });
+
+  test('a server without terms keeps accepting a coaching invite as before', async ({ page }) => {
+    const mock = await open(page, { gyms: [], path: '/', myInvites: [myInvite({ kind: 'coach', gym: { id: GYM_ID, name: 'Coach Space' } })] });
+    await expect(page.getByTestId('invite-terms')).toHaveCount(0);
+    await page.getByTestId('invite-accept').click();
+    await expect.poll(() => mock.rpcs.filter((r) => r.name === 'answer_captain_invite').length).toBe(1);
+  });
+});

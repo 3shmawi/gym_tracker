@@ -149,7 +149,7 @@ select is((select count(*)::int from private.owner_audit), 0, 'and no audit row'
 -- ---------------------------------------------------------------------------
 -- 3. The list
 -- ---------------------------------------------------------------------------
-select is(pg_temp.keys(pg_temp.gyms()), 'alerts_failing,gyms,more,status', 'the list has these keys');
+select is(pg_temp.keys(pg_temp.gyms()), 'alerts_failing,gyms,more,status,terms', 'the list has these keys');
 select is(pg_temp.keys(g), 'cloud_until,created_at,demo,id,kind,last_activity,license,members,name,owner,owner_pending,trial_until',
   (g ->> 'name') || ': a row has exactly these keys') from jsonb_array_elements(pg_temp.gyms() -> 'gyms') g;
 select is((select string_agg(g ->> 'name', ',' order by n) from jsonb_array_elements(pg_temp.gyms() -> 'gyms') with ordinality t(g, n)
@@ -210,7 +210,7 @@ select is(pg_temp.gym(6), '{"status":"gym_not_found"}'::jsonb, 'a deleted gym is
 select is(public.owner_console_gym(sha256('full'), gen_random_uuid(), '192.0.2.1'), '{"status":"gym_not_found"}'::jsonb, 'nor an unknown one');
 select is(public.owner_console_gym(sha256('full'), null, '192.0.2.1'), '{"status":"gym_not_found"}'::jsonb, 'nor none');
 select is(pg_temp.keys(pg_temp.gym(n)),
-  'activity,cloud_until,created_at,demo,desk,id,kind,last_activity,license,members,name,note,owner,owner_email,owner_pending,staff,status,trial_until',
+  'activity,cloud_until,created_at,demo,desk,id,invite,kind,last_activity,license,members,name,note,owner,owner_email,owner_pending,staff,status,trial_until',
   'gym ' || n || ' has exactly these keys') from generate_series(1, 5) n;
 select is(jsonb_build_array(pg_temp.gym(1) -> 'owner_email', pg_temp.gym(1) -> 'staff', pg_temp.gym(1) -> 'members'),
   '["gyms1@example.com",1,2]'::jsonb, 'the owner''s address, the captains and the members');

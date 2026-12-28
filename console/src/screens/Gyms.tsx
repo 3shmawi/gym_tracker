@@ -19,7 +19,7 @@ export interface ListMemory {
 
 export const newListMemory = (): ListMemory => ({ search: '', filter: 'all', demo: false, scroll: 0, data: null });
 
-export function Gyms({ memory, onOpen, onGone, ...shell }: ShellProps & { memory: ListMemory; onOpen: (gym: GymRow) => void; onGone: (error: 'no_session' | 'not_found') => void }) {
+export function Gyms({ memory, onOpen, onAdd, onGone, ...shell }: ShellProps & { memory: ListMemory; onOpen: (gym: GymRow) => void; onAdd: () => void; onGone: (error: 'no_session' | 'not_found') => void }) {
   const { t } = useI18n();
   const [data, setData] = useState(memory.data);
   const [error, setError] = useState<ErrorKind | null>(null);
@@ -60,6 +60,13 @@ export function Gyms({ memory, onOpen, onGone, ...shell }: ShellProps & { memory
     onOpen(gym);
   }
 
+  const add = (
+    <div>
+      <Button kind="primary" icon="plus" onClick={onAdd} testid="add-place">
+        {t.addPlace}
+      </Button>
+    </div>
+  );
   const shown = data ? filterGyms(data.gyms, query, Date.now()) : [];
   const all = data ? data.gyms.filter((gym) => query.demo || !gym.demo).length : 0;
   const names: Record<Filter, string> = { all: t.filterAll, gym: t.filterGym, coach: t.filterCoach, renews: t.filterRenews, quiet: t.filterQuiet };
@@ -83,9 +90,11 @@ export function Gyms({ memory, onOpen, onGone, ...shell }: ShellProps & { memory
           <section class="card" data-testid="gyms-empty">
             <h2>{t.gymsEmptyTitle}</h2>
             <p class="cap">{t.gymsEmptyBody}</p>
+            {add}
           </section>
         ) : (
           <>
+            {add}
             <label class="field search">
               {t.searchLabel}
               <span class="search-box">

@@ -451,6 +451,8 @@ doc §8; re-read both consoles' pages before submitting).
 Gives the reviewer online coaching (Messages, Weekly check-in, the coach card)
 without a real coach accepting a request (migration 0065). The `online_coaching`
 flag must be on for the reviewer.
+This by-hand step stays for the demo space. Other gyms and coaches are added from the owner console once a terms version is
+published (`docs/features/owner_console.md`, PR 7); accepting a coaching invite then needs the two boxes on the coach web.
 1. Once: SQL editor, as the project owner:
    `select public.admin_create_coach_space('<email>', 'Azm Demo Coach');`
    There is no button for this, and a row added by hand in `gyms` is not a

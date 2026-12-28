@@ -2824,6 +2824,17 @@ const base = {
   'invites.cardCoach': '{gym}: Azm invited you to coach your own clients.',
   'invites.declineBodyCoach': "You won't get a coaching space. Azm can invite you again.",
   'fail.alreadyCoach': 'You already have a coaching space.',
+  'invites.titleOwner': 'Gym invitation',
+  'invites.introOwner': 'Accept to run your gym on Azm. You can decline if you did not expect this.',
+  'invites.titleMixed': 'Invites waiting for you',
+  'invites.cardOwner': 'Invitation to run {gym}',
+  'invites.declineBodyOwner': "You won't run this gym. Azm can invite you again.",
+  'invites.termsGym': 'I accept the terms of use and privacy policy, and I may accept them for this gym.',
+  'invites.termsCoach': 'I accept the terms of use and privacy policy, and I may accept them for my coaching space.',
+  'invites.deletion': "I understand that the gym's data may be permanently deleted 90 days after the subscription ends, and that I can export it before then.",
+  'invites.termsLink': 'Terms of use',
+  'invites.privacyLink': 'Privacy policy',
+  'fail.termsChanged': 'The terms were updated. Read them, tick both boxes and accept again.',
 } as const;
 
 // The import wizard's strings are desk-only: the web dashboard build leaves them out (vite.config.ts defines

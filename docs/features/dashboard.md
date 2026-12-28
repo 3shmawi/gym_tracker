@@ -1369,6 +1369,14 @@ code" needs a Turnstile token too. **Order matters**, as for the app
    site key, managers cannot sign in.
 
 ## Owner bootstrap: the first owner of a pilot gym
+**Once a terms version is published**, new gyms and coaches are added from the owner console
+([owner_console.md](owner_console.md), PR 7), which replaces this runbook: the owner signs in here with the invited email,
+ticks the two boxes and accepts. Until then, use the steps below.
+
+**Owner invites** (migration 0077): an invite to run a gym or a coaching space appears on the invites page after sign-in. With a
+published terms version, two boxes (terms and privacy; deletion after 90 days) must be ticked before **Accept**, which calls
+`answer_owner_invite`. If the terms changed meanwhile, the page reads the invites again and asks again.
+
 Sign-in uses `shouldCreateUser: false`, so a person who has never been created
 **cannot** sign in to create themselves. The first owner is created by hand.
 This is a runbook **you** run, in the **Supabase dashboard**; never from CI or

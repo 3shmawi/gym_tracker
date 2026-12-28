@@ -76,6 +76,15 @@ export interface GymsData {
   /** Only the first 500 were sent. */
   readonly more: boolean;
   readonly alertsFailing: number;
+  /** The published terms version; null: nothing can be added yet. */
+  readonly terms: string | null;
+}
+
+/** The pending invite of a gym or coach with no owner yet. */
+export interface Invite {
+  readonly sentAt: string;
+  readonly expiresAt: string;
+  readonly expired: boolean;
 }
 
 export interface Desk {
@@ -102,6 +111,7 @@ export interface GymData extends GymRow {
   readonly desk: Desk | null;
   readonly activity: readonly Activity[];
   readonly note: Note | null;
+  readonly invite: Invite | null;
 }
 
 export type Parse<T> = (body: Record<string, unknown>) => T | null;
@@ -209,8 +219,8 @@ function gymRow(g: Record<string, unknown>): GymRow | null {
 
 export const gymsData: Parse<GymsData> = (body) => {
   const gyms = list<GymRow>(body.gyms, gymRow);
-  const { more, alerts_failing: alertsFailing } = body;
-  return gyms && flag(more) && count(alertsFailing) ? { gyms, more, alertsFailing } : null;
+  const { more, alerts_failing: alertsFailing, terms = null } = body;
+  return gyms && flag(more) && count(alertsFailing) && textOrNull(terms) ? { gyms, more, alertsFailing, terms } : null;
 };
 
 function desk(value: unknown): Desk | null {
@@ -225,14 +235,20 @@ function note(value: unknown): Note | null {
   return n && text(n.body) && count(n.version) && n.version > 0 && date(n.updated_at) ? { body: n.body, version: n.version, updatedAt: n.updated_at } : null;
 }
 
+function invite(value: unknown): Invite | null {
+  const i = record(value);
+  return i && date(i.sent_at) && date(i.expires_at) && flag(i.expired) ? { sentAt: i.sent_at, expiresAt: i.expires_at, expired: i.expired } : null;
+}
+
 export const gymData: Parse<GymData> = (body) => {
   const row = gymRow(body);
   const activity = list<Activity>(body.activity, (a) => (date(a.at) && text(a.what) ? { at: a.at, what: a.what } : null));
   const paired = body.desk === null ? null : desk(body.desk);
   const saved = body.note === null ? null : note(body.note);
-  const { owner_email: ownerEmail, staff } = body;
-  return row && activity && textOrNull(ownerEmail) && count(staff) && (body.desk === null || paired) && (body.note === null || saved)
-    ? { ...row, ownerEmail, staff, desk: paired, activity, note: saved }
+  const { owner_email: ownerEmail, staff, invite: raw = null } = body;
+  const waiting = raw === null ? null : invite(raw);
+  return row && activity && textOrNull(ownerEmail) && count(staff) && (body.desk === null || paired) && (body.note === null || saved) && (raw === null || waiting)
+    ? { ...row, ownerEmail, staff, desk: paired, activity, note: saved, invite: waiting }
     : null;
 };
 
@@ -241,3 +257,8 @@ export const savedNote: Parse<{ note: Note | null }> = (body) => {
   const saved = note(body.note);
   return saved ? { note: saved } : null;
 };
+
+export const addedPlace: Parse<{ gymId: string; expiresAt: string }> = ({ gym_id: gymId, expires_at: expiresAt }) =>
+  uuid(gymId) && date(expiresAt) ? { gymId, expiresAt } : null;
+
+export const resentInvite: Parse<{ expiresAt: string }> = ({ expires_at: expiresAt }) => (date(expiresAt) ? { expiresAt } : null);

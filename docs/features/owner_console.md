@@ -4,7 +4,8 @@ A private web app where the owner of Azm manages every gym and coach.
 Spec: [designs/owner_console.md](../designs/owner_console.md) (approved 2026-12-27).
 It is built in small PRs (spec §14).
 
-> **Status: PR 5 built (the list of gyms and coaches, a page for each, private notes).** The database, the Edge Function
+> **Status: PR 7 built (adding a gym or a coach, owner invites, acceptance of the terms). Nothing can be added until a terms
+> version is published (PR 6).** The database, the Edge Function
 > `owner_api` and the web app `console/` exist. The [recovery drill](#recovery-drill) is not done yet. Nobody can sign in until the owner has done
 > the [setup](#setup-the-owner-once) below.
 
@@ -118,6 +119,33 @@ scroll are kept in the page's memory only, never in the URL or storage. A gym's 
 the latest one, or it has not synced for 48 hours. Unsaved note text asks before "back", a tab change or sign-out; when the
 session ends it is dropped with everything else. On a narrow screen each row is a card.
 
+**PR 7, migrations `0077_gym_owner_invites.sql` and `0078_owner_console_add_gym.sql`: add a gym or a coach, resend an invite, and the terms.** No payments,
+plans, states or enforcement.
+
+| Object | What it does |
+|---|---|
+| `private.gym_terms` | The published terms versions; the newest is the one in force. **Empty until PR 6 inserts one by migration**, so nothing can be added |
+| `private.gym_terms_acceptances` | Gym, person, version and time of each acceptance. Rows are never changed or deleted. Both tables: RLS on, no policy, no grant |
+| `owner_console_add_place(...)` | Gym or coach space, a trial license (7, 14 or 30 days, the same `cloud_until`) and a pending owner invite for 7 days, in one transaction with its audit row |
+| `owner_console_resend_invite(...)` | Another 7 days, to the same or a corrected email |
+| `answer_owner_invite(membership, terms)` | The invitee accepts with the version they ticked. `terms_changed` when it is no longer the newest |
+| `my_captain_invites()` | Now also lists a gym owner's invite (`kind` `owner`) and has a last column `terms` |
+
+- Both actions need a passkey confirmation bound to what was typed (the server hashes the fields), and are blocked during a recovery.
+- **Refusals** (each is in the audit log): `terms_not_ready`, `invalid_place`, `already_coach`, `place_exists` (same kind, name and
+  email), `throttled` (20 places added in 24 hours), `gym_not_found`, `no_invite`.
+- A gym invite can't be accepted through `answer_captain_invite` (`terms_required`), nor a coach invite once terms are published.
+  A gym that already has an active owner takes no other one by invite. Declining works as before.
+- No email is sent: the console shows the text, in Arabic or English, and the owner sends it. It names
+  `https://azmm-dash.pages.dev`; the built page may contain that address as text only (`check_dist.mjs`), the CSP is unchanged.
+- The audit rows hold no email.
+
+**Screens.** Gyms has "Add gym or coach" (also when empty). The form has type, name, owner's email, trial length (14 chosen; a gym
+with Azm Desk needs 14) and a preview; without published terms it says so and can't be sent. After adding: the message with Copy,
+and "Open the page". A gym's page shows whether the invite waits or has expired, until when, and "Resend invite" (the email can
+be corrected). Typed text is kept after a refusal, and leaving with it asks first. The design's plan choice and "No trial" wait
+for PR 8 and 8c.
+
 ### Security review (2026-12-28)
 
 An independent reviewer read the live sign-in code (PR 1 to 3) and attacked a local copy of the database. **No way in was found**, and nothing
@@ -142,7 +170,7 @@ All are `POST` with JSON, under `/functions/v1/owner_api/`. "Session" means the 
 | `register_options` | `{}` | enrolment | `options` for `navigator.credentials.create` |
 | `add_passkey_options` | `{confirm}` | full | `options` |
 | `register` | `{label, response}` | enrolment or full | `done` |
-| `confirm_options` | `{action, params}` | full | `options`. Actions: `add_passkey` `{}`, `revoke_passkey` `{passkey_id}`, `sign_out_everywhere` `{}` |
+| `confirm_options` | `{action, params}` | full | `options`. Actions: `add_passkey` `{}`, `revoke_passkey` `{passkey_id}`, `sign_out_everywhere` `{}`, `add_place` and `resend_invite` (their body without `confirm`) |
 | `revoke_passkey` | `{passkey_id, confirm}` | full | |
 | `sign_out_everywhere` | `{confirm}` | full | |
 | `sign_out` | `{}` | any | |
@@ -151,11 +179,13 @@ All are `POST` with JSON, under `/functions/v1/owner_api/`. "Session" means the 
 | `gyms` | `{}` | full | `gyms`, `more`, `alerts_failing` |
 | `gym` | `{gym_id}` (UUID) | full | the row, `owner_email`, `staff`, `desk`, `activity`, `note` |
 | `save_note` | `{gym_id, body, version}`: `version` as read, 0 for none. This route takes 32 KB | full | `note` (`null` when deleted) |
+| `add_place` | `{kind, name, email, trial_days, confirm}` | full | `gym_id`, `expires_at`, `terms` |
+| `resend_invite` | `{gym_id, email, confirm}`: `email` `null` keeps it | full | `expires_at` |
 | `admin_mail` | ignored | `x-desk-admin` | `sent`, `failed`, `mail` (`ready` or `not_configured`) |
 
 Errors are `{ok:false, error}`: `invalid` 400; `no_session`, `refused` 401; `forbidden_origin`, `not_confirmed`, `blocked`,
 `second_passkey` 403; `not_found`, `passkey_not_found`, `gym_not_found` 404; 405; `same_passkey`, `too_many`, `last_two`,
-`note_changed` 409; `invalid_note` 400; 415; `throttled` 429; `error` 500.
+`note_changed`, `terms_not_ready`, `already_coach`, `place_exists`, `no_invite` 409; `invalid_note`, `invalid_place` 400; 415; `throttled` 429; `error` 500.
 
 ## Setup (the owner, once)
 
@@ -193,9 +223,11 @@ re-checked from the session that wrote this, on 2026-12-27):
 every log action of the migrations, the shape of an audit page, the colours, the headers) and `npm run e2e` (Playwright, desktop and phone). The e2e tests
 serve the built site at its real address from `dist/` with its real headers, so CSP and passkeys behave as in production, run
 `owner_api`'s real `handler.ts` against an in-memory copy of the database functions (`e2e/fixtures/fakeDb.ts`, keep it in step
-with migrations 0073, 0074 and 0076), and use Chromium's virtual passkeys. Any other request, CSP violation or page error fails them; axe runs
+with migrations 0073, 0074, 0076 and 0078), and use Chromium's virtual passkeys. Any other request, CSP violation or page error fails them; axe runs
 on every screen in Arabic and English, light and dark. `e2e/audit.spec.ts` covers the audit log: paging, the filter, a broken chain,
-failures, hostile text and the session ending on that tab. `e2e/gyms.spec.ts` covers the list, the search, each filter, a gym's and a coach's page, the note and leaving with unsaved text. `npm run shots` writes a picture of every screen to `console/shots/`.
+failures, hostile text and the session ending on that tab. `e2e/gyms.spec.ts` covers the list, the search, each filter, a gym's and a coach's page, the note and leaving with unsaved text.
+`e2e/add.spec.ts` covers adding both kinds, the terms gate, each refusal, a cancelled passkey, a double tap, resending, a corrected
+email, hostile names and an ended session. `npm run shots` writes a picture of every screen to `console/shots/`.
 `PW_CHROMIUM=/path` uses an installed Chromium. `node scripts/check_dist.mjs` checks the built files.
 `test/security/console_test.dart` keeps the console apart from every other build.
 
@@ -212,6 +244,9 @@ pages of 50 without gap or repeat, the filter, a whole and a broken chain, and t
 counts, owners, last activity, activity words, both sides of every note limit, the audit row without the text, and the cascade.
 
 `supabase/tests/owner_console_limits.test.sql`: the limits of 0075, each on both sides.
+
+`supabase/tests/owner_console_add_gym.test.sql`: who may call and read what, both kinds, every refusal and limit, the
+confirmation's hash, resending, accepting and declining through both functions, and the append-only acceptances.
 
 `supabase/tests/owner_console.test.sql`: seven roles against every owner table and function, the chain (changed, removed and forged
 rows), each side of every session limit, the change block, the cap of 2,000 failures an hour and the clean-up (failures after 2 days). The lists of tables and functions come from the
@@ -237,6 +272,12 @@ Have two devices for the new passkeys, and note the open sessions first (keep on
 | Date | Devices used | Result | Notes |
 |---|---|---|---|
 | Not done yet | | | |
+
+## To undo PR 7
+
+Take the `add_place` and `resend_invite` routes out of `owner_api` and hide the two buttons; the by-hand steps still work. A new
+migration can drop the two `owner_console_*` functions. Keep `answer_owner_invite`, the terms tables and the acceptances: pending
+invites and the record of who accepted need them.
 
 ## To undo PR 5
 

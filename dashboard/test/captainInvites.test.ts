@@ -250,3 +250,26 @@ describe('row parsers', () => {
     }
   });
 });
+
+describe('owner invites (migration 0077)', () => {
+  const row = { membership_id: id(1), gym_id: GYM, gym_name: 'Lean Studio', inviter_name: null, expires_at: '2030-01-01T00:00:00Z' };
+
+  it('reads the kind and the terms; a captain has none, an older server neither', () => {
+    expect(toMyCaptainInvite({ ...row, kind: 'owner', terms: '2030-01-01' })).toMatchObject({ kind: 'owner', terms: '2030-01-01' });
+    expect(toMyCaptainInvite({ ...row, kind: 'coach' })).toMatchObject({ kind: 'coach', terms: null });
+    expect(toMyCaptainInvite({ ...row, kind: 'captain', terms: '2030-01-01' })).toMatchObject({ kind: 'captain', terms: null });
+    for (const terms of [null, '', 4, {}]) expect(toMyCaptainInvite({ ...row, kind: 'owner', terms })?.terms).toBeNull();
+  });
+
+  it('accepts with the terms through answer_owner_invite; declines and the rest as before', async () => {
+    const { repo: r, calls } = repo(() => ({ data: null, error: null }));
+    await r.answer(id(1), true, '2030-01-01');
+    await r.answer(id(2), false, '2030-01-01');
+    await r.answer(id(3), true);
+    expect(rpcCalls(calls).map((c) => c.kind === 'rpc' && [c.name, c.payload])).toMatchObject([
+      ['answer_owner_invite', { p_membership: id(1), p_terms: '2030-01-01' }],
+      ['answer_captain_invite', { p_membership: id(2), p_accept: false }],
+      ['answer_captain_invite', { p_membership: id(3), p_accept: true }],
+    ]);
+  });
+});

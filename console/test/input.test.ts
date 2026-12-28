@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeCode, parseLabel } from '../src/core/input';
+import { normalizeCode, parseEmail, parseLabel, parsePlaceName } from '../src/core/input';
+import { DASHBOARD_URL, inviteText } from '../src/core/invite';
+import { DICTIONARIES } from '../src/i18n';
 import { ceremonyError } from '../src/core/passkeys';
 import { rightAddress } from '../src/core/origin';
 import { parseSupabaseUrl } from '../src/core/config';
@@ -46,4 +48,35 @@ it('the project address must be exactly that', () => {
   for (const bad of [undefined, '', 'https://abc.supabase.co', 'https://abcdefghijklmnopqrst.supabase.co.example.com', 'https://abcdefghijklmnopqrst.supabase.co/x']) {
     expect(() => parseSupabaseUrl(bad)).toThrow();
   }
+});
+
+describe('a new gym or coach', () => {
+  it('takes a name of 1 to 60 visible characters, trimmed', () => {
+    expect(parsePlaceName('  Sample Gym  ')).toBe('Sample Gym');
+    expect(parsePlaceName('ن'.repeat(60))).toBe('ن'.repeat(60));
+    expect(parsePlaceName("'; drop table gyms;--")).toBe("'; drop table gyms;--");
+    for (const bad of ['', '   ', 'x'.repeat(61), 'a\nb', 'a\u0000b', 'a\u0085b']) expect(parsePlaceName(bad), bad).toBeNull();
+  });
+
+  it('takes one address, lower-cased', () => {
+    expect(parseEmail('  Owner@Example.COM ')).toBe('owner@example.com');
+    for (const bad of ['', 'nobody', 'a@b', 'a b@example.com', 'a@example.com, b@example.com', `${'a'.repeat(250)}@example.com`, 'a\u0000@example.com']) expect(parseEmail(bad), bad).toBeNull();
+  });
+
+  it('writes the invite in both languages, with the name kept apart', () => {
+    const invitation = { name: 'Sample Gym', email: 'owner@example.com', until: '03/01/2027', days: 14 } as const;
+    expect(inviteText(DICTIONARIES.en, invitation)).toBe(
+      [
+        'Invitation to manage \u2068Sample Gym\u2069 on Azm',
+        `Sign in at ${DASHBOARD_URL} with owner@example.com.`,
+        'The invite is valid until 03/01/2027.',
+        'The trial lasts 14 days.',
+        'If the subscription ends and is not renewed, gym data may be deleted after 90 days. Export is available until the last day.',
+      ].join('\n'),
+    );
+    const arabic = inviteText(DICTIONARIES.ar, { ...invitation, days: null, until: null });
+    expect(arabic).toContain('دعوة لإدارة');
+    expect(arabic).toContain('لو الاشتراك خلص ومتجددش، بيانات المكان ممكن تتحذف بعد 90 يوم. التصدير متاح لحد آخر يوم.');
+    expect(arabic.split('\n')).toHaveLength(3);
+  });
 });

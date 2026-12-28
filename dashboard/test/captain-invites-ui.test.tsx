@@ -257,11 +257,11 @@ describe('AddCaptainPage', () => {
   });
 });
 
-const mineInvite = (n: number, gymName: string, inviter: string | null = 'Mohamed', kind: 'captain' | 'coach' = 'captain'): MyCaptainInvite => ({ kind, membershipId: id(n), gymId: GYM_ID, gymName, inviterName: inviter, expiresAt: new Date(NOW.getTime() + 5 * DAY) });
+const mineInvite = (n: number, gymName: string, inviter: string | null = 'Mohamed', kind: MyCaptainInvite['kind'] = 'captain', terms: string | null = null): MyCaptainInvite => ({ kind, terms, membershipId: id(n), gymId: GYM_ID, gymName, inviterName: inviter, expiresAt: new Date(NOW.getTime() + 5 * DAY) });
 
 describe('CaptainInvitesPage', () => {
-  const page = (inv: FakeInvites, list: MyCaptainInvite[], over: { hasGym?: boolean; onAnswered?: Mock; onNotNow?: Mock } = {}) => (
-    <CaptainInvitesPage invites={list} hasGym={over.hasGym ?? false} captainInvites={inv.repo} online onAnswered={over.onAnswered ?? vi.fn()} onNotNow={over.onNotNow ?? vi.fn()} />
+  const page = (inv: FakeInvites, list: MyCaptainInvite[], over: { hasGym?: boolean; onAnswered?: Mock; onStale?: Mock; onNotNow?: Mock } = {}) => (
+    <CaptainInvitesPage invites={list} hasGym={over.hasGym ?? false} captainInvites={inv.repo} online onAnswered={over.onAnswered ?? vi.fn()} onStale={over.onStale ?? vi.fn()} onNotNow={over.onNotNow ?? vi.fn()} />
   );
 
   it('shows each invite with the gym, the inviter and the deadline', async () => {
@@ -306,6 +306,47 @@ describe('CaptainInvitesPage', () => {
     expect(onAnswered).toHaveBeenCalledWith(list[0], true);
   });
 
+  it('an owner invite needs both boxes, then accepts with the terms it showed', async () => {
+    const inv = fakeInvites();
+    await mount(page(inv, [mineInvite(1, 'Power Gym', null, 'owner', '2030-01-01')]));
+    expect(q('h1')?.textContent).toBe('Gym invitation');
+    expect(q('h2')?.textContent).toBe('Invitation to run Power Gym');
+    expect(text()).toContain('I may accept them for this gym.');
+    expect([...host.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')])).toEqual([
+      ['https://azmm.pages.dev/terms.html', '_blank', 'noopener'],
+      ['https://azmm.pages.dev/privacy.html', '_blank', 'noopener'],
+    ]);
+    const accept = () => m<HTMLButtonElement>('[data-testid=invite-accept]');
+    expect(accept().disabled).toBe(true);
+    await click(m('[data-testid=invite-terms]'));
+    expect(accept().disabled).toBe(true);
+    await click(m('[data-testid=invite-deletion]'));
+    await click(accept());
+    expect(inv.answer).toHaveBeenCalledWith(id(1), true, '2030-01-01');
+  });
+
+  it('words a coach’s box for the coaching space, and shows no box without terms', async () => {
+    await mount(page(fakeInvites(), [mineInvite(1, 'Coach Space', null, 'coach', '2030-01-01')]));
+    expect(text()).toContain('I may accept them for my coaching space.');
+    await mount(page(fakeInvites(), [mineInvite(2, 'Coach Space', null, 'coach')]));
+    expect(host.querySelector('[data-testid=invite-terms]')).toBeNull();
+    expect((m<HTMLButtonElement>('[data-testid=invite-accept]')).disabled).toBe(false);
+  });
+
+  it.each(['terms_changed', 'terms_required'])('%s reads the invites again and says so', async (reason) => {
+    const inv = fakeInvites({ answer: vi.fn(() => Promise.resolve(failed({ kind: 'invalid', reason }))) });
+    const onStale = vi.fn();
+    const onAnswered = vi.fn();
+    await mount(page(inv, [mineInvite(1, 'Power Gym', null, 'owner', '2030-01-01')], { onStale, onAnswered }));
+    await click(m('[data-testid=invite-terms]'));
+    await click(m('[data-testid=invite-deletion]'));
+    await click(m('[data-testid=invite-accept]'));
+    expect(onStale).toHaveBeenCalledOnce();
+    expect(onAnswered).not.toHaveBeenCalled();
+    expect(q('[role=alert]')?.textContent).toContain('The terms were updated.');
+    expect((m<HTMLInputElement>('[data-testid=invite-terms]')).checked).toBe(false);
+  });
+
   it('declines only after a confirmation', async () => {
     const inv = fakeInvites();
     const onAnswered = vi.fn();
@@ -346,7 +387,7 @@ describe('CaptainInvitesPage', () => {
 
   it('disables the answers offline', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    await mount(<CaptainInvitesPage invites={[mineInvite(1, 'Power Gym')]} hasGym={false} captainInvites={fakeInvites().repo} online={false} onAnswered={vi.fn()} onNotNow={vi.fn()} />);
+    await mount(<CaptainInvitesPage invites={[mineInvite(1, 'Power Gym')]} hasGym={false} captainInvites={fakeInvites().repo} online={false} onAnswered={vi.fn()} onStale={vi.fn()} onNotNow={vi.fn()} />);
     expect(m<HTMLButtonElement>('[data-testid=invite-accept]').disabled).toBe(true);
   });
 
