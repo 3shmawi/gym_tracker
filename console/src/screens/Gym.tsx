@@ -2,6 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { call } from '../core/api.ts';
+import { mergeActivity } from '../core/activity.ts';
 import { DAY_MS } from '../core/search.ts';
 import type { GymData, GymRow } from '../core/shapes.ts';
 import { errorText, fill, useI18n, type ErrorKind } from '../i18n/index.ts';
@@ -125,24 +126,29 @@ export function Gym({ row, onBack, onGone, ...shell }: ShellProps & { row: GymRo
           )}
           {data ? (
             <div class="grid">
-              <Subscription gym={data} />
-              <DeskCard gym={data} />
-              <People gym={data} />
-              <Recent gym={data} />
-              <Notes
-                text={draft?.text ?? saved}
-                dirty={dirty}
-                busy={save.busy}
-                error={save.error}
-                done={save.done}
-                offline={!shell.online}
-                onInput={(text) => {
-                  setDraft((now) => ({ text, version: now?.version ?? data.note?.version ?? 0 }));
-                  setSave((now) => ({ ...now, done: false }));
-                }}
-                onSave={() => void saveNote()}
-                onLoad={() => void load(true)}
-              />
+              {/* Two stacks, so that a long card in one leaves no gap in the other. */}
+              <div class="grid-col">
+                <Subscription gym={data} />
+                <People gym={data} />
+                <Notes
+                  text={draft?.text ?? saved}
+                  dirty={dirty}
+                  busy={save.busy}
+                  error={save.error}
+                  done={save.done}
+                  offline={!shell.online}
+                  onInput={(text) => {
+                    setDraft((now) => ({ text, version: now?.version ?? data.note?.version ?? 0 }));
+                    setSave((now) => ({ ...now, done: false }));
+                  }}
+                  onSave={() => void saveNote()}
+                  onLoad={() => void load(true)}
+                />
+              </div>
+              <div class="grid-col">
+                <DeskCard gym={data} />
+                <Recent gym={data} />
+              </div>
             </div>
           ) : (
             !error && (
@@ -310,8 +316,14 @@ function word(t: Strings, what: string): string {
   return Object.hasOwn(words, what) ? (words[what] ?? t.what_other) : t.what_other;
 }
 
+/** Lines of recent activity before "Show all". */
+const RECENT_LINES = 6;
+
 function Recent({ gym }: { gym: GymData }) {
-  const { t, date, ago } = useI18n();
+  const { t, date, day, ago } = useI18n();
+  const [all, setAll] = useState(false);
+  const lines = mergeActivity(gym.activity, day);
+  const shown = all ? lines : lines.slice(0, RECENT_LINES);
   return (
     <section class="card" data-testid="recent">
       <h2>{t.recent}</h2>
@@ -330,13 +342,30 @@ function Recent({ gym }: { gym: GymData }) {
         <p class="cap">{t.recentNone}</p>
       ) : (
         <ul class="list">
-          {gym.activity.map((entry, i) => (
+          {shown.map((entry, i) => (
             <li class="log-row" key={i} data-testid="activity">
-              <span class="log-what strong">{word(t, entry.what)}</span>
+              <span class="log-what strong">
+                {word(t, entry.what)}
+                {entry.count > 1 && (
+                  <>
+                    {' '}
+                    <bdi class="cap num" data-testid="times">
+                      {fill(t.recentTimes, { n: entry.count })}
+                    </bdi>
+                  </>
+                )}
+              </span>
               <bdi class="cap">{date(entry.at)}</bdi>
             </li>
           ))}
         </ul>
+      )}
+      {lines.length > shown.length && (
+        <div>
+          <Button onClick={() => { setAll(true); }} testid="recent-all">
+            {t.recentAll}
+          </Button>
+        </div>
       )}
       <p class="cap">{t.recentNote}</p>
     </section>

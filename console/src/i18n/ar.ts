@@ -129,6 +129,8 @@ export const ar: Strings = {
   recent: 'آخر نشاط',
   recentNone: 'مفيش حاجة لسه.',
   recentNote: 'نوع الحدث والتاريخ بس، من غير أسماء أعضاء أو محتوى.',
+  recentTimes: 'عدد المرات: {n}',
+  recentAll: 'عرض الكل',
   what_members: 'تغيير في الأعضاء',
   what_staff: 'تغيير في فريق العمل',
   what_plans: 'تغيير في الخطط',

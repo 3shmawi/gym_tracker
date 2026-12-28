@@ -121,7 +121,7 @@ function addSampleGyms(owner: Console): void {
     createdAt: now - 90 * DAY,
     lastActivity: now - 60 * 60_000,
     desk: { appVersion: '1.8.2', latestVersion: '1.9.0', lastSeenAt: now - 3 * DAY, pairedAt: now - 60 * DAY },
-    activity: ['members', 'plans', 'desk', 'something_new'].map((what, i) => ({ at: now - i * DAY, what })),
+    activity: ['members', 'plans', 'desk', 'something_new', 'exercises', 'exercises', 'exercises', 'staff', 'invites'].map((what, i) => ({ at: now - (what === 'exercises' ? 4 : i) * DAY, what })),
     note: { body: 'A sample note.\nOn two lines.', version: 1, updatedAt: now },
   });
   owner.db.addGym('Sample Coach', { kind: 'coach', owner: 'Sample Trainer', license: 'perpetual', members: 31, lastActivity: now - 20 * DAY });

@@ -127,6 +127,8 @@ export const en = {
   recent: 'Recent activity',
   recentNone: 'Nothing yet.',
   recentNote: 'Event type and date only. No member names, no content.',
+  recentTimes: '{n} times',
+  recentAll: 'Show all',
   what_members: 'Members changed',
   what_staff: 'Staff changed',
   what_plans: 'Plans changed',

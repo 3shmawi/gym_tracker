@@ -87,6 +87,9 @@ before, problems, ip)`, for `service_role` only, with the same session check as 
 except the notes. Payments, adding a place, changing its state, state filters, usage numbers and the dependence level come
 in later PRs.
 
+The page folds activities of one kind on one day into one line with a count, and shows six lines until "Show all"
+(`core/activity.ts`). Its cards sit in two stacks, so that a long card leaves no gap beside it.
+
 | Object | What it does |
 |---|---|
 | `private.owner_notes` | One note per gym, 1 to 4,000 characters, with a `version`. RLS on, no policy, no grant to any API role. Deleted with its gym |
