@@ -1525,7 +1525,7 @@ Spec: `docs/designs/in_app_guide.md` §7, §10.
   answer, the key or the request.
 - **App side (PR 3).** The AI is off until the person taps **Allow** on a consent sheet (what is sent, to Google Gemini, that people at Google may read it, no personal or health details); the choice is `guide.ai_consent` and can be changed in Settings → Help. The app hides the AI in the EEA, Switzerland and the UK (device locale country; the server's 451 is the real gate). The question is never logged, never put in analytics and never kept after the sheet closes; the answer is plain text (no links) and its action and exercise id are checked again.
 
-## Owner console (migrations 0072 to 0075, `owner_api`)
+## Owner console (migrations 0072 to 0076, `owner_api`)
 Spec: `docs/designs/owner_console.md` §4. Tables, functions and routes: `docs/features/owner_console.md`.
 - **What is stored:** session tokens, challenges and one-time codes only as SHA-256; passkeys only as public keys; addresses only
   as a keyed hash (one IPv6 /64 counts as one). The one personal item is the owner's email in `private.owner_admins`, added by
@@ -1535,7 +1535,7 @@ Spec: `docs/designs/owner_console.md` §4. Tables, functions and routes: `docs/f
 - **Access:** tables have RLS on, no policy, and no grant to `anon`, `authenticated` or `service_role`. The `owner_console_*`
   functions are for `service_role` only. An Azm account can't become an admin, because the list isn't linked to `auth.users`.
 - **The function** (`verify_jwt = false`): off (404) unless `OWNER_API_ENABLED` is `true`; one exact origin; never reads
-  `Authorization`; bodies of at most 16 KB; passkeys checked with user verification; it logs fixed words only.
+  `Authorization`; bodies of at most 16 KB (32 KB for `save_note`); passkeys checked with user verification; it logs fixed words only.
 - **Throttles, per address only** (a total limit would let a stranger lock the owner out): 10 failed sign-ins or codes in this
   hour and the one before; 30 sign-in challenges in 10 minutes. 200 failures a day sends a warning email.
 - **Failures table:** 2,000 rows an hour. Further addresses share one row of zeros, which throttles nobody. Kept 2 days.
@@ -1553,7 +1553,12 @@ Spec: `docs/designs/owner_console.md` §4. Tables, functions and routes: `docs/f
 - **Reading the log** (route `audit`, `owner_console_audit`, `service_role` only): needs a full session; 50 rows a page;
   never returns the address hash, the before or after data, or admin, passkey or gym ids. It changes nothing. All text in it
   (gym names, reasons, labels) is rendered as text.
-- pgTAP: `supabase/tests/owner_console.test.sql`, `owner_console_sign_in.test.sql`, `owner_console_audit.test.sql` and `owner_console_limits.test.sql`; Deno tests next to the function.
+- **Gyms and notes** (0076, routes `gyms`, `gym`, `save_note`; `service_role` only, full session): each answer is built from
+  an allowlist of columns, checked by exact key sets in pgTAP. Personal data in it: the owner's name and email, and the
+  owner's own notes. Never member names, phones, messages, body data, workouts, device names, customer data or amounts;
+  activity is a date and a coarse word, body entries left out. `private.owner_notes` has RLS on, no policy and no grant, so no
+  gym can read a note. The audit row of a save holds no text. Saving is blocked during a recovery and limited to 60 an hour.
+- pgTAP: `supabase/tests/owner_console.test.sql`, `owner_console_sign_in.test.sql`, `owner_console_audit.test.sql`, `owner_console_gyms.test.sql` and `owner_console_limits.test.sql`; Deno tests next to the function.
 
 **The page (`console/`, azm-owner.pages.dev)**
 - **Its own origin**, and no other build names it (`test/security/console_test.dart`, `dashboard/scripts/check_dist.mjs`).

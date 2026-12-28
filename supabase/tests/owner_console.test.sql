@@ -58,7 +58,7 @@ create temp table owner_functions as
   select p.oid, p.oid::regprocedure::text as name
     from pg_proc p where p.pronamespace = 'private'::regnamespace and (p.proname like '%owner\_%' or p.proname = 'purge_owner_auth');
 
-select is((select count(*)::int from owner_tables), 8, 'eight owner tables are checked');
+select is((select count(*)::int from owner_tables), 9, 'nine owner tables are checked');
 select cmp_ok((select count(*)::int from owner_functions), '>=', 17, 'every owner function is checked');
 select ok(rls, name || ' has RLS on') from owner_tables;
 select is((select count(*)::int from pg_policy where polrelid = t.oid), 0, t.name || ' has no policy') from owner_tables t;

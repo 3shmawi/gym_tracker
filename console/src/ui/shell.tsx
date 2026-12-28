@@ -8,7 +8,7 @@ import { Brand, ToggleButtons, type Toggles } from './frame.tsx';
 import { Icon } from './icons.tsx';
 import { Banner, Button, Title } from './parts.tsx';
 
-export type Tab = 'security' | 'audit';
+export type Tab = 'gyms' | 'audit' | 'security';
 
 /** What the app hands to every signed-in screen. */
 export interface ShellProps {
@@ -16,21 +16,25 @@ export interface ShellProps {
   readonly banner: ComponentChildren;
   /** Milliseconds until the session ends. */
   readonly left: number;
+  readonly online: boolean;
   readonly onTab: (tab: Tab) => void;
   readonly onSignOut: () => void;
 }
 
-export function Shell({ tab, onTab, toggles, banner, left, busy, onStay, onSignOut, title, sub, children }: ShellProps & {
+export function Shell({ tab, onTab, toggles, banner, left, busy, onStay, onSignOut, title, sub, back, children }: ShellProps & {
   tab: Tab;
   busy: boolean;
   /** Asks the server again, which keeps the session alive. */
   onStay: () => void;
-  title: string;
-  sub: string;
+  title: ComponentChildren;
+  sub: ComponentChildren;
+  /** Above the title, on a page inside a tab. */
+  back?: ComponentChildren;
   children: ComponentChildren;
 }) {
   const { t } = useI18n();
   const items = [
+    { name: 'gyms', icon: 'gyms', text: t.gymsTitle, short: t.gymsShort },
     { name: 'audit', icon: 'log', text: t.auditTitle },
     { name: 'security', icon: 'shield', text: t.securityTitle },
   ] as const;
@@ -63,16 +67,22 @@ export function Shell({ tab, onTab, toggles, banner, left, busy, onStay, onSignO
               class="nav-item"
               aria-current={item.name === tab ? 'page' : undefined}
               data-testid={`nav-${item.name}`}
-              onClick={() => {
-                if (item.name !== tab) onTab(item.name);
-              }}
+              onClick={() => { onTab(item.name); }}
             >
               <Icon name={item.icon} />
-              <span>{item.text}</span>
+              {'short' in item ? (
+                <>
+                  <span class="nav-long">{item.text}</span>
+                  <span class="nav-short">{item.short}</span>
+                </>
+              ) : (
+                <span>{item.text}</span>
+              )}
             </button>
           ))}
         </nav>
         <main class="page" aria-busy={busy}>
+          {back}
           <div>
             <Title>{title}</Title>
             <p class="sub">{sub}</p>

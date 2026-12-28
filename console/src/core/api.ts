@@ -20,6 +20,9 @@ export const ROUTES = {
   sign_out: { session: true, parse: shapes.nothing },
   security: { session: true, parse: shapes.securityData },
   audit: { session: true, parse: shapes.auditData },
+  gyms: { session: true, parse: shapes.gymsData },
+  gym: { session: true, parse: shapes.gymData },
+  save_note: { session: true, parse: shapes.savedNote },
 } as const;
 
 export type Route = keyof typeof ROUTES;
@@ -35,6 +38,9 @@ const SERVER_ERRORS = [
   'too_many',
   'last_two',
   'passkey_not_found',
+  'gym_not_found',
+  'note_changed',
+  'invalid_note',
   'forbidden_origin',
   'not_found',
   'no_session',

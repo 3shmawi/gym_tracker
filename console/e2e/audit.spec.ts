@@ -18,9 +18,10 @@ async function openAudit(owner: Console): Promise<void> {
 
 const failed = { status: 500, headers: { 'access-control-allow-origin': 'https://azm-owner.pages.dev' }, body: '{"ok":false,"error":"error"}' };
 
-test('two tabs: the address stays, the focus moves to the title, the full log opens', async ({ owner, page }) => {
+test('the tabs: the address stays, the focus moves to the title, the full log opens', async ({ owner, page }) => {
   await start(owner);
-  await expect(page.getByRole('navigation', { name: 'Menu' }).getByRole('button')).toHaveText(['Audit log', 'Security']);
+  const first = page.viewportSize()!.width <= 700 ? 'Gyms' : 'Gyms and coaches';
+  await expect(page.getByRole('navigation', { name: 'Menu' }).getByRole('button')).toHaveText([first, 'Audit log', 'Security'], { useInnerText: true });
   await expect(page.getByTestId('nav-security')).toHaveAttribute('aria-current', 'page');
   await openAudit(owner);
   await expect(owner.h1()).toHaveText('Audit log');

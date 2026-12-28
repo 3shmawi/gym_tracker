@@ -215,6 +215,8 @@ test('security: loading, a server error with retry, alerts failing', async ({ ow
   owner.override = (route, name) =>
     name === 'security' ? held.then(() => route.fulfill({ status: 500, headers: { 'access-control-allow-origin': 'https://azm-owner.pages.dev' }, body: '{"ok":false,"error":"error"}' })) : null;
   await page.getByTestId('sign-in').click();
+  await expect(page.getByTestId('gyms-empty')).toBeVisible();
+  await page.getByTestId('nav-security').click();
   await expect(page.getByTestId('loading')).toBeVisible();
   release();
   await expect(page.getByRole('alert')).toContainText('Something went wrong');

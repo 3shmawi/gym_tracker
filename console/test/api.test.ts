@@ -24,6 +24,26 @@ const SECURITY = {
 const ROW = { id: 7, at: '2026-12-27T10:00:00Z', action: 'sign_in', result: 'ok', gym: null, reason: null, passkey: 'iPhone', about: null };
 const CHAIN = { broken_at: null, last_id: 7, last_hash: 'a'.repeat(64) };
 const AUDIT = { ok: true, rows: [ROW], more: false, chain: CHAIN };
+const GYM = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Sample Gym',
+  kind: 'gym',
+  demo: false,
+  owner: null,
+  owner_pending: true,
+  license: null,
+  trial_until: null,
+  cloud_until: '2027-01-10T00:00:00+00:00',
+  members: 0,
+  created_at: '2026-12-27T10:00:00Z',
+  last_activity: null,
+};
+const GYMS = { ok: true, gyms: [GYM], more: false, alerts_failing: 0 };
+const DESK = { app_version: '1.0.0', latest_version: null, last_seen_at: null, paired_at: '2026-12-27T10:00:00Z' };
+const NOTE = { body: 'x', version: 1, updated_at: '2026-12-27T10:00:00Z' };
+const ONE = { ok: true, ...GYM, owner_email: null, staff: 0, desk: DESK, activity: [{ at: '2026-12-27T10:00:00Z', what: 'plans' }], note: NOTE };
+const listed = (change: object) => ({ ...GYMS, gyms: [{ ...GYM, ...change }] });
+const one = (change: object) => ({ ...ONE, ...change });
 const row = (change: object) => ({ ...AUDIT, rows: [{ ...ROW, ...change }] });
 const chain = (change: object) => ({ ...AUDIT, chain: { ...CHAIN, ...change } });
 
@@ -98,6 +118,9 @@ describe('the answer', () => {
     [404, 'passkey_not_found'],
     [403, 'forbidden_origin'],
     [404, 'not_found'],
+    [404, 'gym_not_found'],
+    [409, 'note_changed'],
+    [400, 'invalid_note'],
   ])('%i %s', async (status, error) => {
     answer({ ok: false, error }, status);
     expect(await call('sign_in_options', {})).toEqual({ ok: false, error });
@@ -171,6 +194,76 @@ describe('the answer', () => {
     startSession(TOKEN);
     answer(body);
     expect(await call('audit', {})).toEqual({ ok: false, error: 'error' });
+  });
+
+  it('reads the gyms, one gym and a saved note', async () => {
+    startSession(TOKEN);
+    answer(GYMS);
+    const all = await call('gyms', {});
+    expect(all.ok && all.data.gyms[0]).toMatchObject({ name: 'Sample Gym', ownerPending: true, cloudUntil: GYM.cloud_until, lastActivity: null });
+    answer(ONE);
+    const got = await call('gym', {});
+    expect(got.ok && got.data).toMatchObject({ staff: 0, desk: { appVersion: '1.0.0', latestVersion: null }, note: { body: 'x', version: 1 }, activity: [{ what: 'plans' }] });
+    answer(one({ desk: null, note: null }));
+    const bare = await call('gym', {});
+    expect(bare.ok && [bare.data.desk, bare.data.note]).toEqual([null, null]);
+    answer({ ok: true, note: null });
+    expect(await call('save_note', {})).toEqual({ ok: true, data: { note: null } });
+    answer({ ok: true, note: NOTE });
+    expect(await call('save_note', {})).toEqual({ ok: true, data: { note: { body: 'x', version: 1, updatedAt: NOTE.updated_at } } });
+  });
+
+  it.each([
+    { ...GYMS, gyms: null },
+    { ...GYMS, gyms: [null] },
+    { ...GYMS, gyms: ['Sample Gym'] },
+    { ...GYMS, more: 1 },
+    { ...GYMS, alerts_failing: -1 },
+    listed({ id: '1' }),
+    listed({ id: '<img>' }),
+    listed({ name: 4 }),
+    listed({ kind: 'studio' }),
+    listed({ demo: 'false' }),
+    listed({ owner: {} }),
+    listed({ owner_pending: null }),
+    listed({ license: 1 }),
+    listed({ trial_until: 'soon' }),
+    listed({ cloud_until: 0 }),
+    listed({ members: 1.5 }),
+    listed({ members: '3' }),
+    listed({ created_at: null }),
+    listed({ last_activity: undefined }),
+  ])('a bad list of gyms is an error: %j', async (body) => {
+    startSession(TOKEN);
+    answer(body);
+    expect(await call('gyms', {})).toEqual({ ok: false, error: 'error' });
+  });
+
+  it.each([
+    one({ name: null }),
+    one({ owner_email: 4 }),
+    one({ staff: -1 }),
+    one({ desk: undefined }),
+    one({ desk: 'none' }),
+    one({ desk: { ...DESK, app_version: 1 } }),
+    one({ desk: { ...DESK, paired_at: null } }),
+    one({ desk: { ...DESK, last_seen_at: 'x' } }),
+    one({ activity: null }),
+    one({ activity: [{ at: 'x', what: 'plans' }] }),
+    one({ activity: [{ at: '2026-12-27T10:00:00Z', what: 5 }] }),
+    one({ note: {} }),
+    one({ note: { ...NOTE, version: 0 } }),
+    one({ note: { ...NOTE, body: ['x'] } }),
+  ])('a bad gym is an error: %j', async (body) => {
+    startSession(TOKEN);
+    answer(body);
+    expect(await call('gym', {})).toEqual({ ok: false, error: 'error' });
+  });
+
+  it.each([{ ok: true }, { ok: true, note: 'x' }, { ok: true, note: { body: 'x' } }])('a bad saved note is an error: %j', async (body) => {
+    startSession(TOKEN);
+    answer(body);
+    expect(await call('save_note', {})).toEqual({ ok: false, error: 'error' });
   });
 
   it.each([

@@ -1,4 +1,4 @@
-// The database functions of migrations 0073 and 0074, in memory, with the same answers.
+// The database functions of migrations 0073, 0074 and 0076, in memory, with the same answers.
 // The real owner_api handler runs against it and verifies the real browser's
 // passkeys. Only what the console's flows need; the SQL has its own pgTAP tests.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -54,6 +54,27 @@ const entryHash = (entry: Entry) =>
     .digest('hex');
 const NO_HASH = '0'.repeat(64);
 
+export interface FakeGym {
+  id: string;
+  name: string;
+  kind: 'gym' | 'coach';
+  demo: boolean;
+  deleted: boolean;
+  owner: string | null;
+  ownerPending: boolean;
+  ownerEmail: string | null;
+  license: string | null;
+  trialUntil: number | null;
+  cloudUntil: number | null;
+  members: number;
+  staff: number;
+  createdAt: number;
+  lastActivity: number | null;
+  desk: { appVersion: string | null; latestVersion: string | null; lastSeenAt: number | null; pairedAt: number } | null;
+  activity: { at: number; what: string }[];
+  note: { body: string; version: number; updatedAt: number } | null;
+}
+
 const MIN = 60_000;
 const sha = (text: string) => `\\x${createHash('sha256').update(text).digest('hex')}`;
 const iso = (at: number) => new Date(at).toISOString().replace('Z', '+00:00');
@@ -67,6 +88,7 @@ export class FakeDb {
   log: Entry[] = [];
   blockedAt: number | null = null;
   blockedUntil: number | null = null;
+  gyms: FakeGym[] = [];
   // Switches for the states a test needs.
   throttled = false;
   broken = false;
@@ -78,6 +100,77 @@ export class FakeDb {
     this.codes = new Set([sha(code)]);
     this.write('code_created');
     return code.replace(/(.{4})(?=.)/g, '$1-');
+  }
+
+  addGym(name: string, change: Partial<FakeGym> = {}): FakeGym {
+    const gym: FakeGym = {
+      id: randomUUID(),
+      name,
+      kind: 'gym',
+      demo: false,
+      deleted: false,
+      owner: 'Sample Owner',
+      ownerPending: false,
+      ownerEmail: 'owner@example.com',
+      license: null,
+      trialUntil: null,
+      cloudUntil: null,
+      members: 0,
+      staff: 0,
+      createdAt: Date.now(),
+      lastActivity: Date.now(),
+      desk: null,
+      activity: [],
+      note: null,
+      ...change,
+    };
+    this.gyms.push(gym);
+    return gym;
+  }
+
+  /** `private.owner_gym_row`. */
+  private gymRow(g: FakeGym) {
+    const at = (value: number | null) => (value === null ? null : iso(value));
+    return {
+      id: g.id,
+      name: g.name,
+      kind: g.kind,
+      demo: g.demo,
+      owner: g.owner,
+      owner_pending: g.ownerPending,
+      license: g.license,
+      trial_until: at(g.trialUntil),
+      cloud_until: at(g.cloudUntil),
+      members: g.members,
+      created_at: iso(g.createdAt),
+      last_activity: at(g.lastActivity),
+    };
+  }
+
+  private gym(id: unknown): FakeGym | undefined {
+    return this.gyms.find((g) => g.id === id && !g.deleted);
+  }
+
+  private saveNote(a: Record<string, unknown>): unknown {
+    const c = this.check(a.p_token_hash, 'full', true);
+    if (c.status !== 'ok') return { status: c.status };
+    const gym = this.gym(a.p_gym);
+    if (!gym) {
+      this.write('note_saved', 'refused');
+      return { status: 'gym_not_found' };
+    }
+    const hourAgo = Date.now() - 60 * MIN;
+    if (this.log.filter((e) => e.action === 'note_saved' && e.result === 'ok' && Date.parse(e.at) > hourAgo).length >= 60) return { status: 'throttled' };
+    const body = (a.p_body as string).trim();
+    if ([...body].length > 4000 || /[^\P{Cc}\t\n]/u.test(body)) return { status: 'invalid_note' };
+    if (a.p_version !== (gym.note?.version ?? 0)) return { status: 'note_changed' };
+    gym.note = body === '' ? null : { body, version: (gym.note?.version ?? 0) + 1, updatedAt: Date.now() };
+    this.write('note_saved', 'ok', { gym: gym.name });
+    return { status: 'ok', note: this.note(gym) };
+  }
+
+  private note(g: FakeGym) {
+    return g.note && { body: g.note.body, version: g.note.version, updated_at: iso(g.note.updatedAt) };
   }
 
   active(): Key[] {
@@ -338,6 +431,34 @@ export class FakeDb {
           chain: before === null ? this.verify() : null,
         };
       }
+      case 'gyms': {
+        const c = this.check(a.p_token_hash, 'full', false);
+        if (c.status !== 'ok') return { status: c.status };
+        const found = this.gyms.filter((g) => !g.deleted).sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+        return { status: 'ok', gyms: found.slice(0, 500).map((g) => this.gymRow(g)), more: found.length > 500, alerts_failing: this.alertsFailing };
+      }
+      case 'gym': {
+        const c = this.check(a.p_token_hash, 'full', false);
+        if (c.status !== 'ok') return { status: c.status };
+        const g = this.gym(a.p_gym);
+        if (!g) return { status: 'gym_not_found' };
+        return {
+          status: 'ok',
+          ...this.gymRow(g),
+          owner_email: g.ownerEmail,
+          staff: g.staff,
+          desk: g.desk && {
+            app_version: g.desk.appVersion,
+            latest_version: g.desk.latestVersion,
+            last_seen_at: g.desk.lastSeenAt === null ? null : iso(g.desk.lastSeenAt),
+            paired_at: iso(g.desk.pairedAt),
+          },
+          activity: g.activity.slice(0, 20).map((e) => ({ at: iso(e.at), what: e.what })),
+          note: this.note(g),
+        };
+      }
+      case 'save_note':
+        return this.saveNote(a);
       case 'mail_claim':
         return [];
       default:

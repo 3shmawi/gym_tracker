@@ -1,10 +1,13 @@
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
-import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { call } from '../core/api.ts';
 import { loadPrefs, savePrefs, type Prefs, type Theme } from '../core/prefs.ts';
 import { endSession, sessionLeft, sessionToken } from '../core/session.ts';
+import type { GymRow } from '../core/shapes.ts';
 import { DICTIONARIES, LangContext } from '../i18n/index.ts';
 import { Audit } from '../screens/Audit.tsx';
+import { Gym } from '../screens/Gym.tsx';
+import { Gyms, newListMemory, type ListMemory } from '../screens/Gyms.tsx';
 import { Done, Expired, Off, Unsupported, WrongAddress } from '../screens/Notices.tsx';
 import { Recovery } from '../screens/Recovery.tsx';
 import { Security } from '../screens/Security.tsx';
@@ -20,7 +23,10 @@ type View =
   | { name: 'recovery' }
   | { name: 'setup'; recovery: boolean }
   | { name: 'done'; recovery: boolean }
-  | { name: Tab }
+  | { name: 'audit' }
+  | { name: 'security' }
+  // The gym that is open is kept here alone, never in the URL.
+  | { name: 'gyms'; gym?: GymRow }
   | { name: 'expired'; enrol: boolean }
   | { name: 'off' };
 
@@ -32,6 +38,8 @@ export function App({ wrongAddress }: { wrongAddress: boolean }) {
   const [view, setView] = useState<View>({ name: 'signin' });
   const [online, setOnline] = useState(navigator.onLine);
   const [now, setNow] = useState(Date.now());
+  /** The list's search, filter, scroll and rows, while signed in. */
+  const list = useRef<ListMemory>(newListMemory());
   const theme: Theme = prefs.theme ?? (systemDark ? 'dark' : 'light');
   const t = DICTIONARIES[prefs.lang];
 
@@ -72,8 +80,9 @@ export function App({ wrongAddress }: { wrongAddress: boolean }) {
 
   // The wall clock decides, not the timer: a hidden or sleeping tab is checked
   // as soon as it is looked at.
-  const signedIn = view.name === 'security' || view.name === 'audit';
+  const signedIn = view.name === 'gyms' || view.name === 'security' || view.name === 'audit';
   useEffect(() => {
+    if (!signedIn) list.current = newListMemory();
     if (!signedIn) return;
     const check = () => {
       setNow(Date.now());
@@ -120,7 +129,7 @@ export function App({ wrongAddress }: { wrongAddress: boolean }) {
     if (!browserSupportsWebAuthn()) return <Unsupported />;
     switch (view.name) {
       case 'signin':
-        return <SignIn notice={view.signedOut === true} onSignedIn={() => { setView({ name: 'security' }); }} onRecovery={() => { setView({ name: 'recovery' }); }} onOff={off} />;
+        return <SignIn notice={view.signedOut === true} onSignedIn={() => { setView({ name: 'gyms' }); }} onRecovery={() => { setView({ name: 'recovery' }); }} onOff={off} />;
       case 'recovery':
         return <Recovery onRedeemed={(recovery) => { setView({ name: 'setup', recovery }); }} onBack={signIn} onOff={off} />;
       case 'setup':
@@ -131,6 +140,7 @@ export function App({ wrongAddress }: { wrongAddress: boolean }) {
         return <Expired enrol={view.enrol} onNext={() => { setView(view.enrol ? { name: 'recovery' } : { name: 'signin' }); }} onSignIn={signIn} />;
       case 'off':
         return <Off onRetry={signIn} />;
+      case 'gyms':
       case 'security':
       case 'audit':
         return null;
@@ -145,21 +155,29 @@ export function App({ wrongAddress }: { wrongAddress: boolean }) {
     setView({ name: 'signin', signedOut: true });
   }
 
-  function signedInScreen(tab: Tab) {
+  function signedInScreen() {
     const shell: ShellProps = {
       toggles,
       banner: offline,
       left: sessionToken() === null ? 0 : sessionLeft(now),
-      onTab: (name) => { setView({ name }); },
+      online,
+      onTab: (name: Tab) => { setView(name === 'gyms' ? { name } : name === 'audit' ? { name } : { name }); },
       onSignOut: signOut,
     };
-    return tab === 'audit' ? <Audit {...shell} onGone={gone} /> : <Security {...shell} onGone={gone} />;
+    if (view.name === 'audit') return <Audit {...shell} onGone={gone} />;
+    if (view.name === 'security') return <Security {...shell} onGone={gone} />;
+    const gym = view.name === 'gyms' ? view.gym : undefined;
+    return gym ? (
+      <Gym key={gym.id} {...shell} row={gym} onBack={() => { setView({ name: 'gyms' }); }} onGone={gone} />
+    ) : (
+      <Gyms {...shell} memory={list.current} onOpen={(row) => { setView({ name: 'gyms', gym: row }); }} onGone={gone} />
+    );
   }
 
   return (
     <LangContext.Provider value={prefs.lang}>
-      {(view.name === 'security' || view.name === 'audit') && !wrongAddress ? (
-        signedInScreen(view.name)
+      {signedIn && !wrongAddress ? (
+        signedInScreen()
       ) : (
         // A new card for each screen, so that no field keeps its text.
         <Center key={view.name} toggles={toggles} banner={offline} wide={view.name === 'setup'}>
