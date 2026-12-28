@@ -9,7 +9,8 @@ import { NAME_MAX, validName } from './members';
 // Captain email invites (migration 0030, design docs/designs/gym_staff_roles.md,
 // PR 2). Every rule lives in the RPCs; this file only asks and parses.
 // - owner: invite_captain, captain_invites, resend_captain_invite, revoke_captain_invite;
-// - the invitee (a confirmed, permanent email session): my_captain_invites, answer_captain_invite.
+// - the invitee (a confirmed, permanent email session): my_captain_invites, answer_captain_invite, and
+//   answer_owner_invite to accept with the terms (migration 0077).
 // The email never leaves the owner's list and the invitee's own message; it is
 // never logged. A row the server sends that doesn't parse is dropped.
 
@@ -29,8 +30,14 @@ export interface MyCaptainInvite {
   /** The inviter's name in that gym, or null when unknown. */
   readonly inviterName: string | null;
   readonly expiresAt: Date;
-  /** `coach`: Azm invited the person to run their own coaching space (migration 0054). A missing or unknown kind is `captain`. */
-  readonly kind: 'captain' | 'coach';
+  /**
+   * `coach`: Azm invited the person to run their own coaching space
+   * (migration 0054); `owner`: to run a gym (0077). A missing or unknown kind
+   * is `captain`.
+   */
+  readonly kind: 'captain' | 'coach' | 'owner';
+  /** The terms version the person accepts with an owner or coach invite; null on a captain's and on an older server. */
+  readonly terms: string | null;
 }
 
 const asRecord = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {});
@@ -60,7 +67,9 @@ export function toMyCaptainInvite(raw: unknown): MyCaptainInvite | null {
   const expiresAt = when(row.expires_at);
   if (!membershipId || !gymId || gymName === '' || !expiresAt) return null;
   const inviter = cleanName(row.inviter_name);
-  return { membershipId, gymId, gymName, inviterName: inviter === '' ? null : inviter, expiresAt, kind: row.kind === 'coach' ? 'coach' : 'captain' };
+  const kind = row.kind === 'coach' || row.kind === 'owner' ? row.kind : 'captain';
+  const terms = kind !== 'captain' && typeof row.terms === 'string' && row.terms !== '' ? row.terms : null;
+  return { membershipId, gymId, gymName, inviterName: inviter === '' ? null : inviter, expiresAt, kind, terms };
 }
 
 function rows(data: unknown): unknown[] {
@@ -154,11 +163,15 @@ export class CaptainInvitesRepository {
     });
   }
 
-  /** Accept or decline one invite. */
-  async answer(membershipId: string, accept: boolean): Promise<Result<void>> {
+  /** Accept or decline one invite. `terms`: the version ticked on an accept. */
+  async answer(membershipId: string, accept: boolean, terms: string | null = null): Promise<Result<void>> {
     if (!isGymId(membershipId)) return failed({ kind: 'invalid' });
     return guard(async () => {
-      unwrap(await this.supabase.rpc('answer_captain_invite', { p_membership: membershipId, p_accept: accept }));
+      unwrap(
+        accept && terms !== null
+          ? await this.supabase.rpc('answer_owner_invite', { p_membership: membershipId, p_terms: terms })
+          : await this.supabase.rpc('answer_captain_invite', { p_membership: membershipId, p_accept: accept }),
+      );
     });
   }
 }

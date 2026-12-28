@@ -2,7 +2,7 @@
 // dependencies injected so it can be tested without a network or a database.
 //
 // It checks the origin, the shape of a request and the passkey signature.
-// Everything else is decided by the database functions of migrations 0073 to 0076.
+// Everything else is decided by the database functions of migrations 0073 to 0076 and 0078.
 // `Authorization` is never read: a gym account means nothing here. The only
 // thing ever logged is one fixed word.
 import {
@@ -123,6 +123,11 @@ const REFUSALS: Record<string, [number, LogWord, string?]> = {
   gym_not_found: [404, "refused"],
   note_changed: [409, "refused"],
   invalid_note: [400, "invalid"],
+  terms_not_ready: [409, "refused"],
+  invalid_place: [400, "invalid"],
+  already_coach: [409, "refused"],
+  place_exists: [409, "refused"],
+  no_invite: [409, "refused"],
 };
 
 function refusal(status: string): Response {
@@ -459,24 +464,91 @@ const register: Route = {
   },
 };
 
-/** The actions that ask for the passkey again, and their exact parameters. */
-const ACTIONS: Record<string, (params: unknown) => boolean> = {
-  add_passkey: (p) => hasExactKeys(p, []),
+// ---------------------------------------------------------------------------
+// A new gym or coach, and its invite
+
+/** Text the database can hold at all; the rest it decides. */
+const textField = (v: unknown): v is string =>
+  typeof v === "string" && v.isWellFormed() && !v.includes("\0");
+
+type Place = { kind: string; name: string; email: string; days: number };
+
+/** The fields as both sides hash and store them: name trimmed, email trimmed
+ * and lower-cased. Null when the types are wrong. */
+function parsePlace(p: Record<string, unknown>): Place | null {
+  const { kind, name, email, trial_days: days } = p;
+  if (
+    (kind !== "gym" && kind !== "coach") || !textField(name) ||
+    !textField(email) || !Number.isInteger(days) || Number(days) < 0 ||
+    Number(days) > 2147483647
+  ) return null;
+  return {
+    kind,
+    name: name.trim(),
+    email: email.trim().toLowerCase(),
+    days: Number(days),
+  };
+}
+
+function parseResend(p: Record<string, unknown>) {
+  const { gym_id: id, email } = p;
+  if (
+    typeof id !== "string" || !UUID.test(id) ||
+    (email !== null && !textField(email))
+  ) return null;
+  return { id, email: email === null ? null : email.trim().toLowerCase() };
+}
+
+/** Hex SHA-256 of the fields joined by newlines. The database computes the same
+ * from its own arguments, so the audit log never holds an email. */
+async function form(...fields: string[]) {
+  const bytes = new TextEncoder().encode(fields.join("\n"));
+  return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+}
+
+/** The actions that ask for the passkey again. Each reads its exact parameters
+ * and answers with what the database stores; null when they are wrong. */
+const ACTIONS: Record<
+  string,
+  (params: unknown) => Promise<Record<string, unknown> | null>
+> = {
+  add_passkey: (p) => Promise.resolve(hasExactKeys(p, []) ? p : null),
   revoke_passkey: (p) =>
-    hasExactKeys(p, ["passkey_id"]) && typeof p.passkey_id === "string" &&
-    UUID.test(p.passkey_id),
-  sign_out_everywhere: (p) => hasExactKeys(p, []),
+    Promise.resolve(
+      hasExactKeys(p, ["passkey_id"]) && typeof p.passkey_id === "string" &&
+        UUID.test(p.passkey_id)
+        ? p
+        : null,
+    ),
+  sign_out_everywhere: (p) => Promise.resolve(hasExactKeys(p, []) ? p : null),
+  add_place: async (p) => {
+    const place = hasExactKeys(p, ["kind", "name", "email", "trial_days"])
+      ? parsePlace(p)
+      : null;
+    if (place === null) return null;
+    const { kind, name, email, days } = place;
+    return { kind, form: await form(kind, name, email, String(days)) };
+  },
+  resend_invite: async (p) => {
+    const resend = hasExactKeys(p, ["gym_id", "email"]) ? parseResend(p) : null;
+    if (resend === null) return null;
+    return {
+      gym_id: resend.id,
+      form: await form(resend.id, resend.email ?? ""),
+    };
+  },
 };
 
 const confirmOptions: Route = {
   keys: ["action", "params"],
   session: true,
   async run({ deps, body, ip, token }) {
-    const { action, params } = body;
-    if (
-      typeof action !== "string" || !Object.hasOwn(ACTIONS, action) ||
-      !ACTIONS[action](params)
-    ) return invalid();
+    const { action } = body;
+    if (typeof action !== "string" || !Object.hasOwn(ACTIONS, action)) {
+      return invalid();
+    }
+    const params = await ACTIONS[action](body.params);
+    if (params === null) return invalid();
     const challenge = deps.randomBytes(32);
     const result = await call(deps, "owner_console_confirm_challenge", {
       p_token_hash: token,
@@ -631,6 +703,54 @@ const saveNote: Route = {
   },
 };
 
+const addPlace: Route = {
+  keys: ["kind", "name", "email", "trial_days", "confirm"],
+  session: true,
+  signed: true,
+  async run({ deps, body, ip, token }) {
+    const place = parsePlace(body);
+    const assertion = parseAssertion(body.confirm);
+    if (place === null || assertion === null) return invalid();
+    const confirmed = await confirmation(deps, assertion, ip, token);
+    if (confirmed === null) return notConfirmed();
+    const { status, ...data } = await call(deps, "owner_console_add_place", {
+      p_token_hash: token,
+      p_kind: place.kind,
+      p_name: place.name,
+      p_email: place.email,
+      p_trial_days: place.days,
+      ...confirmed,
+      p_ip: ip,
+    });
+    return status === "ok" ? success(data) : refusal(status);
+  },
+};
+
+const resendInvite: Route = {
+  keys: ["gym_id", "email", "confirm"],
+  session: true,
+  signed: true,
+  async run({ deps, body, ip, token }) {
+    const resend = parseResend(body);
+    const assertion = parseAssertion(body.confirm);
+    if (resend === null || assertion === null) return invalid();
+    const confirmed = await confirmation(deps, assertion, ip, token);
+    if (confirmed === null) return notConfirmed();
+    const { status, ...data } = await call(
+      deps,
+      "owner_console_resend_invite",
+      {
+        p_token_hash: token,
+        p_gym: resend.id,
+        p_email: resend.email,
+        ...confirmed,
+        p_ip: ip,
+      },
+    );
+    return status === "ok" ? success(data) : refusal(status);
+  },
+};
+
 const ROUTES: Record<string, Route> = {
   sign_in_options: signInOptions,
   sign_in: signIn,
@@ -647,6 +767,8 @@ const ROUTES: Record<string, Route> = {
   gyms,
   gym,
   save_note: saveNote,
+  add_place: addPlace,
+  resend_invite: resendInvite,
 };
 
 export const ROUTE_NAMES = Object.keys(ROUTES);

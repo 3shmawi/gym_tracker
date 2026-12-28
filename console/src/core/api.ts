@@ -23,6 +23,8 @@ export const ROUTES = {
   gyms: { session: true, parse: shapes.gymsData },
   gym: { session: true, parse: shapes.gymData },
   save_note: { session: true, parse: shapes.savedNote },
+  add_place: { session: true, parse: shapes.addedPlace },
+  resend_invite: { session: true, parse: shapes.resentInvite },
 } as const;
 
 export type Route = keyof typeof ROUTES;
@@ -41,6 +43,11 @@ const SERVER_ERRORS = [
   'gym_not_found',
   'note_changed',
   'invalid_note',
+  'terms_not_ready',
+  'invalid_place',
+  'already_coach',
+  'place_exists',
+  'no_invite',
   'forbidden_origin',
   'not_found',
   'no_session',

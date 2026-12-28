@@ -1525,7 +1525,7 @@ Spec: `docs/designs/in_app_guide.md` §7, §10.
   answer, the key or the request.
 - **App side (PR 3).** The AI is off until the person taps **Allow** on a consent sheet (what is sent, to Google Gemini, that people at Google may read it, no personal or health details); the choice is `guide.ai_consent` and can be changed in Settings → Help. The app hides the AI in the EEA, Switzerland and the UK (device locale country; the server's 451 is the real gate). The question is never logged, never put in analytics and never kept after the sheet closes; the answer is plain text (no links) and its action and exercise id are checked again.
 
-## Owner console (migrations 0072 to 0076, `owner_api`)
+## Owner console (migrations 0072 to 0078, `owner_api`)
 Spec: `docs/designs/owner_console.md` §4. Tables, functions and routes: `docs/features/owner_console.md`.
 - **What is stored:** session tokens, challenges and one-time codes only as SHA-256; passkeys only as public keys; addresses only
   as a keyed hash (one IPv6 /64 counts as one). The one personal item is the owner's email in `private.owner_admins`, added by
@@ -1558,7 +1558,13 @@ Spec: `docs/designs/owner_console.md` §4. Tables, functions and routes: `docs/f
   owner's own notes. Never member names, phones, messages, body data, workouts, device names, customer data or amounts;
   activity is a date and a coarse word, body entries left out. `private.owner_notes` has RLS on, no policy and no grant, so no
   gym can read a note. The audit row of a save holds no text. Saving is blocked during a recovery and limited to 60 an hour.
-- pgTAP: `supabase/tests/owner_console.test.sql`, `owner_console_sign_in.test.sql`, `owner_console_audit.test.sql`, `owner_console_gyms.test.sql` and `owner_console_limits.test.sql`; Deno tests next to the function.
+- **Adding and inviting** (0078, routes `add_place`, `resend_invite`; `service_role` only, full session): each needs a passkey
+  confirmation bound to a hash of what was typed. Refused while no terms version is published. At most 20 places a day. The
+  invited email is personal data: it is kept on the pending membership, never in the audit log or a function log. No email is sent.
+- **Accepting** (`answer_owner_invite`): the confirmed, permanent email session the invite names; one answer (`invite_not_found`)
+  for every "not yours". `private.gym_terms` and `private.gym_terms_acceptances` have RLS on, no policy and no grant;
+  acceptances are never changed or deleted.
+- pgTAP: `supabase/tests/owner_console.test.sql`, `owner_console_sign_in.test.sql`, `owner_console_audit.test.sql`, `owner_console_gyms.test.sql`, `owner_console_limits.test.sql` and `owner_console_add_gym.test.sql`; Deno tests next to the function.
 
 **The page (`console/`, azm-owner.pages.dev)**
 - **Its own origin**, and no other build names it (`test/security/console_test.dart`, `dashboard/scripts/check_dist.mjs`).

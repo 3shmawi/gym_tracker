@@ -2824,6 +2824,17 @@ const base = {
   'invites.cardCoach': '{gym}: Azm دعاك تدرّب عملاءك بنفسك.',
   'invites.declineBodyCoach': 'مش هتاخد مساحة تدريب. Azm يقدر يدعوك تاني.',
   'fail.alreadyCoach': 'عندك مساحة تدريب أصلًا.',
+  'invites.titleOwner': 'دعوة لإدارة جيم',
+  'invites.introOwner': 'اقبل عشان تدير الجيم بتاعك على Azm. ارفض لو ماكنتش مستني الدعوة دي.',
+  'invites.titleMixed': 'دعوات مستنياك',
+  'invites.cardOwner': 'دعوة لإدارة {gym}',
+  'invites.declineBodyOwner': 'مش هتدير الجيم ده. Azm يقدر يدعوك تاني.',
+  'invites.termsGym': 'أوافق على شروط الاستخدام وسياسة الخصوصية، ولي صلاحية الموافقة باسم الجيم.',
+  'invites.termsCoach': 'أوافق على شروط الاستخدام وسياسة الخصوصية، ولي صلاحية الموافقة باسم مساحة التدريب.',
+  'invites.deletion': 'أفهم أن بيانات الجيم قد تُحذف نهائياً بعد 90 يوماً من انتهاء الاشتراك، وأن بإمكاني تصديرها قبل ذلك.',
+  'invites.termsLink': 'شروط الاستخدام',
+  'invites.privacyLink': 'سياسة الخصوصية',
+  'fail.termsChanged': 'الشروط اتحدثت. اقراها وعلّم على الاختيارين واقبل تاني.',
 } as const;
 
 // Desk-only strings: see en.ts.

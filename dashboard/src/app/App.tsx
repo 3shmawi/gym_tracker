@@ -203,6 +203,12 @@ export function App({ services }: { readonly services: AppServices }) {
     [services, session],
   );
 
+  // The invites changed on the server (new terms): read them again, without the loading skeleton.
+  const reloadInvites = useCallback(async () => {
+    const mine = await services.captainInvites.mine();
+    if (mine.ok) setInvites({ state: 'ready', list: mine.value });
+  }, [services]);
+
   const signOut = useCallback(() => {
     signingOut.current = true;
     setNotNow(false);
@@ -280,7 +286,7 @@ export function App({ services }: { readonly services: AppServices }) {
     if (invites.list.length > 0 && !notNow) {
       return (
         <Shell {...shellBase} gyms={list}>
-          <CaptainInvitesPage invites={invites.list} hasGym={list.length > 0} captainInvites={services.captainInvites} online={online} onAnswered={answered} onNotNow={() => { setNotNow(true); }} />
+          <CaptainInvitesPage invites={invites.list} hasGym={list.length > 0} captainInvites={services.captainInvites} online={online} onAnswered={answered} onStale={reloadInvites} onNotNow={() => { setNotNow(true); }} />
         </Shell>
       );
     }

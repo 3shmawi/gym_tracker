@@ -323,8 +323,9 @@ no dashboard yet. A coach works from a **coaching space**, a `gyms` row with
 |---|---|---|---|
 | `admin_create_coach_space(p_email, p_name)` | service role | gym `kind='coach'` + `coach_spaces` + a pending **owner** membership with the e-mail, 7 days | `invalid_name` (1-60), `invalid_email`, `already_coach` (a confirmed user with that e-mail owns a space) |
 | `admin_resend_coach_invite(p_gym)` | service role | another 7 days | `not_found` |
-| `my_captain_invites()` | the invitee | now has a last column `kind` (`captain` or `coach`) | none |
-| `answer_captain_invite(p_membership, p_accept)` | the invitee | also answers the pending owner row; accepting sets `coach_spaces.coach_person_id`; nothing is logged | `23505 already_coach` (row stays pending), plus the old ones |
+| `my_captain_invites()` | the invitee | now has a column `kind` (`captain`, `coach`, or from 0077 `owner`) and, from 0077, `terms` (the version to accept; null for captains) | none |
+| `answer_captain_invite(p_membership, p_accept)` | the invitee | also answers the pending owner row; accepting sets `coach_spaces.coach_person_id`; nothing is logged. From 0077, accepting an owner row raises `terms_required` for a gym, and for a coaching space once terms are published | `23505 already_coach` (row stays pending), `terms_required`, plus the old ones |
+| `answer_owner_invite(p_membership, p_terms)` | the invitee | migration 0077: accepts a gym or coaching invite with the terms version ticked | `terms_changed`, plus the ones of `answer_captain_invite` |
 | `create_coach_link(p_gym)` | owner | revokes the live link, makes a new one, `link_paused=false`; returns the **8-character code once** | `forbidden`, `rate_limited` (10 a day per space) |
 | `pause_coach_link(p_gym, p_paused)` | owner | sets `link_paused` | `forbidden`, `invalid` |
 | `coach_link_status(p_gym)` | owner | `{has_link, paused, created_at}`, never the code | `forbidden` |

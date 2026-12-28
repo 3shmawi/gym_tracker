@@ -38,6 +38,8 @@ const SIGNED_ROUTES = [
   "register",
   "revoke_passkey",
   "sign_out_everywhere",
+  "add_place",
+  "resend_invite",
 ];
 
 type Call = { name: string; args: Record<string, unknown> };
@@ -353,6 +355,21 @@ Deno.test("a body with a missing, extra or wrongly typed field is invalid", asyn
     ["save_note", { gym_id: id, body: "x", version: 1.5 }],
     ["save_note", { gym_id: id, body: "x", version: 2147483648 }],
     ["save_note", { gym_id: id, body: "x", version: null }],
+    ["add_place", { ...PLACE }],
+    ["add_place", { confirm: good }],
+    ["add_place", { ...PLACE, confirm: good, x: 1 }],
+    ["add_place", { ...PLACE, kind: "desk", confirm: good }],
+    ["add_place", { ...PLACE, name: 1, confirm: good }],
+    ["add_place", { ...PLACE, name: "a\u0000", confirm: good }],
+    ["add_place", { ...PLACE, name: "a\ud800", confirm: good }],
+    ["add_place", { ...PLACE, email: null, confirm: good }],
+    ["add_place", { ...PLACE, trial_days: "14", confirm: good }],
+    ["add_place", { ...PLACE, trial_days: 1.5, confirm: good }],
+    ["add_place", { ...PLACE, trial_days: 2147483648, confirm: good }],
+    ["resend_invite", { gym_id: id, confirm: good }],
+    ["resend_invite", { gym_id: "x", email: null, confirm: good }],
+    ["resend_invite", { gym_id: id, email: 1, confirm: good }],
+    ["resend_invite", { gym_id: id, email: "a\u0000", confirm: good }],
     ["save_note", { gym_id: id, body: "x".repeat(33 * 1024), version: 0 }],
   ];
   for (const [route, body] of cases) {
@@ -409,6 +426,10 @@ async function bodyFor(route: string): Promise<unknown> {
       return { gym_id: PASSKEY_ID };
     case "save_note":
       return { gym_id: PASSKEY_ID, body: "x", version: 0 };
+    case "add_place":
+      return { ...PLACE, confirm: proof };
+    case "resend_invite":
+      return { gym_id: PASSKEY_ID, email: null, confirm: proof };
     default:
       return {};
   }
@@ -842,6 +863,12 @@ Deno.test("confirm options exist only for the known actions and exact parameters
 });
 
 const PASSKEY_ID = "11111111-1111-4111-8111-111111111111";
+const PLACE = {
+  kind: "gym",
+  name: "Sample Gym",
+  email: "owner@example.com",
+  trial_days: 14,
+};
 const CONFIRMED: [string, string, Record<string, unknown>, string][] = [
   [
     "add_passkey_options",
@@ -859,6 +886,13 @@ const CONFIRMED: [string, string, Record<string, unknown>, string][] = [
     "sign_out_everywhere",
     "owner_console_sign_out_everywhere",
     {},
+    "confirm",
+  ],
+  ["add_place", "owner_console_add_place", PLACE, "confirm"],
+  [
+    "resend_invite",
+    "owner_console_resend_invite",
+    { gym_id: PASSKEY_ID, email: null },
     "confirm",
   ],
 ];
@@ -914,6 +948,156 @@ Deno.test("a good confirmation calls the action with the signed challenge", asyn
         call.p_challenge_hash,
         await hashed(fromBase64url(out.json.options.challenge)!),
       );
+    }
+  }
+});
+
+// The same vectors are asserted in owner_console_add_gym.test.sql, so both
+// sides hash the same text.
+const FORMS = {
+  gym: "dfd02fbfcb6bd10213f97db0bfc4133db199ac419f31612d03d8356654ade09d",
+  coach: "e0f512a36e1892ae23ea83ce9ba55b6cfee7474acd7b020b36024f7864e3613f",
+  email: "58af5e37173a5e4ce1ad6646466ac55b447e3c4a9716e858da2e6b1e1925df8f",
+  same: "cab35d30eee0daac4a2fa08368e9e6c6d2e6ea431a03ce3a9ccd562da18699b8",
+};
+
+Deno.test("the add and resend confirmations hand the database a hash, never the email", async () => {
+  const answers = {
+    owner_console_confirm_challenge: () => ({ status: "ok", allow: [] }),
+  };
+  const cases: [string, unknown, unknown][] = [
+    [
+      "add_place",
+      { ...PLACE, name: "  Sample Gym\t", email: " Owner@Example.COM " },
+      { kind: "gym", form: FORMS.gym },
+    ],
+    [
+      "add_place",
+      {
+        kind: "coach",
+        name: "مدرب تجريبي",
+        email: "coach@example.com",
+        trial_days: 30,
+      },
+      { kind: "coach", form: FORMS.coach },
+    ],
+    [
+      "resend_invite",
+      { gym_id: PASSKEY_ID, email: " New@Example.com" },
+      { gym_id: PASSKEY_ID, form: FORMS.email },
+    ],
+    [
+      "resend_invite",
+      { gym_id: PASSKEY_ID, email: null },
+      { gym_id: PASSKEY_ID, form: FORMS.same },
+    ],
+  ];
+  for (const [action, params, expected] of cases) {
+    const db = fake({ answers });
+    const out = await send(
+      db.deps,
+      "confirm_options",
+      { action, params },
+      session(),
+    );
+    assertEquals(out.res.status, 200, action);
+    assertEquals(
+      db.args("owner_console_confirm_challenge").p_params,
+      expected,
+    );
+  }
+  const bad: [string, unknown][] = [
+    ["add_place", {}],
+    ["add_place", null],
+    ["add_place", { ...PLACE, x: 1 }],
+    ["add_place", { ...PLACE, kind: "desk" }],
+    ["add_place", { ...PLACE, email: 1 }],
+    ["add_place", { ...PLACE, trial_days: "14" }],
+    ["resend_invite", { gym_id: PASSKEY_ID }],
+    ["resend_invite", { gym_id: "1 or 1=1", email: null }],
+    ["resend_invite", { gym_id: PASSKEY_ID, email: ["a@b.co"] }],
+  ];
+  for (const [action, params] of bad) {
+    const db = fake({ answers });
+    const out = await send(
+      db.deps,
+      "confirm_options",
+      { action, params },
+      session(),
+    );
+    assertEquals(out.res.status, 400, JSON.stringify([action, params]));
+    assertEquals(db.calls, []);
+  }
+});
+
+Deno.test("adding and resending pass on the trimmed fields, and map every refusal", async () => {
+  const key = await Authenticator.create();
+  const cases: [string, string, Record<string, unknown>, object][] = [
+    [
+      "add_place",
+      "owner_console_add_place",
+      { ...PLACE, name: " Sample Gym ", email: " Owner@Example.com " },
+      {
+        p_kind: "gym",
+        p_name: "Sample Gym",
+        p_email: "owner@example.com",
+        p_trial_days: 14,
+      },
+    ],
+    [
+      "resend_invite",
+      "owner_console_resend_invite",
+      { gym_id: PASSKEY_ID, email: " New@Example.com " },
+      { p_gym: PASSKEY_ID, p_email: "new@example.com" },
+    ],
+  ];
+  const refusals: [string, number][] = [
+    ["terms_not_ready", 409],
+    ["invalid_place", 400],
+    ["already_coach", 409],
+    ["place_exists", 409],
+    ["no_invite", 409],
+    ["gym_not_found", 404],
+    ["throttled", 429],
+    ["not_confirmed", 403],
+    ["blocked", 403],
+  ];
+  for (const [route, fn, body, expected] of cases) {
+    const nonce = challenge();
+    const data = { gym_id: PASSKEY_ID, expires_at: "2027-01-01T00:00:00Z" };
+    const db = fake({
+      passkeys: [key],
+      answers: { [fn]: () => ({ status: "ok", ...data }) },
+    });
+    const out = await send(db.deps, route, {
+      ...body,
+      confirm: await key.get(nonce, { counter: 2 }),
+    }, session());
+    assertEquals(out.json, { ok: true, ...data }, route);
+    const {
+      p_ip: _,
+      p_token_hash: _t,
+      p_confirm_hash: _c,
+      p_credential_id: _k,
+      p_sign_count: _n,
+      ...args
+    } = db.args(fn);
+    assertEquals(args, expected, route);
+    // Only the console's security events send an email.
+    assert(!db.names().includes("owner_console_mail_claim"), route);
+    for (const [status, code] of refusals) {
+      const refused = fake({
+        passkeys: [key],
+        answers: { [fn]: () => ({ status, gym_id: "secret-row" }) },
+      });
+      const answer = await send(refused.deps, route, {
+        ...body,
+        confirm: await key.get(challenge(), { counter: 2 }),
+      }, session());
+      assertEquals(answer.res.status, code, `${route} ${status}`);
+      assertEquals(answer.json, { ok: false, error: status });
+      assert(!answer.text.includes("secret-row"), status);
+      assert(!answer.logs.join().includes("@"), status);
     }
   }
 });

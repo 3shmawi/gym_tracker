@@ -80,6 +80,8 @@ export function failureText(t: T, failure: Failure, name = ''): string {
   if (failure.reason === 'has_email') return t('fail.hasEmail');
   // Migration 0054: accepting a coaching invite when the person already has a coaching space.
   if (failure.reason === 'already_coach') return t('fail.alreadyCoach');
+  // Migration 0077: the terms of an owner's invite changed, or were not sent.
+  if (failure.reason === 'terms_changed' || failure.reason === 'terms_required') return t('fail.termsChanged');
   // Migration 0055 (body measurements): stable reasons of save_body_entry_for.
   if (failure.reason === 'not_shared') return t('fail.notShared');
   if (failure.reason === 'invalid_body_entry') return t('fail.invalidBodyEntry');

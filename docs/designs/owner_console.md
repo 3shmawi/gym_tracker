@@ -239,7 +239,7 @@ Desk version and last sync, private notes.
 
 **Add a gym or a coach:** name, type, owner's email, plan, trial length.
 
-- New `admin_create_gym`, with the same pattern as the coach one: gym, license row and a pending owner
+- New `admin_create_gym` (built as `owner_console_add_place`, PR 7), with the same pattern as the coach one: gym, license row and a pending owner
   invite in one transaction. The four coach-only checks in §3 are widened.
 - The owner accepts the terms, including the deletion rule, before the gym opens. The accepted version and
   time are stored. The new terms must therefore be live first (PR 6).
@@ -721,8 +721,8 @@ only by its own dates or the owner's switch. The exception is a Desk on a subscr
 | **3** (built) | `console/`: build, headers, sign-in and Security screens, CI marker check | Playwright, axe, RTL, CSP, build markers, no links from other builds | Publish an empty page. **Never delete the project** (§5) |
 | **4** (built) | Audit log screen. **Security review and a recovery drill before going on** | Drill written down in the doc | Hide the screen |
 | **5** (built) | List and page, read-only, without the state column and filter (they come with 8a); private notes | Column allowlist, no personal data | Turn the routes off |
-| **6** | Terms, privacy and D9 texts (§10.5), after the lawyer. A record of notices and acceptances | Both languages, links, acceptance stored | Publish the older version again, with a new date |
-| **7** | `admin_create_gym`, owner invites for gyms, a link to copy, resend | Invite rules for both kinds, taken email, expiry | Turn the route off; by-hand steps still work |
+| **6** | Terms, privacy and D9 texts (§10.5), after the lawyer. A record of notices and acceptances. It also inserts the terms version into `private.gym_terms` by migration, which opens adding | Both languages, links, acceptance stored | Publish the older version again, with a new date |
+| **7** (built) | `owner_console_add_place`, owner invites for gyms, the invite text to copy, resend, acceptance of the terms. The design's plan choice waits for PR 8 and 8c | Invite rules for both kinds, taken email, expiry | Turn the route off; by-hand steps still work |
 | **8** | Payments, renewal, end dates, `subscription` license. Nothing enforced | Money rules, void, renewal dates | Turn the route off; data stays |
 | **8a** | `gym_state`, overrides and the guards, used by nobody yet | Every write is guarded; an expired gym with an empty `enforce_from` still gets 402 | Guard returns true (one function) |
 | **8b** | Desk: signed token, server dates, `cloud_deleted` | Clock back and far ahead, 14 days offline, renewal, grace still backs up, old version refused, perpetual never locks | A server flag tells Desks to ignore the state and **allow writes**. Never "today's rules": those lock every paid Desk after day 14 |

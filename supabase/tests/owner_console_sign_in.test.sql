@@ -50,7 +50,7 @@ create temp table api as
               from unnest(p.proargtypes) with ordinality t(type, n))) as call
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'owner\_console\_%';
 
-select is((select count(*)::int from api), 21, 'every public owner function is checked');
+select is((select count(*)::int from api), 23, 'every public owner function is checked');
 
 create function pg_temp.attempt(p_role text, p_claims text, p_sql text) returns text language plpgsql as $$
 declare v_state text := 'allowed';

@@ -51,6 +51,39 @@ export async function walk(owner: Console, visit: (screen: string) => Promise<vo
   await page.getByRole('button', { name: 'Sample Coach' }).click();
   await expect(page.getByTestId('notes')).toBeVisible();
   await visit('GymCoach');
+  await page.getByTestId('back').click();
+  await page.getByRole('button', { name: 'A place with a very long sample name, to wrap' }).click();
+  await expect(page.getByTestId('resend-invite')).toBeVisible();
+  await visit('GymInvite');
+  await page.getByTestId('resend-invite').click();
+  await visit('DialogResend');
+  await page.getByTestId('dialog-confirm').click();
+  await expect(page.getByTestId('invite-message')).toBeVisible();
+  await visit('DialogResent');
+  await page.getByTestId('dialog-cancel').click();
+  await page.getByTestId('back').click();
+  owner.db.terms = null;
+  // The list is read again with the tab.
+  await page.getByTestId('nav-security').click();
+  const answered = page.waitForResponse((response) => response.url().endsWith('/gyms'));
+  await page.getByTestId('nav-gyms').click();
+  await (await answered).finished();
+  await page.getByTestId('add-place').click();
+  await expect(page.getByTestId('no-terms')).toBeVisible();
+  await visit('AddNoTerms');
+  await page.getByTestId('back').click();
+  owner.db.terms = '2030-01-01';
+  await page.getByTestId('nav-security').click();
+  const published = page.waitForResponse((response) => response.url().endsWith('/gyms'));
+  await page.getByTestId('nav-gyms').click();
+  await (await published).finished();
+  await page.getByTestId('add-place').click();
+  await page.getByTestId('place-name').fill('Lean Studio');
+  await page.getByTestId('place-email').fill('owner@example.com');
+  await visit('Add');
+  await page.getByTestId('add-confirm').click();
+  await expect(page.getByTestId('added')).toBeVisible();
+  await visit('Added');
   await page.getByTestId('nav-audit').click();
   await expect(page.getByTestId('audit')).toBeVisible();
   await page.getByTestId('filter-problems').click();
@@ -125,5 +158,5 @@ function addSampleGyms(owner: Console): void {
     note: { body: 'A sample note.\nOn two lines.', version: 1, updatedAt: now },
   });
   owner.db.addGym('Sample Coach', { kind: 'coach', owner: 'Sample Trainer', license: 'perpetual', members: 31, lastActivity: now - 20 * DAY });
-  owner.db.addGym('A place with a very long sample name, to wrap', { owner: 'Sample Invitee', ownerPending: true, license: 'none', lastActivity: null });
+  owner.db.addGym('A place with a very long sample name, to wrap', { owner: 'Sample Invitee', ownerPending: true, license: 'none', lastActivity: null, invite: { sentAt: now - 8 * DAY, expiresAt: now - DAY } });
 }

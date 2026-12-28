@@ -5,6 +5,7 @@ import { loadPrefs, savePrefs, type Prefs, type Theme } from '../core/prefs.ts';
 import { endSession, sessionLeft, sessionToken } from '../core/session.ts';
 import type { GymRow } from '../core/shapes.ts';
 import { DICTIONARIES, LangContext } from '../i18n/index.ts';
+import { Add } from '../screens/Add.tsx';
 import { Audit } from '../screens/Audit.tsx';
 import { Gym } from '../screens/Gym.tsx';
 import { Gyms, newListMemory, type ListMemory } from '../screens/Gyms.tsx';
@@ -26,7 +27,7 @@ type View =
   | { name: 'audit' }
   | { name: 'security' }
   // The gym that is open is kept here alone, never in the URL.
-  | { name: 'gyms'; gym?: GymRow }
+  | { name: 'gyms'; gym?: GymRow; add?: boolean }
   | { name: 'expired'; enrol: boolean }
   | { name: 'off' };
 
@@ -167,10 +168,13 @@ export function App({ wrongAddress }: { wrongAddress: boolean }) {
     if (view.name === 'audit') return <Audit {...shell} onGone={gone} />;
     if (view.name === 'security') return <Security {...shell} onGone={gone} />;
     const gym = view.name === 'gyms' ? view.gym : undefined;
+    if (view.name === 'gyms' && view.add) {
+      return <Add {...shell} terms={list.current.data?.terms ?? null} onBack={() => { setView({ name: 'gyms' }); }} onOpen={(row) => { setView({ name: 'gyms', gym: row }); }} onGone={gone} />;
+    }
     return gym ? (
       <Gym key={gym.id} {...shell} row={gym} onBack={() => { setView({ name: 'gyms' }); }} onGone={gone} />
     ) : (
-      <Gyms {...shell} memory={list.current} onOpen={(row) => { setView({ name: 'gyms', gym: row }); }} onGone={gone} />
+      <Gyms {...shell} memory={list.current} onOpen={(row) => { setView({ name: 'gyms', gym: row }); }} onAdd={() => { setView({ name: 'gyms', add: true }); }} onGone={gone} />
     );
   }
 

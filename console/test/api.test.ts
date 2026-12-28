@@ -213,7 +213,41 @@ describe('the answer', () => {
     expect(await call('save_note', {})).toEqual({ ok: true, data: { note: { body: 'x', version: 1, updatedAt: NOTE.updated_at } } });
   });
 
+  it('reads the terms and a pending invite, and takes their absence as none', async () => {
+    startSession(TOKEN);
+    answer({ ...GYMS, terms: '2030-01-01' });
+    const listedTerms = await call('gyms', {});
+    expect(listedTerms.ok && listedTerms.data.terms).toBe('2030-01-01');
+    answer(GYMS);
+    const older = await call('gyms', {});
+    expect(older.ok && older.data.terms).toBeNull();
+    const invite = { sent_at: '2026-12-27T10:00:00Z', expires_at: '2027-01-03T10:00:00Z', expired: false };
+    answer(one({ invite }));
+    const waiting = await call('gym', {});
+    expect(waiting.ok && waiting.data.invite).toEqual({ sentAt: invite.sent_at, expiresAt: invite.expires_at, expired: false });
+    answer(ONE);
+    const none = await call('gym', {});
+    expect(none.ok && none.data.invite).toBeNull();
+  });
+
+  it('reads a new place and a renewed invite', async () => {
+    startSession(TOKEN);
+    answer({ ok: true, gym_id: GYM.id, expires_at: '2027-01-03T10:00:00Z', terms: '2030-01-01' });
+    expect(await call('add_place', {})).toEqual({ ok: true, data: { gymId: GYM.id, expiresAt: '2027-01-03T10:00:00Z' } });
+    answer({ ok: true, expires_at: '2027-01-03T10:00:00Z' });
+    expect(await call('resend_invite', {})).toEqual({ ok: true, data: { expiresAt: '2027-01-03T10:00:00Z' } });
+    for (const body of [{ ok: true }, { ok: true, gym_id: 'x', expires_at: '2027-01-03T10:00:00Z' }, { ok: true, gym_id: GYM.id, expires_at: 'soon' }]) {
+      answer(body);
+      expect(await call('add_place', {})).toEqual({ ok: false, error: 'error' });
+    }
+    for (const error of ['terms_not_ready', 'invalid_place', 'already_coach', 'place_exists', 'no_invite']) {
+      answer({ ok: false, error }, 409);
+      expect(await call('add_place', {})).toEqual({ ok: false, error });
+    }
+  });
+
   it.each([
+    { ...GYMS, terms: 4 },
     { ...GYMS, gyms: null },
     { ...GYMS, gyms: [null] },
     { ...GYMS, gyms: ['Sample Gym'] },
@@ -254,6 +288,8 @@ describe('the answer', () => {
     one({ note: {} }),
     one({ note: { ...NOTE, version: 0 } }),
     one({ note: { ...NOTE, body: ['x'] } }),
+    one({ invite: {} }),
+    one({ invite: { sent_at: '2026-12-27T10:00:00Z', expires_at: 'soon', expired: false } }),
   ])('a bad gym is an error: %j', async (body) => {
     startSession(TOKEN);
     answer(body);

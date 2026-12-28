@@ -17,3 +17,17 @@ export function parseLabel(value: string): string | null {
   if (length < 1 || length > 60 || /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(label)) return null;
   return label;
 }
+
+/** A gym's or coach's name: 1 to 60 characters once trimmed, no controls. */
+export function parsePlaceName(value: string): string | null {
+  const name = value.trim();
+  // eslint-disable-next-line @typescript-eslint/no-misused-spread
+  const length = [...name].length;
+  return length < 1 || length > 60 || /\p{Cc}/u.test(name) ? null : name;
+}
+
+/** One address, trimmed and lower-cased as the server keeps it. */
+export function parseEmail(value: string): string | null {
+  const email = value.trim().toLowerCase();
+  return email.length > 254 || /\p{Cc}/u.test(email) || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? null : email;
+}

@@ -8,9 +8,11 @@ import type { GymData, GymRow } from '../core/shapes.ts';
 import { errorText, fill, useI18n, type ErrorKind } from '../i18n/index.ts';
 import type { Strings } from '../i18n/en.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Button, Dialog, ErrorText, useAlive } from '../ui/parts.tsx';
+import { Button, ErrorText, useAlive } from '../ui/parts.tsx';
 import { Shell, type ShellProps } from '../ui/shell.tsx';
 import { Plan } from './Gyms.tsx';
+import { useLeave } from './Leave.tsx';
+import { Resend } from './Resend.tsx';
 
 const NOTE_MAX = 4000;
 /** From here the count is shown. */
@@ -29,8 +31,7 @@ export function Gym({ row, onBack, onGone, ...shell }: ShellProps & { row: GymRo
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [save, setSave] = useState<{ busy: boolean; error: ErrorKind | null; done: boolean }>({ busy: false, error: null, done: false });
-  /** Where the person was going when asked about unsaved text. */
-  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+  const [resending, setResending] = useState(false);
   const alive = useAlive();
 
   async function load(dropDraft = false) {
@@ -75,11 +76,7 @@ export function Gym({ row, onBack, onGone, ...shell }: ShellProps & { row: GymRo
   }
 
   const gone = save.error === 'gym_not_found' || error === 'gym_not_found';
-  /** Asks first when there is unsaved text. */
-  const leave = (go: () => void) => {
-    if (dirty && !gone) setLeaving({ go });
-    else go();
-  };
+  const { leave, dialog } = useLeave(dirty && !gone, t.leaveBody);
   const gym = data ?? row;
   return (
     <Shell
@@ -129,7 +126,7 @@ export function Gym({ row, onBack, onGone, ...shell }: ShellProps & { row: GymRo
               {/* Two stacks, so that a long card in one leaves no gap in the other. */}
               <div class="grid-col">
                 <Subscription gym={data} />
-                <People gym={data} />
+                <People gym={data} offline={!shell.online} onResend={() => { setResending(true); }} />
                 <Notes
                   text={draft?.text ?? saved}
                   dirty={dirty}
@@ -162,19 +159,8 @@ export function Gym({ row, onBack, onGone, ...shell }: ShellProps & { row: GymRo
           )}
         </>
       )}
-      {leaving && (
-        <Dialog title={t.leaveTitle} onClose={() => { setLeaving(null); }}>
-          <p>{t.leaveBody}</p>
-          <div class="actions">
-            <Button onClick={() => { setLeaving(null); }} testid="leave-stay">
-              {t.leaveStay}
-            </Button>
-            <Button kind="danger" onClick={leaving.go} testid="leave-go">
-              {t.leaveGo}
-            </Button>
-          </div>
-        </Dialog>
-      )}
+      {resending && data && <Resend gym={data} onSent={() => void load()} onClose={() => { setResending(false); }} onGone={onGone} />}
+      {dialog}
     </Shell>
   );
 }
@@ -245,8 +231,8 @@ function DeskCard({ gym }: { gym: GymData }) {
   );
 }
 
-function People({ gym }: { gym: GymData }) {
-  const { t } = useI18n();
+function People({ gym, offline, onResend }: { gym: GymData; offline: boolean; onResend: () => void }) {
+  const { t, day } = useI18n();
   const [copied, setCopied] = useState<boolean | null>(null);
   async function copy(text: string) {
     try {
@@ -263,8 +249,17 @@ function People({ gym }: { gym: GymData }) {
       <dl class="fact-list">
         <Fact name={t.ownerName}>
           {gym.owner === null ? '—' : <bdi>{gym.owner}</bdi>}
-          {gym.ownerPending && gym.owner !== null && <span class="tag tone-warn">{t.inviteWaiting}</span>}
+          {gym.ownerPending && gym.owner !== null && (
+            <span class="tag tone-warn" data-testid="invite-state">
+              {gym.invite?.expired ? t.inviteExpired : t.inviteWaiting}
+            </span>
+          )}
         </Fact>
+        {gym.invite && (
+          <Fact name={t.inviteUntil} testid="invite-until">
+            <bdi class="num">{day(gym.invite.expiresAt)}</bdi>
+          </Fact>
+        )}
         <Fact name={t.ownerEmail}>
           {email === null ? (
             '—'
@@ -297,6 +292,13 @@ function People({ gym }: { gym: GymData }) {
       <p class="notice" role="status">
         {copied === null ? '' : copied ? t.copied : t.copyFailed}
       </p>
+      {gym.invite && (
+        <div>
+          <Button onClick={onResend} disabled={offline} testid="resend-invite">
+            {t.resend}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

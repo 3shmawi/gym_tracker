@@ -316,6 +316,7 @@ void main() {
       '0074_owner_console_audit.sql',
       '0075_owner_console_limits.sql',
       '0076_owner_console_gyms.sql',
+      '0078_owner_console_add_gym.sql',
     ].map((f) => File('supabase/migrations/$f').readAsStringSync()).join('\n');
 
     test('is public by design and registered in config.toml', () {

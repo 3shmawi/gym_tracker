@@ -1,4 +1,4 @@
-// The database functions of migrations 0073, 0074 and 0076, in memory, with the same answers.
+// The database functions of migrations 0073, 0074, 0076 and 0078, in memory, with the same answers.
 // The real owner_api handler runs against it and verifies the real browser's
 // passkeys. Only what the console's flows need; the SQL has its own pgTAP tests.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -73,6 +73,7 @@ export interface FakeGym {
   desk: { appVersion: string | null; latestVersion: string | null; lastSeenAt: number | null; pairedAt: number } | null;
   activity: { at: number; what: string }[];
   note: { body: string; version: number; updatedAt: number } | null;
+  invite: { sentAt: number; expiresAt: number } | null;
 }
 
 const MIN = 60_000;
@@ -89,6 +90,10 @@ export class FakeDb {
   blockedAt: number | null = null;
   blockedUntil: number | null = null;
   gyms: FakeGym[] = [];
+  /** The published terms; null: nothing can be added. */
+  terms: string | null = '2030-01-01';
+  /** Emails whose person already coaches. */
+  coaches = new Set<string>();
   // Switches for the states a test needs.
   throttled = false;
   broken = false;
@@ -122,6 +127,7 @@ export class FakeDb {
       desk: null,
       activity: [],
       note: null,
+      invite: null,
       ...change,
     };
     this.gyms.push(gym);
@@ -167,6 +173,65 @@ export class FakeDb {
     gym.note = body === '' ? null : { body, version: (gym.note?.version ?? 0) + 1, updatedAt: Date.now() };
     this.write('note_saved', 'ok', { gym: gym.name });
     return { status: 'ok', note: this.note(gym) };
+  }
+
+  private form(...fields: string[]): string {
+    return createHash('sha256').update(fields.join('\n')).digest('hex');
+  }
+
+  private addPlace(a: Record<string, unknown>): unknown {
+    const kind = a.p_kind as 'gym' | 'coach';
+    const name = (a.p_name as string).trim();
+    const email = (a.p_email as string).trim().toLowerCase();
+    const days = a.p_trial_days as number;
+    const c = this.confirmed(a, 'add_place', { kind, form: this.form(kind, name, email, String(days)) });
+    if (c.status !== 'ok') return { status: c.status };
+    const length = [...name].length;
+    const same = (value: string) => value.replace(/\s+/g, ' ').toLowerCase();
+    const why =
+      this.terms === null ? 'terms_not_ready'
+      : length < 1 || length > 60 || /\p{Cc}/u.test(name) || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254 || ![7, 14, 30].includes(days) ? 'invalid_place'
+      : kind === 'coach' && this.coaches.has(email) ? 'already_coach'
+      : this.gyms.some((g) => !g.deleted && g.kind === kind && same(g.name) === same(name) && g.ownerEmail === email) ? 'place_exists'
+      : this.log.filter((e) => e.action === 'add_place' && e.result === 'ok' && Date.parse(e.at) > Date.now() - 24 * 60 * MIN).length >= 20 ? 'throttled'
+      : null;
+    if (why) {
+      this.write('add_place', 'refused');
+      return { status: why };
+    }
+    const now = Date.now();
+    const expiresAt = now + 7 * 24 * 60 * MIN;
+    const until = now + days * 24 * 60 * MIN;
+    const gym = this.addGym(name, {
+      kind, owner: [...name].slice(0, 40).join('').trim(), ownerPending: true, ownerEmail: email,
+      license: 'trial', trialUntil: until, cloudUntil: until, createdAt: now, lastActivity: null,
+      invite: { sentAt: now, expiresAt },
+    });
+    this.write('add_place', 'ok', { gym: name });
+    return { status: 'ok', gym_id: gym.id, expires_at: iso(expiresAt), terms: this.terms };
+  }
+
+  private resendInvite(a: Record<string, unknown>): unknown {
+    const address = a.p_email === null ? null : (a.p_email as string).trim().toLowerCase();
+    const c = this.confirmed(a, 'resend_invite', { gym_id: a.p_gym, form: this.form(a.p_gym as string, address ?? '') });
+    if (c.status !== 'ok') return { status: c.status };
+    const gym = this.gym(a.p_gym);
+    const email = address ?? gym?.ownerEmail ?? '';
+    const why =
+      !gym ? 'gym_not_found'
+      : !gym.invite || !gym.ownerPending ? 'no_invite'
+      : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? 'invalid_place'
+      : gym.kind === 'coach' && this.coaches.has(email) ? 'already_coach'
+      : null;
+    if (why) {
+      this.write('resend_invite', 'refused');
+      return { status: why };
+    }
+    const expiresAt = Date.now() + 7 * 24 * 60 * MIN;
+    gym!.ownerEmail = email;
+    gym!.invite = { sentAt: Date.now(), expiresAt };
+    this.write('resend_invite', 'ok', { gym: gym!.name });
+    return { status: 'ok', expires_at: iso(expiresAt) };
   }
 
   private note(g: FakeGym) {
@@ -357,6 +422,10 @@ export class FakeDb {
         this.write('passkeys_replaced');
         return { status: 'ok', done: true };
       }
+      case 'add_place':
+        return this.addPlace(a);
+      case 'resend_invite':
+        return this.resendInvite(a);
       case 'confirm_challenge': {
         const c = this.check(a.p_token_hash, 'full', true);
         if (c.status !== 'ok') {
@@ -435,7 +504,7 @@ export class FakeDb {
         const c = this.check(a.p_token_hash, 'full', false);
         if (c.status !== 'ok') return { status: c.status };
         const found = this.gyms.filter((g) => !g.deleted).sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
-        return { status: 'ok', gyms: found.slice(0, 500).map((g) => this.gymRow(g)), more: found.length > 500, alerts_failing: this.alertsFailing };
+        return { status: 'ok', gyms: found.slice(0, 500).map((g) => this.gymRow(g)), more: found.length > 500, alerts_failing: this.alertsFailing, terms: this.terms };
       }
       case 'gym': {
         const c = this.check(a.p_token_hash, 'full', false);
@@ -455,6 +524,7 @@ export class FakeDb {
           },
           activity: g.activity.slice(0, 20).map((e) => ({ at: iso(e.at), what: e.what })),
           note: this.note(g),
+          invite: g.invite && g.ownerPending ? { sent_at: iso(g.invite.sentAt), expires_at: iso(g.invite.expiresAt), expired: g.invite.expiresAt <= Date.now() } : null,
         };
       }
       case 'save_note':
