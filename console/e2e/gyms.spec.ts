@@ -136,6 +136,29 @@ test('empty, loading, a server error with retry, offline, more than 500, alerts'
   await expect(page.getByTestId('notes')).toBeVisible();
 });
 
+test('a busy gym: repeats fold, the rest opens on request, and the note stays near', async ({ owner, page }) => {
+  // Noon, so that the minutes below stay within one day.
+  const noon = new Date().setHours(12, 0, 0, 0) - DAY;
+  const run = (what: string, days: number, times: number) => Array.from({ length: times }, (_, i) => ({ at: noon - days * DAY - i * 60_000, what }));
+  await start(owner, (o) => {
+    o.db.addGym('Busy Gym', {
+      activity: [...run('exercises', 0, 9), ...run('exercises', 1, 1), ...run('staff', 2, 1), ...run('desk', 3, 5), ...run('plans', 4, 1), ...run('invites', 5, 1), ...run('members', 6, 2)],
+    });
+  });
+  await open(owner, 'Busy Gym');
+  const lines = page.getByTestId('activity');
+  await expect(lines).toHaveCount(6);
+  await expect(page.getByTestId('times')).toHaveText(['9 times', '5 times']);
+  await page.getByTestId('recent-all').click();
+  await expect(lines).toHaveCount(7);
+  await expect(page.getByTestId('recent-all')).toHaveCount(0);
+
+  // A long list beside it opens no gap above the note.
+  const people = await page.getByTestId('people').boundingBox();
+  const notes = await page.getByTestId('notes').boundingBox();
+  expect(notes!.y - (people!.y + people!.height)).toBeLessThan(24);
+});
+
 test("a gym's page: plan, Desk, people, activity, copy, and a coach's", async ({ owner, page, context }) => {
   const now = Date.now();
   await start(owner, (o) => {

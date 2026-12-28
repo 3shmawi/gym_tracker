@@ -47,6 +47,7 @@ h1:focus{outline:none}
 .nav-item{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:44px;padding:8px 12px;font:inherit;text-align:start;cursor:pointer;color:var(--t1);background:transparent;border:1px solid transparent;border-radius:12px}
 .nav-item[aria-current="page"]{font-weight:700;color:var(--p-text);background:color-mix(in srgb,var(--p) 18%,transparent)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.grid-col{display:flex;flex-direction:column;gap:20px;min-width:0}
 .card{display:flex;flex-direction:column;gap:14px;min-width:0;padding:20px;background:var(--surface);border:1px solid var(--edge);border-radius:20px}
 .card-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
 
@@ -183,6 +184,7 @@ h1:focus{outline:none}
 
 @media (max-width:860px){
   .grid{grid-template-columns:minmax(0,1fr);gap:16px}
+  .grid-col{gap:16px}
 }
 @media (max-width:700px){
   h1{font-size:1.4375rem}
