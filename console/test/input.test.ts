@@ -71,12 +71,12 @@ describe('a new gym or coach', () => {
         `Sign in at ${DASHBOARD_URL} with owner@example.com.`,
         'The invite is valid until 03/01/2027.',
         'The trial lasts 14 days.',
-        'If the subscription ends and is not renewed, gym data may be deleted after 90 days. Export is available until the last day.',
+        'If the pilot or subscription ends and is not renewed, gym data may be deleted after 90 days. You can ask for a copy at any time before that.',
       ].join('\n'),
     );
     const arabic = inviteText(DICTIONARIES.ar, { ...invitation, days: null, until: null });
     expect(arabic).toContain('دعوة لإدارة');
-    expect(arabic).toContain('لو الاشتراك خلص ومتجددش، بيانات المكان ممكن تتحذف بعد 90 يوم. التصدير متاح لحد آخر يوم.');
+    expect(arabic).toContain('لو التجربة أو الاشتراك خلص ومتجددش، بيانات المكان ممكن تتحذف بعد 90 يوم. تقدر تطلب نسخة منها في أي وقت قبل الحذف.');
     expect(arabic.split('\n')).toHaveLength(3);
   });
 });

@@ -243,6 +243,8 @@ Desk version and last sync, private notes.
   invite in one transaction. The four coach-only checks in §3 are widened.
 - The owner accepts the terms, including the deletion rule, before the gym opens. The accepted version and
   time are stored. The new terms must therefore be live first (PR 6).
+  **Pilot (2026-12-28, the owner's choice):** a one-page version, `website/gym-terms.html`, is used first (migration 0079). The full terms
+  of PR 6 replace it before paid subscriptions, advertising or more than a few gyms.
 - **A gym with a Desk can't start a paid subscription until its own Desk is on the PR 8b version or later**: an older one would lock
   on day 14. The server checks the version that the Desk reports and refuses.
   Before that, a trial with a Desk is 14 days. This doesn't affect Desk offline, whose license never locks.
@@ -757,7 +759,7 @@ realistic made-up data, and the owner present the first time.
 email for now (§12). Custom SMTP is set up. No gym was promised 12 months, and none needs notice today (§10.6). Two plans, a
 subscription and Desk offline (§7.1). Our own passkey check (§4). Building in two stages (§14).
 
-1. **Lawyer:** Law 151/2020 licensing, 90 days, terms and notice. *Recommended: now; it blocks PR 6.*
+1. **Lawyer:** Law 151/2020 licensing, 90 days, terms and notice. *The owner chose the short pilot terms first; the full review comes back before paid subscriptions, advertising, more than a few gyms, or opening body photos.*
 2. **Which Supabase plan** are we on? Backups depend on it. *Recommended: Pro before any deletion.*
 3. **Reported messages:** where to read the text? *Recommended: keep it out of the console, as today.*
 4. **State lengths** (14, 30, 60 days), the prices, the length of support for Desk offline, and how long to keep payment records.

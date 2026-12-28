@@ -268,7 +268,7 @@ export const en = {
   msgSignIn: 'Sign in at {url} with {email}.',
   msgUntil: 'The invite is valid until {date}.',
   msgTrial: 'The trial lasts {days}.',
-  msgDeletion: 'If the subscription ends and is not renewed, gym data may be deleted after 90 days. Export is available until the last day.',
+  msgDeletion: 'If the pilot or subscription ends and is not renewed, gym data may be deleted after 90 days. You can ask for a copy at any time before that.',
   msgCopy: 'Copy the message',
   msgCopyFailed: 'Could not copy. Select the message and copy it.',
   inviteExpired: 'Invite expired',

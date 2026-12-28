@@ -116,7 +116,7 @@ export function CaptainInvitesPage({
                       <span>{t('invites.deletion')}</span>
                     </label>
                     <div class="acts-row">
-                      <a class="btn ghost" href="https://azmm.pages.dev/terms.html" target="_blank" rel="noopener">{t('invites.termsLink')}</a>
+                      <a class="btn ghost" href="https://azmm.pages.dev/gym-terms.html" target="_blank" rel="noopener">{t('invites.termsLink')}</a>
                       <a class="btn ghost" href="https://azmm.pages.dev/privacy.html" target="_blank" rel="noopener">{t('invites.privacyLink')}</a>
                     </div>
                   </>

@@ -38,6 +38,7 @@ void main() {
     for (final (name, date) in [
       ('privacy.html', '2026-12-26'),
       ('terms.html', '2026-12-21'),
+      ('gym-terms.html', '2026-12-28'),
     ]) {
       expect(RegExp(date).allMatches(page(name)).length, 2, reason: name);
     }
@@ -300,6 +301,34 @@ void main() {
     });
   });
 
+  group('pilot terms for gyms', () {
+    final html = page('gym-terms.html');
+
+    test('the page and the published version are the same date', () {
+      expect(
+        File('supabase/migrations/0079_gym_terms_pilot.sql').readAsStringSync(),
+        contains("values ('2026-12-28')"),
+      );
+    });
+
+    test('both languages say the same promises', () {
+      final en = section(html, 'en');
+      final ar = section(html, 'ar');
+      for (final (inEnglish, inArabic) in [
+        ('90 days', '90 يوماً'),
+        ('under 18', 'دون 18 عاماً'),
+        ('outside Egypt', 'خارج مصر'),
+        ('a copy', 'نسخة'),
+        ('charged automatically', 'تلقائياً'),
+      ]) {
+        expect(en, contains(inEnglish));
+        expect(ar, contains(inArabic));
+      }
+      expect('<h2>'.allMatches(en).length, 10);
+      expect('<h2>'.allMatches(ar).length, 10);
+    });
+  });
+
   group('delete account page (Apple 5.1.1(v), Google Play)', () {
     final html = page('delete-account.html');
 
@@ -327,7 +356,12 @@ void main() {
   });
 
   test('the pages load nothing new from third parties', () {
-    for (final name in ['privacy.html', 'terms.html', 'delete-account.html']) {
+    for (final name in [
+      'privacy.html',
+      'terms.html',
+      'gym-terms.html',
+      'delete-account.html',
+    ]) {
       final hosts = RegExp('(?:src|href)="(https?://[^"/]+)')
           .allMatches(page(name))
           .map((m) => m.group(1)!)
