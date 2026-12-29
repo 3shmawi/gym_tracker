@@ -62,7 +62,8 @@ Packages (docs read 2026-12-19): `image_picker` 1.2.4 (camera / library, no stor
 - **Photos screen** (`/body/photos`, `BodyPhotosPage` → `BodyPhotosView`; app-bar Photos button on Body): grid grouped by date, tap opens a viewer with pinch zoom and Delete (confirmation); **Compare** picks two dates and one pose (defaults: oldest and newest of the pose with two or more photos) and shows them side by side. States: loading, empty, error with retry; a photo that is only on the account shows "Tap to load" (downloaded on demand) and "On another phone" / "Not on the backup" when it can't be loaded.
 - **Settings → Backup:** "Back up progress photos" switch (off by default, only with the Body flag on). Turning backup off or erasing it removes the photo files from the account first (`BackupSync.disableAndErase`; if that fails nothing is erased and the member can retry).
 - **Entries list** shows a photo icon and count per entry.
-- **Server sweep:** the weekly workflow `body-photos-sweep.yml` calls `desk_api/admin_body_photo_sweep`, which removes the files of people who no longer have a `people` row (belt and braces, docs/security.md → Body progress). Counts only.
+- **Server sweep:** the daily workflow `body-photos-sweep.yml` ("Storage sweeps") calls `desk_api/admin_body_photo_sweep`, which removes the files of people who no longer have a `people` row, and files older than 24 hours with no live photo row (docs/security.md → Body progress). Counts only.
+- **Consent, server part only** (migration `0080_body_consent.sql`, spec [designs/body_consent.md](../designs/body_consent.md)): `member_consents` with `my_body_consent`, `give_body_consent` and `withdraw_body_consent` (withdrawing deletes the data). No text is published and nothing is refused without consent yet; members see no change.
 - **Website / stores:** `website/privacy.html` ("Body progress"), `website/delete-account.html`, `store/play_app_content.json` and `store/privacy_forms.md` (Photos collected; Health and Fitness notes name body measurements; Apple: Health + Photos or Videos), checked 2026-12-19.
 
 ## Architecture
@@ -90,7 +91,7 @@ Packages (docs read 2026-12-19): `image_picker` 1.2.4 (camera / library, no stor
 `Flags.bodyProgress` (`body_progress`): the `/body` route (off: home), the Body card on Progress, the share card on the gym profile, the units row in Settings and the question after joining. Cached like the notes flag. Still off in prod until the owner turns it on.
 
 ## Tests
-- pgTAP: `supabase/tests/body_entries_rls.test.sql`, `body_photos_rls.test.sql` (with the storage policies), `body_shares_rls.test.sql`, `body_progress.test.sql`, and the cascade in `account_deletion.test.sql`.
+- pgTAP: `supabase/tests/body_entries_rls.test.sql`, `body_photos_rls.test.sql` (with the storage policies), `body_shares_rls.test.sql`, `body_progress.test.sql`, the cascade in `account_deletion.test.sql`, and `member_consents_rls.test.sql` (consent).
 - Edge Function: `supabase/functions/delete-account/handler.test.ts` (`deno test`).
 - Unit (PR 2, `test/features/body/`): rules and hostile input, units round trips, repository / queue / merge rules on a real sqflite ffi database, remote mapping, `SyncBody` and `BodySync` with fakes, the schema 1→3 and 2→3 upgrades in `workout_database_test.dart`.
 - PR 3: controller (`body_controller_test.dart`), view and sheets (`body_view_test.dart`, one `screensUiTests`), add-sheet hostile input (`add_body_entry_sheet_test.dart`), flows over the real router (`body_flows_test.dart`: route flag, Progress card, units row, profile share card, question after joining once), `body_card_test.dart`, `app_line_chart_test.dart`, deep links in `test/security/deep_link_test.dart`, integration demo `integration_test/flows/body_flow.dart`.

@@ -1,6 +1,6 @@
 # Design: consent for measurements and photos
 
-- **Status: DRAFT.** Not approved yet. No code until the owner approves it.
+- **Status:** Approved by the project owner, 2026-12-29. D1, D2 and D3 as recommended; D4 (region and plan) is still needed before PR 2 ships.
 - **Date:** 2026-12-28 (code read at `e224e0ea`)
 - **Not reviewed with EGM:** the plugin's commands are not loaded in this session.
 - **Not legal advice.** Built from the owner's requirements for Law 151 of 2020; the official text could not be opened from here.
@@ -107,7 +107,7 @@ error with retry, and signed out (nothing uploads, so nothing is asked).
 ## 4. Server
 
 ### 4.1 Tables (new migration)
-- `private.consent_texts(kind, version, locale, sha256, published_at)`: one row per published text. Filled by migrations only.
+- `private.consent_texts(version, locale, sha256, published_at)`: one row per language of a published text. Filled by migrations only; a version counts once both languages are there. PR 2 publishes the first one.
 - `public.member_consents(id, person_id, kind, action, version, locale, sha256, adult_or_guardian, at)`: `kind` is `body` or `body_photos`; `action` is `agree` or `withdraw`. Rows are added, never changed. The newest row of a kind decides. They go when the account is deleted.
 
 ```sql
@@ -123,6 +123,7 @@ Gym staff, coaches and the owner console can't read it.
 
 ### 4.2 Functions
 - `give_body_consent(p_kinds, p_version, p_locale, p_adult_or_guardian)`: refuses a version that isn't the current one, a missing age answer, and photos without measurements. The server looks up the fingerprint itself; the phone never sends it.
+- `my_body_consent()`: the version in force, the newest answer for each kind, and how many entries and photos are on the server.
 - `withdraw_body_consent(p_kinds)`: in one transaction, writes the withdrawal and deletes. `body` uses the existing `private.delete_body_data` (entries, photo rows, shares, check-in copies) and withdraws photos too. `body_photos` deletes photo rows, check-in photo references and the "Include photos" share.
 - `private.has_consent(p_person, p_kind)`: true only if the newest row is `agree`. False on any doubt.
 
@@ -139,9 +140,9 @@ Gym staff, coaches and the owner console can't read it.
 ### 4.4 Files are really deleted
 The rows go first, so staff lose access at once. The phone then removes the
 files through the Storage API. If that never finishes, the existing sweep
-(`admin_body_photo_sweep`) finishes it. Today it runs weekly and only covers
-deleted accounts. It becomes **daily** and also removes files older than 24
-hours that have no live photo row.
+(`admin_body_photo_sweep`) finishes it. It ran weekly and only covered
+deleted accounts. From PR 1 it runs **daily** and also removes files older than
+24 hours that have no live photo row.
 
 Database backups made by Supabase keep deleted rows until they expire. The
 privacy policy must state that period (§8).

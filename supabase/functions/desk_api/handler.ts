@@ -698,7 +698,8 @@ async function adminReports(
 
 /**
  * `POST admin_body_photo_sweep` (header `x-desk-admin`): removes the files in
- * `body-photos/<person_id>/` of people that have no `people` row any more.
+ * `body-photos/<person_id>/` of people that have no `people` row any more, and
+ * files older than a day that have no live photo row.
  * Gated exactly like `admin_retention`; the answer has counts only.
  */
 async function adminBodyPhotoSweep(
