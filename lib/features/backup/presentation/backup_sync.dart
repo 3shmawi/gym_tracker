@@ -175,6 +175,7 @@ class BackupSync {
       _ref.read(bodyRepositoryProvider),
       _ref.read(bodyQueueProvider),
       _ref.read(bodyPhotoFilesProvider),
+      _ref.read(bodyConsentStoreProvider),
     )();
     await _ref.read(nutritionRepositoryProvider).clear();
     if (_ref.mounted) _ref.invalidate(nextWorkoutControllerProvider);

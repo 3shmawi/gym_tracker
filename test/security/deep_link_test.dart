@@ -19,8 +19,10 @@ import 'package:gym_tracker/features/announcements/presentation/announcements_pr
 import 'package:gym_tracker/features/announcements/presentation/announcements_view.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_view.dart';
 import 'package:gym_tracker/features/body/data/in_memory_body_photo_files.dart';
+import 'package:gym_tracker/features/body/data/prefs_body_consent_store.dart';
 import 'package:gym_tracker/features/body/presentation/body_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_photos_page.dart';
+import 'package:gym_tracker/features/body/presentation/body_privacy_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/guide/domain/entities/guide_action.dart';
 import 'package:gym_tracker/features/gym/data/in_memory_coach_message_store.dart';
@@ -815,6 +817,9 @@ void main() {
           bodyRepositoryProvider.overrideWithValue(MemoryBodyRepository()),
           bodyQueueProvider.overrideWithValue(MemoryBodyQueue()),
           bodyRemoteProvider.overrideWithValue(MemoryBodyRemote()),
+          bodyConsentRemoteProvider.overrideWithValue(
+            MemoryBodyConsentRemote(),
+          ),
         ],
       );
       for (final path in hostile) {
@@ -899,6 +904,66 @@ void main() {
     });
   });
 
+  group('/settings/privacy', () {
+    tearDown(() => FeatureFlags.overrides.remove(Flags.bodyProgress));
+    final hostile = [
+      '/settings/privacy',
+      '/settings/privacy?agree=true&kinds=body,body_photos',
+      '/settings/privacy?withdraw=body&x=%3Cscript%3Ealert(1)%3C%2Fscript%3E',
+      '/settings/privacy?redirect=https://evil.example.com',
+      '/settings/privacy?${'a=b&' * 500}',
+      '/settings/privacy?q=${'x' * 5000}',
+    ];
+
+    testWidgets('flag off (the default): every link opens home', (
+      tester,
+    ) async {
+      await pumpRouter(tester);
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NextWorkoutPage), findsOneWidget, reason: path);
+        expect(find.byType(BodyPrivacyPage), findsNothing, reason: path);
+      }
+    });
+
+    testWidgets('flag on: a link agrees to and deletes nothing', (
+      tester,
+    ) async {
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      final consent = MemoryBodyConsentRemote();
+      await pumpRouter(
+        tester,
+        extraOverrides: [
+          bodyConsentRemoteProvider.overrideWithValue(consent),
+          bodyConsentStoreProvider.overrideWithValue(
+            InMemoryBodyConsentStore(),
+          ),
+        ],
+      );
+      for (final path in hostile) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(BodyPrivacyPage), findsOneWidget, reason: path);
+      }
+      expect(consent.given, isEmpty);
+      expect(consent.withdrawn, isEmpty);
+    });
+
+    testWidgets('extra segments and look-alikes are not found', (tester) async {
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      await pumpRouter(tester);
+      for (final path in ['/settings/privacy/x', '/settings/privacyx']) {
+        appRouter.go(path);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: path);
+        expect(find.byType(NotFoundPage), findsOneWidget, reason: path);
+      }
+    });
+  });
+
   group('/body/photos', () {
     tearDown(() => FeatureFlags.overrides.remove(Flags.bodyProgress));
     final hostile = [
@@ -935,6 +1000,9 @@ void main() {
           bodyRepositoryProvider.overrideWithValue(MemoryBodyRepository()),
           bodyQueueProvider.overrideWithValue(MemoryBodyQueue()),
           bodyRemoteProvider.overrideWithValue(MemoryBodyRemote()),
+          bodyConsentRemoteProvider.overrideWithValue(
+            MemoryBodyConsentRemote(),
+          ),
           bodyPhotoFilesProvider.overrideWithValue(InMemoryBodyPhotoFiles()),
         ],
       );

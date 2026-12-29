@@ -35,6 +35,24 @@ void main() {
       expect(find.text('1.2.3 (45)'), findsOneWidget);
     });
 
+    testWidgets('the path the consent text gives exists: Settings → Privacy → '
+        'Measurements and photos', (tester) async {
+      await tester.pumpApp(
+        SettingsView(
+          settings: const AppSettings(),
+          onLocaleChanged: (_) {},
+          onThemeModeChanged: (_) {},
+          onOpenBodyPrivacy: () {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Privacy', skipOffstage: false), findsOneWidget);
+      expect(
+        find.text('Measurements and photos', skipOffstage: false),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('every row ends and starts at the same x', (tester) async {
       for (final scale in [1.0, 2.0]) {
         await tester.pumpApp(
@@ -446,6 +464,14 @@ void main() {
       onOpenLicenses: () {},
       askEffort: true,
       onAskEffortChanged: (_) {},
+    ),
+    'settings_body_privacy': () => SettingsView(
+      settings: const AppSettings(),
+      onLocaleChanged: (_) {},
+      onThemeModeChanged: (_) {},
+      onOpenBodyPrivacy: () {},
+      onOpenPrivacy: () {},
+      onOpenTerms: () {},
     ),
   });
 }

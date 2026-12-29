@@ -18,6 +18,7 @@ import 'package:gym_tracker/features/announcements/presentation/announcements_pa
 import 'package:gym_tracker/features/backup/presentation/backup_sign_in_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_photos_page.dart';
+import 'package:gym_tracker/features/body/presentation/body_privacy_page.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_analytics.dart';
 import 'package:gym_tracker/features/gym/presentation/checkin_page.dart';
 import 'package:gym_tracker/features/gym/presentation/coach_messages_page.dart';
@@ -423,6 +424,14 @@ final appRouter = GoRouter(
       path: AppRoutes.settings,
       name: AppRouteName.settings.id,
       builder: (context, state) => const SettingsPage(),
+      routes: [
+        GoRoute(
+          path: 'privacy',
+          name: AppRouteName.settingsPrivacy.id,
+          redirect: _bodyGate,
+          builder: (context, state) => const BodyPrivacyPage(),
+        ),
+      ],
     ),
     // Testers only: never in prod builds, and only with the
     // `move_games_debug` flag; otherwise the home screen.

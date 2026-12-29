@@ -58,6 +58,8 @@ class AccountSessionNotifier extends Notifier<AccountSession> {
       // The gym state rebuilds by itself (it watches this provider, and is
       // empty while signed out); only the phone's copy needs clearing.
       if (wasSignedIn && !next.isSignedIn) {
+        // Another account on this phone starts with a clean memory.
+        unawaited(ref.read(bodyConsentStoreProvider).clear());
         unawaited(
           HandleSessionEnded(local, push: ref.read(pushServiceProvider))(),
         );
@@ -190,6 +192,7 @@ class AccountActions {
         _ref.read(bodyRepositoryProvider),
         _ref.read(bodyQueueProvider),
         _ref.read(bodyPhotoFilesProvider),
+        _ref.read(bodyConsentStoreProvider),
       ).call,
       push: _ref.read(pushServiceProvider),
       plans: _ref.read(gymPlanStoreProvider),

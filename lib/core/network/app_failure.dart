@@ -397,6 +397,28 @@ final class NutritionUnavailableFailure extends AppFailure {
   const new([super.cause]);
 }
 
+/// Why a measurement or photo consent (docs/designs/body_consent.md) was not
+/// recorded, or why something may not leave the phone without one.
+enum BodyConsentProblem {
+  /// The text on screen is not the one in force: update the app.
+  outdated,
+
+  /// No text is published on the server yet.
+  notReady,
+
+  /// Too many answers today.
+  tooMany,
+
+  /// Nothing may be sent before the member says yes.
+  required,
+}
+
+final class BodyConsentFailure extends AppFailure {
+  const new(this.problem, [super.cause]);
+
+  final BodyConsentProblem problem;
+}
+
 /// The phone holds the most live measurements it may (5,000).
 final class BodyLimitFailure extends AppFailure {
   const new([super.cause]);

@@ -32,6 +32,7 @@ class BodyView extends StatelessWidget {
     this.onShare,
     this.onOpenPhotos,
     this.onBackUp,
+    this.onReviewConsent,
     super.key,
   });
 
@@ -61,6 +62,10 @@ class BodyView extends StatelessWidget {
   /// Set when the measurements are only on this phone: a banner over them
   /// offers backup.
   final VoidCallback? onBackUp;
+
+  /// Set when backup or a share is on but there is no consent: the entries
+  /// stay on this phone, and this opens the question.
+  final VoidCallback? onReviewConsent;
 
   List<Widget> _shareCards() => [
     for (final g in gyms)
@@ -148,6 +153,7 @@ class BodyView extends StatelessWidget {
                 onPickRange: onPickRange,
                 shareCards: _shareCards(),
                 onBackUp: onBackUp,
+                onReviewConsent: onReviewConsent,
               ),
             ),
             // The dock: the button pads itself above the home indicator.
@@ -184,6 +190,7 @@ class _Content extends StatelessWidget {
     required this.onPickRange,
     required this.shareCards,
     required this.onBackUp,
+    required this.onReviewConsent,
   });
 
   final BodyData data;
@@ -192,6 +199,7 @@ class _Content extends StatelessWidget {
   final ValueChanged<BodyRange> onPickRange;
   final List<Widget> shareCards;
   final VoidCallback? onBackUp;
+  final VoidCallback? onReviewConsent;
 
   @override
   Widget build(BuildContext context) {
@@ -208,6 +216,18 @@ class _Content extends StatelessWidget {
             actionLabel: l10n.bodyOnlyOnPhoneAction,
             onAction: onBackUp,
             actionKey: const Key('body_only_phone_action'),
+          ),
+        ),
+      if (onReviewConsent != null)
+        Padding(
+          padding: EdgeInsetsDirectional.only(bottom: AppDimens.sm2),
+          child: AppBanner(
+            key: const Key('body_consent_line'),
+            icon: AdaptiveIcons.privacy(context),
+            text: l10n.bodyConsentLineText,
+            actionLabel: l10n.bodyConsentLineAction,
+            onAction: onReviewConsent,
+            actionKey: const Key('body_consent_review'),
           ),
         ),
       if (data.pendingCount > 0)

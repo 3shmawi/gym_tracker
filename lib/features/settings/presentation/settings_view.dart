@@ -26,6 +26,7 @@ class SettingsView extends StatelessWidget {
     this.onJoinGym,
     this.onOpenLicenses,
     this.onOpenPrivacy,
+    this.onOpenBodyPrivacy,
     this.onOpenTerms,
     this.onOpenMoveCheck,
     this.bodyUnits,
@@ -77,6 +78,10 @@ class SettingsView extends StatelessWidget {
   /// (YouTube API Services Developer Policies III.A).
   final VoidCallback? onOpenPrivacy;
   final VoidCallback? onOpenTerms;
+
+  /// "Measurements and photos" (consent): null while body progress is off or
+  /// nobody is signed in.
+  final VoidCallback? onOpenBodyPrivacy;
 
   /// The pose check for testers (null in prod builds and with the
   /// `move_games_debug` flag off).
@@ -248,6 +253,20 @@ class SettingsView extends StatelessWidget {
                     icon: AdaptiveIcons.scanQr(context),
                     onTap: onJoinGym,
                   ),
+              ],
+            ),
+          ],
+          // The consent text says "Settings → Privacy": keep this heading.
+          if (onOpenBodyPrivacy != null) ...[
+            AppGroupHeader(l10n.settingsPrivacy),
+            AppMenuCard(
+              rows: [
+                AppMenuRow(
+                  key: const Key('settings_body_privacy'),
+                  label: l10n.bodyPrivacyRow,
+                  icon: AdaptiveIcons.body(context),
+                  onTap: onOpenBodyPrivacy,
+                ),
               ],
             ),
           ],

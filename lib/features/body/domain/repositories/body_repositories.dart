@@ -164,6 +164,16 @@ abstract interface class BodyRepository {
 
   /// Takes photo rows from the account; returns how many rows changed.
   Future<Result<int>> applyRemotePhotos(List<RemoteBodyPhotoRow> rows);
+
+  /// The picture of [id] is now a file on this phone.
+  Future<Result<void>> markPhotoLocal(String id);
+
+  /// The account's copy is deleted (consent withdrawn), in one transaction:
+  /// every live entry stays (the gym's become the member's own), nothing is
+  /// marked as sent, waiting deletes and photo rows without a file go, and
+  /// the pull starts from 0. With [photosOnly] the photo part only. Never
+  /// removes a live entry or a photo file.
+  Future<Result<void>> detachFromAccount({required bool photosOnly});
 }
 
 /// The picture files on this phone (`<support dir>/body_photos/<id>.jpg`),
@@ -197,8 +207,17 @@ abstract interface class BodyPhotoPrefs {
 /// What waits to be sent, and where the pull stopped.
 abstract interface class BodyQueue {
   /// Entries (and deletes) not on the account yet and not refused, oldest
-  /// change first. Gym entries are never sent, only their deletes.
-  Future<List<BodyEntry>> pending(int limit);
+  /// change first. Gym entries are never sent, only their deletes. With
+  /// [deletesOnly] (no consent) only the deletes.
+  Future<List<BodyEntry>> pending(int limit, {bool deletesOnly = false});
+
+  /// What was refused for want of consent waits again, and so do the photos
+  /// the account refused.
+  Future<void> clearConsentProblems();
+
+  /// The preferences' part of [BodyRepository.detachFromAccount]: no cached
+  /// share (with [photosOnly], none with photos), no photo marks.
+  Future<void> detachFromAccount({required bool photosOnly});
 
   /// The account has [id] as it was at [updatedAt]; a confirmed delete
   /// removes the row. A newer edit since then keeps it queued.
@@ -325,7 +344,16 @@ class EmptyBodyQueue implements BodyQueue {
   const new();
 
   @override
-  Future<List<BodyEntry>> pending(int limit) async => const [];
+  Future<List<BodyEntry>> pending(
+    int limit, {
+    bool deletesOnly = false,
+  }) async => const [];
+
+  @override
+  Future<void> clearConsentProblems() async {}
+
+  @override
+  Future<void> detachFromAccount({required bool photosOnly}) async {}
 
   @override
   Future<void> markSynced(String id, DateTime updatedAt) async {}

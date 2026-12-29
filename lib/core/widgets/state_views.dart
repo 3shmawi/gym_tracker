@@ -234,6 +234,12 @@ extension AppFailureMessage on AppFailure {
       NotesProblem.limitReached => l10n.notesLimitReached,
     },
     BodyUnavailableFailure() => l10n.bodyUnavailable,
+    BodyConsentFailure(:final problem) => switch (problem) {
+      BodyConsentProblem.outdated => l10n.bodyConsentErrOutdated,
+      BodyConsentProblem.notReady => l10n.bodyConsentErrNotReady,
+      BodyConsentProblem.tooMany => l10n.bodyConsentErrTooMany,
+      BodyConsentProblem.required => l10n.bodyConsentErrRequired,
+    },
     NutritionUnavailableFailure() => l10n.nutritionUnavailable,
     BodyLimitFailure() => l10n.bodyLimitReached,
     BodyGymEntryFailure() => l10n.bodyGymEntryLocked,

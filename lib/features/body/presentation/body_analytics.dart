@@ -1,3 +1,4 @@
+import 'package:gym_tracker/features/body/domain/entities/body_consent.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
@@ -33,6 +34,17 @@ abstract final class BodyAnalytics {
   /// Two photos of the same pose side by side.
   static Map<String, Object> photosCompared({required String pose}) => {
     'pose': pose,
+  };
+
+  /// [choice]: `body`, `body_photos`, `not_now` or `delete`; [via]: where the
+  /// screen was opened from.
+  static Map<String, Object> consentAnswered({
+    required String choice,
+    required String via,
+  }) => {'choice': choice, 'via': via};
+
+  static Map<String, Object> consentWithdrawn(BodyConsentKind kind) => {
+    'kinds': kind.wire,
   };
 
   static Map<String, Object> unitsChanged(BodyUnitSystem system) => {

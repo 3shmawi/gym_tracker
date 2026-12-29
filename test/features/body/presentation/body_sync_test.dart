@@ -6,6 +6,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/backup/data/in_memory_backup.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/body/data/prefs_body_consent_store.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_share.dart';
@@ -18,6 +19,7 @@ import 'package:gym_tracker/features/gym/domain/entities/account_session.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_signal.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_providers.dart';
 
+import '../../../helpers/memory_body.dart';
 import '../helpers.dart';
 
 class FakeBodyRemote implements BodyRemote {
@@ -168,6 +170,13 @@ class FakeRepo implements BodyRepository {
   @override
   Future<Result<int>> applyRemotePhotos(List<RemoteBodyPhotoRow> rows) async =>
       const Success(0);
+
+  @override
+  Future<Result<void>> markPhotoLocal(String id) async => const Success(null);
+
+  @override
+  Future<Result<void>> detachFromAccount({required bool photosOnly}) async =>
+      const Success(null);
 }
 
 class FakeQueue implements BodyQueue {
@@ -199,7 +208,16 @@ class FakeQueue implements BodyQueue {
   List<BodyShare> shares = [];
 
   @override
-  Future<List<BodyEntry>> pending(int limit) async => [
+  Future<void> clearConsentProblems() async {}
+
+  @override
+  Future<void> detachFromAccount({required bool photosOnly}) async {}
+
+  @override
+  Future<List<BodyEntry>> pending(
+    int limit, {
+    bool deletesOnly = false,
+  }) async => [
     for (final e in waiting)
       if (!synced.contains(e.id) && !problems.containsKey(e.id)) e,
   ].take(limit).toList();
@@ -252,6 +270,8 @@ void main() {
     repo: repo,
     queue: queue,
     backupOn: () => backupOn,
+    consent: MemoryBodyConsentRemote(),
+    consentStore: InMemoryBodyConsentStore(),
   );
 
   setUp(() {
@@ -350,6 +370,8 @@ void main() {
           repo: repo,
           queue: queue,
           backupOn: () => true,
+          consent: MemoryBodyConsentRemote(),
+          consentStore: InMemoryBodyConsentStore(),
         )();
         expect(out, BodySyncOutcome.failed);
       },
@@ -381,6 +403,8 @@ void main() {
           repo: repo,
           queue: queue,
           backupOn: () => false,
+          consent: MemoryBodyConsentRemote(),
+          consentStore: InMemoryBodyConsentStore(),
         )();
         expect(out, BodySyncOutcome.retry);
         expect(queue.cursor, 200);
@@ -398,6 +422,9 @@ void main() {
       final c = ProviderContainer(
         overrides: [
           bodyRemoteProvider.overrideWithValue(server ?? remote),
+          bodyConsentRemoteProvider.overrideWithValue(
+            MemoryBodyConsentRemote(),
+          ),
           bodyRepositoryProvider.overrideWithValue(repo),
           bodyQueueProvider.overrideWithValue(queue),
           backupSettingsProvider.overrideWithValue(InMemoryBackupSettings()),
@@ -449,7 +476,13 @@ void main() {
 
   test('SetBodyShare keeps the shares read back; erase clears them', () async {
     remote.shares = const Success([BodyShare(membershipId: 'm', photos: true)]);
-    ok(await SetBodyShare(remote, queue)('m', on: true, photos: true));
+    ok(
+      await SetBodyShare(remote, queue, MemoryBodyConsentRemote())(
+        'm',
+        on: true,
+        photos: true,
+      ),
+    );
     expect(queue.shares, hasLength(1));
     queue.cursor = 9;
     await EraseBodyOnPhone(repo, queue)();

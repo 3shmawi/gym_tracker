@@ -63,14 +63,21 @@ Packages (docs read 2026-12-19): `image_picker` 1.2.4 (camera / library, no stor
 - **Settings → Backup:** "Back up progress photos" switch (off by default, only with the Body flag on). Turning backup off or erasing it removes the photo files from the account first (`BackupSync.disableAndErase`; if that fails nothing is erased and the member can retry).
 - **Entries list** shows a photo icon and count per entry.
 - **Server sweep:** the daily workflow `body-photos-sweep.yml` ("Storage sweeps") calls `desk_api/admin_body_photo_sweep`, which removes the files of people who no longer have a `people` row, and files older than 24 hours with no live photo row (docs/security.md → Body progress). Counts only.
-- **Consent, server part only** (migration `0080_body_consent.sql`, spec [designs/body_consent.md](../designs/body_consent.md)): `member_consents` with `my_body_consent`, `give_body_consent` and `withdraw_body_consent` (withdrawing deletes the data). No text is published and nothing is refused without consent yet; members see no change.
 - **Website / stores:** `website/privacy.html` ("Body progress"), `website/delete-account.html`, `store/play_app_content.json` and `store/privacy_forms.md` (Photos collected; Health and Fitness notes name body measurements; Apple: Health + Photos or Videos), checked 2026-12-19.
+
+## Consent (measurements and photos)
+Spec: [designs/body_consent.md](../designs/body_consent.md). Server: migration `0080_body_consent.sql` (`member_consents`, `my_body_consent`, `give_body_consent`, `withdraw_body_consent`) and `0081_body_consent_text.sql` (the published text's fingerprints). The server does not yet refuse uploads or staff reads without consent (PR 3 of the design).
+- **The yes:** its own full screen (`BodyConsentPage`), switches off at first (photos only with measurements), an age box, Agree and "Not now" the same size. `ensureBodyConsent` opens it before: turning a share on (also the question after joining), "Back up progress photos", attaching a measurement or photos to a check-in, the first save with backup on (once), and the first open of Body when the account already holds data with no answer (at most once a day). Offline it says so and nothing is sent.
+- **Without it:** `SyncBody` loads the answer first (a failed load sends nothing), then sends deletes only; the pull still runs. Body shows "Only on this phone · Review" when backup or a share is on.
+- **Settings → Measurements and photos** (`/settings/privacy`, signed in, flag `body_progress`): both choices with their date, agree, withdraw.
+- **Withdraw:** pulls first, offers "Save to this phone first" for photos only the account has, then: server withdrawal (deletes the server copy; if it fails nothing changes), the phone keeps every entry and photo file but unlinks them from the account, photo backup goes off, photo files are removed from Storage (retried by sync until done). A withdrawal made on another phone is applied the same way once.
+- **The text** is `app_en.arb` / `app_ar.arb` (`bodyConsent*`). Changing a word needs a new `BodyConsentText.version` and a new migration with both fingerprints (`body_consent_text_test.dart` fails otherwise).
 
 ## Architecture
 - Layers / main files: `lib/features/body/` (layered: `domain/` pure Dart, `data/`, `presentation/` providers and `BodySync`; screens come in PR 3)
 - State: Riverpod (Notifier)
 - Data sources: `body_entries`, `body_photos`, `body_shares`, the RPCs above, Storage bucket `body-photos`
-- Routes / deep links: `/body`, `/body/photos`, `azm://body` (flag `body_progress`, off: home; `docs/deep_links.md`)
+- Routes / deep links: `/body`, `/body/photos`, `/settings/privacy`, `azm://body` (flag `body_progress`, off: home; `docs/deep_links.md`)
 
 ## Analytics events (no values, dates, gym names, paths or ids)
 | Event | When | Properties |
@@ -86,6 +93,8 @@ Packages (docs read 2026-12-19): `image_picker` 1.2.4 (camera / library, no stor
 | `private_db_failed` | the private database could not be used, or was rebuilt | `reason`: `open`, `erase`, `move`, `no_workout_db`, `repaired` |
 | `body_share_changed` | sharing is turned on or off | `on`, `photos` |
 | `body_units_changed` | the unit system changes | `system` (metric\|imperial) |
+| `body_consent_answered` | the consent screen is answered | `choice` (body\|body_photos\|not_now\|delete), `via` (save\|share\|check_in\|backup_photos\|body_open\|body_line\|settings) |
+| `body_consent_withdrawn` | consent is withdrawn | `kinds` (body\|body_photos) |
 
 ## Feature flags
 `Flags.bodyProgress` (`body_progress`): the `/body` route (off: home), the Body card on Progress, the share card on the gym profile, the units row in Settings and the question after joining. Cached like the notes flag. Still off in prod until the owner turns it on.
@@ -98,7 +107,10 @@ Packages (docs read 2026-12-19): `image_picker` 1.2.4 (camera / library, no stor
 - PR 4: `body_photo_processor_test.dart` (resize, metadata stripped, bombs, truncated, hostile bytes), `body_photos_store_test.dart` (files, prefs, repository, queue, use cases), `sync_body_photos_test.dart` (switches, order, retry list, pull), `body_photos_controller_test.dart`, the photo group in `add_body_entry_sheet_test.dart`, `body_photos_view_test.dart` (one `screensUiTests`), backup / share card switches, `/body/photos` cases in `test/security/deep_link_test.dart`, backup-rules test in `test/security/platform_config_test.dart`, `supabase/functions/desk_api/body_sweep.test.ts` and the route tests in `handler.test.ts`, the photo part of `integration_test/flows/body_flow.dart`.
 - Owner web (PR 5): `dashboard/test/body.test.ts`, `member-body-ui.test.tsx`, permission, staff-access and activity tests; `dashboard/e2e/member-body.spec.ts`.
 
+- Consent: `body_consent_gate_test.dart` (gate, detach, withdraw, save first, share and check-in refused), `supabase_body_consent_remote_test.dart`, `body_consent_text_test.dart`, `body_consent_page_test.dart`, `body_privacy_page_test.dart`, the consent group in `body_flows_test.dart`, `/settings/privacy` in `deep_link_test.dart`, integration `integration_test/flows/body_consent_flow.dart`.
+
 ## Decisions & edge cases
+- Consent: [designs/body_consent.md](../designs/body_consent.md).
 - Design, decisions D1 to D8 and why photos stay in Supabase Storage (no Cloudinary): [designs/body_progress.md](../designs/body_progress.md).
 - A staff entry shows up for the member through the realtime `body` signal and a pull by `server_seq`.
 - The member can delete but not edit a gym entry; staff never touch the member's own entries.

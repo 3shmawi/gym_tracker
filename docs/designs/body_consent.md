@@ -1,6 +1,6 @@
 # Design: consent for measurements and photos
 
-- **Status:** Approved by the project owner, 2026-12-29. D1, D2 and D3 as recommended; D4 (region and plan) is still needed before PR 2 ships.
+- **Status:** Approved by the project owner, 2026-12-29. D1, D2 and D3 as recommended; D4 answered the same day: Central EU (Frankfurt), Free plan. Screens approved. PR 2 built.
 - **Date:** 2026-12-28 (code read at `e224e0ea`)
 - **Not reviewed with EGM:** the plugin's commands are not loaded in this session.
 - **Not legal advice.** Built from the owner's requirements for Law 151 of 2020; the official text could not be opened from here.
@@ -184,4 +184,14 @@ for every client.
 - **D1 Scope:** measurements and photos now, nutrition right after (recommended), *or* all three together, which takes longer.
 - **D2 No answer from an existing member:** their data stays, but staff stop seeing it when PR 3 ships (recommended), *or* delete it after 30 days.
 - **D3 Forced update before PR 3:** yes (recommended, few members), *or* wait for everyone to update.
-- **D4 Needed facts:** the Supabase project's region and plan, for "where" and for how long backups keep deleted data.
+- **D4 Facts (owner, 2026-12-29):** the project is in Central EU (Frankfurt), so "outside Egypt" is right, and on the Free plan. Supabase gives backups from Pro up (7 days; [docs](https://supabase.com/docs/guides/platform/backups), checked 2026-12-29), so the privacy policy states no backup period. Moving to Pro means adding one: deleted data then stays in daily backups for 7 days. Backups never hold Storage files.
+
+## Known limits (PR 2)
+
+- Withdrawing and agreeing again on one phone before a second phone syncs: the
+  second phone doesn't notice. Its measurements stay on it, but are not sent
+  again until they are edited.
+- A photo clean-up still waiting on one phone also removes photos sent from
+  another phone after agreeing again. The phones keep their own files.
+- Signing out drops a waiting clean-up; the daily "Storage sweeps" job
+  finishes it on the server.

@@ -112,6 +112,9 @@ class SupabaseBodyRemote implements BodyRemote {
       if (e.message.contains('not_shared') || e.message == 'forbidden') {
         throw UnauthorizedFailure(e);
       }
+      if (e.message == 'consent_required') {
+        throw BodyConsentFailure(BodyConsentProblem.required, e);
+      }
       rethrow;
     }
   }

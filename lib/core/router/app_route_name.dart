@@ -33,6 +33,7 @@ enum AppRouteName {
   exerciseLibrary('exercise_library'),
   libraryExercise('library_exercise'),
   settings('settings'),
+  settingsPrivacy('settings_privacy'),
   moveCheck('move_check'),
   move('move'),
   moveSetup('move_setup'),

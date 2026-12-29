@@ -5,6 +5,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/storage/private_database.dart';
 import 'package:gym_tracker/features/body/data/in_memory_body_photo_files.dart';
+import 'package:gym_tracker/features/body/data/prefs_body_consent_store.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_queue.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_repository.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
@@ -16,6 +17,7 @@ import 'package:gym_tracker/features/body/domain/usecases/sync_body.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../../helpers/memory_body.dart';
 import '../helpers.dart';
 
 /// The account's side, as a list of what happened in what order.
@@ -159,6 +161,8 @@ void main() {
     repo: repo,
     queue: queue,
     backupOn: () => backupOn,
+    consent: MemoryBodyConsentRemote(),
+    consentStore: InMemoryBodyConsentStore(),
     files: files,
     photosBackupOn: () => photosBackupOn,
   );
@@ -221,6 +225,8 @@ void main() {
         repo: repo,
         queue: queue,
         backupOn: () => true,
+        consent: MemoryBodyConsentRemote(),
+        consentStore: InMemoryBodyConsentStore(),
       );
       await plain();
       expect(remote.events, ['entries']);

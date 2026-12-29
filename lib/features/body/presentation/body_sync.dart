@@ -26,6 +26,8 @@ class BodySync {
   Timer? _nudge;
   int _failures = 0;
   bool _running = false;
+  int _held = 0;
+  Future<void>? _idle;
 
   /// A write waits this long for more writes before one run.
   static const nudgeDelay = Duration(seconds: 2);
@@ -41,20 +43,40 @@ class BodySync {
     _nudge = Timer(nudgeDelay, () => unawaited(run()));
   }
 
+  /// Runs [action] with no sync beside it (a withdrawal: an upload that
+  /// started under the old answer must finish first).
+  Future<T> hold<T>(Future<T> Function() action) async {
+    _held++;
+    try {
+      await _idle;
+      return await action();
+    } finally {
+      _held--;
+    }
+  }
+
+  SyncBody usecase() => SyncBody(
+    remote: _ref.read(bodyRemoteProvider),
+    repo: _ref.read(bodyRepositoryProvider),
+    queue: _ref.read(bodyQueueProvider),
+    backupOn: () => _ref.read(backupSettingsProvider).enabled,
+    consent: _ref.read(bodyConsentRemoteProvider),
+    consentStore: _ref.read(bodyConsentStoreProvider),
+    files: _ref.read(bodyPhotoFilesProvider),
+    photosBackupOn: () => _ref.read(bodyPhotosBackupProvider),
+    onPhotosWithdrawn: () =>
+        _ref.read(bodyPhotosBackupProvider.notifier).set(value: false),
+  );
+
   Future<void> run() async {
-    if (_running || !_ref.mounted) return;
+    if (_running || _held > 0 || !_ref.mounted) return;
     if (_ref.read(bodyRepositoryProvider) is UnavailableBodyRepository) return;
     if (!_ref.read(accountSessionProvider).isSignedIn) return;
     _running = true;
+    final done = Completer<void>();
+    _idle = done.future;
     try {
-      final outcome = await SyncBody(
-        remote: _ref.read(bodyRemoteProvider),
-        repo: _ref.read(bodyRepositoryProvider),
-        queue: _ref.read(bodyQueueProvider),
-        backupOn: () => _ref.read(backupSettingsProvider).enabled,
-        files: _ref.read(bodyPhotoFilesProvider),
-        photosBackupOn: () => _ref.read(bodyPhotosBackupProvider),
-      )();
+      final outcome = await usecase()();
       if (!_ref.mounted) return;
       _retry?.cancel();
       if (outcome == BodySyncOutcome.retry) {
@@ -69,6 +91,7 @@ class BodySync {
       unawaited(Monitoring.captureException(error, stack));
     } finally {
       _running = false;
+      done.complete();
     }
   }
 }

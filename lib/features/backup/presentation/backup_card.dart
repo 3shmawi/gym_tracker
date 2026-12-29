@@ -9,6 +9,7 @@ import 'package:gym_tracker/core/theme/app_text_styles.dart';
 import 'package:gym_tracker/core/ui/app_ui.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
+import 'package:gym_tracker/features/body/presentation/body_consent_flow.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/l10n/l10n.dart';
 import 'package:intl/intl.dart';
@@ -224,9 +225,7 @@ class BackupCard extends ConsumerWidget {
     return BackupCardView(
       photosBackup: bodyOn ? ref.watch(bodyPhotosBackupProvider) : null,
       onPhotosBackupChanged: bodyOn
-          ? (value) => unawaited(
-              ref.read(bodyPhotosBackupProvider.notifier).set(value: value),
-            )
+          ? (value) => unawaited(_photosBackup(context, ref, on: value))
           : null,
       status: status,
       onOpen: onOpen,
@@ -236,6 +235,25 @@ class BackupCard extends ConsumerWidget {
           ? null
           : () => unawaited(sync.useKeptPlan()),
     );
+  }
+
+  /// Turning photo backup on needs the member's consent; off never does.
+  Future<void> _photosBackup(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool on,
+  }) async {
+    final backup = ref.read(bodyPhotosBackupProvider.notifier);
+    if (on &&
+        !await ensureBodyConsent(
+          context,
+          ref,
+          photos: true,
+          via: 'backup_photos',
+        )) {
+      return;
+    }
+    await backup.set(value: on);
   }
 
   Future<void> _turnOff(BuildContext context, BackupSync sync) async {

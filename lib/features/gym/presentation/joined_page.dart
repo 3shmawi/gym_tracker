@@ -7,6 +7,7 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/core/ui/app_toast.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/body/presentation/body_consent_flow.dart';
 import 'package:gym_tracker/features/body/presentation/body_controller.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/body/presentation/widgets/body_sheets.dart';
@@ -62,6 +63,13 @@ class _JoinedPageState extends ConsumerState<JoinedPage> {
       gymName: joined.gym.name,
     );
     if (answer != true || !mounted) return;
+    final agreed = await ensureBodyConsent(
+      context,
+      ref,
+      photos: false,
+      via: 'share',
+    );
+    if (!agreed || !mounted) return;
     final hold = ref.listenManual(bodyControllerProvider, (_, _) {});
     try {
       final result = await ref
