@@ -36,7 +36,8 @@ final checkinBodySyncProvider = Provider<Future<void> Function()>(
 );
 
 /// Puts the measurement a check-in shares, and the photos picked for it, on
-/// the account (even with backup and shares off: sending is the consent).
+/// the account (even with backup and shares off; it needs the member's
+/// consent, asked by the screen).
 /// Override in tests.
 final checkinUploadProvider =
     Provider<Future<Result<void>> Function(BodyEntry, List<String>)>(
@@ -46,6 +47,8 @@ final checkinUploadProvider =
             remote: ref.read(bodyRemoteProvider),
             queue: ref.read(bodyQueueProvider),
             files: ref.read(bodyPhotoFilesProvider),
+            consent: ref.read(bodyConsentRemoteProvider),
+            consentStore: ref.read(bodyConsentStoreProvider),
           )(entry: entry, photoIds: photoIds),
     );
 

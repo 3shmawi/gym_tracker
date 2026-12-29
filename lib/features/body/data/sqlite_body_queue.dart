@@ -42,24 +42,50 @@ class SqliteBodyQueue implements BodyQueue {
   }
 
   @override
-  Future<List<BodyEntry>> pending(int limit) => _step('pending', () async {
-    final rows = await _db.query(
+  Future<List<BodyEntry>> pending(int limit, {bool deletesOnly = false}) =>
+      _step('pending', () async {
+        final rows = await _db.query(
+          'body_entries',
+          where: deletesOnly ? '$_waiting AND deleted = 1' : _waiting,
+          orderBy: 'updated_at, id',
+          limit: limit,
+        );
+        final entries = <BodyEntry>[];
+        for (final row in rows) {
+          try {
+            entries.add(SqliteBodyRepository.fromRow(row));
+          } on Object {
+            // Unreadable: never sent.
+            await markProblem(row['id']! as String, 'unreadable');
+          }
+        }
+        return entries;
+      });
+
+  @override
+  Future<void> clearConsentProblems() => _step('consent', () async {
+    await _db.update(
       'body_entries',
-      where: _waiting,
-      orderBy: 'updated_at, id',
-      limit: limit,
+      {'sync_problem': null},
+      where: 'sync_problem = ?',
+      whereArgs: ['consent_required'],
     );
-    final entries = <BodyEntry>[];
-    for (final row in rows) {
-      try {
-        entries.add(SqliteBodyRepository.fromRow(row));
-      } on Object {
-        // Unreadable: never sent.
-        await markProblem(row['id']! as String, 'unreadable');
-      }
-    }
-    return entries;
+    await _prefs.remove(photoProblemsKey);
   });
+
+  @override
+  Future<void> detachFromAccount({required bool photosOnly}) =>
+      _step('detach', () async {
+        final shares = photosOnly
+            ? [
+                for (final s in await cachedShares())
+                  BodyShare(membershipId: s.membershipId, photos: false),
+              ]
+            : const <BodyShare>[];
+        await setCachedShares(shares);
+        await _prefs.remove(photoProblemsKey);
+        await _prefs.remove(fileRetriesKey);
+      });
 
   @override
   Future<void> markSynced(String id, DateTime updatedAt) =>

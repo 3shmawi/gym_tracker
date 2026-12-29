@@ -46,6 +46,7 @@ void main() {
         bodyRepositoryProvider.overrideWithValue(repo),
         bodyQueueProvider.overrideWithValue(queue),
         bodyRemoteProvider.overrideWithValue(remote),
+        bodyConsentRemoteProvider.overrideWithValue(MemoryBodyConsentRemote()),
         bodyUnitsStoreProvider.overrideWithValue(InMemoryBodyUnitsStore()),
         bodyPhotoFilesProvider.overrideWithValue(files),
         bodyPhotoPrefsProvider.overrideWithValue(prefs),
@@ -152,6 +153,9 @@ void main() {
           bodyRepositoryProvider.overrideWithValue(repo),
           bodyQueueProvider.overrideWithValue(queue),
           bodyRemoteProvider.overrideWithValue(remote),
+          bodyConsentRemoteProvider.overrideWithValue(
+            MemoryBodyConsentRemote(),
+          ),
           bodyUnitsStoreProvider.overrideWithValue(InMemoryBodyUnitsStore()),
           bodyPhotoFilesProvider.overrideWithValue(failing),
           clockProvider.overrideWithValue(() => _now),

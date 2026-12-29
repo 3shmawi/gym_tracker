@@ -383,6 +383,7 @@ class BodyController extends AsyncNotifier<BodyData> {
     final result = await SetBodyShare(
       ref.read(bodyRemoteProvider),
       ref.read(bodyQueueProvider),
+      ref.read(bodyConsentRemoteProvider),
     )(membershipId, on: on, photos: photos);
     switch (result) {
       case Success(:final value):

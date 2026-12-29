@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 
+import 'package:gym_tracker/features/body/domain/entities/body_consent.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_share.dart';
+import 'package:gym_tracker/features/body/domain/repositories/body_consent_repositories.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 
@@ -118,6 +120,13 @@ class MemoryBodyRepository implements BodyRepository {
   @override
   Future<Result<int>> applyRemotePhotos(List<RemoteBodyPhotoRow> rows) async =>
       const Success(0);
+
+  @override
+  Future<Result<void>> markPhotoLocal(String id) async => const Success(null);
+
+  @override
+  Future<Result<void>> detachFromAccount({required bool photosOnly}) async =>
+      const Success(null);
 }
 
 class MemoryBodyQueue implements BodyQueue {
@@ -125,7 +134,16 @@ class MemoryBodyQueue implements BodyQueue {
   List<BodyShare> shares = [];
 
   @override
-  Future<List<BodyEntry>> pending(int limit) async => const [];
+  Future<List<BodyEntry>> pending(
+    int limit, {
+    bool deletesOnly = false,
+  }) async => const [];
+
+  @override
+  Future<void> clearConsentProblems() async {}
+
+  @override
+  Future<void> detachFromAccount({required bool photosOnly}) async {}
 
   @override
   Future<void> markSynced(String id, DateTime updatedAt) async {}
@@ -254,6 +272,78 @@ class MemoryBodyRemote implements BodyRemote {
   Future<Result<void>> removeAllPhotoFiles() async {
     files.clear();
     return const Success(null);
+  }
+}
+
+/// The account's answers on consent. It agrees to both until told otherwise
+/// ([MemoryBodyConsentRemote.unanswered] for someone never asked).
+class MemoryBodyConsentRemote implements BodyConsentRemote {
+  new({BodyConsent? state}) : state = state ?? agreed;
+
+  new unanswered({int entries = 0, int photos = 0})
+    : state = BodyConsent(
+        version: '2026-12-29',
+        serverEntries: entries,
+        serverPhotos: photos,
+      );
+
+  static final agreed = BodyConsent(
+    version: '2026-12-29',
+    body: BodyConsentChoice(agreed: true, at: DateTime.utc(2026, 12, 29)),
+    photos: BodyConsentChoice(agreed: true, at: DateTime.utc(2026, 12, 29)),
+  );
+
+  BodyConsent state;
+
+  /// When set, every call fails with it.
+  AppFailure? failWith;
+
+  final given =
+      <({Set<BodyConsentKind> kinds, String version, String locale})>[];
+  final withdrawn = <Set<BodyConsentKind>>[];
+  var _clock = DateTime.utc(2026, 12, 30);
+
+  @override
+  Future<Result<BodyConsent>> load() async {
+    if (failWith case final f?) return Failed(f);
+    return Success(state);
+  }
+
+  @override
+  Future<Result<BodyConsent>> give(
+    Set<BodyConsentKind> kinds, {
+    required String version,
+    required String locale,
+    required bool adultOrGuardian,
+  }) async {
+    if (failWith case final f?) return Failed(f);
+    given.add((kinds: kinds, version: version, locale: locale));
+    final at = _clock = _clock.add(const Duration(minutes: 1));
+    final yes = BodyConsentChoice(agreed: true, at: at);
+    state = BodyConsent(
+      version: state.version,
+      body: kinds.contains(BodyConsentKind.body) ? yes : state.body,
+      photos: kinds.contains(BodyConsentKind.photos) ? yes : state.photos,
+      serverEntries: state.serverEntries,
+      serverPhotos: state.serverPhotos,
+    );
+    return Success(state);
+  }
+
+  @override
+  Future<Result<BodyConsent>> withdraw(Set<BodyConsentKind> kinds) async {
+    if (failWith case final f?) return Failed(f);
+    withdrawn.add(kinds);
+    final at = _clock = _clock.add(const Duration(minutes: 1));
+    final no = BodyConsentChoice(at: at);
+    final all = kinds.contains(BodyConsentKind.body);
+    state = BodyConsent(
+      version: state.version,
+      body: all ? no : state.body,
+      photos: no,
+      serverEntries: all ? 0 : state.serverEntries,
+    );
+    return Success(state);
   }
 }
 

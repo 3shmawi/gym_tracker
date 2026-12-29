@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
+import 'package:gym_tracker/features/body/data/sqlite_body_queue.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
@@ -504,6 +505,62 @@ ORDER BY p.created_at, p.id'''),
     }),
     retries: 0,
   );
+
+  @override
+  Future<Result<void>> markPhotoLocal(String id) => guard(
+    () => _step('photo_local', () async {
+      await _db.update(
+        'body_photos',
+        {'local_path': '$id.jpg'},
+        where: 'id = ? AND deleted = 0',
+        whereArgs: [id],
+      );
+      _changed();
+    }),
+    retries: 0,
+  );
+
+  @override
+  Future<Result<void>> detachFromAccount({required bool photosOnly}) => guard(
+    () => _step('detach', () async {
+      await _db.transaction((txn) async {
+        if (!photosOnly) {
+          await txn.delete('body_entries', where: 'deleted = 1');
+          await txn.rawUpdate(
+            'UPDATE body_entries SET source = ?, gym_id = NULL '
+            'WHERE source = ?',
+            [BodySource.self.name, BodySource.gym.name],
+          );
+          await txn.update('body_entries', {
+            'synced_at': null,
+            'sync_problem': null,
+            'server_seq': null,
+          });
+          await txn.delete(
+            'meta',
+            where: 'key = ?',
+            whereArgs: [SqliteBodyQueue.cursorKey],
+          );
+        }
+        await txn.delete(
+          'body_photos',
+          where: 'deleted = 1 OR local_path IS NULL',
+        );
+        await txn.update('body_photos', {
+          'synced_at': null,
+          'uploaded_at': null,
+          'server_seq': null,
+        });
+        await txn.delete(
+          'meta',
+          where: 'key = ?',
+          whereArgs: [SqliteBodyQueue.photoCursorKey],
+        );
+      });
+      _changed();
+    }),
+    retries: 0,
+  );
 }
 
 /// No body store this start (the phone's database didn't open). Every call
@@ -572,5 +629,12 @@ class UnavailableBodyRepository implements BodyRepository {
 
   @override
   Future<Result<int>> applyRemotePhotos(List<RemoteBodyPhotoRow> rows) async =>
+      _no;
+
+  @override
+  Future<Result<void>> markPhotoLocal(String id) async => _no;
+
+  @override
+  Future<Result<void>> detachFromAccount({required bool photosOnly}) async =>
       _no;
 }

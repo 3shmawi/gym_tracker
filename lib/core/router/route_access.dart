@@ -68,7 +68,9 @@ class RouteAccess {
       await accountOpen && await gymCardOpen && await gymRequestsOpen,
     AppRouteName.coachCheckin || AppRouteName.coachMessages => await coachOpen,
     AppRouteName.notes => await notesOpen,
-    AppRouteName.body || AppRouteName.bodyPhotos => await bodyOpen,
+    AppRouteName.body ||
+    AppRouteName.bodyPhotos ||
+    AppRouteName.settingsPrivacy => await bodyOpen,
     AppRouteName.nutrition ||
     AppRouteName.nutritionTargets => await nutritionOpen,
     AppRouteName.moveCheck ||

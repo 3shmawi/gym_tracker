@@ -54,6 +54,8 @@ Future<void> coachCheckinFlow(
   // The account takes what a check-in puts on it (the real one needs a
   // backend).
   Dependencies.bodyRemote = MemoryBodyRemote();
+  // Already agreed: the flow is about the check-in (body_consent_flow asks).
+  Dependencies.bodyConsentRemote = MemoryBodyConsentRemote();
 
   // The window is open "now": built from the phone's own clock.
   final now = DateTime.now();

@@ -6,14 +6,19 @@ import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/ui/app_toast.dart';
+import 'package:gym_tracker/features/backup/data/in_memory_backup.dart';
 import 'package:gym_tracker/features/backup/domain/entities/backup_status.dart';
 import 'package:gym_tracker/features/backup/presentation/backup_sync.dart';
 import 'package:gym_tracker/features/body/data/body_share_asked_store.dart';
+import 'package:gym_tracker/features/body/data/prefs_body_consent_store.dart';
+import 'package:gym_tracker/features/body/data/prefs_body_photo_prefs.dart';
 import 'package:gym_tracker/features/body/data/prefs_body_units_store.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_share.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
+import 'package:gym_tracker/features/body/presentation/body_consent_page.dart';
+import 'package:gym_tracker/features/body/presentation/body_privacy_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/body/presentation/body_sync.dart';
 import 'package:gym_tracker/features/body/presentation/body_view.dart';
@@ -60,8 +65,12 @@ void main() {
   late MemoryBodyRemote remote;
   late InMemoryBodyUnitsStore units;
   late InMemoryBodyShareAskedStore asked;
+  late MemoryBodyConsentRemote consent;
+  late InMemoryBodyConsentStore consentStore;
 
   setUp(() {
+    consent = MemoryBodyConsentRemote();
+    consentStore = InMemoryBodyConsentStore();
     repo = MemoryBodyRepository();
     queue = MemoryBodyQueue();
     remote = MemoryBodyRemote();
@@ -83,6 +92,8 @@ void main() {
     bodyRepositoryProvider.overrideWithValue(repo),
     bodyQueueProvider.overrideWithValue(queue),
     bodyRemoteProvider.overrideWithValue(remote),
+    bodyConsentRemoteProvider.overrideWithValue(consent),
+    bodyConsentStoreProvider.overrideWithValue(consentStore),
     bodyUnitsStoreProvider.overrideWithValue(units),
     bodyShareAskedStoreProvider.overrideWithValue(asked),
     bodySyncProvider.overrideWith(FakeBodySync.new),
@@ -357,6 +368,152 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(JoinedView), findsOneWidget);
       expect(find.text(l10nEn.bodyShareQuestionTitle), findsNothing);
+    });
+  });
+
+  group('consent', () {
+    const line = Key('body_consent_line');
+
+    GymApp trainee() {
+      final app = GymApp(session: anonymousSession);
+      app.local.memberships = [member()];
+      app.gyms.membershipsResult = Success([member()]);
+      return app;
+    }
+
+    List<Override> backup({required bool on}) => [
+      ...overrides(),
+      backupSettingsProvider.overrideWithValue(
+        InMemoryBackupSettings(enabled: on),
+      ),
+      trainingBackupEnabledProvider.overrideWith(() => _BackupFlag(on: true)),
+    ];
+
+    Future<void> tap(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> notNow(WidgetTester tester) =>
+        tap(tester, find.byKey(const Key('body_consent_not_now')));
+
+    Future<void> agree(WidgetTester tester, {bool photos = false}) async {
+      await tap(tester, find.byKey(const Key('body_consent_body')));
+      if (photos) {
+        await tap(tester, find.byKey(const Key('body_consent_photos')));
+      }
+      await tap(tester, find.byKey(const Key('body_consent_age')));
+      await tap(tester, find.byKey(const Key('body_consent_agree')));
+    }
+
+    testWidgets('a share asks first; Not now leaves it off', (tester) async {
+      consent = MemoryBodyConsentRemote.unanswered();
+      await trainee().pump(tester, overrides: overrides(), at: '/profile');
+      await tap(tester, find.byKey(const Key('body_share_switch')));
+      expect(find.byType(BodyConsentPage), findsOneWidget);
+      await notNow(tester);
+      expect(remote.calls, isEmpty);
+      expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
+      await tap(tester, find.byKey(const Key('body_share_switch')));
+      await agree(tester);
+      expect(remote.calls.single, (id: 'm1', on: true, photos: false));
+    });
+
+    testWidgets('the question after joining asks for consent too', (
+      tester,
+    ) async {
+      consent = MemoryBodyConsentRemote.unanswered();
+      final app = GymApp(withPlan: false, session: anonymousSession);
+      app.gyms.redeemResult = Success(joinedGym());
+      await app.pump(tester, overrides: overrides(), at: '/join');
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('join_code')),
+          matching: find.byType(TextField),
+        ),
+        'k7m2qx',
+      );
+      await tester.pump();
+      await tap(tester, find.byKey(const Key('join_submit')));
+      await tap(tester, find.byKey(const Key('body_share_yes')));
+      expect(find.byType(BodyConsentPage), findsOneWidget);
+      await notNow(tester);
+      expect(remote.calls, isEmpty);
+    });
+
+    testWidgets('photo backup asks for photos', (tester) async {
+      consent = MemoryBodyConsentRemote.unanswered();
+      final prefs = InMemoryBodyPhotoPrefs();
+      await trainee().pump(
+        tester,
+        overrides: [
+          ...backup(on: true),
+          bodyPhotoPrefsProvider.overrideWithValue(prefs),
+        ],
+        at: '/settings',
+      );
+      final toggle = find.byKey(const Key('backup_photos_switch'));
+      await tap(tester, toggle);
+      await notNow(tester);
+      expect(prefs.backupOn, isFalse);
+      await tap(tester, toggle);
+      await agree(tester, photos: true);
+      expect(prefs.backupOn, isTrue);
+    });
+
+    testWidgets('saving with backup on asks once, then shows the line', (
+      tester,
+    ) async {
+      consent = MemoryBodyConsentRemote.unanswered();
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      await trainee().pump(tester, overrides: backup(on: true), at: '/body');
+      expect(find.byType(BodyConsentPage), findsNothing);
+
+      Future<void> save(String kg) async {
+        await tap(tester, find.byKey(const Key('body_add_button')));
+        await tester.enterText(find.byKey(const Key('body_field_weight')), kg);
+        await tester.pump();
+        await tap(tester, find.byKey(const Key('body_save')));
+      }
+
+      await save('81.5');
+      expect(find.byType(BodyConsentPage), findsOneWidget);
+      await notNow(tester);
+      expect(find.byKey(line), findsOneWidget);
+      await save('81');
+      expect(find.byType(BodyConsentPage), findsNothing);
+      await tap(tester, find.byKey(const Key('body_consent_review')));
+      await agree(tester);
+      expect(find.byKey(line), findsNothing);
+    });
+
+    testWidgets('data on the account: asked at most once a day', (
+      tester,
+    ) async {
+      consent = MemoryBodyConsentRemote.unanswered(entries: 2);
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      await trainee().pump(tester, overrides: overrides(), at: '/body');
+      expect(find.byType(BodyConsentPage), findsOneWidget);
+      expect(find.byKey(const Key('body_consent_delete')), findsOneWidget);
+      await notNow(tester);
+      await trainee().pump(tester, overrides: overrides(), at: '/body');
+      expect(find.byType(BodyConsentPage), findsNothing);
+      consentStore.askedExistingAt = DateTime.now().subtract(
+        const Duration(days: 2),
+      );
+      await trainee().pump(tester, overrides: overrides(), at: '/body');
+      expect(find.byType(BodyConsentPage), findsOneWidget);
+    });
+
+    testWidgets('Settings has the row only when signed in', (tester) async {
+      FeatureFlags.overrides[Flags.bodyProgress] = true;
+      await trainee().pump(tester, overrides: overrides(), at: '/settings');
+      await tap(tester, find.byKey(const Key('settings_body_privacy')));
+      expect(find.byType(BodyPrivacyPage), findsOneWidget);
+      await GymApp().pump(tester, overrides: overrides(), at: '/settings');
+      expect(find.byKey(const Key('settings_body_privacy')), findsNothing);
     });
   });
 }

@@ -5,6 +5,7 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/storage/private_database.dart';
 import 'package:gym_tracker/features/body/data/in_memory_body_photo_files.dart';
+import 'package:gym_tracker/features/body/data/prefs_body_consent_store.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_queue.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_repository.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
@@ -16,6 +17,7 @@ import 'package:gym_tracker/features/body/domain/usecases/share_for_checkin.dart
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../../../helpers/memory_body.dart';
 import '../../helpers.dart';
 
 /// The account's side, as a list of what happened.
@@ -96,8 +98,12 @@ void main() {
   late SqliteBodyQueue queue;
   late InMemoryBodyPhotoFiles files;
   late _Remote remote;
+  late MemoryBodyConsentRemote consent;
+  late InMemoryBodyConsentStore consentStore;
 
   setUp(() async {
+    consent = MemoryBodyConsentRemote();
+    consentStore = InMemoryBodyConsentStore();
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     db = await PrivateDatabase.open(
@@ -115,8 +121,14 @@ void main() {
   });
   tearDown(() => db.close());
 
-  UploadForCheckin share() =>
-      UploadForCheckin(repo: repo, remote: remote, queue: queue, files: files);
+  UploadForCheckin share() => UploadForCheckin(
+    repo: repo,
+    remote: remote,
+    queue: queue,
+    files: files,
+    consent: consent,
+    consentStore: consentStore,
+  );
 
   Future<String> addPhoto(int n, {int entryNo = 1}) async {
     final p = ok(

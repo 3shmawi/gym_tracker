@@ -33,11 +33,14 @@ import 'package:gym_tracker/features/backup/domain/usecases/restore_notes.dart';
 import 'package:gym_tracker/features/body/data/body_share_asked_store.dart';
 import 'package:gym_tracker/features/body/data/in_memory_body_photo_files.dart';
 import 'package:gym_tracker/features/body/data/local_body_photo_files.dart';
+import 'package:gym_tracker/features/body/data/prefs_body_consent_store.dart';
 import 'package:gym_tracker/features/body/data/prefs_body_photo_prefs.dart';
 import 'package:gym_tracker/features/body/data/prefs_body_units_store.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_queue.dart';
 import 'package:gym_tracker/features/body/data/sqlite_body_repository.dart';
+import 'package:gym_tracker/features/body/data/supabase_body_consent_remote.dart';
 import 'package:gym_tracker/features/body/data/supabase_body_remote.dart';
+import 'package:gym_tracker/features/body/domain/repositories/body_consent_repositories.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/guide/data/guide_consent_store.dart';
 import 'package:gym_tracker/features/guide/data/guide_discovery_store.dart';
@@ -172,6 +175,9 @@ abstract final class Dependencies {
   static BodyRepository bodyRepository = const UnavailableBodyRepository();
   static BodyQueue bodyQueue = const EmptyBodyQueue();
   static BodyRemote bodyRemote = const UnconfiguredBodyRemote();
+  static BodyConsentRemote bodyConsentRemote =
+      const UnconfiguredBodyConsentRemote();
+  static BodyConsentStore bodyConsentStore = InMemoryBodyConsentStore();
 
   /// Nutrition on the phone (the private database), what waits to be sent,
   /// and the account's side (docs/features/nutrition.md).
@@ -379,6 +385,7 @@ abstract final class Dependencies {
     bodyPhotoFiles = LocalBodyPhotoFiles();
     bodyPhotoPrefs = PrefsBodyPhotoPrefs(prefs);
     bodyShareAskedStore = PrefsBodyShareAskedStore(prefs);
+    bodyConsentStore = PrefsBodyConsentStore(prefs);
     guideConsentStore = PrefsGuideConsentStore(prefs);
     // One more cold start for the help buttons' "new" dot.
     guideDiscoveryStore = PrefsGuideDiscoveryStore(prefs);
@@ -467,6 +474,7 @@ abstract final class Dependencies {
       signalSource = SupabaseSignalSource.on(Backend.client);
       backupRemote = SupabaseBackupRemote(Backend.client);
       bodyRemote = SupabaseBodyRemote(Backend.client);
+      bodyConsentRemote = SupabaseBodyConsentRemote(Backend.client);
       nutritionRemote = SupabaseNutritionRemote(Backend.client);
       gymMediaRepository = SupabaseGymMediaRepository(Backend.client);
       gymCatalogRepository = SupabaseGymCatalogRepository(Backend.client);
@@ -488,6 +496,7 @@ abstract final class Dependencies {
       signalSource = const NoSignalSource();
       backupRemote = const UnconfiguredBackupRemote();
       bodyRemote = const UnconfiguredBodyRemote();
+      bodyConsentRemote = const UnconfiguredBodyConsentRemote();
       nutritionRemote = const UnconfiguredNutritionRemote();
       gymMediaRepository = const UnconfiguredGymMediaRepository();
       gymCatalogRepository = const UnconfiguredGymCatalogRepository();

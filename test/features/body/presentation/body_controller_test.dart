@@ -38,6 +38,7 @@ void main() {
         bodyRepositoryProvider.overrideWithValue(repo),
         bodyQueueProvider.overrideWithValue(queue),
         bodyRemoteProvider.overrideWithValue(remote),
+        bodyConsentRemoteProvider.overrideWithValue(MemoryBodyConsentRemote()),
         bodyUnitsStoreProvider.overrideWithValue(units),
         clockProvider.overrideWithValue(() => _now),
         bodySyncProvider.overrideWith(FakeBodySync.new),

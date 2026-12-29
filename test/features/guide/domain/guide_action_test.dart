@@ -59,7 +59,7 @@ void main() {
   });
 
   test('the deny list is part of the router', () {
-    expect(guideDeniedRoutes.length, 20);
+    expect(guideDeniedRoutes.length, 21);
     expect(AppRouteName.values, containsAll(guideDeniedRoutes));
   });
 

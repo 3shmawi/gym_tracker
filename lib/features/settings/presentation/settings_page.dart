@@ -63,6 +63,9 @@ class SettingsPage extends ConsumerWidget {
         bodyUnits: bodyOn ? ref.watch(bodyUnitsProvider) : null,
         onBodyUnitsChanged: (system) =>
             unawaited(ref.read(bodyUnitsProvider.notifier).set(system)),
+        onOpenBodyPrivacy: bodyOn && signedIn
+            ? () => unawaited(context.push<void>(AppRoutes.settingsPrivacy))
+            : null,
         onOpenLicenses: () => showLicensePage(context: context),
         onOpenPrivacy: () => unawaited(openLegalPage(LegalLinks.privacy)),
         onOpenTerms: () => unawaited(openLegalPage(LegalLinks.terms)),

@@ -52,6 +52,7 @@ import '../test/helpers/gym_fakes.dart';
 import '../test/helpers/gym_logo_fakes.dart';
 import '../test/helpers/plan_sync_fakes.dart';
 import 'flows/announcements_flow.dart';
+import 'flows/body_consent_flow.dart';
 import 'flows/body_flow.dart';
 import 'flows/build_plan_flow.dart';
 import 'flows/cardio_flow.dart';
@@ -1179,6 +1180,15 @@ void main() {
     await beat(tester);
 
     await bodyFlow(tester);
+    await beat(tester, 2000);
+  });
+
+  testWidgets('Consent: agree, share with the gym, withdraw', (tester) async {
+    await freshInstall(tester);
+    FeatureFlags.overrides[Flags.gymJoin] = true;
+    FeatureFlags.overrides[Flags.bodyProgress] = true;
+    addTearDown(FeatureFlags.overrides.clear);
+    await bodyConsentFlow(tester);
     await beat(tester, 2000);
   });
 

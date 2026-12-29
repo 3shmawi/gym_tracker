@@ -10,24 +10,30 @@ extension PumpApp on WidgetTester {
   /// and localizations.
   /// The screen is a 375×812 phone (the design frame), so screen-scaled
   /// sizes in tests match real devices.
-  Future<void> pumpApp(Widget widget, {Locale locale = const Locale('en')}) {
+  ///
+  /// [above] wraps the whole app, for what pushed routes must see too (a
+  /// `ProviderScope`).
+  Future<void> pumpApp(
+    Widget widget, {
+    Locale locale = const Locale('en'),
+    Widget Function(Widget app)? above,
+  }) {
     view
       ..physicalSize = const Size(1125, 2436)
       ..devicePixelRatio = 3;
     addTearDown(view.reset);
-    return pumpWidget(
-      AppUi.testWrap(
-        AppScreenScale(
-          builder: (context) => MaterialApp(
-            locale: locale,
-            theme: AppTheme.light,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: widget,
-          ),
+    final app = AppUi.testWrap(
+      AppScreenScale(
+        builder: (context) => MaterialApp(
+          locale: locale,
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: widget,
         ),
       ),
     );
+    return pumpWidget(above?.call(app) ?? app);
   }
 }
 

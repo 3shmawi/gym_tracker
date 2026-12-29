@@ -94,7 +94,9 @@ Widget view(
   Future<bool> Function(String id, {required bool on, bool photos})? onShare,
   VoidCallback? onOpenPhotos,
   VoidCallback? onBackUp,
+  VoidCallback? onReviewConsent,
 }) => BodyView(
+  onReviewConsent: onReviewConsent,
   onOpenPhotos: onOpenPhotos,
   onBackUp: onBackUp,
   state: state,
@@ -488,6 +490,7 @@ void main() {
     ),
     'body_data_only_phone': () =>
         view(AsyncData(_data()), onOpenPhotos: () {}, onBackUp: () {}),
+    'body_consent_line': () => view(AsyncData(_data()), onReviewConsent: () {}),
     'body_empty': () => view(AsyncData(_empty())),
     'body_error': () =>
         view(const AsyncError(BodyUnavailableFailure(), StackTrace.empty)),

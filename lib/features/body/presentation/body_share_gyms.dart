@@ -5,7 +5,10 @@ import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/core/theme/app_dimens.dart';
 import 'package:gym_tracker/core/ui/app_toast.dart';
 import 'package:gym_tracker/core/widgets/state_views.dart';
+import 'package:gym_tracker/features/body/domain/usecases/set_body_share.dart';
+import 'package:gym_tracker/features/body/presentation/body_consent_flow.dart';
 import 'package:gym_tracker/features/body/presentation/body_controller.dart';
+import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/body/presentation/widgets/body_share_card.dart';
 import 'package:gym_tracker/features/gym/domain/entities/gym_role.dart';
 import 'package:gym_tracker/features/gym/presentation/gym_brand.dart';
@@ -71,6 +74,16 @@ Future<bool> changeBodyShare(
   required bool on,
   bool photos = false,
 }) async {
+  // Sharing more needs consent first (turning off never does).
+  if (on) {
+    final shares = await ref.read(bodyQueueProvider).cachedShares();
+    if (!context.mounted) return false;
+    if (SetBodyShare.widens(shares, membershipId, on: on, photos: photos) &&
+        !await ensureBodyConsent(context, ref, photos: photos, via: 'share')) {
+      return false;
+    }
+    if (!context.mounted) return false;
+  }
   // Keep the controller alive while the account answers.
   final hold = ref.listenManual(bodyControllerProvider, (_, _) {});
   final AppFailure? failure;

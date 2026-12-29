@@ -6,6 +6,10 @@ abstract final class AppRoutes {
   static const home = '/';
   static const settings = '/settings';
 
+  /// Consent for measurements and photos (`body_progress` flag; off: opens
+  /// the home screen). Deep link `azm://settings/privacy`.
+  static const settingsPrivacy = '/settings/privacy';
+
   /// Invite links: `https://azmm.pages.dev/join/<code>` and
   /// `azm://join/<code>`. They open the enter-code screen with the code filled
   /// in and never join by themselves (behind the `gym_join` flag; off, they

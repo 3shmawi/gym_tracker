@@ -25,6 +25,7 @@ also a deep link.
 | `/library?day=<dayId>` | The exercise library, picking an exercise for that plan day (no day or an unknown day: "This day isn't in your plan"; a gym that keeps exercises to the captain: no picker) |
 | `/library/<exerciseId>[?day=<dayId>]` | One library exercise: picture and steps (`ex-...` and `gx_...` ids show the gym's own guide when the gym has one; other unknown ids: "isn't in the library"); with a valid day it offers *Add*, otherwise it only reads |
 | `/settings` | Settings |
+| `/settings/privacy` | Consent for measurements and progress photos, behind the `body_progress` flag (off: home); signed out it only says nothing is uploaded. Reads no query values: a link can't agree or withdraw. Look-alikes (`/settings/privacy/x`) are not found |
 | `/move/check` | The pose check, **testers only**: a non-prod build with the `move_games_debug` flag; otherwise home. Opening it never starts the camera (a tap does). Comes before `/move/<exercise>`, so "check" is never an exercise |
 | `/move[?from=card\|menu]` | Move games hub, behind the `move_games` flag (off: home). `from` is for analytics only; anything else is "link" |
 | `/move/<exercise>[?round=<id>]` | `push_ups` or `plank`. The form tip and "why the camera"; never starts the camera. An unknown exercise → `/move`; an unknown round, or a round of the other exercise, → the exercise's default (push-ups 60 s, plank 30 s; `MoveExercises.kindFor`) |

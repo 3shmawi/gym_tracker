@@ -43,6 +43,7 @@ const registeredRoutePatterns = <String>[
   '/library',
   '/library/:exerciseId',
   '/settings',
+  '/settings/privacy',
   '/move/check',
   '/move',
   '/move/:exercise',

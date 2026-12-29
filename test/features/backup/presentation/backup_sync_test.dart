@@ -64,6 +64,7 @@ void main() {
         backupRemoteProvider.overrideWithValue(server.phone()),
         if (bodyRemote != null)
           bodyRemoteProvider.overrideWithValue(bodyRemote),
+        bodyConsentRemoteProvider.overrideWithValue(MemoryBodyConsentRemote()),
         backupQueueProvider.overrideWithValue(queue),
         backupSettingsProvider.overrideWithValue(settings),
         accountSessionProvider.overrideWith(

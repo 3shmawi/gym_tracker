@@ -10,6 +10,7 @@ import 'package:gym_tracker/core/router/app_routes.dart';
 import 'package:gym_tracker/features/body/data/prefs_body_units_store.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_metric.dart';
+import 'package:gym_tracker/features/body/presentation/body_consent_page.dart';
 import 'package:gym_tracker/features/body/presentation/body_providers.dart';
 import 'package:gym_tracker/features/body/presentation/body_view.dart';
 import 'package:gym_tracker/features/gym/domain/entities/checkin.dart';
@@ -39,6 +40,7 @@ void main() {
   late GymApp app;
   late MemoryBodyRepository body;
   late List<String> syncs;
+  late MemoryBodyConsentRemote consent;
   var now = DateTime.utc(2026, 12, 19, 12);
   var online = true;
 
@@ -48,6 +50,7 @@ void main() {
     FeatureFlags.overrides[Flags.bodyProgress] = true;
     body = MemoryBodyRepository();
     syncs = [];
+    consent = MemoryBodyConsentRemote();
     now = DateTime.utc(2026, 12, 19, 12);
     online = true;
     app = GymApp(session: emailSession);
@@ -69,6 +72,7 @@ void main() {
     bodyEnabledProvider.overrideWith(_BodyOn.new),
     bodyQueueProvider.overrideWithValue(MemoryBodyQueue()),
     bodyRemoteProvider.overrideWithValue(MemoryBodyRemote()),
+    bodyConsentRemoteProvider.overrideWithValue(consent),
     bodyUnitsStoreProvider.overrideWithValue(InMemoryBodyUnitsStore()),
   ];
 
@@ -217,6 +221,25 @@ void main() {
       expect(draft.entryId, '11111111-2222-4333-8444-555555555555');
       expect(syncs, ['sync'], reason: 'the body sync ran before sending');
       expect(find.byKey(const Key('checkin_sent')), findsOneWidget);
+    });
+
+    testWidgets('sharing the measurement asks for consent first', (
+      tester,
+    ) async {
+      consent = MemoryBodyConsentRemote.unanswered();
+      addMeasurement();
+      await open(tester);
+      await tester.tap(find.byKey(const Key('checkin_mood_3')));
+      await tester.pump();
+      await tapBelow(tester, const Key('checkin_share_body'));
+      expect(find.byType(BodyConsentPage), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('body_consent_not_now')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('body_consent_not_now')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checkin_submit')));
+      await tester.pumpAndSettle();
+      expect(app.gyms.checkinsSent.single.$2.entryId, isNull);
     });
 
     testWidgets('send is off until a mood is chosen', (tester) async {

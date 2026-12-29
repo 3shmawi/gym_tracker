@@ -2,13 +2,15 @@ import 'package:gym_tracker/core/network/app_failure.dart';
 import 'package:gym_tracker/core/network/result.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_entry.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_photo.dart';
+import 'package:gym_tracker/features/body/domain/repositories/body_consent_repositories.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
+import 'package:gym_tracker/features/body/domain/usecases/body_consent_usecases.dart';
 
 /// Puts on the account what a check-in is about to share with a coach: that
 /// one measurement and the photos the person picked for it, even when backup
 /// and gym shares are off. A check-in is an explicit act of sharing with one
 /// coach; nothing else leaves the phone here (docs/features/body_progress.md
-/// → "Photos leave the phone only when").
+/// → "Photos leave the phone only when"). It needs consent like every upload.
 ///
 /// Never logs an id, a file or a path.
 class UploadForCheckin {
@@ -17,12 +19,16 @@ class UploadForCheckin {
     required this._remote,
     required this._queue,
     required this._files,
+    required this._consent,
+    required this._consentStore,
   });
 
   final BodyRepository _repo;
   final BodyRemote _remote;
   final BodyQueue _queue;
   final BodyPhotoFiles _files;
+  final BodyConsentRemote _consent;
+  final BodyConsentStore _consentStore;
 
   /// Entries to look through for "is this one waiting" (all the live ones).
   static const _scan = 5000;
@@ -35,6 +41,14 @@ class UploadForCheckin {
     required BodyEntry entry,
     required List<String> photoIds,
   }) async {
+    final withPhotos = photoIds.isNotEmpty;
+    final allowed = await requireBodyConsent(_consent, photos: withPhotos);
+    if (allowed case Failed(:final failure)) return Failed(failure);
+    if (withPhotos) {
+      // Old files are removed before a new one goes up.
+      final removed = await removeWithdrawnFiles(_remote, _consentStore);
+      if (removed case Failed(:final failure)) return Failed(failure);
+    }
     final photos = <BodyPhoto>[];
     if (photoIds.isNotEmpty) {
       final listed = await _repo.photosOf(entry.id);
@@ -69,6 +83,11 @@ class UploadForCheckin {
             if (value.stored.contains(p.id)) {
               await _repo.markPhotoSynced(p.id);
             } else {
+              if (value.refused[p.id] == 'consent_required') {
+                return const Failed(
+                  BodyConsentFailure(BodyConsentProblem.required),
+                );
+              }
               return const Failed(ValidationFailure());
             }
           }
@@ -99,6 +118,9 @@ class UploadForCheckin {
         if (value.stored.contains(entry.id)) {
           await _queue.markSynced(entry.id, entry.updatedAt);
           return const Success(null);
+        }
+        if (value.refused[entry.id] == 'consent_required') {
+          return const Failed(BodyConsentFailure(BodyConsentProblem.required));
         }
         // Refused (or answered nothing): the check-in can't share it.
         return const Failed(ValidationFailure());

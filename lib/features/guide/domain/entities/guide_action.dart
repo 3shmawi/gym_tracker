@@ -128,6 +128,7 @@ const guideDeniedRoutes = <AppRouteName>{
   AppRouteName.moveSetup,
   AppRouteName.moveCheck,
   AppRouteName.bodyPhotos,
+  AppRouteName.settingsPrivacy,
   AppRouteName.planDay,
   AppRouteName.planExercise,
   AppRouteName.exerciseHistory,

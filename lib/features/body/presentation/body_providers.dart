@@ -6,6 +6,7 @@ import 'package:gym_tracker/core/di/dependencies.dart';
 import 'package:gym_tracker/core/feature_flags/feature_flags.dart';
 import 'package:gym_tracker/features/body/data/body_share_asked_store.dart';
 import 'package:gym_tracker/features/body/domain/entities/body_units.dart';
+import 'package:gym_tracker/features/body/domain/repositories/body_consent_repositories.dart';
 import 'package:gym_tracker/features/body/domain/repositories/body_repositories.dart';
 import 'package:gym_tracker/features/body/presentation/body_analytics.dart';
 import 'package:gym_tracker/features/body/presentation/body_sync.dart';
@@ -27,6 +28,15 @@ final bodyRemoteProvider = Provider<BodyRemote>(
 /// The progress photos' files (private storage on the phone).
 final bodyPhotoFilesProvider = Provider<BodyPhotoFiles>(
   (ref) => Dependencies.bodyPhotoFiles,
+);
+
+/// The member's recorded answers, and what the phone remembers about them.
+final bodyConsentRemoteProvider = Provider<BodyConsentRemote>(
+  (ref) => Dependencies.bodyConsentRemote,
+);
+
+final bodyConsentStoreProvider = Provider<BodyConsentStore>(
+  (ref) => Dependencies.bodyConsentStore,
 );
 
 final bodyPhotoPrefsProvider = Provider<BodyPhotoPrefs>(
