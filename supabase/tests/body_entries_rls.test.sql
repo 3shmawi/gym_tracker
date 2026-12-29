@@ -98,6 +98,14 @@ end;
 $$;
 grant execute on function pg_temp.back() to public;
 
+-- Everyone here said yes (0082 refuses and hides body data without it;
+-- body_consent_enforced.test.sql covers "without").
+insert into public.member_consents (person_id, kind, action, version, locale, sha256, adult_or_guardian)
+select p.id, k.kind, 'agree', t.version, t.locale, t.sha256, true
+  from public.people p
+  cross join unnest(array['body', 'body_photos']) as k(kind)
+  cross join (select * from private.consent_texts where locale = 'en' order by version desc limit 1) t;
+
 select plan(41);
 
 -- ---- structure -------------------------------------------------------------

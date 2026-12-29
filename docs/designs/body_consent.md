@@ -1,6 +1,6 @@
 # Design: consent for measurements and photos
 
-- **Status:** Approved by the project owner, 2026-12-29. D1, D2 and D3 as recommended; D4 answered the same day: Central EU (Frankfurt), Free plan. Screens approved. PR 2 built.
+- **Status:** Approved by the project owner, 2026-12-29. D1, D2 and D3 as recommended; D4 answered the same day: Central EU (Frankfurt), Free plan. Screens approved. PR 1 and PR 2 merged. PR 3 built (migration 0082); it waits for the forced app update.
 - **Date:** 2026-12-28 (code read at `e224e0ea`)
 - **Not reviewed with EGM:** the plugin's commands are not loaded in this session.
 - **Not legal advice.** Built from the owner's requirements for Law 151 of 2020; the official text could not be opened from here.
@@ -135,6 +135,8 @@ Gym staff, coaches and the owner console can't read it.
 | `submit_checkin` with a measurement or photos | `consent_required`; the answers alone still go |
 | `save_body_entry_for` (gym adds an InBody) | `not_shared`, as today |
 | `private.can_see_body`, `private.can_see_body_object` | Staff see nothing; the member still sees their own |
+| `get_body_entries_for` (dashboard) | `shared: false`; with measurements only, `photos: false` |
+| A check-in that holds a copy of a measurement | Hidden from the coach, whole (RLS can't hide one column), until the member says yes. Check-ins with answers only, or whose photos can't be opened, stay |
 | Photo file upload | Already needs a live photo row, which can't exist without consent |
 
 ### 4.4 Files are really deleted
