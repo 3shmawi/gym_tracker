@@ -1,8 +1,9 @@
-# Azm weekly sweeps. Two jobs, each calls a desk_api admin route:
+# Azm daily storage sweeps. Two jobs, each calls a desk_api admin route:
 #  * Body progress photos (docs/designs/body_progress.md §3.4, belt and braces,
 #    docs/security.md → "Body progress"): `admin_body_photo_sweep` removes,
 #    through the Storage API, the files in the private `body-photos` bucket
-#    whose person no longer has a `people` row.
+#    whose person no longer has a `people` row, and files older than a day with
+#    no live photo row (docs/designs/body_consent.md §4.4).
 #  * The gym's own exercise pictures (docs/designs/gym_uploaded_pictures.md §6):
 #    `admin_gym_picture_sweep` drops the pictures of gyms closed over 30 days
 #    ago and destroys Cloudinary files that have no row (older than a day, at
@@ -16,11 +17,11 @@
 # secret). Without them it only warns. The token reaches the script through
 # env: only and is masked; the request carries it in a header that never
 # appears on a command line.
-name: Weekly sweeps
+name: Storage sweeps
 
 on:
   schedule:
-    - cron: '47 3 * * 1'   # every Monday, 03:47 UTC
+    - cron: '47 3 * * *'   # every day, 03:47 UTC
   workflow_dispatch:
 
 permissions:
@@ -88,7 +89,7 @@ jobs:
             *) HTTP_CODE=unknown ;;
           esac
           title="Body photo sweep failed"
-          body="The weekly body photo sweep call answered HTTP $HTTP_CODE on $(date -u +%Y-%m-%d). The Supabase project may be paused or unreachable, the desk_api function may be down, or DESK_ADMIN_TOKEN may differ from the function secret. See docs/security.md (Body progress)."
+          body="The daily body photo sweep call answered HTTP $HTTP_CODE on $(date -u +%Y-%m-%d). The Supabase project may be paused or unreachable, the desk_api function may be down, or DESK_ADMIN_TOKEN may differ from the function secret. See docs/security.md (Body progress)."
           number=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
             --jq "[.[] | select(.pull_request == null and .title == \"$title\")][0].number // empty")
           if [ -n "$number" ]; then
@@ -158,7 +159,7 @@ jobs:
             *) HTTP_CODE=unknown ;;
           esac
           title="Gym picture sweep failed"
-          body="The weekly gym picture sweep call answered HTTP $HTTP_CODE on $(date -u +%Y-%m-%d). The Supabase project may be paused or unreachable, the desk_api function may be down, or DESK_ADMIN_TOKEN may differ from the function secret. See docs/security.md (Gym pictures)."
+          body="The daily gym picture sweep call answered HTTP $HTTP_CODE on $(date -u +%Y-%m-%d). The Supabase project may be paused or unreachable, the desk_api function may be down, or DESK_ADMIN_TOKEN may differ from the function secret. See docs/security.md (Gym pictures)."
           number=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
             --jq "[.[] | select(.pull_request == null and .title == \"$title\")][0].number // empty")
           if [ -n "$number" ]; then

@@ -153,7 +153,15 @@ function makeDeps(admin: Admin): Deps {
         return (data ?? []).map((e) => ({
           name: e.name,
           isFolder: e.id === null,
+          createdAt: e.created_at ? Date.parse(e.created_at) : null,
         }));
+      },
+      async livePhotoIds(person) {
+        // At most 300 per person (0055), below the 1,000-row page.
+        const { data, error } = await admin.from("body_photos").select("id")
+          .eq("person_id", person).is("deleted_at", null);
+        if (error || !data) throw new Error("photos failed");
+        return new Set(data.map((row) => String(row.id).toLowerCase()));
       },
       async existingPeople(ids) {
         const { data, error } = await admin.from("people").select("id").in(

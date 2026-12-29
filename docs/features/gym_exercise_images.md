@@ -328,7 +328,7 @@ the row, its uses and the Cloudinary file); `can_upload_gym_picture` and
   `502 upload_failed`, `503 uploads_off`.
 
 **Limits:** 100 pictures per shelf; 50 uploads per gym per day. A closed
-gym's pictures are removed after 30 days by the weekly sweep
+gym's pictures are removed after 30 days by the daily sweep
 (`desk_api` → `admin_gym_picture_sweep`).
 
 **Secrets** (repository secrets, set as Edge Function secrets on deploy):

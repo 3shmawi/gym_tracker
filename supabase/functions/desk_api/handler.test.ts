@@ -59,6 +59,7 @@ type Opts = {
   bodyFolders?: string[];
   bodyFiles?: Record<string, string[]>;
   bodyPeople?: string[];
+  liveBodyPhotos?: Record<string, string[]>;
   gymLive?: string[];
   gymCloud?: { publicId: string; createdAt: number }[] | null;
   link?: LinkCodeResult;
@@ -300,8 +301,12 @@ function setup(opts: Opts = {}) {
           offset > 0 ? [] : (opts.bodyFiles?.[folder] ?? []).map((name) => ({
             name,
             isFolder: false,
+            // Long past the day a new file is left alone.
+            createdAt: 0,
           })),
         ),
+      livePhotoIds: (person) =>
+        Promise.resolve(new Set(opts.liveBodyPhotos?.[person] ?? [])),
       existingPeople: (ids) =>
         Promise.resolve(
           new Set(ids.filter((id) => (opts.bodyPeople ?? []).includes(id))),
@@ -2438,15 +2443,19 @@ Deno.test("admin_body_photo_sweep: a wrong or missing token is 401, an Origin is
   assertEquals(browser.calls.removedBody, []);
 });
 
-Deno.test("admin_body_photo_sweep: removes the files of people without a row and answers counts only", async () => {
+Deno.test("admin_body_photo_sweep: removes orphans and leftovers and answers counts only", async () => {
   const { res, json, calls } = await call(
     "admin_body_photo_sweep",
     {},
     {
       adminToken: ADMIN,
       bodyFolders: [U(1), U(2)],
-      bodyFiles: { [U(1)]: [`${U(11)}.jpg`], [U(2)]: [`${U(21)}.jpg`] },
+      bodyFiles: {
+        [U(1)]: [`${U(11)}.jpg`, `${U(12)}.jpg`],
+        [U(2)]: [`${U(21)}.jpg`],
+      },
       bodyPeople: [U(1)],
+      liveBodyPhotos: { [U(1)]: [U(11)] },
     },
     adminHeaders(),
   );
@@ -2456,8 +2465,12 @@ Deno.test("admin_body_photo_sweep: removes the files of people without a row and
     folders_checked: 2,
     orphans: 1,
     files_removed: 1,
+    leftovers_removed: 1,
   });
-  assertEquals(calls.removedBody, [[`${U(2)}/${U(21)}.jpg`]]);
+  assertEquals(calls.removedBody, [
+    [`${U(2)}/${U(21)}.jpg`],
+    [`${U(1)}/${U(12)}.jpg`],
+  ]);
   assertEquals(calls.removed, []);
   assertEquals(calls.removedPhotos, []);
 });

@@ -177,8 +177,8 @@ to the sweep, the answer is still 200).
 ## 6. Sweep (in `desk_api`, not a new function)
 `admin_gym_picture_sweep` behind the existing `adminGate`
 (`desk_api/handler.ts:408-460`; `desk_api` has `verify_jwt = false`), called
-by a new step in `.github/workflows/body-photos-sweep.yml` (renamed "Weekly
-sweeps"). It runs `gym_picture_sweep()`, lists Cloudinary resources under the
+by a new step in `.github/workflows/body-photos-sweep.yml` (renamed "Storage
+sweeps", run daily). It runs `gym_picture_sweep()`, lists Cloudinary resources under the
 prefix `gym-pictures/` (Admin API, paged), and destroys every asset older
 than 1 day with no row (orphans from crashes, failed destroys, closed gyms),
 at most 500 per run. Answer: counts only.
