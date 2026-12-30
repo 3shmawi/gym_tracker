@@ -24,10 +24,26 @@ void main() {
     }
   }
 
-  test("the website's CSP still blocks every connection", () {
+  test("the website's CSP blocks every connection, except the Desk download "
+      "page's one address", () {
     final headers = read('website/_headers');
-    expect(headers, contains("connect-src 'none'"));
     expect(headers, isNot(contains('supabase.co')));
+    final policies = RegExp(
+      r'^  Content-Security-Policy: (.+)$',
+      multiLine: true,
+    ).allMatches(headers).map((m) => m[1]!).toList();
+    expect(policies, hasLength(2));
+    final desk = headers.indexOf('\n/desk\n  ! Content-Security-Policy\n');
+    expect(desk, greaterThan(headers.indexOf(policies.first)));
+    expect(policies.first, contains("connect-src 'none'"));
+    // The same policy, with GitHub's API and nothing else.
+    expect(
+      policies.last,
+      policies.first.replaceFirst(
+        "connect-src 'none'",
+        'connect-src https://api.github.com',
+      ),
+    );
   });
 
   test('the dashboard CSP is strict and names only our Supabase project', () {

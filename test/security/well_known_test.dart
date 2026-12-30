@@ -197,10 +197,21 @@ void main() {
           // The ML Kit terms (Move games and the QR scanner, privacy policy).
           'developers.google.com',
         };
+        // The Azm Desk download page only: our dashboard and our repository's
+        // releases, nothing else on GitHub.
+        final desk = RegExp(
+          r'^https://(azmm-dash\.pages\.dev$'
+          r'|github\.com/3shmawi/gym_tracker/releases[/?]'
+          r'|api\.github\.com/repos/3shmawi/gym_tracker/releases\?)',
+        );
         for (final file in files('website', ext: {'.html', '.js', '.css'})) {
           for (final m in linkPattern.allMatches(file.readAsStringSync())) {
             final uri = Uri.parse(m.group(0)!);
             expect(uri.host, isNot(contains('github.io')), reason: file.path);
+            if (RegExp(r'/desk(-release)?\.(html|js)$').hasMatch(file.path) &&
+                desk.hasMatch('$uri')) {
+              continue;
+            }
             expect(uri.scheme, 'https', reason: '${file.path}: $uri');
             expect(
               allowed.any((h) => uri.host == h || uri.host.endsWith('.$h')),

@@ -785,6 +785,18 @@ Fully automated through the Codemagic API — nothing to click in the UI:
    App Store Connect, and tags the release with `RELEASE_TOKEN`.
 
 ## Website (Cloudflare Pages)
+**Azm Desk download** (`website/desk.html`, https://azmm.pages.dev/desk, linked
+from "For gyms & coaches" and the footer): `assets/desk-release.js` reads
+GitHub's public release list in the visitor's browser (no key; 60 requests an
+hour per address) and points the button at the newest `desk-v*` installer. If
+that fails, the button opens the release list. Nothing to do per release.
+**When you block a Desk release** (Desk control), also add its version to
+`SKIP` in `assets/desk-release.js`: GitHub's list doesn't know about blocks.
+The page's own rule in `_headers` allows `https://api.github.com`; every other
+page keeps `connect-src 'none'`. Tests: `test/website/desk_release.test.js`,
+`test/security/dashboard_test.dart`. Docs read 2026-12-29: Cloudflare Pages
+custom headers (detach with `!`), checked with `wrangler pages dev`.
+
 `website/` is deployed by Cloudflare Pages' own Git integration (project
 `azmm`, production branch `main`, build output directory `website/`, no
 build command): https://azmm.pages.dev. There is no GitHub workflow and no
@@ -950,7 +962,8 @@ notice, not a failure: the release then has to be registered with the control
 workflow's `register` path or by hand).
 - **Environment** `desk-control` (main only, like step 4 below; add yourself as
   a required reviewer) holds the secret `SUPABASE_SECRET_KEY`. The workflow
-  **Desk control** (Actions, manual) runs `scripts/desk_control.sh`:
+  **Desk control** (Actions, manual; for a block, also update `SKIP` in
+  `website/assets/desk-release.js`) runs `scripts/desk_control.sh`:
   - `pause` / `resume`: no desk is offered anything while paused ("Updates are
     paused by Azm" in Settings).
   - `block` (version, reason, optional `rollback_to` lower than it): the release
