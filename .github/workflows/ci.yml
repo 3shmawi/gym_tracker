@@ -95,8 +95,8 @@ jobs:
       # The join page's address parsing and platform detection: plain Node, no
       # packages (test/website/join_code.test.js). Hostile addresses must never
       # produce a code.
-      - name: Join page logic tests (Node)
-        run: node --test test/website/join_code.test.js
+      - name: Website logic tests (Node)
+        run: node --test test/website/join_code.test.js test/website/desk_release.test.js
 
       # scripts/next_version.sh: dashboard-only commits never release the app.
       - name: Release version script tests (Node)

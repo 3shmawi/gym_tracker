@@ -916,7 +916,7 @@ Pages headers and Git integration. Feature doc:
   `dashboard/package-lock.json` next to `pubspec.lock`, and the `dashboard` job
   runs `node scripts/audit.mjs` (`npm audit` at low and above). Vulnerable
   packages are fixed or upgraded (e.g. vitest 4.1.12, `minimatch` overridden
-  to 11.0.10, `cross-spawn` to 7.1.2, `css-what` to 8.1.0 for three
+  to 11.0.25, `cross-spawn` to 7.1.2, `css-what` to 8.1.0 for three
   advisories on 2026-12-10; it is pulled in at build time by
   `@preact/preset-vite` → `vite-prerender-plugin` → `node-html-parser` →
   `css-select@5`, which still asks for `css-what@^6`, and both builds and
